@@ -1,0 +1,278 @@
+from pydantic import BaseModel
+from typing import Generic, Optional, Dict, Any, List, TypeVar
+from datetime import datetime
+
+T = TypeVar("T")
+
+
+class PaginatedResponse(BaseModel, Generic[T]):
+    """Standard paginated envelope returned by all list endpoints."""
+    total: int
+    items: List[T]
+
+    class Config:
+        from_attributes = True
+
+# --- Tenant Schemas ---
+class TenantBase(BaseModel):
+    name: str
+    subscription_tier: Optional[str] = "free"
+
+class TenantCreate(TenantBase):
+    pass
+
+class TenantResponse(TenantBase):
+    id: int
+    created_at: datetime
+    class Config:
+        from_attributes = True
+
+# --- Connection Schemas ---
+class DataConnectionBase(BaseModel):
+    name: str
+    db_type: str # e.g., oracle, snowflake, sftp, blob_storage, bigquery
+    connection_details: Dict[str, Any]
+
+class DataConnectionCreate(DataConnectionBase):
+    tenant_id: int
+
+class DataConnectionUpdate(BaseModel):
+    name: Optional[str] = None
+    db_type: Optional[str] = None
+    connection_details: Optional[Dict[str, Any]] = None
+
+class DataConnectionResponse(DataConnectionBase):
+    id: int
+    tenant_id: int
+    is_deleted: Optional[bool] = False
+    class Config:
+        from_attributes = True
+
+class QueryRunnerRequest(BaseModel):
+    query: str
+
+# --- Pipeline Schemas ---
+class PipelineBase(BaseModel):
+    name: str
+    description: Optional[str] = None
+    source_conn_id: int
+    target_conn_id: int
+    source_table: Optional[str] = None
+    target_table: Optional[str] = None
+    key_columns: Optional[list] = None
+    compare_columns: Optional[list] = None
+    is_scheduled: Optional[bool] = False
+    schedule_interval: Optional[str] = None
+    validation_rules: Optional[List[Dict[str, Any]]] = None
+    alert_threshold_percent: Optional[float] = 0.0
+    parent_pipeline_id: Optional[int] = None
+
+class PipelineCreate(PipelineBase):
+    tenant_id: int
+
+class PipelineUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    source_conn_id: Optional[int] = None
+    target_conn_id: Optional[int] = None
+    source_table: Optional[str] = None
+    target_table: Optional[str] = None
+    key_columns: Optional[list] = None
+    compare_columns: Optional[list] = None
+    status: Optional[str] = None
+    is_scheduled: Optional[bool] = None
+    schedule_interval: Optional[str] = None
+    validation_rules: Optional[List[Dict[str, Any]]] = None
+    alert_threshold_percent: Optional[float] = None
+    parent_pipeline_id: Optional[int] = None
+
+class PipelineResponse(PipelineBase):
+    id: int
+    tenant_id: int
+    status: str
+    is_deleted: Optional[bool] = False
+    class Config:
+        from_attributes = True
+
+# --- AI & Validation Metrics Schemas ---
+class ValidationResultBase(BaseModel):
+    job_id: int
+    metric_name: str
+    source_value: Optional[str] = None
+    target_value: Optional[str] = None
+    is_anomaly: bool = False
+
+class ValidationResultCreate(ValidationResultBase):
+    tenant_id: int
+
+class ValidationResultResponse(ValidationResultBase):
+    id: int
+    tenant_id: int
+    class Config:
+        from_attributes = True
+
+# --- Validation Job Schemas ---
+class ValidationJobBase(BaseModel):
+    pipeline_id: int
+    status: Optional[str] = "pending"
+    ai_root_cause_analysis: Optional[str] = None
+
+class ValidationJobCreate(ValidationJobBase):
+    tenant_id: int
+
+class ValidationJobResponse(ValidationJobBase):
+    id: int
+    tenant_id: int
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    results: Optional[list[ValidationResultResponse]] = []
+    mismatch_samples: Optional[List[Dict[str, Any]]] = None
+    class Config:
+        from_attributes = True
+
+# --- Pipeline Audit Log Schemas ---
+class PipelineAuditLogResponse(BaseModel):
+    id: int
+    pipeline_id: int
+    tenant_id: int
+    action: str
+    changed_by: str
+    changes: Optional[Dict[str, Any]] = None
+    created_at: datetime
+    class Config:
+        from_attributes = True
+
+class AIInsightBase(BaseModel):
+    job_id: int
+    insight_type: str
+    description: str
+    recommended_action: Optional[str] = None
+
+class AIInsightCreate(AIInsightBase):
+    tenant_id: int
+
+class AIInsightResponse(AIInsightBase):
+    id: int
+    tenant_id: int
+    class Config:
+        from_attributes = True
+
+# --- User Schemas ---
+class UserBase(BaseModel):
+    email: str
+    role: str = "viewer"
+    is_active: bool = True
+
+class UserCreate(UserBase):
+    password: str
+    tenant_id: int
+
+class UserResponse(UserBase):
+    id: int
+    tenant_id: int
+    created_at: datetime
+    class Config:
+        from_attributes = True
+
+# --- Notification Channel Schemas ---
+class NotificationChannelBase(BaseModel):
+    name: str
+    channel_type: str # slack, teams, email
+    destination: str
+    is_active: Optional[bool] = True
+    cc_addresses: Optional[List[str]] = None
+    bcc_addresses: Optional[List[str]] = None
+    smtp_host: Optional[str] = None
+    smtp_port: Optional[int] = None
+    smtp_username: Optional[str] = None
+    smtp_password: Optional[str] = None
+    smtp_use_tls: Optional[bool] = None
+    notify_on_severities: Optional[List[str]] = None
+    pipeline_filter: Optional[List[int]] = None
+    max_retries: Optional[int] = 3
+    retry_delay_ms: Optional[int] = 5000
+    payload_template: Optional[str] = None
+    digest_mode: Optional[str] = "instant"
+    digest_buffer: Optional[List[Dict[str, Any]]] = None
+    last_digest_sent_at: Optional[datetime] = None
+    rate_limit_max: Optional[int] = None
+    rate_limit_window_hours: Optional[int] = None
+    rate_limit_tracker: Optional[List[str]] = None
+
+class NotificationChannelCreate(NotificationChannelBase):
+    tenant_id: int
+
+class NotificationChannelUpdate(BaseModel):
+    name: Optional[str] = None
+    channel_type: Optional[str] = None
+    destination: Optional[str] = None
+    is_active: Optional[bool] = None
+    cc_addresses: Optional[List[str]] = None
+    bcc_addresses: Optional[List[str]] = None
+    smtp_host: Optional[str] = None
+    smtp_port: Optional[int] = None
+    smtp_username: Optional[str] = None
+    smtp_password: Optional[str] = None
+    smtp_use_tls: Optional[bool] = None
+    notify_on_severities: Optional[List[str]] = None
+    pipeline_filter: Optional[List[int]] = None
+    max_retries: Optional[int] = None
+    retry_delay_ms: Optional[int] = None
+    payload_template: Optional[str] = None
+    digest_mode: Optional[str] = None
+    digest_buffer: Optional[List[Dict[str, Any]]] = None
+    last_digest_sent_at: Optional[datetime] = None
+    rate_limit_max: Optional[int] = None
+    rate_limit_window_hours: Optional[int] = None
+    rate_limit_tracker: Optional[List[str]] = None
+
+class NotificationChannelResponse(NotificationChannelBase):
+    id: int
+    tenant_id: int
+    last_ping_at: Optional[datetime] = None
+    last_ping_status: Optional[str] = None
+    class Config:
+        from_attributes = True
+
+
+class SmtpConfigUpdate(BaseModel):
+    smtp_host: Optional[str] = None
+    smtp_port: Optional[int] = None
+    smtp_username: Optional[str] = None
+    smtp_password: Optional[str] = None
+    smtp_from_email: Optional[str] = None
+    smtp_use_tls: Optional[bool] = None
+
+
+class SmtpConfigResponse(BaseModel):
+    smtp_host: str
+    smtp_port: int
+    smtp_username: str
+    smtp_from_email: str
+    smtp_use_tls: bool
+    has_password: bool
+
+
+# --- Alert Feed Schemas ---
+class AlertFeedBase(BaseModel):
+    pipeline_name: Optional[str] = None
+    job_id: Optional[int] = None
+    severity: str = "error"
+    status: str = "failed"
+    channel_type: str = "slack"
+    message: str
+    is_read: Optional[bool] = False
+
+class AlertFeedCreate(AlertFeedBase):
+    tenant_id: int
+
+class AlertFeedUpdate(BaseModel):
+    is_read: Optional[bool] = None
+
+class AlertFeedResponse(AlertFeedBase):
+    id: int
+    tenant_id: int
+    created_at: datetime
+    class Config:
+        from_attributes = True
+

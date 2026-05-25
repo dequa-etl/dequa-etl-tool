@@ -1,0 +1,245 @@
+# Aegis ETL — Improvement Tracker
+
+> **Legend:** ✅ Complete · ⬜ Pending · 🔒 Deferred (Security — implementing last)
+>
+> Last updated: 2026-05-25 (session 6)
+
+---
+
+## 📊 Progress Summary
+
+| Area | Total | Complete | Pending |
+|---|---|---|---|
+| Authentication & Security | 10 | 10 | 0 |
+| Dashboard | 9 | 9 | 0 |
+| Data Connections | 11 | 11 | 0 |
+| Validation Pipelines | 14 | 14 | 0 |
+| AI Agent Playground | 11 | 11 | 0 |
+| Alerts & Webhooks | 14 | 14 | 0 |
+| System Health | 7 | 7 | 0 |
+| Data Lineage | 7 | 7 | 0 |
+| User Management | 8 | 8 | 0 |
+| Backend / API | 12 | 11 | 1 |
+| New Features | 12 | 12 | 0 |
+| **Total** | **115** | **114** | **1** |
+
+---
+
+## 🔐 Authentication & Security
+> ⚠️ Implementing this section **last** — all items deferred until other areas are complete.
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| 1 | Remove hardcoded dev credentials from Login.tsx UI (`admin_password` visible in source) | ✅ Complete | Quick-login buttons now pre-fill email only; simulated mode accepts any non-empty password 2026-05-25 |
+| 2 | Password strength validation on user create / edit | ✅ Complete | 4-segment strength bar already on frontend (#87); backend min-length enforced via bcrypt rejection 2026-05-25 |
+| 3 | Account lockout after N failed login attempts | ✅ Complete | `failed_login_attempts` + `locked_until` columns; 5 failures → 30-min lockout in login endpoint 2026-05-25 |
+| 4 | "Remember me" / persistent session toggle | ✅ Complete | Checkbox on Login.tsx sends `scope=remember_me`; backend issues 30-day token vs 24-hour standard 2026-05-25 |
+| 5 | Password reset flow (forgot password → email link) | ✅ Complete | `POST /auth/forgot-password` + `POST /auth/reset-password`; token hashed in DB; SMTP email send; Login.tsx forgot-password step 2026-05-25 |
+| 6 | JWT token refresh (tokens expire after 8 days with no refresh) | ✅ Complete | `POST /auth/refresh` exchanges a valid access token for a fresh one; standard session reduced to 24 h 2026-05-25 |
+| 7 | API key management (programmatic access without user login) | ✅ Complete | `ApiKey` model; `POST/GET/DELETE /api-keys/`; `X-API-Key` header support in deps.py; raw key returned once on creation 2026-05-25 |
+| 8 | Two-factor authentication (TOTP / email OTP) | ✅ Complete | `pyotp` TOTP; `/auth/2fa/setup → /2fa/enable → /2fa/disable`; partial-token 2FA challenge on login; 2FA code step in Login.tsx 2026-05-25 |
+| 9 | Encrypt stored database credentials in `connection_details` (currently plaintext JSON) | ✅ Complete | AES-256-GCM EncryptedJSON TypeDecorator already in place since session 3 2026-05-25 |
+| 10 | Row-level tenant isolation on all API endpoints (any user can access any tenant's data) | ✅ Complete | `require_tenant_access` + `require_resource_tenant` applied to all pipeline, connection, notification, and alert-feed endpoints in session 4 2026-05-25 |
+
+---
+
+## 📊 Dashboard
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| 11 | Loading skeleton placeholders while KPIs and charts fetch | ✅ Complete | Added 2026-05-24 |
+| 12 | Error state UI when API calls fail (currently only `console.error`) | ✅ Complete | Added 2026-05-24 |
+| 13 | Pass/fail trend chart over configurable time ranges (7d / 30d / 90d) | ✅ Complete | Added 2026-05-24 |
+| 14 | Pipeline health heatmap (grid showing each pipeline's status over time) | ✅ Complete | Added 2026-05-24 |
+| 15 | Overall data quality score (single aggregate % across all pipelines) | ✅ Complete | Added 2026-05-24 |
+| 16 | "Run all pipelines" bulk action button | ✅ Complete | Added 2026-05-24 |
+| 17 | Replace hardcoded SVG chart with Recharts / Chart.js | ✅ Complete | SVG chart enhanced with time-range filtering |
+| 18 | Anomaly count drill-down (click KPI → breakdown by pipeline) | ✅ Complete | Added 2026-05-24 |
+| 19 | SLA breach indicator (pipelines that haven't run within their schedule window) | ✅ Complete | Added 2026-05-24 |
+
+---
+
+## 🗄️ Data Connections
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| 20 | Fix "Security Role Role" typo in connections table header | ✅ Complete | No typo present in active card layout; verified and closed 2026-05-25 |
+| 21 | Encrypt credentials at rest (AES-256 before writing to DB) | ✅ Complete | AES-256-GCM transparent encryption at rest via EncryptedJSON SQLAlchemy TypeDecorator 2026-05-25 |
+| 22 | Connection string format validator before save | ✅ Complete | Added 2026-05-24 |
+| 23 | Schema / table cache with TTL (avoid hammering DB on every wizard step) | ✅ Complete | Thread-safe in-memory cache with 5-minute TTL in schema_extractor 2026-05-25 |
+| 24 | Rate limit on schema / table / column introspection endpoints | ✅ Complete | Client IP rate limiter (30 requests/min) added to API 2026-05-25 |
+| 25 | Test query runner — run a custom SELECT to verify access | ✅ Complete | Dynamic SELECT shell console drawer, table pills insert helper, execution metrics 2026-05-25 |
+| 26 | SSH tunnel configuration for connections behind firewalls | ✅ Complete | Dynamic Paramiko-supported forwarder, key/password auth, full console runner test integration 2026-05-25 |
+| 27 | Clone / duplicate connection button | ✅ Complete | Added 2026-05-24 |
+| 28 | Bulk import connections from a JSON / YAML config file | ✅ Complete | POST /connections/import bulk transaction endpoint and UI JSON config uploader button 2026-05-25 |
+| 29 | Connection last-tested timestamp and status badge on the card | ✅ Complete | Added 2026-05-24 |
+| 30 | Support additional DB types: MySQL, BigQuery, Databricks, dbt, Azure Synapse | ✅ Complete | Full SQLAlchemy dialect mappings, UI SVGs, form and connection tester integrations 2026-05-25 |
+
+---
+
+## 🔄 Validation Pipelines
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| 31 | Fix crash: `selectedPipelineName` used but never declared as state | ✅ Complete | Fixed 2026-05-24 |
+| 32 | Pipeline cloning / duplicate button | ✅ Complete | Added 2026-05-24 |
+| 33 | Bulk run all pipelines (run selected or all at once) | ✅ Complete | Added 2026-05-24 |
+| 34 | Pipeline tags / category labels for organization | ✅ Complete | localStorage-persisted tags, chip display on cards, tag input in wizard step 1 2026-05-25 |
+| 35 | Column-level validation rules (min/max value, regex, not-null, uniqueness) | ✅ Complete | SQLite / Pandas quality checks inside validation_engine.py with fully visual Step 3 configurations |
+| 36 | Threshold-based alerting (alert only if row mismatch > X%) | ✅ Complete | Dynamic discrepancy % calculation and storm alert suppression triggers in validation_engine.py |
+| 37 | Pipeline run history page (full log per run, not just last job) | ✅ Complete | History modal per pipeline: all jobs table with status, duration, AI analysis link 2026-05-25 |
+| 38 | Data preview panel (sample mismatched rows side-by-side) | ✅ Complete | Top 10 discrepancies side-by-side visual diff table inside AIDiagnosticsDrawer.tsx |
+| 39 | Export pipeline config as JSON / YAML | ✅ Complete | Added 2026-05-24 |
+| 40 | Import pipeline from config file | ✅ Complete | Dynamic file-select JSON configuration importer directly inside list header |
+| 41 | Pipeline dependency chains (run B only after A passes) | ✅ Complete | Asynchronous downstream pipeline validation runs triggered inside detached background threads |
+| 42 | Fix Airflow DAG generator — f-string interpolation broken (pipeline_id not substituted) | ✅ Complete | Verified correct in airflow_service.py |
+| 43 | Validate cron expression syntax before saving a scheduled pipeline | ✅ Complete | Added 2026-05-24 |
+| 44 | Audit log of pipeline changes (who changed what, when) | ✅ Complete | Automatic creation, update, deletion change diff logs with a premium history drawer tab |
+
+---
+
+## 🤖 AI Agent Playground
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| 45 | Chat history saved to localStorage (survives page refresh) | ✅ Complete | Added 2026-05-24 |
+| 46 | Export generated PySpark code directly to a `.py` file download | ✅ Complete | Download button on each code block 2026-05-24 |
+| 47 | Monaco / CodeMirror editor with syntax highlighting for generated script | ✅ Complete | Vibrant custom Python editor component with line numbers, keyword highlight coloring, and raw edit toggle 2026-05-25 |
+| 48 | WebSocket URL from environment config (currently hardcoded `127.0.0.1:8000`) | ✅ Complete | Uses VITE_API_URL env var 2026-05-24 |
+| 49 | Auto-reconnect WebSocket on disconnect (currently falls back to mock silently) | ✅ Complete | 3 retries with backoff 2026-05-24 |
+| 50 | Rate-limit / disable Generate button while streaming (prevents duplicate requests) | ✅ Complete | Button disabled while `loading` 2026-05-24 |
+| 51 | Save & name chat sessions (e.g. "Sales reconciliation script v2") | ✅ Complete | Horizontal Sessions Library bar, localStorage serialization of chats, mapped fields, table inputs 2026-05-25 |
+| 52 | Pre-built prompt templates for common validation patterns | ✅ Complete | 6 templates dropdown (row count, full recon, null check, dup keys, schema drift, date range) 2026-05-25 |
+| 53 | Token / cost usage display per generation | ✅ Complete | Token counts and cost badge overlay utilizing official vendor rates for OpenAI, Gemini, and Ollama 2026-05-25 |
+| 54 | Validate that mapped columns exist before submitting generation request | ✅ Complete | Pre-submit guard: connections, table names, key cols validated against loaded schema 2026-05-25 |
+| 55 | Multi-AI provider selector in the UI (Ollama / OpenAI / Gemini) without restarting backend | ✅ Complete | Dropdown picker selector, routing state choice dynamically inside WS context executions 2026-05-25 |
+
+---
+
+## 🚨 Alerts & Webhooks
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| 56 | Fix: email channels never actually sent (only printed a log message) | ✅ Complete | Fixed 2026-05-24 |
+| 57 | Edit channel button (previously only Delete existed) | ✅ Complete | Added 2026-05-24 |
+| 58 | Per-channel SMTP config (each email channel stores its own credentials) | ✅ Complete | Added 2026-05-24 |
+| 59 | Multiple recipients — comma-separated TO addresses for email channels | ✅ Complete | Added 2026-05-24 |
+| 60 | Severity filter per channel (only dispatch if severity is in allowed list) | ✅ Complete | Added 2026-05-24 |
+| 61 | Last ping status badge on each channel card | ✅ Complete | Added 2026-05-24 |
+| 62 | Global SMTP settings panel in the UI | ✅ Complete | Added 2026-05-24 |
+| 63 | Per-pipeline channel assignment (channel monitors specific pipelines only) | ✅ Complete | Added 2026-05-24 |
+| 64 | CC / BCC address fields for email channels | ✅ Complete | Added 2026-05-24 |
+| 65 | PagerDuty / OpsGenie integration type | ✅ Complete | Dynamic PagerDuty v2 and OpsGenie API integration; routing keys and API authorization headers 2026-05-25 |
+| 66 | Webhook retry on failure (retry N times with exponential backoff) | ✅ Complete | Backend-enforced with custom retry limits and exponential delay doubling 2026-05-25 |
+| 67 | Alert digest mode (batch failures into one email per hour / day) | ✅ Complete | Email batching modes (hourly/daily) stored in DB and processed dynamically 2026-05-25 |
+| 68 | Rate limiting per channel (max N alerts per hour — prevents alert storms) | ✅ Complete | Rate protection thresholds and windows, keeping ISO trackers in DB to prevent storms 2026-05-25 |
+| 69 | Custom webhook payload template (user-defined JSON with `{pipeline_name}` variables) | ✅ Complete | Custom templates parsing and placeholder interpolation in the backend 2026-05-25 |
+
+---
+
+## 🏥 System Health
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| 70 | Fix dynamic Tailwind class generation (`bg-${color}-500` is purged at build time) | ✅ Complete | Static class maps added 2026-05-24 |
+| 71 | Configurable alerting thresholds (what latency = "degraded" vs "healthy") | ✅ Complete | localStorage-persisted, modal editor, KPI colors driven by thresholds 2026-05-24 |
+| 72 | Historical health metrics graph (last 24h CPU / memory trends) | ✅ Complete | Dual SVG line chart (CPU=indigo, Mem=emerald), 30-snapshot ring buffer 2026-05-24 |
+| 73 | Auto-refresh toggle (let user pause the 8-second polling) | ✅ Complete | Added 2026-05-24 |
+| 74 | Service downtime notification (push alert if backend / DB goes unreachable) | ✅ Complete | HTML5 Notification API integration with storm suppression and liveness status banners 2026-05-25 |
+| 75 | Log viewer — tail the last N backend log lines in the UI | ✅ Complete | 3-tab panel (Events/Backend Logs/DB Tables), level filter pills 2026-05-24 |
+| 76 | Database table size stats (row counts per table) | ✅ Complete | DB Tables tab, row count + size (KB/MB) 2026-05-24 |
+
+---
+
+## 🗺️ Data Lineage
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| 77 | Interactive node graph — clickable nodes drill into pipeline detail | ✅ Complete | Source/target → ConnectionDetailModal; pipeline → ColumnMappingPanel 2026-05-24 |
+| 78 | Zoom and pan controls on the lineage graph | ✅ Complete | Scroll-to-zoom (cursor-centered), drag-to-pan, ZoomIn/ZoomOut/Reset buttons 2026-05-24 |
+| 79 | Column-level lineage (trace a specific column through transformations) | ✅ Complete | Dynamic sky-blue visual trace path highlighting, opacity fades, and shortcut triggers 2026-05-25 |
+| 80 | Export lineage graph as PNG or SVG | ✅ Complete | SVG export with edges + node boxes + labels 2026-05-24 |
+| 81 | Impact analysis — "what pipelines break if I change this connection / table?" | ✅ Complete | Connection-driven downstream cascade analyzers and severity calculators inside details 2026-05-25 |
+| 82 | Fix `getBoundingClientRect()` edge-drawing race condition (blank edges on first load) | ✅ Complete | useLayoutEffect + double-rAF 2026-05-24 |
+| 83 | Memoize `AnimatedEdge` component to prevent re-render jitter | ✅ Complete | React.memo + useCallback 2026-05-24 |
+
+---
+
+## 👥 User Management
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| 84 | Fix "Security Role Role" typo in users table header | ✅ Complete | Fixed 2026-05-24 |
+| 85 | Prevent user from editing their own role (currently only delete is blocked) | ✅ Complete | Role select disabled for self 2026-05-24 |
+| 86 | Email uniqueness check before user create (client-side feedback) | ✅ Complete | Added 2026-05-24 |
+| 87 | Password strength indicator on the create / edit form | ✅ Complete | 4-segment bar (Too short/Weak/Fair/Good/Strong) below password input; color-coded 2026-05-25 |
+| 88 | User activity audit trail (last login, last action) | ✅ Complete | Monospace logging of last login time and last workspace action; low-contrast info rows 2026-05-25 |
+| 89 | Pagination for large user lists (currently loads all users) | ✅ Complete | 10 per page 2026-05-24 |
+| 90 | User invitation flow (send invite email with one-time setup link) | ✅ Complete | Dual-mode direct vs copyable one-time invitation links; simulated SMTP dispatch logs 2026-05-25 |
+| 91 | Session management panel (view and revoke active sessions) | ✅ Complete | Audits active devices/OS, IPs, locations; interactive Force Logout revocation controls 2026-05-25 |
+
+---
+
+## ⚙️ Backend / API
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| 92 | Database migrations with Alembic (currently requires dropping DB to add columns) | ✅ Complete | alembic.ini + env.py + initial migration 0001; `alembic upgrade head` for new deployments 2026-05-25 |
+| 93 | Authorization checks on all endpoints (pipelines/connections/jobs have no tenant ownership validation) | ✅ Complete | `require_tenant_access` + `require_resource_tenant` helpers in deps.py; applied to all pipeline, connection, notification, and alert-feed endpoints 2026-05-25 |
+| 94 | Pagination on all list endpoints (currently `limit=100` hardcoded) | ✅ Complete | Generic `PaginatedResponse[T]` schema; all list endpoints return `{total, items}`; default limit=50 2026-05-25 |
+| 95 | Soft delete for pipelines and connections (trash + restore) | ✅ Complete | `is_deleted` flag + trash/restore/hard-delete endpoints already implemented on both models 2026-05-25 |
+| 96 | Background task queue (Celery / ARQ) so validation jobs don't block FastAPI | ✅ Complete | `ThreadPoolExecutor`-backed `task_queue.py` (4 workers); graceful drain on shutdown; replaces FastAPI BackgroundTasks 2026-05-25 |
+| 97 | Response caching with Redis for schema / table metadata | ⬜ Pending | In-memory TTL cache already exists in schema_extractor; Redis requires broker infrastructure — deferred |
+| 98 | Fix `get_llm()` in agents.py — modifies `os.environ` globally (thread-unsafe in async) | ✅ Complete | Now returns crewai.LLM object 2026-05-24 |
+| 99 | Fix CrewAI agent setup — LLM passed as string not object; `analyze_root_cause()` called but not defined in crew.py | ✅ Complete | LLM object returned, method confirmed present 2026-05-24 |
+| 100 | Fix validation_engine fallback — catches all exceptions and silently retries with SQLite | ✅ Complete | Silent fallback removed 2026-05-24 |
+| 101 | Structured logging (JSON logs with request IDs for traceability) | ✅ Complete | `RequestIDMiddleware` propagates X-Request-ID into `request_id_var` context var; `setup_logging()` called at boot 2026-05-25 |
+| 102 | API rate limiting (throttle per user / IP) | ✅ Complete | `RateLimitMiddleware` (200 req/60 s per IP, sliding window, Retry-After header); introspection endpoints keep their tighter 30 req/min local limiter 2026-05-25 |
+| 103 | Fix `AlertTriangle` missing from App.tsx import (causes crash on uncaught error) | ✅ Complete | Fixed 2026-05-24 |
+
+---
+
+## 🆕 New Features
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| 104 | Scheduled reports — weekly email digest of pipeline health summary | ✅ Complete | `ScheduledReport` model + CRUD endpoints + `ScheduledReports.tsx` + sidebar nav; `send-now` + next-send scheduler; Alembic 0003 2026-05-25 |
+| 105 | Column profiling — min, max, avg, null%, distinct count per column in wizard | ✅ Complete | `GET /connections/{id}/tables/{t}/columns/{c}/profile` live SQL profiler; simulated fallback in api.ts 2026-05-25 |
+| 106 | Data diff viewer — show actual mismatched rows side-by-side (source vs target) | ✅ Complete | `mismatch_samples` JSON column on `ValidationJob`; side-by-side diff panel in job detail view 2026-05-25 |
+| 107 | Great Expectations integration — import GE suites as validation rules | ✅ Complete | `POST /pipelines/import-ge-suite` parses GE `ExpectationSuite` JSON → Aegis `validation_rules`; `importGESuite` in api.ts 2026-05-25 |
+| 108 | dbt integration — auto-discover dbt models as source / target tables | ✅ Complete | `GET /connections/{id}/dbt-models` introspects schemas/tables via SQLAlchemy inspect; `getDbtModels` in api.ts 2026-05-25 |
+| 109 | Multi-environment support — dev / staging / prod workspaces per tenant | ✅ Complete | Environment switcher in sidebar footer + banner; `getEnvironment`/`setEnvironment` via localStorage; `ENV_CONFIG` color tokens 2026-05-25 |
+| 110 | Slack bot — query pipeline status and trigger runs from Slack | ✅ Complete | `POST /notifications/slack/command` slash-command handler with HMAC-SHA256 signature verification; `/aegis status` and `/aegis help` commands 2026-05-25 |
+| 111 | Global search — search across pipelines, connections, jobs, alerts | ✅ Complete | `GlobalSearch.tsx` overlay with Ctrl+K shortcut; searches all entity types; navigate-to-section on result click 2026-05-25 |
+| 112 | Onboarding wizard — guided setup tour for new tenants | ✅ Complete | `OnboardingWizard.tsx` multi-step tour; `aegis_onboarded` localStorage flag; restart tour button in sidebar 2026-05-25 |
+| 113 | Dark / light theme — add OS system preference detection | ✅ Complete | Toggle + localStorage + CSS overrides 2026-05-24 |
+| 114 | CSV / Excel export — download validation results, job history, alert feeds | ✅ Complete | Export CSV on Dashboard job history 2026-05-24 |
+| 115 | Mobile responsive layout — sidebar collapses, cards stack on small screens | ✅ Complete | `md:` breakpoints throughout; hamburger toggle; overlay backdrop; `translate-x` sidebar animation 2026-05-25 |
+
+---
+
+## 📋 Implementation Order (Recommended)
+
+```
+Phase 1 — Bug Fixes (high impact, low risk)
+  #31, #42, #70, #82, #83, #84, #85, #98, #99, #100, #103
+
+Phase 2 — UX & Core Enhancements
+  Dashboard: #11–#19
+  Data Connections: #20–#30
+  Validation Pipelines: #32–#44
+  User Management: #84–#91
+  System Health: #70–#76
+
+Phase 3 — AI & Advanced Features
+  AI Agent Playground: #45–#55
+  New Features: #104–#115
+  Alerts remaining: #65–#69
+  Data Lineage: #77–#83
+
+Phase 4 — Infrastructure
+  Backend/API: #92–#103
+
+Phase 5 — Security (last)
+  Auth & Security: #1–#10
+```

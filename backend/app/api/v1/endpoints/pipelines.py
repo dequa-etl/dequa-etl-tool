@@ -1,0 +1,370 @@
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+from typing import Any, Dict, List, Optional
+
+from app.database.session import get_db, SessionLocal
+from app.database import models
+from app.schemas import core as schemas
+from app.services.validation_engine import execute_validation_job
+from app.services.airflow_service import AirflowService
+from app.api import deps
+from app.core.task_queue import submit_job
+
+router = APIRouter()
+
+
+def _run_job(job_id: int):
+    db = SessionLocal()
+    try:
+        execute_validation_job(job_id, db)
+    finally:
+        db.close()
+
+
+# ---------------------------------------------------------------------------
+# Pipeline CRUD
+# ---------------------------------------------------------------------------
+
+@router.post("/", response_model=schemas.PipelineResponse)
+def create_pipeline(
+    pipeline: schemas.PipelineCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    deps.require_tenant_access(pipeline.tenant_id, current_user)
+
+    db_pipeline = models.Pipeline(**pipeline.model_dump())
+    db.add(db_pipeline)
+    db.commit()
+    db.refresh(db_pipeline)
+
+    db.add(models.PipelineAuditLog(
+        pipeline_id=db_pipeline.id,
+        tenant_id=db_pipeline.tenant_id,
+        action="create",
+        changed_by=current_user.email,
+        changes={"name": db_pipeline.name},
+    ))
+    db.commit()
+
+    if db_pipeline.is_scheduled and db_pipeline.schedule_interval:
+        AirflowService.generate_dag_file(
+            pipeline_id=db_pipeline.id,
+            pipeline_name=db_pipeline.name,
+            schedule_interval=db_pipeline.schedule_interval,
+            tenant_id=db_pipeline.tenant_id,
+        )
+
+    return db_pipeline
+
+
+@router.get("/", response_model=schemas.PaginatedResponse[schemas.PipelineResponse])
+def get_pipelines(
+    tenant_id: int,
+    skip: int = 0,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    deps.require_tenant_access(tenant_id, current_user)
+
+    base = db.query(models.Pipeline).filter(
+        models.Pipeline.tenant_id == tenant_id,
+        models.Pipeline.is_deleted == False,
+    )
+    total = base.count()
+    items = base.offset(skip).limit(limit).all()
+    return {"total": total, "items": items}
+
+
+@router.get("/{pipeline_id}", response_model=schemas.PipelineResponse)
+def get_pipeline(
+    pipeline_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    pipeline = db.query(models.Pipeline).filter(
+        models.Pipeline.id == pipeline_id,
+        models.Pipeline.is_deleted == False,
+    ).first()
+    if not pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    deps.require_resource_tenant(pipeline.tenant_id, current_user)
+    return pipeline
+
+
+@router.put("/{pipeline_id}", response_model=schemas.PipelineResponse)
+def update_pipeline(
+    pipeline_id: int,
+    pipeline_update: schemas.PipelineUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    db_pipeline = db.query(models.Pipeline).filter(models.Pipeline.id == pipeline_id).first()
+    if not db_pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    deps.require_resource_tenant(db_pipeline.tenant_id, current_user)
+
+    was_scheduled = db_pipeline.is_scheduled
+    changes = {}
+    update_data = pipeline_update.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        old_val = getattr(db_pipeline, key)
+        if old_val != value:
+            changes[key] = {"old": old_val, "new": value}
+        setattr(db_pipeline, key, value)
+
+    db.commit()
+    db.refresh(db_pipeline)
+
+    if changes:
+        db.add(models.PipelineAuditLog(
+            pipeline_id=db_pipeline.id,
+            tenant_id=db_pipeline.tenant_id,
+            action="update",
+            changed_by=current_user.email,
+            changes=changes,
+        ))
+        db.commit()
+
+    if db_pipeline.is_scheduled and db_pipeline.schedule_interval:
+        AirflowService.generate_dag_file(
+            pipeline_id=db_pipeline.id,
+            pipeline_name=db_pipeline.name,
+            schedule_interval=db_pipeline.schedule_interval,
+            tenant_id=db_pipeline.tenant_id,
+        )
+    elif was_scheduled:
+        AirflowService.remove_dag_file(db_pipeline.id)
+
+    return db_pipeline
+
+
+@router.delete("/{pipeline_id}")
+def delete_pipeline(
+    pipeline_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    db_pipeline = db.query(models.Pipeline).filter(
+        models.Pipeline.id == pipeline_id,
+        models.Pipeline.is_deleted == False,
+    ).first()
+    if not db_pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    deps.require_resource_tenant(db_pipeline.tenant_id, current_user)
+
+    db.add(models.PipelineAuditLog(
+        pipeline_id=pipeline_id,
+        tenant_id=db_pipeline.tenant_id,
+        action="delete",
+        changed_by=current_user.email,
+        changes={"name": db_pipeline.name},
+    ))
+    db_pipeline.is_deleted = True
+    db.commit()
+    AirflowService.remove_dag_file(pipeline_id)
+    return {"detail": "Pipeline soft-deleted successfully"}
+
+
+# ---------------------------------------------------------------------------
+# Soft-delete trash / restore
+# ---------------------------------------------------------------------------
+
+@router.get("/trash/tenant/{tenant_id}", response_model=schemas.PaginatedResponse[schemas.PipelineResponse])
+def get_trash_pipelines(
+    tenant_id: int,
+    skip: int = 0,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    deps.require_tenant_access(tenant_id, current_user)
+    base = db.query(models.Pipeline).filter(
+        models.Pipeline.tenant_id == tenant_id,
+        models.Pipeline.is_deleted == True,
+    )
+    return {"total": base.count(), "items": base.offset(skip).limit(limit).all()}
+
+
+@router.post("/{pipeline_id}/restore", response_model=schemas.PipelineResponse)
+def restore_pipeline(
+    pipeline_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    db_pipeline = db.query(models.Pipeline).filter(models.Pipeline.id == pipeline_id).first()
+    if not db_pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    deps.require_resource_tenant(db_pipeline.tenant_id, current_user)
+    db_pipeline.is_deleted = False
+    db.commit()
+    db.refresh(db_pipeline)
+    return db_pipeline
+
+
+@router.delete("/{pipeline_id}/hard")
+def hard_delete_pipeline(
+    pipeline_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    db_pipeline = db.query(models.Pipeline).filter(models.Pipeline.id == pipeline_id).first()
+    if not db_pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    deps.require_resource_tenant(db_pipeline.tenant_id, current_user)
+
+    AirflowService.remove_dag_file(pipeline_id)
+    for job in db.query(models.ValidationJob).filter(models.ValidationJob.pipeline_id == pipeline_id).all():
+        db.delete(job)
+    db.delete(db_pipeline)
+    db.commit()
+    return {"detail": "Pipeline permanently deleted"}
+
+
+# ---------------------------------------------------------------------------
+# Validation jobs
+# ---------------------------------------------------------------------------
+
+@router.post("/{pipeline_id}/run", response_model=schemas.ValidationJobResponse)
+def run_validation_job(
+    pipeline_id: int,
+    tenant_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    deps.require_tenant_access(tenant_id, current_user)
+
+    pipeline = db.query(models.Pipeline).filter(
+        models.Pipeline.id == pipeline_id,
+        models.Pipeline.tenant_id == tenant_id,
+    ).first()
+    if not pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+
+    job = models.ValidationJob(pipeline_id=pipeline_id, tenant_id=tenant_id, status="pending")
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    submit_job(_run_job, job.id)
+    return job
+
+
+@router.get("/jobs/", response_model=schemas.PaginatedResponse[schemas.ValidationJobResponse])
+def get_validation_jobs(
+    tenant_id: int = 1,
+    skip: int = 0,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    deps.require_tenant_access(tenant_id, current_user)
+    base = db.query(models.ValidationJob).filter(
+        models.ValidationJob.tenant_id == tenant_id,
+    ).order_by(models.ValidationJob.started_at.desc())
+    return {"total": base.count(), "items": base.offset(skip).limit(limit).all()}
+
+
+# ---------------------------------------------------------------------------
+# Audit logs
+# ---------------------------------------------------------------------------
+
+@router.get("/{pipeline_id}/audit-logs", response_model=List[schemas.PipelineAuditLogResponse])
+def get_pipeline_audit_logs(
+    pipeline_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    pipeline = db.query(models.Pipeline).filter(models.Pipeline.id == pipeline_id).first()
+    if pipeline:
+        deps.require_resource_tenant(pipeline.tenant_id, current_user)
+    return (
+        db.query(models.PipelineAuditLog)
+        .filter(models.PipelineAuditLog.pipeline_id == pipeline_id)
+        .order_by(models.PipelineAuditLog.created_at.desc())
+        .all()
+    )
+
+
+# ---------------------------------------------------------------------------
+# #107 — Great Expectations suite import
+# ---------------------------------------------------------------------------
+
+class GESuiteImportRequest(BaseModel):
+    suite: Dict[str, Any]          # raw GE ExpectationSuite JSON
+    tenant_id: int
+    pipeline_id: Optional[int] = None   # if set, merge rules into existing pipeline
+
+
+GE_TYPE_MAP = {
+    "expect_column_to_exist": "column_exists",
+    "expect_column_values_to_not_be_null": "not_null",
+    "expect_column_values_to_be_unique": "unique",
+    "expect_column_values_to_be_between": "range",
+    "expect_column_values_to_match_regex": "regex",
+    "expect_table_row_count_to_be_between": "row_count_range",
+    "expect_column_value_lengths_to_be_between": "length_range",
+}
+
+
+def _ge_expectation_to_rule(exp: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Convert a single GE expectation dict to an Aegis validation rule."""
+    exp_type = exp.get("expectation_type", "")
+    kwargs = exp.get("kwargs", {})
+    rule_type = GE_TYPE_MAP.get(exp_type)
+    if not rule_type:
+        return None
+    rule: Dict[str, Any] = {"type": rule_type}
+    if "column" in kwargs:
+        rule["column"] = kwargs["column"]
+    if "min_value" in kwargs:
+        rule["min"] = kwargs["min_value"]
+    if "max_value" in kwargs:
+        rule["max"] = kwargs["max_value"]
+    if "regex" in kwargs:
+        rule["pattern"] = kwargs["regex"]
+    return rule
+
+
+@router.post("/import-ge-suite")
+def import_ge_suite(
+    payload: GESuiteImportRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """
+    Parse a Great Expectations ExpectationSuite JSON and convert it to Aegis
+    validation_rules.  If pipeline_id is provided the rules are merged into
+    that pipeline; otherwise a dict of extracted rules is returned without
+    persisting.
+    """
+    deps.require_tenant_access(payload.tenant_id, current_user)
+
+    expectations = payload.suite.get("expectations", [])
+    rules = [r for exp in expectations if (r := _ge_expectation_to_rule(exp)) is not None]
+    suite_name = payload.suite.get("expectation_suite_name", "imported")
+
+    if payload.pipeline_id:
+        pipeline = db.query(models.Pipeline).filter(
+            models.Pipeline.id == payload.pipeline_id,
+            models.Pipeline.tenant_id == payload.tenant_id,
+        ).first()
+        if not pipeline:
+            raise HTTPException(status_code=404, detail="Pipeline not found")
+        existing = list(pipeline.validation_rules or [])
+        existing.extend(rules)
+        pipeline.validation_rules = existing
+        db.add(models.PipelineAuditLog(
+            pipeline_id=pipeline.id,
+            tenant_id=pipeline.tenant_id,
+            action="update",
+            changed_by=current_user.email,
+            changes={"ge_suite_import": suite_name, "rules_added": len(rules)},
+        ))
+        db.commit()
+        db.refresh(pipeline)
+        return {"detail": f"Imported {len(rules)} rules from '{suite_name}' into pipeline '{pipeline.name}'", "rules": rules}
+
+    return {"detail": f"Parsed {len(rules)} rules from '{suite_name}' (dry-run — no pipeline_id provided)", "rules": rules}

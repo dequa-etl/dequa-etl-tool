@@ -1,0 +1,284 @@
+from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, DateTime, Enum, JSON, Text, Float
+from sqlalchemy.orm import relationship, declarative_base
+from sqlalchemy.types import TypeDecorator
+from datetime import datetime
+import enum
+
+from app.core.security import encrypt_credential, decrypt_credential
+
+Base = declarative_base()
+
+class RoleEnum(enum.Enum):
+    SUPERADMIN = "superadmin"
+    TENANT_ADMIN = "tenant_admin"
+    DATA_ENGINEER = "data_engineer"
+    VIEWER = "viewer"
+
+class Tenant(Base):
+    """
+    Core Tenant model for SaaS Multi-tenancy.
+    Every other entity will be linked to a tenant_id.
+    """
+    __tablename__ = "tenants"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, unique=True, nullable=False)
+    branding_config = Column(JSON) # e.g. {"logo_url": "...", "primary_color": "#fff"}
+    subscription_tier = Column(String, default="free")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    users = relationship("User", back_populates="tenant")
+    pipelines = relationship("Pipeline", back_populates="tenant")
+    connections = relationship("DataConnection", back_populates="tenant")
+    notification_channels = relationship("NotificationChannel", back_populates="tenant", cascade="all, delete-orphan")
+    alert_feeds = relationship("AlertFeed", back_populates="tenant", cascade="all, delete-orphan")
+
+
+class TenantAwareBase(Base):
+    """
+    Abstract base class ensuring row-level multi-tenancy.
+    All models inheriting this will require a tenant_id.
+    """
+    __abstract__ = True
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+
+class User(TenantAwareBase):
+    __tablename__ = "users"
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String, unique=True, index=True, nullable=False)
+    hashed_password = Column(String, nullable=False)
+    role = Column(Enum(RoleEnum), default=RoleEnum.VIEWER, nullable=False)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_login_at = Column(DateTime, nullable=True)
+
+    # Account lockout
+    failed_login_attempts = Column(Integer, default=0, nullable=False)
+    locked_until = Column(DateTime, nullable=True)
+
+    # Password reset
+    password_reset_token_hash = Column(String, nullable=True)
+    password_reset_expires_at = Column(DateTime, nullable=True)
+
+    # TOTP 2FA
+    totp_secret = Column(String, nullable=True)
+    totp_enabled = Column(Boolean, default=False, nullable=False)
+
+    tenant = relationship("Tenant", back_populates="users")
+    api_keys = relationship("ApiKey", back_populates="user", cascade="all, delete-orphan")
+
+
+class ApiKey(TenantAwareBase):
+    """Programmatic API access keys — stored as prefix + sha256 hash, never raw."""
+    __tablename__ = "api_keys"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+    key_prefix = Column(String, nullable=False)
+    key_hash = Column(String, nullable=False, unique=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_used_at = Column(DateTime, nullable=True)
+    expires_at = Column(DateTime, nullable=True)
+
+    user = relationship("User", back_populates="api_keys")
+
+class EncryptedJSON(TypeDecorator):
+    """
+    TypeDecorator that automatically encrypts sensitive passwords inside
+    the connection_details JSON dictionary before saving, and decrypts on load.
+    """
+    impl = JSON
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        if isinstance(value, dict):
+            value_copy = dict(value)
+            if "password" in value_copy and value_copy["password"]:
+                value_copy["password"] = encrypt_credential(str(value_copy["password"]))
+            return value_copy
+        return value
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        if isinstance(value, dict):
+            value_copy = dict(value)
+            if "password" in value_copy and value_copy["password"]:
+                value_copy["password"] = decrypt_credential(value_copy["password"])
+            return value_copy
+        return value
+
+class DataConnection(TenantAwareBase):
+    """
+    Stores connection strings to user databases (Bronze/Silver/Gold).
+    Credentials must be encrypted at the application level.
+    """
+    __tablename__ = "data_connections"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    db_type = Column(String, nullable=False) # postgres, snowflake, databricks
+    connection_details = Column(EncryptedJSON, nullable=False) 
+    is_deleted = Column(Boolean, default=False, nullable=False)
+
+    
+    tenant = relationship("Tenant", back_populates="connections")
+
+class Pipeline(TenantAwareBase):
+    """
+    Represents an ETL Pipeline under test.
+    """
+    __tablename__ = "pipelines"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    description = Column(String)
+    source_conn_id = Column(Integer, ForeignKey("data_connections.id"))
+    target_conn_id = Column(Integer, ForeignKey("data_connections.id"))
+    source_table = Column(String, nullable=True)
+    target_table = Column(String, nullable=True)
+    key_columns = Column(JSON, nullable=True) # e.g. ["id"]
+    compare_columns = Column(JSON, nullable=True) # e.g. ["amount", "total_amount"]
+    status = Column(String, default="active")
+    is_scheduled = Column(Boolean, default=False, nullable=False)
+    schedule_interval = Column(String, nullable=True)
+    
+    # New additions for advanced pipelines
+    validation_rules = Column(JSON, nullable=True) # list of rules
+    alert_threshold_percent = Column(Float, default=0.0, nullable=False)
+    parent_pipeline_id = Column(Integer, ForeignKey("pipelines.id", ondelete="SET NULL"), nullable=True)
+    is_deleted = Column(Boolean, default=False, nullable=False)
+    
+    tenant = relationship("Tenant", back_populates="pipelines")
+    jobs = relationship("ValidationJob", back_populates="pipeline")
+
+class ValidationJob(TenantAwareBase):
+    """
+    Represents a specific execution of a test suite.
+    """
+    __tablename__ = "validation_jobs"
+    id = Column(Integer, primary_key=True, index=True)
+    pipeline_id = Column(Integer, ForeignKey("pipelines.id"))
+    status = Column(String, default="pending") # pending, running, failed, passed
+    ai_root_cause_analysis = Column(String) # Populated by the Root Cause Agent
+    started_at = Column(DateTime, default=datetime.utcnow)
+    completed_at = Column(DateTime)
+    
+    pipeline = relationship("Pipeline", back_populates="jobs")
+    results = relationship("ValidationResult", back_populates="job", cascade="all, delete-orphan")
+    insights = relationship("AIInsight", back_populates="job", cascade="all, delete-orphan")
+    mismatch_samples = Column(JSON, nullable=True) # discrepancy previews
+
+class ValidationResult(TenantAwareBase):
+    """
+    Detailed metrics and anomalies identified during execution.
+    """
+    __tablename__ = "validation_results"
+    id = Column(Integer, primary_key=True, index=True)
+    job_id = Column(Integer, ForeignKey("validation_jobs.id"), nullable=False)
+    metric_name = Column(String, nullable=False) # e.g., 'row_count', 'schema_mismatch', 'data_diff'
+    source_value = Column(String, nullable=True)
+    target_value = Column(String, nullable=True)
+    is_anomaly = Column(Boolean, default=False)
+
+    job = relationship("ValidationJob", back_populates="results")
+
+class AIInsight(TenantAwareBase):
+    """
+    AI-generated diagnosis and recommendations for execution failures.
+    """
+    __tablename__ = "ai_insights"
+    id = Column(Integer, primary_key=True, index=True)
+    job_id = Column(Integer, ForeignKey("validation_jobs.id"), nullable=False)
+    insight_type = Column(String, nullable=False) # e.g., 'root_cause', 'recommendation'
+    description = Column(String, nullable=False)
+    recommended_action = Column(String, nullable=True)
+
+    job = relationship("ValidationJob", back_populates="insights")
+
+class NotificationChannel(TenantAwareBase):
+    """
+    Registry for alerting webhooks (Slack/Teams) and Email configurations per tenant.
+    """
+    __tablename__ = "notification_channels"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    channel_type = Column(String, nullable=False) # e.g. slack, teams, email
+    destination = Column(String, nullable=False) # Webhook URL or Email address(es)
+    is_active = Column(Boolean, default=True, nullable=False)
+    cc_addresses = Column(JSON, nullable=True)
+    bcc_addresses = Column(JSON, nullable=True)
+    smtp_host = Column(String, nullable=True)
+    smtp_port = Column(Integer, nullable=True)
+    smtp_username = Column(String, nullable=True)
+    smtp_password = Column(String, nullable=True)
+    smtp_use_tls = Column(Boolean, nullable=True)
+    notify_on_severities = Column(JSON, nullable=True)   # e.g. ["error","warning","info"] — null = all
+    pipeline_filter = Column(JSON, nullable=True)         # e.g. [1,2] — null = all
+    last_ping_at = Column(DateTime, nullable=True)
+    last_ping_status = Column(String, nullable=True)     # "success" | "error"
+
+    # New additions for advanced features
+    max_retries = Column(Integer, default=3, nullable=False)
+    retry_delay_ms = Column(Integer, default=5000, nullable=False)
+    payload_template = Column(Text, nullable=True)
+    digest_mode = Column(String, default="instant", nullable=False) # "instant" | "hourly" | "daily"
+    digest_buffer = Column(JSON, nullable=True) # list of alert dicts
+    last_digest_sent_at = Column(DateTime, nullable=True)
+    rate_limit_max = Column(Integer, nullable=True)
+    rate_limit_window_hours = Column(Integer, nullable=True)
+    rate_limit_tracker = Column(JSON, nullable=True) # list of iso-timestamps
+
+    tenant = relationship("Tenant", back_populates="notification_channels")
+
+
+class AlertFeed(TenantAwareBase):
+    """
+    Persistent log of dispatched alerts for multi-tenant monitoring.
+    """
+    __tablename__ = "alert_feeds"
+    id = Column(Integer, primary_key=True, index=True)
+    pipeline_name = Column(String, nullable=True)
+    job_id = Column(Integer, nullable=True)
+    severity = Column(String, default="error")
+    status = Column(String, default="failed")
+    channel_type = Column(String, default="slack")
+    message = Column(String, nullable=False)
+    is_read = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    tenant = relationship("Tenant", back_populates="alert_feeds")
+
+
+class ScheduledReport(TenantAwareBase):
+    """Weekly / daily pipeline health email digests."""
+    __tablename__ = "scheduled_reports"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    frequency = Column(String, default="weekly", nullable=False)  # "daily" | "weekly"
+    recipients = Column(JSON, nullable=False)                       # list of email strings
+    is_active = Column(Boolean, default=True, nullable=False)
+    include_failed_only = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_sent_at = Column(DateTime, nullable=True)
+    next_send_at = Column(DateTime, nullable=True)
+
+    tenant = relationship("Tenant")
+
+
+class PipelineAuditLog(TenantAwareBase):
+    """
+    Registry for auditing modification changes inside pipeline assets.
+    """
+    __tablename__ = "pipeline_audit_logs"
+    id = Column(Integer, primary_key=True, index=True)
+    pipeline_id = Column(Integer, ForeignKey("pipelines.id", ondelete="CASCADE"), nullable=False)
+    action = Column(String, nullable=False) # "create", "update", "delete"
+    changed_by = Column(String, nullable=False) # user email
+    changes = Column(JSON, nullable=True) # change diff packet
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    pipeline = relationship("Pipeline", backref="audit_logs")
+
+
+

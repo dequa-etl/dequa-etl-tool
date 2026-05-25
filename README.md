@@ -1,0 +1,187 @@
+# Aegis ETL: AI-Powered Test Automation & Data Reconciliation SaaS
+
+Aegis ETL is a production-ready, enterprise-grade AI-powered ETL testing and data reconciliation platform designed to validate complex Bronze -> Silver -> Gold data pipelines across heterogeneous database systems (SQLite, PostgreSQL, Oracle, Snowflake, BigQuery, SFTP). It leverages Apache Spark/Pandas and multi-agent AI topologies to automate schema assertion checks, primary key integrity audits, value parity comparisons, and logs root-cause diagnostics.
+
+---
+
+## 🚀 Key Feature Showcase
+
+### 1. 📊 Telemetry-Focused Reconciliation Dashboard
+* **Volumetric Metrics & KPIs:** Tracks active pipelines, historical execution runs, successful pass rates, and active anomalies.
+* **Dynamic SVG Line Chart:** Renders real-time data ingestion volumes and check counts scaled log-graphically over historical execution checkpoints.
+* **Real-time Runs History Log:** Interactive sidebar registry showing live job execution statuses, connecting directly to diagnostic reports.
+
+### 2. ⚙️ Validation Pipelines CRUD Registry (`PipelineWizard`)
+* **Consolidated Rulesets:** Manage column mappings, database targets, assertions, and execution triggers in one screen.
+* **3-Step Setup Wizard:** Fully dynamic stepper form pre-populated with active connection schemas.
+* **Custom Confirmations:** Sleek, glassmorphic deletion overlays instead of standard alert dialogs.
+* **Cascade DB Operations:** Backend `DELETE` routes programmatically clear SQLite job runs, results, and AI insights safely.
+
+### 🔌 3. Database Endpoints & Liveness Testing (`DataConnections`)
+* **Interactive Catalog Registry:** Manage hosts, ports, schemas, credentials, and parameters in a unified panel.
+* **Brand-Specific UI Theme:** Generic globe icons are replaced with premium, glowing custom database-specific SVG brand logos (PostgreSQL elephant, SQLite leaf, Snowflake crystal, Oracle badge, Databricks delta, GCP BigQuery cloud, MS SQL stack) with dynamic CSS linear gradients.
+* **Live Liveness Tester:** Trigger direct connection testing ("Test Connection") with detailed diagnostic logs streamed dynamically.
+* **Full CRUD capability:** Administrative users can edit connection settings on-the-fly and save details without losing unedited configurations.
+
+### 🤖 4. AI Test Generation Playground (3-Column Workspace)
+* **3-Column Workspace:** Split into **Pipeline Setup** (left selector panel), **AI Chat Console** (middle conversation terminal), and **Agent Thinking Monitor** (right real-time logs terminal).
+* **Live WebSocket Log-Streaming:** Connects directly to `/api/v1/ai/ws/generate-pyspark-test` to stream agent thinking lines dynamically.
+* **Fail-safe Fallback Synthesizer:** If local Ollama engines are stopped, a backend fallback compiler synthesizes a fully valid Python script using your exact database credentials, tables, key columns, and column compare rules.
+
+### 🔌 5. Dynamic Schema Discovery
+* **Active Connection Tables Dropdowns:** Selecting a database connection dynamically queries backend schema APIs to load tables into select fields. Features a manual text field override backup.
+* **Interactive Column Chips catalogues:** Loads table columns in real time, rendering them as clickable chips.
+  * **Single-click:** Appends the column to the **Compared Columns / Mappings** input.
+  * **Double-click:** Appends the column to the **Primary Join Key** input.
+* **SQLite Reflection Support:** Extracted local SQLite files (`etl_saas.db`) metadata to support Dynamic Discovery out of the box in local dev environments.
+
+### 🔐 6. Multi-Tenant Enterprise Security & Administration (RBAC)
+* **User Management Dashboard:** Administrators can invite/provision new users, toggle accounts between Active/Inactive states, and completely update user email addresses, security roles, and passwords with secure conditional edit triggers.
+* **Admins & Engineers:** Full create, read, update, execute, and delete privileges.
+* **Viewers (`viewer@aegis.com`):** Locked to read-only views. Creation controls, Pencil/Trash edit icons, WebSocket execution triggers, and custom builders are deactivated, showing view-only badge banners.
+
+---
+
+## 🏗 Architecture & Stack
+* **Frontend**: React 18, TypeScript, Tailwind CSS, Lucide Icons, Vite
+* **Backend**: FastAPI (Python 3.11+, high-performance async REST/WebSockets)
+* **Database**: SQLAlchemy (ORM) with SQLite (Local Dev) or PostgreSQL (Production)
+* **AI & Agent Core**: CrewAI (agentic workflow orchestration) + local Ollama (Mistral models)
+* **Workflow Scheduler**: Apache Airflow (DAGs orchestrating daily validations)
+* **Deployment & Containerization**: Docker, Docker Compose, Kubernetes, Helm
+
+---
+
+## 🚀 Getting Started & Onboarding Setup Guide
+
+This guide covers setting up the monorepo for local development. Because the backend leverages multi-agent AI and SQLite/PostgreSQL reflection, it is optimized to run inside **Windows Subsystem for Linux (WSL)**, while the frontend runs seamlessly in your Windows or WSL environment.
+
+### 1. Configure Environment Variables (`.env`)
+Aegis ETL uses a unified `.env` file to manage database connections, ports, and API keys.
+
+1. In the root of `etl_agent_saas/`, copy the example template to create your active configuration file:
+   ```bash
+   cp .env.example .env
+   ```
+2. Open your new `.env` file. Since you are running the backend inside WSL, you must configure the SQLite path to use the **absolute WSL mount path** so Linux can locate the file:
+   ```env
+   DATABASE_URL=sqlite:////mnt/d/AI-Agent/etl_agent_saas/backend/etl_saas.db
+   ```
+
+---
+
+### 2. Run the FastAPI Backend Server (WSL / Ubuntu)
+Ensure you have Python 3.11+ installed in your WSL environment.
+
+1. Open your WSL terminal and navigate to the backend folder:
+   ```bash
+   cd /mnt/d/AI-Agent/etl_agent_saas/backend
+   ```
+2. Create and activate a python virtual environment:
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate
+   ```
+3. Install the required dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
+4. Start the development server using Uvicorn. Binding to `0.0.0.0` ensures the server running inside WSL is accessible from Windows:
+   ```bash
+   uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+   ```
+5. **Interactive APIs & Docs**:
+   * **Swagger UI**: [http://localhost:8000/docs](http://localhost:8000/docs)
+   * **ReDoc**: [http://localhost:8000/redoc](http://localhost:8000/redoc)
+
+---
+
+### 3. Run the React Frontend Server (Vite / Node)
+Make sure you have **Node.js (v18+)** installed.
+
+1. Open a new terminal window and navigate to the frontend folder:
+   ```powershell
+   cd d:\AI-Agent\etl_agent_saas\frontend
+   ```
+2. Install the packages:
+   ```powershell
+   npm install
+   ```
+3. Boot up the Vite dev server:
+   ```powershell
+   npm run dev
+   ```
+4. Open your browser and navigate to **`http://localhost:5173`** to access the Aegis ETL cyber-themed dashboard!
+
+---
+
+### 🤖 4. Configure Your Live LLM Provider
+Aegis ETL supports dynamic, multi-provider LLM orchestration. Open your **`.env`** file and toggle between providers:
+
+* **Option A: Local Ollama (Default)**:
+  Runs models privately in your own environment.
+  ```env
+  LLM_PROVIDER=ollama
+  OLLAMA_MODEL_NAME=mistral
+  OLLAMA_BASE_URL=http://localhost:11434
+  ```
+* **Option B: OpenAI SaaS**:
+  ```env
+  LLM_PROVIDER=openai
+  OPENAI_API_KEY=sk-proj-YourActualOpenAIKey
+  OPENAI_MODEL_NAME=gpt-4o
+  ```
+* **Option C: Google Gemini SaaS (Highly Recommended)**:
+  Uses Google AI Studio's ultra-fast OpenAI-compatible endpoint.
+  ```env
+  LLM_PROVIDER=gemini
+  GEMINI_API_KEY=AIzaSy...YourActualGeminiKey
+  GEMINI_MODEL_NAME=gemini-1.5-flash
+  ```
+
+Once configured and the server is restarted, the **System Health Monitor** tab in the web UI will automatically detect the active AI engine, display it on the dashboard (e.g. `AI Inference (GEMINI)`), and query it for live script generation and failed run diagnoses!
+
+---
+
+### 📅 5. Enable Automated Scheduling (Apache Airflow)
+If you enable **Automated Scheduling** on any Validation Pipeline in the UI, the backend will dynamically write, update, or delete Python DAG files directly inside `airflow/dags/`.
+
+To orchestrate and monitor these periodic pipelines:
+1. Open your terminal in the project root:
+   ```bash
+   cd /mnt/d/AI-Agent/etl_agent_saas
+   ```
+2. Spin up the complete containerized Airflow scheduler stack:
+   ```bash
+   docker-compose up --build -d
+   ```
+3. Open your browser and navigate to the **Airflow console**:
+   * **URL**: [http://localhost:8080](http://localhost:8080)
+   * **Username**: `admin`
+   * **Password**: `admin`
+
+---
+
+### 🧪 6. Database Seeding & Verification
+If your UI has empty tables and you want to instantly light up the dashboard, telemetry graphs, and dynamic data lineage paths:
+* Run the backend integration test script to automatically create test SQLite schemas and register validation runs:
+  ```bash
+  cd /mnt/d/AI-Agent/etl_agent_saas/backend
+  python test_phase4.py
+  ```
+* **Or** simply visit the force-seed endpoint directly in your web browser:
+  **`http://localhost:8000/force-seed`**
+
+---
+
+
+## 📂 Monorepo Project Structure
+*   `backend/app/core/`: Application settings and security configurations.
+*   `backend/app/database/`: SQLAlchemy models and session handling.
+*   `backend/app/schemas/`: Pydantic data validation models (DTOs).
+*   `backend/app/api/v1/`: REST API and WebSocket route endpoints.
+*   `backend/app/agents/`: CrewAI Test Generation & Failure diagnostics specialist agents definition.
+*   `backend/app/services/`: Dynamic database connection testing, schema extractors, and pandas value-comparison validator engine.
+*   `frontend/src/components/`: Telemetric Dashboard, dynamic PipelineWizard, 3-column AI Chat Playground, DataConnections registries, and UserManagement dashboards.
+*   `frontend/src/services/api.ts`: API service client routing all simulated/live backend payloads.
+*   `airflow/dags/`: Daily orchestrations DAG template parsing jobs and calling AI failure reports.

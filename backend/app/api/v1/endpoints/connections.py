@@ -1,0 +1,477 @@
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.orm import Session
+from typing import List
+import time
+from collections import defaultdict
+import threading
+
+from app.database.session import get_db
+from app.database import models
+from app.schemas import core as schemas
+from app.api import deps
+
+router = APIRouter()
+
+# ---------------------------------------------------------------------------
+# Introspection rate limiter (kept local — 30 req/min per IP for schema calls)
+# ---------------------------------------------------------------------------
+_rate_limit_store: dict = defaultdict(list)
+_rate_limit_lock = threading.Lock()
+
+
+def rate_limit_introspection(request: Request):
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    window, max_requests = 60.0, 30
+
+    with _rate_limit_lock:
+        _rate_limit_store[client_ip] = [t for t in _rate_limit_store[client_ip] if now - t < window]
+        if len(_rate_limit_store[client_ip]) >= max_requests:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many metadata introspection requests. Rate limit is 30 requests per minute.",
+            )
+        _rate_limit_store[client_ip].append(now)
+
+
+# ---------------------------------------------------------------------------
+# Connection CRUD
+# ---------------------------------------------------------------------------
+
+@router.post("/", response_model=schemas.DataConnectionResponse)
+def create_connection(
+    conn: schemas.DataConnectionCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    deps.require_tenant_access(conn.tenant_id, current_user)
+    db_conn = models.DataConnection(**conn.model_dump())
+    db.add(db_conn)
+    db.commit()
+    db.refresh(db_conn)
+    return db_conn
+
+
+@router.post("/import", response_model=List[schemas.DataConnectionResponse])
+def import_connections(
+    conns: List[schemas.DataConnectionCreate],
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    created = []
+    try:
+        for conn in conns:
+            deps.require_tenant_access(conn.tenant_id, current_user)
+            db_conn = models.DataConnection(**conn.model_dump())
+            db.add(db_conn)
+            created.append(db_conn)
+        db.commit()
+        for c in created:
+            db.refresh(c)
+        return created
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=f"Bulk import failed: {str(e)}")
+
+
+@router.get("/tenant/{tenant_id}", response_model=schemas.PaginatedResponse[schemas.DataConnectionResponse])
+def get_tenant_connections(
+    tenant_id: int,
+    skip: int = 0,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    deps.require_tenant_access(tenant_id, current_user)
+    base = db.query(models.DataConnection).filter(
+        models.DataConnection.tenant_id == tenant_id,
+        models.DataConnection.is_deleted == False,
+    )
+    return {"total": base.count(), "items": base.offset(skip).limit(limit).all()}
+
+
+@router.get("/trash/tenant/{tenant_id}", response_model=schemas.PaginatedResponse[schemas.DataConnectionResponse])
+def get_trash_connections(
+    tenant_id: int,
+    skip: int = 0,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    deps.require_tenant_access(tenant_id, current_user)
+    base = db.query(models.DataConnection).filter(
+        models.DataConnection.tenant_id == tenant_id,
+        models.DataConnection.is_deleted == True,
+    )
+    return {"total": base.count(), "items": base.offset(skip).limit(limit).all()}
+
+
+@router.put("/{connection_id}", response_model=schemas.DataConnectionResponse)
+def update_connection(
+    connection_id: int,
+    conn_update: schemas.DataConnectionUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    db_conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not db_conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(db_conn.tenant_id, current_user)
+
+    update_data = conn_update.model_dump(exclude_unset=True)
+    if "connection_details" in update_data and db_conn.connection_details:
+        merged = dict(db_conn.connection_details)
+        merged.update(update_data.pop("connection_details"))
+        db_conn.connection_details = merged
+
+    for key, value in update_data.items():
+        setattr(db_conn, key, value)
+
+    db.commit()
+    db.refresh(db_conn)
+    return db_conn
+
+
+@router.delete("/{connection_id}")
+def delete_connection(
+    connection_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+
+    referenced = db.query(models.Pipeline).filter(
+        models.Pipeline.is_deleted == False,
+        (models.Pipeline.source_conn_id == connection_id) |
+        (models.Pipeline.target_conn_id == connection_id),
+    ).first()
+    if referenced:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot delete connection: referenced by active pipeline '{referenced.name}'",
+        )
+
+    conn.is_deleted = True
+    db.commit()
+    return {"detail": "Connection soft-deleted successfully"}
+
+
+@router.post("/{connection_id}/restore", response_model=schemas.DataConnectionResponse)
+def restore_connection(
+    connection_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+    conn.is_deleted = False
+    db.commit()
+    db.refresh(conn)
+    return conn
+
+
+@router.delete("/{connection_id}/hard")
+def hard_delete_connection(
+    connection_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+
+    referenced = db.query(models.Pipeline).filter(
+        models.Pipeline.is_deleted == False,
+        (models.Pipeline.source_conn_id == connection_id) |
+        (models.Pipeline.target_conn_id == connection_id),
+    ).first()
+    if referenced:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot permanently delete connection: referenced by active pipeline '{referenced.name}'",
+        )
+
+    db.delete(conn)
+    db.commit()
+    return {"detail": "Connection permanently deleted"}
+
+
+# ---------------------------------------------------------------------------
+# Connection testing
+# ---------------------------------------------------------------------------
+
+@router.post("/test/{connection_id}")
+def test_saved_connection(
+    connection_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+
+    from app.services.connection_tester import test_database_connection
+    result = test_database_connection(conn.db_type, conn.connection_details)
+    if result["status"] == "error":
+        raise HTTPException(status_code=400, detail=result["message"])
+    return result
+
+
+@router.post("/test/{connection_id}/query")
+def run_connection_test_query(
+    connection_id: int,
+    req: schemas.QueryRunnerRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+
+    sql = req.query.strip()
+    tokens = [t for t in sql.lower().split() if t]
+    if not tokens or tokens[0] not in ("select", "with"):
+        raise HTTPException(status_code=400, detail="Only read-only SELECT or WITH queries are permitted.")
+
+    from app.services.schema_extractor import ssh_tunnel_context, get_sqlalchemy_url
+    from sqlalchemy import create_engine, text
+    from datetime import datetime
+
+    start = time.time()
+    try:
+        with ssh_tunnel_context(conn.db_type, conn.connection_details) as local_port:
+            url = get_sqlalchemy_url(conn.db_type, conn.connection_details, local_port)
+            if not url:
+                raise HTTPException(status_code=400, detail=f"Unsupported db type: {conn.db_type}")
+            engine = create_engine(url)
+            with engine.connect() as connection:
+                result = connection.execute(text(sql))
+                columns = list(result.keys())
+                rows = []
+                for row in result:
+                    if len(rows) >= 10:
+                        break
+                    rows.append({
+                        col: str(val) if isinstance(val, (datetime, bytes)) else val
+                        for col, val in zip(columns, row)
+                    })
+        return {"status": "success", "columns": columns, "rows": rows, "execution_time_ms": int((time.time() - start) * 1000)}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Query failed: {str(e)}")
+
+
+# ---------------------------------------------------------------------------
+# Schema / table introspection (rate-limited)
+# ---------------------------------------------------------------------------
+
+@router.get("/{connection_id}/schemas")
+def get_connection_schemas(
+    connection_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+    _rl=Depends(rate_limit_introspection),
+):
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+    from app.services.schema_extractor import fetch_schemas
+    try:
+        return fetch_schemas(conn.db_type, conn.connection_details)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/{connection_id}/tables")
+def get_connection_tables(
+    connection_id: int,
+    schema: str = None,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+    _rl=Depends(rate_limit_introspection),
+):
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+    from app.services.schema_extractor import fetch_tables
+    try:
+        return fetch_tables(conn.db_type, conn.connection_details, schema=schema)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/{connection_id}/tables/{table_name}/columns")
+def get_table_columns(
+    connection_id: int,
+    table_name: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+    _rl=Depends(rate_limit_introspection),
+):
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+    from app.services.schema_extractor import fetch_columns
+    try:
+        return fetch_columns(conn.db_type, conn.connection_details, table_name)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+# ---------------------------------------------------------------------------
+# #105 — Column profiling
+# ---------------------------------------------------------------------------
+
+@router.get("/{connection_id}/tables/{table_name}/columns/{column_name}/profile")
+def get_column_profile(
+    connection_id: int,
+    table_name: str,
+    column_name: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+    _rl=Depends(rate_limit_introspection),
+):
+    """Return min/max/avg/null%/distinct for a single column via a live SQL profile query."""
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+
+    from app.services.schema_extractor import ssh_tunnel_context, get_sqlalchemy_url
+    from sqlalchemy import create_engine, text as sa_text, inspect
+
+    try:
+        with ssh_tunnel_context(conn.db_type, conn.connection_details) as local_port:
+            url = get_sqlalchemy_url(conn.db_type, conn.connection_details, local_port)
+            if not url:
+                raise HTTPException(status_code=400, detail=f"Unsupported db_type: {conn.db_type}")
+
+            eng = create_engine(url)
+            insp = inspect(eng)
+
+            col_meta = next(
+                (c for c in insp.get_columns(table_name) if c["name"].lower() == column_name.lower()),
+                None,
+            )
+            data_type = str(col_meta["type"]) if col_meta else "UNKNOWN"
+            is_numeric = any(t in data_type.upper() for t in ("INT", "FLOAT", "DECIMAL", "NUMERIC", "DOUBLE", "REAL", "MONEY"))
+
+            profile_sql = f"""
+                SELECT
+                    COUNT(*) AS row_count,
+                    COUNT("{column_name}") AS non_null_count,
+                    COUNT(DISTINCT "{column_name}") AS distinct_count
+                    {', MIN("' + column_name + '") AS min_value, MAX("' + column_name + '") AS max_value, AVG(CAST("' + column_name + '" AS FLOAT)) AS avg_value' if is_numeric else ''}
+                FROM "{table_name}"
+            """
+
+            with eng.connect() as connection:
+                row = connection.execute(sa_text(profile_sql.strip())).fetchone()
+
+            row_count = int(row[0]) if row else 0
+            non_null_count = int(row[1]) if row else 0
+            distinct_count = int(row[2]) if row else 0
+            null_count = row_count - non_null_count
+            null_pct = round(null_count / row_count * 100, 1) if row_count else 0.0
+
+            result = {
+                "column": column_name,
+                "table": table_name,
+                "data_type": data_type,
+                "row_count": row_count,
+                "null_count": null_count,
+                "null_pct": null_pct,
+                "distinct_count": distinct_count,
+                "min_value": str(row[3]) if is_numeric and row else None,
+                "max_value": str(row[4]) if is_numeric and row else None,
+                "avg_value": str(round(float(row[5]), 4)) if is_numeric and row and row[5] is not None else None,
+                "top_values": None,
+            }
+
+            if not is_numeric:
+                top_sql = f'SELECT "{column_name}" AS value, COUNT(*) AS cnt FROM "{table_name}" GROUP BY "{column_name}" ORDER BY cnt DESC LIMIT 10'
+                with eng.connect() as connection:
+                    top_rows = connection.execute(sa_text(top_sql)).fetchall()
+                result["top_values"] = [{"value": str(r[0]), "count": int(r[1])} for r in top_rows]
+
+            return result
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Column profile failed: {str(e)}")
+
+
+# ---------------------------------------------------------------------------
+# #108 — dbt model discovery
+# ---------------------------------------------------------------------------
+
+@router.get("/{connection_id}/dbt-models")
+def get_dbt_models(
+    connection_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+    _rl=Depends(rate_limit_introspection),
+):
+    """List tables/views from a dbt-linked connection, grouped by schema (layer)."""
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+
+    from app.services.schema_extractor import ssh_tunnel_context, get_sqlalchemy_url
+    from sqlalchemy import create_engine, inspect
+
+    try:
+        with ssh_tunnel_context(conn.db_type, conn.connection_details) as local_port:
+            url = get_sqlalchemy_url(conn.db_type, conn.connection_details, local_port)
+            if not url:
+                raise HTTPException(status_code=400, detail=f"Unsupported db_type: {conn.db_type}")
+
+            eng = create_engine(url)
+            insp = inspect(eng)
+            schemas = insp.get_schema_names()
+
+            models_list = []
+            dbt_schemas = [s for s in schemas if s not in ("information_schema", "pg_catalog", "sys")]
+            for schema in dbt_schemas[:8]:
+                try:
+                    tables = insp.get_table_names(schema=schema)
+                    views = insp.get_view_names(schema=schema)
+                    for name in (tables + views):
+                        try:
+                            cols = insp.get_columns(name, schema=schema)
+                            models_list.append({
+                                "name": name,
+                                "schema": schema,
+                                "description": f"{'View' if name in views else 'Table'} in {schema} schema",
+                                "tags": [schema],
+                                "row_estimate": None,
+                                "columns": [c["name"] for c in cols],
+                            })
+                        except Exception:
+                            continue
+                except Exception:
+                    continue
+
+            return models_list
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"dbt model discovery failed: {str(e)}")

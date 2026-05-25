@@ -1,0 +1,159 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+from typing import List, Optional
+from app.database.session import get_db
+from app.database import models
+from app.schemas import core as schemas
+from app.api import deps
+from app.core import security
+from pydantic import BaseModel
+
+router = APIRouter()
+
+# Schema for user update
+class UserUpdate(BaseModel):
+    email: Optional[str] = None
+    role: Optional[str] = None
+    is_active: Optional[bool] = None
+    password: Optional[str] = None
+
+def verify_admin_privilege(current_user: models.User = Depends(deps.get_current_active_user)):
+    """
+    Assert that the current user has superadmin or tenant_admin privileges.
+    """
+    if current_user.role not in [models.RoleEnum.SUPERADMIN, models.RoleEnum.TENANT_ADMIN]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Operation not permitted. Only administrative roles can access this."
+        )
+    return current_user
+
+@router.get("/me", response_model=schemas.UserResponse)
+def get_user_me(current_user: models.User = Depends(deps.get_current_active_user)):
+    """
+    Retrieve the current logged-in user profile info.
+    """
+    return current_user
+
+@router.get("/", response_model=List[schemas.UserResponse])
+def list_users(
+    skip: int = 0,
+    limit: int = 100,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(verify_admin_privilege)
+):
+    """
+    Retrieve all users supporting pagination. Admin only.
+    For Tenant Admins, we isolate to their own tenant_id.
+    """
+    if current_user.role == models.RoleEnum.SUPERADMIN:
+        return db.query(models.User).offset(skip).limit(limit).all()
+    else:
+        return db.query(models.User).filter(
+            models.User.tenant_id == current_user.tenant_id
+        ).offset(skip).limit(limit).all()
+
+@router.post("/", response_model=schemas.UserResponse, status_code=status.HTTP_201_CREATED)
+def create_user(
+    user_in: schemas.UserCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(verify_admin_privilege)
+):
+    """
+    Provision a new user account. Admin only.
+    """
+    # Enforce tenant isolation for tenant_admins
+    tenant_id = user_in.tenant_id
+    if current_user.role != models.RoleEnum.SUPERADMIN:
+        tenant_id = current_user.tenant_id
+
+    # Check duplicate email
+    existing_user = db.query(models.User).filter(models.User.email == user_in.email).first()
+    if existing_user:
+        raise HTTPException(
+            status_code=400,
+            detail="A user with this email address already exists."
+        )
+
+    # Resolve RoleEnum value
+    try:
+        db_role = models.RoleEnum(user_in.role.lower())
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid role. Choices are: {[r.value for r in models.RoleEnum]}"
+        )
+
+    db_user = models.User(
+        email=user_in.email,
+        hashed_password=security.get_password_hash(user_in.password),
+        role=db_role,
+        is_active=user_in.is_active,
+        tenant_id=tenant_id
+    )
+    db.add(db_user)
+    db.commit()
+    db.refresh(db_user)
+    return db_user
+
+@router.put("/{user_id}", response_model=schemas.UserResponse)
+def update_user(
+    user_id: int,
+    user_in: UserUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(verify_admin_privilege)
+):
+    """
+    Modify an existing user's credentials or status. Admin only.
+    """
+    db_user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User account not found.")
+
+    # Enforce tenant boundary unless superadmin
+    if current_user.role != models.RoleEnum.SUPERADMIN and db_user.tenant_id != current_user.tenant_id:
+        raise HTTPException(status_code=403, detail="Not authorized to edit users outside your tenant.")
+
+    if user_in.email is not None:
+        # Check duplicate
+        dup = db.query(models.User).filter(models.User.email == user_in.email, models.User.id != user_id).first()
+        if dup:
+            raise HTTPException(status_code=400, detail="This email is already registered to another account.")
+        db_user.email = user_in.email
+
+    if user_in.role is not None:
+        try:
+            db_user.role = models.RoleEnum(user_in.role.lower())
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid role string.")
+
+    if user_in.is_active is not None:
+        db_user.is_active = user_in.is_active
+
+    if user_in.password is not None and user_in.password.strip() != "":
+        db_user.hashed_password = security.get_password_hash(user_in.password)
+
+    db.commit()
+    db.refresh(db_user)
+    return db_user
+
+@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(verify_admin_privilege)
+):
+    """
+    Delete a user account. Admin only.
+    """
+    db_user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User account not found.")
+
+    # Enforce tenant boundary unless superadmin
+    if current_user.role != models.RoleEnum.SUPERADMIN and db_user.tenant_id != current_user.tenant_id:
+        raise HTTPException(status_code=403, detail="Not authorized to delete users outside your tenant.")
+
+    db.delete(db_user)
+    db.commit()
+    return None

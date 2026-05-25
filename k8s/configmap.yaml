@@ -1,0 +1,50 @@
+# =============================================================================
+# Aegis ETL SaaS — Kubernetes ConfigMap & Secrets
+# =============================================================================
+
+# ── Application ConfigMap ─────────────────────────────────────────────────────
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aegis-config
+  namespace: aegis
+  labels:
+    app.kubernetes.io/name: aegis-etl
+data:
+  PROJECT_NAME: "Aegis ETL AI Platform"
+  API_V1_STR: "/api/v1"
+  OLLAMA_API_URL: "http://ollama-service.aegis.svc.cluster.local:11434"
+  DATABASE_NAME: "etl_saas_db"
+  DATABASE_USER: "postgres_user"
+  DATABASE_HOST: "postgres-service.aegis.svc.cluster.local"
+  DATABASE_PORT: "5432"
+  LOG_LEVEL: "info"
+  # Airflow env vars
+  AIRFLOW__CORE__EXECUTOR: "LocalExecutor"
+  AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+
+---
+# ── Secrets (Base64 encoded values) ──────────────────────────────────────────
+# To generate your own values:
+#   echo -n "your_value" | base64
+#   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" | base64
+# =============================================================================
+apiVersion: v1
+kind: Secret
+metadata:
+  name: aegis-secrets
+  namespace: aegis
+  labels:
+    app.kubernetes.io/name: aegis-etl
+type: Opaque
+data:
+  # postgres_pass (base64)
+  DATABASE_PASSWORD: cG9zdGdyZXNfcGFzcw==
+  # dev-secret-key-change-in-prod-abc123xyz (base64)
+  JWT_SECRET: ZGV2LXNlY3JldC1rZXktY2hhbmdlLWluLXByb2QtYWJjMTIzeHl6
+  # postgresql+psycopg2://postgres_user:postgres_pass@postgres-service:5432/airflow_db (base64)
+  AIRFLOW_DB_CONN: cG9zdGdyZXNxbCtwc3ljb3BnMjovL3Bvc3RncmVzX3VzZXI6cG9zdGdyZXNfcGFzc0Bwb3N0Z3Jlcy1zZXJ2aWNlLmFlZ2lzLnN2Yy5jbHVzdGVyLmxvY2FsOjU0MzIvYWlyZmxvd19kYg==
+  # Fernet key (base64-encoded)
+  AIRFLOW_FERNET_KEY: Wm1EZmNURjdfNjBHcnJZMTY3enNpUGQ2N3BFdnMwYUdPdjJvYXNPTTFQZz0=
+  # admin (base64)
+  AIRFLOW_ADMIN_PASSWORD: YWRtaW4=

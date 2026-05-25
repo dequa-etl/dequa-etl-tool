@@ -1,0 +1,252 @@
+# Workaround for passlib + bcrypt >= 4.1.0 compatibility issue
+try:
+    import bcrypt
+    if not hasattr(bcrypt, "__about__"):
+        class About:
+            __version__ = getattr(bcrypt, "__version__", "4.0.0")
+        bcrypt.__about__ = About()
+except ImportError:
+    pass
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from app.core.config import settings
+from app.core.logging_config import setup_logging
+from app.core.middleware import RequestIDMiddleware, RateLimitMiddleware
+from app.api.router import api_router
+from app.database.session import engine
+from app.database import models
+
+# Boot structured JSON logging before anything else emits log lines
+setup_logging()
+
+# Auto-create tables for local dev. New deployments should run: alembic upgrade head
+models.Base.metadata.create_all(bind=engine)
+
+# Self-healing schema patches for databases that predate Alembic migrations.
+# These are idempotent; failures are swallowed silently.
+from sqlalchemy import text
+try:
+    with engine.connect() as conn:
+        _patches = [
+            ("notification_channels", [
+                ("max_retries", "INTEGER DEFAULT 3"),
+                ("retry_delay_ms", "INTEGER DEFAULT 5000"),
+                ("payload_template", "TEXT"),
+                ("digest_mode", "VARCHAR DEFAULT 'instant'"),
+                ("digest_buffer", "JSON"),
+                ("last_digest_sent_at", "DATETIME"),
+                ("rate_limit_max", "INTEGER"),
+                ("rate_limit_window_hours", "INTEGER"),
+                ("rate_limit_tracker", "JSON"),
+            ]),
+            ("pipelines", [
+                ("validation_rules", "JSON"),
+                ("alert_threshold_percent", "FLOAT DEFAULT 0.0"),
+                ("parent_pipeline_id", "INTEGER"),
+                ("is_deleted", "BOOLEAN DEFAULT 0"),
+            ]),
+            ("validation_jobs", [
+                ("mismatch_samples", "JSON"),
+            ]),
+            ("data_connections", [
+                ("is_deleted", "BOOLEAN DEFAULT 0"),
+            ]),
+            # Auth & Security columns added in session 5
+            ("users", [
+                ("last_login_at", "DATETIME"),
+                ("failed_login_attempts", "INTEGER DEFAULT 0"),
+                ("locked_until", "DATETIME"),
+                ("password_reset_token_hash", "VARCHAR"),
+                ("password_reset_expires_at", "DATETIME"),
+                ("totp_secret", "VARCHAR"),
+                ("totp_enabled", "BOOLEAN DEFAULT 0"),
+            ]),
+            # #104 Scheduled Reports table
+            ("scheduled_reports", []),  # create_all handles new tables; patch is a no-op guard
+        ]
+        for table, cols in _patches:
+            for col_name, col_type in cols:
+                try:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_type}"))
+                    conn.commit()
+                except Exception:
+                    pass
+except Exception:
+    pass
+
+app = FastAPI(
+    title=settings.PROJECT_NAME,
+    description="SaaS Backend for the ETL Validation AI Agent",
+    version="1.0.0",
+    openapi_url=f"{settings.API_V1_STR}/openapi.json",
+)
+
+# Middleware stack (outermost → innermost, i.e. first added = last to execute on request)
+app.add_middleware(RateLimitMiddleware, max_requests=200, window_seconds=60.0)
+app.add_middleware(RequestIDMiddleware)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Lock down to the frontend URL in production
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(api_router, prefix=settings.API_V1_STR)
+
+# ---------------------------------------------------------------------------
+# Database seeding helpers
+# ---------------------------------------------------------------------------
+from app.database.session import SessionLocal
+from app.core import security
+
+
+def seed_db():
+    db = SessionLocal()
+    try:
+        tenant = db.query(models.Tenant).first()
+        if not tenant:
+            tenant = models.Tenant(
+                name="Aegis Enterprise",
+                branding_config={"primary_color": "#6366f1"},
+                subscription_tier="enterprise",
+            )
+            db.add(tenant)
+            db.commit()
+            db.refresh(tenant)
+
+        if db.query(models.User).count() == 0:
+            for email, password, role in [
+                ("super@aegis.com", "super_password", models.RoleEnum.SUPERADMIN),
+                ("admin@aegis.com", "admin_password", models.RoleEnum.TENANT_ADMIN),
+                ("engineer@aegis.com", "engineer_password", models.RoleEnum.DATA_ENGINEER),
+                ("viewer@aegis.com", "viewer_password", models.RoleEnum.VIEWER),
+            ]:
+                db.add(models.User(
+                    email=email,
+                    hashed_password=security.get_password_hash(password),
+                    role=role,
+                    is_active=True,
+                    tenant_id=tenant.id,
+                ))
+            db.commit()
+
+        if db.query(models.DataConnection).count() == 0:
+            for conn in [
+                models.DataConnection(name="SQLite Bronze Source", db_type="sqlite",
+                    connection_details={"host": "localhost", "database": "etl_saas.db"}, tenant_id=tenant.id),
+                models.DataConnection(name="SQLite Gold Target", db_type="sqlite",
+                    connection_details={"host": "localhost", "database": "etl_saas.db"}, tenant_id=tenant.id),
+                models.DataConnection(name="Oracle Ingestion ERP", db_type="oracle",
+                    connection_details={"host": "oracle-db.internal", "username": "admin", "service_name": "ORCL"}, tenant_id=tenant.id),
+                models.DataConnection(name="Snowflake Marketing Lake", db_type="snowflake",
+                    connection_details={"host": "snowflake.com", "username": "sales_eng"}, tenant_id=tenant.id),
+            ]:
+                db.add(conn)
+            db.commit()
+            print("Database seeded with default tenant, users, and connections.")
+    except Exception as e:
+        print(f"Error seeding DB: {e}")
+        import traceback; traceback.print_exc()
+        db.rollback()
+    finally:
+        db.close()
+
+
+@app.on_event("startup")
+def on_startup():
+    seed_db()
+    db = SessionLocal()
+    try:
+        users = db.query(models.User).all()
+        print("=" * 40)
+        print(f"USERS IN DATABASE ({len(users)})")
+        for u in users:
+            print(f"  {u.email} | {u.role} | active={u.is_active}")
+        print("=" * 40)
+    finally:
+        db.close()
+
+
+@app.on_event("shutdown")
+def on_shutdown():
+    from app.core.task_queue import shutdown as drain_jobs
+    drain_jobs(wait=True)
+
+
+# ---------------------------------------------------------------------------
+# Utility / debug endpoints
+# ---------------------------------------------------------------------------
+
+@app.get("/health", tags=["System"])
+def health_check():
+    return {"status": "ok", "message": "ETL AI Agent SaaS API is up and running!"}
+
+
+@app.get("/debug-db", tags=["System"])
+def debug_db():
+    db = SessionLocal()
+    try:
+        users = [
+            {"id": u.id, "email": u.email,
+             "role": u.role.value if hasattr(u.role, "value") else str(u.role),
+             "is_active": u.is_active, "hashed_password": u.hashed_password}
+            for u in db.query(models.User).all()
+        ]
+        tenants = [{"id": t.id, "name": t.name} for t in db.query(models.Tenant).all()]
+        return {"users": users, "tenants": tenants, "user_count": len(users)}
+    except Exception as e:
+        return {"error": str(e)}
+    finally:
+        db.close()
+
+
+@app.get("/force-seed", tags=["System"])
+def force_seed_endpoint():
+    db = SessionLocal()
+    try:
+        db.query(models.ValidationResult).delete()
+        db.query(models.ValidationJob).delete()
+        db.query(models.Pipeline).delete()
+        db.query(models.DataConnection).delete()
+        db.query(models.User).delete()
+        db.commit()
+
+        tenant = db.query(models.Tenant).first()
+        if not tenant:
+            tenant = models.Tenant(name="Aegis Enterprise",
+                branding_config={"primary_color": "#6366f1"}, subscription_tier="enterprise")
+            db.add(tenant)
+            db.commit()
+            db.refresh(tenant)
+
+        for email, password, role in [
+            ("super@aegis.com", "super_password", models.RoleEnum.SUPERADMIN),
+            ("admin@aegis.com", "admin_password", models.RoleEnum.TENANT_ADMIN),
+            ("engineer@aegis.com", "engineer_password", models.RoleEnum.DATA_ENGINEER),
+            ("viewer@aegis.com", "viewer_password", models.RoleEnum.VIEWER),
+        ]:
+            db.add(models.User(email=email, hashed_password=security.get_password_hash(password),
+                role=role, is_active=True, tenant_id=tenant.id))
+        db.commit()
+
+        for conn in [
+            models.DataConnection(name="SQLite Bronze Source", db_type="sqlite",
+                connection_details={"host": "localhost", "database": "etl_saas.db"}, tenant_id=tenant.id),
+            models.DataConnection(name="SQLite Gold Target", db_type="sqlite",
+                connection_details={"host": "localhost", "database": "etl_saas.db"}, tenant_id=tenant.id),
+            models.DataConnection(name="Oracle Ingestion ERP", db_type="oracle",
+                connection_details={"host": "oracle-db.internal", "username": "admin", "service_name": "ORCL"}, tenant_id=tenant.id),
+            models.DataConnection(name="Snowflake Marketing Lake", db_type="snowflake",
+                connection_details={"host": "snowflake.com", "username": "sales_eng"}, tenant_id=tenant.id),
+        ]:
+            db.add(conn)
+        db.commit()
+
+        return {"status": "success", "message": "Database forcefully re-seeded."}
+    except Exception as e:
+        db.rollback()
+        return {"status": "error", "message": str(e)}
+    finally:
+        db.close()

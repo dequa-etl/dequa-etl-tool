@@ -1,0 +1,11 @@
+# =============================================================================
+# Aegis ETL SaaS — Kubernetes Namespace
+# Isolates all Aegis workloads from the default namespace
+# =============================================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aegis
+  labels:
+    app.kubernetes.io/name: aegis-etl
+    app.kubernetes.io/managed-by: kubectl

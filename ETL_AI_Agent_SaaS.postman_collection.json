@@ -1,0 +1,183 @@
+{
+	"info": {
+		"name": "ETL AI Agent SaaS API",
+		"description": "Postman collection for testing the ETL AI Agent SaaS API endpoints.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "System",
+			"item": [
+				{
+					"name": "Health Check",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/health",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"health"
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Data Connections",
+			"item": [
+				{
+					"name": "Create Connection (Oracle)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Production Oracle DB\",\n  \"db_type\": \"oracle\",\n  \"connection_details\": {\n    \"host\": \"oracle.production.internal\",\n    \"port\": 1521,\n    \"service_name\": \"ORCL\",\n    \"username\": \"etl_admin\",\n    \"password\": \"super_secure_password\"\n  },\n  \"tenant_id\": 1\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/v1/connections/",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"connections",
+								""
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Create Connection (SFTP)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Vendor Ingestion SFTP\",\n  \"db_type\": \"sftp\",\n  \"connection_details\": {\n    \"host\": \"sftp.vendor.com\",\n    \"port\": 22,\n    \"username\": \"vendor_client_1\",\n    \"ssh_key_secret_id\": \"vault:sftp-key-123\",\n    \"base_path\": \"/outbound/daily/\"\n  },\n  \"tenant_id\": 1\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/v1/connections/",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"connections",
+								""
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Create Connection (PostgreSQL)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Gold Layer Postgres\",\n  \"db_type\": \"postgresql\",\n  \"connection_details\": {\n    \"host\": \"db.production.internal\",\n    \"port\": 5432,\n    \"database\": \"gold_dw\",\n    \"username\": \"admin\",\n    \"password\": \"secure_pg_pass\"\n  },\n  \"tenant_id\": 1\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/v1/connections/",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"connections",
+								""
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Create Connection (MSSQL)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Bronze Layer MSSQL\",\n  \"db_type\": \"mssql\",\n  \"connection_details\": {\n    \"host\": \"sqlserver.corp.local\",\n    \"port\": 1433,\n    \"database\": \"SalesDB\",\n    \"username\": \"sa\",\n    \"password\": \"sa_password123\",\n    \"driver\": \"ODBC Driver 17 for SQL Server\"\n  },\n  \"tenant_id\": 1\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/v1/connections/",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"connections",
+								""
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Tenant Connections",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/connections/tenant/1",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"connections",
+								"tenant",
+								"1"
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://127.0.0.1:8000"
+		}
+	]
+}
