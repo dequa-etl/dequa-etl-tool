@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Bell, Plus, Trash2, Loader2, Play, AlertTriangle, Check, ShieldCheck, ToggleLeft, ToggleRight, CheckCircle, Eye, EyeOff, Inbox, Edit3, RefreshCw, Code2, ArrowLeft, ArrowRight, LayoutGrid, List } from 'lucide-react';
+import { Bell, Plus, Trash2, Loader2, Play, AlertTriangle, Check, ShieldCheck, ToggleLeft, ToggleRight, CheckCircle, Eye, EyeOff, Inbox, Edit3, RefreshCw, Code2, ArrowLeft, ArrowRight, LayoutGrid, List, Copy, Search } from 'lucide-react';
 import { apiService } from '../services/api';
 
 interface NotificationChannel {
@@ -43,6 +43,13 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [editingChannel, setEditingChannel] = useState<NotificationChannel | null>(null);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  const handleCopy = (id: number, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1500);
+  };
 
   // Pipeline filter state
   const [pipelines, setPipelines] = useState<{ id: number; name: string }[]>([]);
@@ -88,7 +95,8 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
   const [filterStatus, setFilterStatus] = useState<'all' | 'unread' | 'read'>('all');
   const [filterSeverity, setFilterSeverity] = useState<'all' | 'error' | 'warning' | 'info'>('all');
   const [feedPage, setFeedPage] = useState(1);
-  const [feedViewMode, setFeedViewMode] = useState<'card' | 'table'>('card');
+  const [feedViewMode, setFeedViewMode] = useState<'card' | 'table'>('table');
+  const [searchTerm, setSearchTerm] = useState('');
 
   const loadChannels = async () => {
     setLoading(true);
@@ -255,11 +263,17 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
       ? true
       : feed.severity === filterSeverity;
 
-    return matchesStatus && matchesSeverity;
+    const matchesSearch = searchTerm.trim() === ''
+      ? true
+      : (feed.pipeline_name && feed.pipeline_name.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (feed.message && feed.message.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (feed.job_id && String(feed.job_id).includes(searchTerm));
+
+    return matchesStatus && matchesSeverity && matchesSearch;
   });
 
   // Reset to page 1 whenever filters change
-  useEffect(() => { setFeedPage(1); }, [filterStatus, filterSeverity, feeds]);
+  useEffect(() => { setFeedPage(1); }, [filterStatus, filterSeverity, feeds, searchTerm]);
 
   const FEEDS_PER_PAGE = 10;
   const totalFeedPages = Math.ceil(filteredFeeds.length / FEEDS_PER_PAGE);
@@ -890,360 +904,471 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
           </div>
         </div>
       )}
-
-      {/* 3. Title Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-white font-sans tracking-tight">Alerts & Webhooks</h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Configure Slack, Microsoft Teams, PagerDuty, OpsGenie or Email integrations to receive instant telemetry and root cause diagnostics when validation pipelines fail.
-          </p>
+      {/* 3. Redesigned Page Hero / Header */}
+      <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-r from-indigo-950/20 via-brand-dark/40 to-indigo-950/15 p-6 md:p-8 shadow-2xl">
+        <div className="absolute top-0 right-0 w-80 h-80 bg-indigo-500/5 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20 animate-pulse" />
+        <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 text-[10px] font-bold uppercase tracking-wider">
+              <Bell size={12} className="animate-bounce text-indigo-400" /> System Telemetry
+            </div>
+            <h1 className="text-2xl md:text-3xl font-extrabold text-white font-sans tracking-tight glow-text-indigo">
+              Alerts & Webhooks
+            </h1>
+            <p className="text-xs text-slate-400 max-w-2xl leading-relaxed">
+              Configure Slack, Microsoft Teams, PagerDuty, OpsGenie or Email integrations to receive instant telemetry and root cause diagnostics when validation pipelines fail.
+            </p>
+          </div>
+          {!isViewer && (
+            <button
+              type="button"
+              onClick={() => { resetModal(); setIsModalOpen(true); }}
+              className="group relative flex items-center gap-2 px-5 py-3 text-xs rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-bold uppercase tracking-wider transition-all shadow-lg hover:shadow-indigo-500/30 glow-indigo shrink-0 overflow-hidden"
+            >
+              <Plus size={14} className="group-hover:rotate-90 transition-transform duration-300" />
+              <span>Register Webhook</span>
+              <div className="absolute inset-0 rounded-xl bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity" />
+            </button>
+          )}
         </div>
-        {!isViewer && (
-          <button
-            type="button"
-            onClick={() => { resetModal(); setIsModalOpen(true); }}
-            className="flex items-center gap-2 px-4 py-2.5 text-xs rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-semibold transition-all shadow-lg shadow-indigo-500/20"
-          >
-            <Plus size={15} />
-            Register Webhook
-          </button>
-        )}
       </div>
 
       {/* Toasts / Alerts message block */}
       {error && (
-        <div className="p-3.5 rounded-xl bg-brand-rose/10 border border-brand-rose/20 text-brand-rose text-xs font-medium animate-fade-in flex items-center gap-2">
-          <AlertTriangle size={14} className="shrink-0" />
+        <div className="p-3.5 rounded-2xl bg-brand-rose/10 border border-brand-rose/20 text-brand-rose text-xs font-semibold animate-fade-in flex items-center gap-2.5 glow-rose">
+          <AlertTriangle size={15} className="shrink-0 text-brand-rose" />
           <span>{error}</span>
         </div>
       )}
 
       {successMsg && (
-        <div className="p-3.5 rounded-xl bg-brand-emerald/10 border border-brand-emerald/20 text-brand-emerald text-xs font-medium animate-fade-in flex items-center gap-2">
-          <Check size={14} className="shrink-0" />
+        <div className="p-3.5 rounded-2xl bg-brand-emerald/10 border border-brand-emerald/20 text-brand-emerald text-xs font-semibold animate-fade-in flex items-center gap-2.5 glow-emerald">
+          <Check size={15} className="shrink-0 text-brand-emerald" />
           <span>{successMsg}</span>
         </div>
       )}
 
-      {/* 4. Active Connections Grid */}
-      <div className="space-y-4">
-        <div>
-          <h3 className="text-sm font-bold text-white uppercase tracking-wider">Configured Integration Channels</h3>
-          <p className="text-[10px] text-slate-400 mt-0.5">Integrations connected to validation job triggers</p>
-        </div>
-
-        {loading && channels.length === 0 ? (
-          <div className="glass-panel p-12 rounded-3xl text-center text-slate-500 flex flex-col items-center justify-center space-y-3 bg-brand-dark/20 border border-white/5">
-            <Loader2 size={30} className="animate-spin text-indigo-400" />
-            <p className="text-xs italic">Syncing active alerts integrations...</p>
+      {/* 4. Top Grid Section - Split Column Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        
+        {/* Left Column: Configured Integration Channels (8/12 span) */}
+        <div className="lg:col-span-8 space-y-4">
+          <div className="flex items-center justify-between pb-1">
+            <div>
+              <h3 className="text-xs font-extrabold text-white uppercase tracking-widest flex items-center gap-2">
+                <LayoutGrid size={13} className="text-indigo-400" />
+                Active Integrations
+              </h3>
+              <p className="text-[10px] text-slate-500">Connected validation job messaging channels</p>
+            </div>
+            <span className="text-[9px] font-mono font-extrabold text-slate-400 bg-white/5 px-2.5 py-1 rounded-lg border border-white/5">
+              Total: {channels.length}
+            </span>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {channels.map(channel => (
-              <div
-                key={channel.id}
-                className={`glass-panel p-5 rounded-3xl border border-white/10 shadow-xl relative overflow-hidden flex flex-col justify-between transition-all duration-300 ${
-                  channel.is_active ? "bg-brand-dark/30" : "opacity-60 bg-white/[0.01]"
-                }`}
-              >
-                <div className="absolute top-0 right-0 w-24 h-24 bg-white/5 rounded-full blur-xl pointer-events-none" />
 
-                <div>
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      {channel.channel_type === 'slack' && <SlackLogo />}
-                      {channel.channel_type === 'teams' && <TeamsLogo />}
-                      {channel.channel_type === 'email' && <EmailLogo />}
-                      {channel.channel_type === 'pagerduty' && <PagerDutyLogo />}
-                      {channel.channel_type === 'opsgenie' && <OpsGenieLogo />}
-                      <div>
-                        <h4 className="text-sm font-bold text-white truncate max-w-40" title={channel.name}>{channel.name}</h4>
-                        <span className="text-[9px] uppercase tracking-wider font-mono text-slate-500 block mt-0.5">
-                          {channel.channel_type} integration
+          {loading && channels.length === 0 ? (
+            <div className="glass-panel p-16 rounded-3xl text-center text-slate-500 flex flex-col items-center justify-center space-y-3 bg-brand-dark/20 border border-white/5">
+              <Loader2 size={32} className="animate-spin text-indigo-400" />
+              <p className="text-xs italic">Syncing active alerts integrations...</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {channels.map(channel => (
+                <div
+                  key={channel.id}
+                  className={`glass-panel p-5 rounded-3xl border border-white/10 shadow-xl relative overflow-hidden flex flex-col justify-between transition-all duration-300 glass-panel-hover ${
+                    channel.is_active ? "bg-brand-dark/30" : "opacity-60 bg-white/[0.01]"
+                  }`}
+                >
+                  <div className="absolute top-0 right-0 w-24 h-24 bg-white/5 rounded-full blur-xl pointer-events-none" />
+
+                  <div>
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`p-2 rounded-2xl bg-white/5 border border-white/5 shadow-inner shrink-0 ${
+                          channel.channel_type === 'slack' ? 'bg-rose-500/10 text-rose-400' :
+                          channel.channel_type === 'teams' ? 'bg-indigo-500/10 text-indigo-400' :
+                          channel.channel_type === 'email' ? 'bg-indigo-500/10 text-indigo-400' :
+                          channel.channel_type === 'pagerduty' ? 'bg-emerald-500/10 text-emerald-400' :
+                          'bg-sky-500/10 text-sky-400'
+                        }`}>
+                          {channel.channel_type === 'slack' && <SlackLogo className="w-8 h-8" />}
+                          {channel.channel_type === 'teams' && <TeamsLogo className="w-8 h-8" />}
+                          {channel.channel_type === 'email' && <EmailLogo className="w-8 h-8" />}
+                          {channel.channel_type === 'pagerduty' && <PagerDutyLogo className="w-8 h-8" />}
+                          {channel.channel_type === 'opsgenie' && <OpsGenieLogo className="w-8 h-8" />}
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="text-sm font-bold text-white truncate max-w-[140px] sm:max-w-[180px]" title={channel.name}>
+                            {channel.name}
+                          </h4>
+                          <span className="text-[9px] uppercase tracking-wider font-mono text-slate-500 block mt-0.5">
+                            {channel.channel_type} integration
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className={`px-2 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wider ${
+                          channel.is_active
+                            ? 'bg-brand-emerald/10 text-brand-emerald border border-brand-emerald/20 glow-emerald'
+                            : 'bg-white/5 text-slate-500 border border-white/5'
+                        }`}>
+                          {channel.is_active ? 'Active' : 'Suspended'}
                         </span>
+
+                        {!isViewer && (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleEditClick(channel)}
+                              title="Edit Channel"
+                              className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-all border border-white/5 hover:border-slate-500"
+                              disabled={actionLoadingId === channel.id}
+                            >
+                              <Edit3 size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeletingId(channel.id)}
+                              title="Disconnect Integration"
+                              className="p-1.5 rounded-lg bg-white/5 hover:bg-brand-rose/10 text-slate-400 hover:text-brand-rose transition-all shrink-0 border border-white/5 hover:border-brand-rose/20"
+                              disabled={actionLoadingId === channel.id}
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className={`px-2 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wider ${
-                        channel.is_active
-                          ? 'bg-brand-emerald/10 text-brand-emerald border border-brand-emerald/20'
-                          : 'bg-white/5 text-slate-500 border border-white/5'
-                      }`}>
-                        {channel.is_active ? 'Active' : 'Suspended'}
+                    <div className="mt-4">
+                      <span className="text-[9px] uppercase tracking-wider text-slate-500 font-bold block">
+                        {channel.channel_type === 'email'
+                          ? 'Recipients Address'
+                          : channel.channel_type === 'pagerduty'
+                            ? 'PagerDuty Routing Key'
+                            : channel.channel_type === 'opsgenie'
+                              ? 'OpsGenie Integration Secret'
+                              : 'Webhook Endpoint'}
                       </span>
+                      <div className="flex items-center gap-2 bg-white/5 rounded-xl px-3 py-2 mt-1.5 border border-white/5 hover:border-white/10 transition-colors">
+                        <span className="text-xs text-slate-300 truncate font-mono flex-1 select-all" title={channel.destination}>
+                          {channel.destination}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(channel.id, channel.destination)}
+                          className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/5 transition-colors shrink-0"
+                          title="Copy to Clipboard"
+                        >
+                          {copiedId === channel.id ? <Check size={12} className="text-brand-emerald" /> : <Copy size={12} />}
+                        </button>
+                      </div>
+                    </div>
 
-                      {!isViewer && (
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleEditClick(channel)}
-                            title="Edit Channel"
-                            className="p-1.5 rounded bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-all"
-                            disabled={actionLoadingId === channel.id}
-                          >
-                            <Edit3 size={11} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeletingId(channel.id)}
-                            title="Disconnect Integration"
-                            className="p-1.5 rounded bg-white/5 hover:bg-brand-rose/10 text-slate-400 hover:text-brand-rose transition-all shrink-0"
-                            disabled={actionLoadingId === channel.id}
-                          >
-                            <Trash2 size={11} />
-                          </button>
+                    <div className="flex items-center gap-2 mt-3">
+                      {channel.last_ping_at ? (
+                        <span className={`text-[9px] font-mono flex items-center gap-1.5 ${
+                          channel.last_ping_status === 'success' ? 'text-brand-emerald' : 'text-brand-rose'
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${
+                            channel.last_ping_status === 'success' ? 'bg-brand-emerald animate-pulse' : 'bg-brand-rose'
+                          }`} />
+                          Last tested: {getRelativeTimeString(channel.last_ping_at)}
+                        </span>
+                      ) : (
+                        <span className="text-[9px] text-slate-600 italic flex items-center gap-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-slate-700" />
+                          Never tested
+                        </span>
+                      )}
+                      
+                      {channel.notify_on_severities && channel.notify_on_severities.length < 3 && (
+                        <div className="flex gap-1 ml-auto">
+                          {channel.notify_on_severities.map(s => (
+                            <span key={s} className={`px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider ${
+                              s === 'error' ? 'bg-brand-rose/10 text-brand-rose' : s === 'warning' ? 'bg-amber-500/10 text-amber-400' : 'bg-indigo-500/10 text-indigo-400'
+                            }`}>{s}</span>
+                          ))}
                         </div>
                       )}
                     </div>
+
+                    <div className="flex gap-1.5 flex-wrap mt-2.5">
+                      {channel.channel_type !== 'email' && channel.max_retries !== undefined && channel.max_retries !== null && channel.max_retries > 0 && (
+                        <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[8px] font-bold bg-amber-500/5 text-amber-400 border border-amber-500/10">
+                          <RefreshCw size={7} />
+                          {channel.max_retries}x retry
+                        </span>
+                      )}
+                      {channel.channel_type !== 'email' && channel.payload_template && (
+                        <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[8px] font-bold bg-indigo-500/5 text-indigo-400 border border-indigo-500/10">
+                          <Code2 size={7} />
+                          custom payload
+                        </span>
+                      )}
+                      {channel.channel_type === 'email' && channel.digest_mode && channel.digest_mode !== 'instant' && (
+                        <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[8px] font-bold bg-indigo-500/5 text-indigo-400 border border-indigo-500/10">
+                          <Bell size={7} />
+                          {channel.digest_mode} digest
+                        </span>
+                      )}
+                      {channel.rate_limit_max && channel.rate_limit_window_hours && (
+                        <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[8px] font-bold bg-rose-500/5 text-rose-400 border border-rose-500/10">
+                          <ShieldCheck size={7} />
+                          rate limit: {channel.rate_limit_max}/{channel.rate_limit_window_hours}h
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="mt-3.5">
-                    <span className="text-[9px] uppercase tracking-wider text-slate-500 font-bold block">
-                      {channel.channel_type === 'email'
-                        ? 'Recipients Address'
-                        : channel.channel_type === 'pagerduty'
-                          ? 'PagerDuty Routing Key'
-                          : channel.channel_type === 'opsgenie'
-                            ? 'OpsGenie Integration Secret'
-                            : 'Webhook Endpoint'}
-                    </span>
-                    <span className="text-xs text-slate-300 truncate block font-mono bg-white/5 rounded-lg px-2.5 py-1.5 mt-1 border border-white/5" title={channel.destination}>
-                      {channel.destination}
-                    </span>
-                  </div>
-
-                  {/* Last ping status + severity chips */}
-                  <div className="flex items-center gap-2 mt-2">
-                    {channel.last_ping_at ? (
-                      <span className={`text-[9px] font-mono flex items-center gap-1 ${channel.last_ping_status === 'success' ? 'text-brand-emerald' : 'text-brand-rose'}`}>
-                        {channel.last_ping_status === 'success' ? <Check size={9} /> : <AlertTriangle size={9} />}
-                        Last tested: {getRelativeTimeString(channel.last_ping_at)}
-                      </span>
-                    ) : (
-                      <span className="text-[9px] text-slate-600 italic">Never tested</span>
-                    )}
-                    {/* Severity chips — only shown when not all severities are active */}
-                    {channel.notify_on_severities && channel.notify_on_severities.length < 3 && (
-                      <div className="flex gap-1 ml-auto">
-                        {channel.notify_on_severities.map(s => (
-                          <span key={s} className={`px-1.5 py-0.5 rounded text-[8px] font-bold uppercase ${
-                            s === 'error' ? 'bg-brand-rose/10 text-brand-rose' : s === 'warning' ? 'bg-amber-500/10 text-amber-400' : 'bg-indigo-500/10 text-indigo-400'
-                          }`}>{s}</span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Retry / template / digest / rate limit badges */}
-                  <div className="flex gap-1.5 flex-wrap mt-1.5">
-                    {channel.channel_type !== 'email' && channel.max_retries !== undefined && channel.max_retries !== null && channel.max_retries > 0 && (
-                      <span className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[8px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                        <RefreshCw size={7} />
-                        {channel.max_retries}x retry
-                      </span>
-                    )}
-                    {channel.channel_type !== 'email' && channel.payload_template && (
-                      <span className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[8px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                        <Code2 size={7} />
-                        custom payload
-                      </span>
-                    )}
-                    {channel.channel_type === 'email' && channel.digest_mode && channel.digest_mode !== 'instant' && (
-                      <span className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[8px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                        <Bell size={7} />
-                        {channel.digest_mode} digest
-                      </span>
-                    )}
-                    {channel.rate_limit_max && channel.rate_limit_window_hours && (
-                      <span className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[8px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20">
-                        <ShieldCheck size={7} />
-                        rate limit: {channel.rate_limit_max}/{channel.rate_limit_window_hours}h
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between border-t border-white/5 pt-3.5 mt-4">
-                  {/* Test Ping trigger */}
-                  <button
-                    type="button"
-                    onClick={() => handleTestChannel(channel.id)}
-                    disabled={actionLoadingId === channel.id || !channel.is_active}
-                    className={`flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors shrink-0 ${
-                      !channel.is_active
-                        ? 'text-slate-600 cursor-not-allowed'
-                        : 'text-indigo-400 hover:text-indigo-300'
-                    }`}
-                  >
-                    {actionLoadingId === channel.id ? (
-                      <Loader2 size={11} className="animate-spin text-indigo-400" />
-                    ) : (
-                      <Play size={11} fill="currentColor" />
-                    )}
-                    Send Test Ping
-                  </button>
-
-                  {/* Toggle Active Switch */}
-                  {!isViewer && (
+                  <div className="flex items-center justify-between border-t border-white/5 pt-3 mt-4">
                     <button
                       type="button"
-                      onClick={() => handleToggleActive(channel)}
-                      disabled={actionLoadingId === channel.id}
-                      className="flex items-center gap-1 text-[10px] text-slate-400 hover:text-white font-bold transition-all"
+                      onClick={() => handleTestChannel(channel.id)}
+                      disabled={actionLoadingId === channel.id || !channel.is_active}
+                      className={`flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest transition-all py-1.5 px-3 rounded-xl border border-transparent ${
+                        !channel.is_active
+                          ? 'text-slate-600 cursor-not-allowed bg-transparent'
+                          : 'text-indigo-400 bg-indigo-500/5 hover:bg-indigo-500/10 hover:text-indigo-300 border-indigo-500/10 hover:border-indigo-500/20 shadow-sm'
+                      }`}
                     >
-                      {channel.is_active ? (
-                        <>
-                          <ToggleRight size={18} className="text-brand-emerald" />
-                          <span>Active</span>
-                        </>
+                      {actionLoadingId === channel.id ? (
+                        <Loader2 size={11} className="animate-spin text-indigo-400" />
                       ) : (
-                        <>
-                          <ToggleLeft size={18} className="text-slate-600" />
-                          <span>Suspended</span>
-                        </>
+                        <Play size={10} fill="currentColor" />
                       )}
+                      <span>Send Test Ping</span>
                     </button>
-                  )}
-                </div>
-              </div>
-            ))}
 
-            {channels.length === 0 && (
-              <div className="col-span-full glass-panel p-12 rounded-3xl text-center text-slate-500 flex flex-col items-center justify-center space-y-3 bg-brand-dark/20 border border-white/5">
-                <Bell size={36} className="opacity-30" />
-                <p className="text-xs italic">No alerting integrations connected yet.</p>
+                    {!isViewer && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleActive(channel)}
+                        disabled={actionLoadingId === channel.id}
+                        className="group flex items-center gap-2 text-[10px] text-slate-400 hover:text-white font-bold transition-all py-1 px-2 rounded-lg hover:bg-white/5"
+                      >
+                        {channel.is_active ? (
+                          <>
+                            <ToggleRight size={20} className="text-brand-emerald group-hover:scale-110 transition-transform" />
+                            <span>Active</span>
+                          </>
+                        ) : (
+                          <>
+                            <ToggleLeft size={20} className="text-slate-600 group-hover:scale-110 transition-transform" />
+                            <span>Suspended</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {channels.length === 0 && (
+                <div className="col-span-full glass-panel p-16 rounded-3xl text-center text-slate-500 flex flex-col items-center justify-center space-y-3 bg-brand-dark/20 border border-white/5">
+                  <Bell size={36} className="opacity-30 text-indigo-400" />
+                  <p className="text-xs italic">No alerting integrations connected yet.</p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right Column: Global SMTP Configuration (4/12 span) */}
+        <div className="lg:col-span-4 space-y-4">
+          <div className="pb-1">
+            <h3 className="text-xs font-extrabold text-white uppercase tracking-widest flex items-center gap-2">
+              <ShieldCheck size={13} className="text-indigo-400" />
+              SMTP Gateway
+            </h3>
+            <p className="text-[10px] text-slate-500">Core server defaults & fallbacks</p>
+          </div>
+
+          <div className="glass-panel p-5 rounded-3xl border border-white/10 bg-brand-dark/20 shadow-xl relative overflow-hidden flex flex-col justify-between transition-all duration-300">
+            <div className="absolute top-0 right-0 w-20 h-20 bg-indigo-500/5 rounded-full blur-xl pointer-events-none" />
+            
+            {!showSmtpPanel ? (
+              <div className="space-y-4">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 bg-indigo-500/10 rounded-xl text-indigo-400 border border-indigo-500/15 shrink-0 shadow-inner">
+                    <EmailLogo className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-white uppercase tracking-wider">Default Server</h4>
+                    <span className="text-[9px] text-slate-500 font-mono block mt-0.5">
+                      {smtpConfig?.smtp_host ? "Server active" : "Gateway offline"}
+                    </span>
+                  </div>
+                </div>
+
+                {smtpConfig?.smtp_host ? (
+                  <div className="space-y-2 bg-white/5 rounded-2xl p-3.5 border border-white/5 text-[11px]">
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500">Host:</span>
+                      <span className="text-slate-300 font-mono font-bold">{smtpConfig.smtp_host}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500">Port:</span>
+                      <span className="text-slate-300 font-mono">{smtpConfig.smtp_port}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500">TLS Security:</span>
+                      <span className="text-brand-emerald font-mono font-bold">{smtpConfig.smtp_use_tls ? "TLS / STARTTLS" : "None"}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500">From Address:</span>
+                      <span className="text-slate-300 truncate max-w-[140px]" title={smtpConfig.smtp_from_email}>{smtpConfig.smtp_from_email || '—'}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-2xl border border-white/5 bg-white/[0.01] text-center text-slate-500">
+                    <p className="text-[10px] italic">Global SMTP configuration allows fallback alerts via email integration channels.</p>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowSmtpPanel(true)}
+                  className="w-full py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-bold uppercase tracking-wider border border-white/5 hover:border-slate-500 transition-all flex items-center justify-center gap-2"
+                >
+                  <Edit3 size={12} />
+                  Configure Server
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between pb-2 border-b border-white/5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400">Configure SMTP</span>
+                  <button 
+                    type="button" 
+                    onClick={() => setShowSmtpPanel(false)}
+                    className="text-[10px] text-slate-500 hover:text-slate-300 transition-all font-semibold"
+                  >
+                    Collapse
+                  </button>
+                </div>
+
+                {smtpConfig ? (
+                  <div className="space-y-3">
+                    <div>
+                      <label htmlFor="panel-smtp-host" className={labelCls}>SMTP Host</label>
+                      <input
+                        id="panel-smtp-host"
+                        value={smtpConfig.smtp_host || ''}
+                        onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_host: e.target.value }))}
+                        placeholder="smtp.gmail.com"
+                        className={inputCls}
+                      />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="col-span-2">
+                        <label htmlFor="panel-smtp-from" className={labelCls}>From Address</label>
+                        <input
+                          id="panel-smtp-from"
+                          value={smtpConfig.smtp_from_email || ''}
+                          onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_from_email: e.target.value }))}
+                          placeholder="alerts@company.com"
+                          className={inputCls}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="panel-smtp-port" className={labelCls}>Port</label>
+                        <input
+                          id="panel-smtp-port"
+                          type="number"
+                          value={smtpConfig.smtp_port || ''}
+                          onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_port: parseInt(e.target.value) || 587 }))}
+                          placeholder="587"
+                          className={inputCls}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="panel-smtp-username" className={labelCls}>Username</label>
+                      <input
+                        id="panel-smtp-username"
+                        value={smtpConfig.smtp_username || ''}
+                        onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_username: e.target.value }))}
+                        placeholder="user@gmail.com"
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="panel-smtp-password" className={labelCls}>
+                        Password{' '}
+                        {smtpConfig.has_password && (
+                          <span className="text-brand-emerald text-[9px] normal-case tracking-normal font-normal">&#9679; active</span>
+                        )}
+                      </label>
+                      <div className="relative">
+                        <input
+                          id="panel-smtp-password"
+                          type={showSmtpPassword ? 'text' : 'password'}
+                          value={smtpPassword}
+                          onChange={e => setSmtpPassword(e.target.value)}
+                          placeholder={smtpConfig.has_password ? "••••••••••" : "Enter password"}
+                          className={`${inputCls} pr-8`}
+                        />
+                        <button
+                          type="button"
+                          aria-label={showSmtpPassword ? 'Hide password' : 'Show password'}
+                          onClick={() => setShowSmtpPassword(p => !p)}
+                          className="absolute right-2.5 top-3 text-slate-400 hover:text-slate-200 transition-colors"
+                        >
+                          {showSmtpPassword ? <EyeOff size={13} /> : <Eye size={13} />}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 pt-1 pb-2">
+                      <input
+                        id="panel-smtp-tls"
+                        type="checkbox"
+                        checked={!!smtpConfig.smtp_use_tls}
+                        onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_use_tls: e.target.checked }))}
+                        className="rounded"
+                      />
+                      <label htmlFor="panel-smtp-tls" className="text-xs text-slate-300 cursor-pointer select-none">Use TLS / STARTTLS</label>
+                    </div>
+                    
+                    <div className="flex gap-2 pt-2 border-t border-white/5">
+                      <button
+                        type="button"
+                        onClick={() => setShowSmtpPanel(false)}
+                        className="flex-1 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold transition-all"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveSmtpConfig}
+                        disabled={smtpConfigSaving}
+                        className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-semibold transition-all shadow-md shadow-indigo-500/20 disabled:opacity-50"
+                      >
+                        {smtpConfigSaving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                        Save Config
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-4 text-center"><Loader2 className="animate-spin text-indigo-400 inline" /></div>
+                )}
               </div>
             )}
           </div>
-        )}
-      </div>
-
-      {/* 5. Global SMTP Configuration Panel */}
-      <div className="space-y-3 border-t border-white/5 pt-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <ShieldCheck size={15} className="text-indigo-400" />
-              Global SMTP Configuration
-            </h3>
-            <p className="text-[10px] text-slate-400 mt-0.5">Fallback mail server used when no channel-specific SMTP is configured</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowSmtpPanel(p => !p)}
-            className="text-[10px] text-indigo-400 hover:text-indigo-300 font-bold underline transition-all"
-          >
-            {showSmtpPanel ? 'Hide' : 'Configure'}
-          </button>
         </div>
-
-        {showSmtpPanel && smtpConfig && (
-          <div className="glass-panel p-5 rounded-2xl border border-white/5 bg-brand-dark/20 space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="panel-smtp-host" className={labelCls}>SMTP Host</label>
-                <input
-                  id="panel-smtp-host"
-                  value={smtpConfig.smtp_host || ''}
-                  onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_host: e.target.value }))}
-                  placeholder="smtp.gmail.com"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label htmlFor="panel-smtp-port" className={labelCls}>SMTP Port</label>
-                <input
-                  id="panel-smtp-port"
-                  type="number"
-                  value={smtpConfig.smtp_port || ''}
-                  onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_port: parseInt(e.target.value) || 587 }))}
-                  placeholder="587"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label htmlFor="panel-smtp-username" className={labelCls}>SMTP Username</label>
-                <input
-                  id="panel-smtp-username"
-                  value={smtpConfig.smtp_username || ''}
-                  onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_username: e.target.value }))}
-                  placeholder="user@gmail.com"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label htmlFor="panel-smtp-password" className={labelCls}>
-                  SMTP Password{' '}
-                  {smtpConfig.has_password && (
-                    <span className="text-brand-emerald text-[9px] normal-case tracking-normal font-normal">&#9679; configured</span>
-                  )}
-                </label>
-                <div className="relative">
-                  <input
-                    id="panel-smtp-password"
-                    type={showSmtpPassword ? 'text' : 'password'}
-                    value={smtpPassword}
-                    onChange={e => setSmtpPassword(e.target.value)}
-                    placeholder={smtpConfig.has_password ? "••••••••••" : "Enter password"}
-                    className={`${inputCls} pr-8`}
-                  />
-                  <button
-                    type="button"
-                    aria-label={showSmtpPassword ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowSmtpPassword(p => !p)}
-                    className="absolute right-2 top-2.5 text-slate-400 hover:text-slate-200 transition-colors"
-                  >
-                    {showSmtpPassword ? <EyeOff size={13} /> : <Eye size={13} />}
-                  </button>
-                </div>
-              </div>
-              <div>
-                <label htmlFor="panel-smtp-from" className={labelCls}>From Email Address</label>
-                <input
-                  id="panel-smtp-from"
-                  value={smtpConfig.smtp_from_email || ''}
-                  onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_from_email: e.target.value }))}
-                  placeholder="alerts@yourcompany.com"
-                  className={inputCls}
-                />
-              </div>
-              <div className="flex items-center gap-2 self-end pb-3">
-                <input
-                  id="panel-smtp-tls"
-                  type="checkbox"
-                  checked={!!smtpConfig.smtp_use_tls}
-                  onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_use_tls: e.target.checked }))}
-                  className="rounded"
-                />
-                <label htmlFor="panel-smtp-tls" className="text-xs text-slate-300">Use TLS / STARTTLS</label>
-              </div>
-            </div>
-            <div className="flex justify-end border-t border-white/5 pt-3">
-              <button
-                type="button"
-                onClick={handleSaveSmtpConfig}
-                disabled={smtpConfigSaving}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-semibold transition-all shadow-md shadow-indigo-500/20 disabled:opacity-50"
-              >
-                {smtpConfigSaving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
-                Save SMTP Config
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* 6. Active Alert Feeds Logs & Timeline */}
+      {/* 5. Bottom Section: Active Alert Feeds Logs & Timeline */}
       <div className="space-y-4 pt-6 border-t border-white/5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <Inbox size={15} className="text-indigo-400" />
-              Active Alert Feeds History
+            <h3 className="text-xs font-extrabold text-white uppercase tracking-widest flex items-center gap-2">
+              <Inbox size={14} className="text-indigo-400" />
+              Active Feed Log
             </h3>
-            <p className="text-[10px] text-slate-400 mt-0.5">Real-time audit log of all system checks and anomalies triggered by validation runs</p>
+            <p className="text-[10px] text-slate-500 mt-0.5">Real-time audit log of all system checks and anomalies triggered by validation runs</p>
           </div>
 
           <div className="flex items-center gap-3 self-end sm:self-auto">
@@ -1251,7 +1376,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
               <button
                 type="button"
                 onClick={handleMarkAllRead}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 hover:text-indigo-300 border border-indigo-500/20 transition-all"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 hover:text-indigo-300 border border-indigo-500/20 transition-all shadow-sm"
               >
                 <CheckCircle size={12} />
                 Mark all as read
@@ -1261,15 +1386,17 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
         </div>
 
         {/* Filters Panel */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-brand-dark/40 border border-white/5 rounded-2xl p-3">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-4 bg-brand-dark/40 border border-white/5 rounded-2xl p-4 shadow-inner">
+          <div className="flex flex-wrap items-center gap-3.5">
             {/* Status Filter */}
-            <div className="flex items-center gap-1.5 bg-white/5 rounded-xl p-1 border border-white/5">
+            <div className="flex items-center gap-1 bg-white/5 rounded-xl p-1 border border-white/5 shadow-inner">
               <button
                 type="button"
                 onClick={() => setFilterStatus('all')}
-                className={`px-3 py-1 rounded-lg text-[10px] font-bold uppercase transition-all ${
-                  filterStatus === 'all' ? 'bg-indigo-500 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'
+                className={`px-3.5 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all ${
+                  filterStatus === 'all' 
+                    ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/20' 
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
                 }`}
               >
                 All
@@ -1277,20 +1404,24 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
               <button
                 type="button"
                 onClick={() => setFilterStatus('unread')}
-                className={`px-3 py-1 rounded-lg text-[10px] font-bold uppercase transition-all relative ${
-                  filterStatus === 'unread' ? 'bg-indigo-500 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'
+                className={`px-3.5 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all relative ${
+                  filterStatus === 'unread' 
+                    ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/20' 
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
                 }`}
               >
                 Unread
                 {feeds.some(f => !f.is_read) && (
-                  <span className="absolute -top-1 -right-1 w-2 h-2 bg-rose-500 rounded-full animate-pulse" />
+                  <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-rose-500 rounded-full animate-pulse" />
                 )}
               </button>
               <button
                 type="button"
                 onClick={() => setFilterStatus('read')}
-                className={`px-3 py-1 rounded-lg text-[10px] font-bold uppercase transition-all ${
-                  filterStatus === 'read' ? 'bg-indigo-500 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'
+                className={`px-3.5 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all ${
+                  filterStatus === 'read' 
+                    ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/20' 
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
                 }`}
               >
                 Read
@@ -1298,12 +1429,14 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
             </div>
 
             {/* Severity Filter */}
-            <div className="flex items-center gap-1 bg-white/5 rounded-xl p-1 border border-white/5">
+            <div className="flex items-center gap-1 bg-white/5 rounded-xl p-1 border border-white/5 shadow-inner">
               <button
                 type="button"
                 onClick={() => setFilterSeverity('all')}
-                className={`px-2.5 py-1 rounded-lg text-[9px] font-bold uppercase transition-all ${
-                  filterSeverity === 'all' ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-slate-200'
+                className={`px-3 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all ${
+                  filterSeverity === 'all' 
+                    ? 'bg-white/10 text-white border border-white/10 shadow-sm' 
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
                 }`}
               >
                 All Severity
@@ -1311,8 +1444,10 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
               <button
                 type="button"
                 onClick={() => setFilterSeverity('error')}
-                className={`px-2.5 py-1 rounded-lg text-[9px] font-bold uppercase transition-all ${
-                  filterSeverity === 'error' ? 'bg-brand-rose/20 text-brand-rose border border-brand-rose/30' : 'text-slate-400 hover:text-slate-200'
+                className={`px-3 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all ${
+                  filterSeverity === 'error' 
+                    ? 'bg-brand-rose/15 text-brand-rose border border-brand-rose/25 glow-rose shadow-sm' 
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
                 }`}
               >
                 Errors
@@ -1320,8 +1455,10 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
               <button
                 type="button"
                 onClick={() => setFilterSeverity('warning')}
-                className={`px-2.5 py-1 rounded-lg text-[9px] font-bold uppercase transition-all ${
-                  filterSeverity === 'warning' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'text-slate-400 hover:text-slate-200'
+                className={`px-3 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all ${
+                  filterSeverity === 'warning' 
+                    ? 'bg-amber-500/15 text-amber-400 border border-amber-500/25 shadow-sm' 
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
                 }`}
               >
                 Warnings
@@ -1329,16 +1466,30 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
               <button
                 type="button"
                 onClick={() => setFilterSeverity('info')}
-                className={`px-2.5 py-1 rounded-lg text-[9px] font-bold uppercase transition-all ${
-                  filterSeverity === 'info' ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30' : 'text-slate-400 hover:text-slate-200'
+                className={`px-3 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all ${
+                  filterSeverity === 'info' 
+                    ? 'bg-indigo-500/15 text-indigo-400 border border-indigo-500/25 glow-indigo shadow-sm' 
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
                 }`}
               >
                 Info
               </button>
             </div>
+
+            {/* Search Input inline */}
+            <div className="relative w-full sm:w-60 shrink-0">
+              <Search size={12} className="absolute left-3 text-slate-500 pointer-events-none top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Filter logs by pipeline, message..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full bg-white/5 border border-white/10 focus:border-indigo-500 focus:bg-indigo-500/5 rounded-xl pl-8.5 pr-3 py-1.5 text-[10px] text-white placeholder-slate-500 focus:outline-none transition-all"
+              />
+            </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <div className="text-[10px] text-slate-500 font-mono">
               Showing {filteredFeeds.length} of {feeds.length} events
               {filteredFeeds.length > 10 && <span className="ml-2 text-slate-600">(page {feedPage} of {Math.ceil(filteredFeeds.length / 10)})</span>}
@@ -1359,8 +1510,8 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
 
         {/* Alert Cards Stack */}
         {feedsLoading && feeds.length === 0 ? (
-          <div className="glass-panel p-12 rounded-3xl text-center text-slate-500 flex flex-col items-center justify-center space-y-3 bg-brand-dark/20 border border-white/5">
-            <Loader2 size={30} className="animate-spin text-indigo-400" />
+          <div className="glass-panel p-16 rounded-3xl text-center text-slate-500 flex flex-col items-center justify-center space-y-3 bg-brand-dark/20 border border-white/5">
+            <Loader2 size={32} className="animate-spin text-indigo-400" />
             <p className="text-xs italic">Loading alert feed history...</p>
           </div>
         ) : feedViewMode === 'card' ? (
@@ -1368,22 +1519,20 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
             {pagedFeeds.map(feed => (
               <div
                 key={feed.id}
-                className={`group glass-panel p-4 rounded-2xl border transition-all duration-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative overflow-hidden ${
+                className={`group glass-panel p-4.5 rounded-2xl border transition-all duration-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative overflow-hidden glass-panel-hover ${
                   feed.is_read
                     ? 'border-white/5 bg-brand-dark/10 opacity-75'
                     : 'border-white/10 bg-brand-dark/30 hover:border-white/20 shadow-lg'
                 }`}
               >
-                {/* Visual Unread Highlight bar */}
-                {!feed.is_read && (
-                  <div className={`absolute left-0 top-0 bottom-0 w-1 ${
-                    feed.severity === 'error' ? 'bg-brand-rose' : feed.severity === 'warning' ? 'bg-amber-500' : 'bg-indigo-500'
-                  }`} />
-                )}
+                {/* Visual Accent bar indicating severity */}
+                <div className={`absolute left-0 top-0 bottom-0 w-1 transition-all group-hover:w-1.5 ${
+                  feed.severity === 'error' ? 'bg-brand-rose' : feed.severity === 'warning' ? 'bg-amber-500' : 'bg-indigo-500'
+                }`} />
 
-                <div className="flex items-start gap-3.5 flex-1 min-w-0">
+                <div className="flex items-start gap-4 flex-1 min-w-0 pl-1.5">
                   {/* Channel icon badge */}
-                  <div className="p-2 bg-white/5 border border-white/5 rounded-xl shrink-0">
+                  <div className="p-2.5 bg-white/5 border border-white/5 rounded-xl shrink-0 shadow-inner group-hover:scale-105 transition-transform">
                     {feed.channel_type === 'slack' && <SlackLogo className="w-5 h-5" />}
                     {feed.channel_type === 'teams' && <TeamsLogo className="w-5 h-5" />}
                     {feed.channel_type === 'email' && <EmailLogo className="w-5 h-5" />}
@@ -1393,7 +1542,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
 
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                      <span className={`text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full border shadow-sm ${
                         feed.severity === 'error'
                           ? 'bg-brand-rose/10 text-brand-rose border-brand-rose/20'
                           : feed.severity === 'warning'
@@ -1403,43 +1552,42 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                         {feed.severity}
                       </span>
                       {feed.pipeline_name && (
-                        <span className="text-[10px] font-bold text-slate-300 truncate max-w-[200px]" title={feed.pipeline_name}>
+                        <span className="text-[10px] font-bold text-slate-200 truncate max-w-[200px]" title={feed.pipeline_name}>
                           {feed.pipeline_name}
                         </span>
                       )}
                       {feed.job_id && (
-                        <span className="text-[9px] font-mono text-slate-500">
+                        <span className="text-[9px] font-mono text-slate-500 bg-white/5 px-1.5 py-0.5 rounded border border-white/5">
                           Job #{feed.job_id}
                         </span>
                       )}
-                      <span className="text-[9px] text-slate-500 font-mono ml-auto sm:ml-0">
+                      <span className="text-[9px] text-slate-500 font-mono ml-auto sm:ml-0 flex items-center gap-1">
+                        <span className="w-1 h-1 rounded-full bg-slate-600" />
                         {getRelativeTimeString(feed.created_at)}
                       </span>
                     </div>
 
-                    <p className="text-xs text-slate-300 mt-1.5 leading-relaxed font-sans pr-4">
+                    <p className="text-xs text-slate-300 mt-2 leading-relaxed font-sans pr-4">
                       {feed.message}
                     </p>
                   </div>
                 </div>
 
                 {/* Actions Block */}
-                <div className="flex items-center gap-2 self-end sm:self-auto border-t border-white/5 sm:border-0 pt-2 sm:pt-0 w-full sm:w-auto justify-end">
-                  {/* Mark Read/Unread toggler */}
+                <div className="flex items-center gap-1.5 self-end sm:self-auto border-t border-white/5 sm:border-0 pt-2.5 sm:pt-0 w-full sm:w-auto justify-end shrink-0">
                   <button
                     type="button"
                     onClick={() => handleToggleFeedRead(feed.id, feed.is_read)}
                     title={feed.is_read ? "Mark as unread" : "Mark as read"}
                     className={`p-2 rounded-xl border transition-all ${
                       feed.is_read
-                        ? 'bg-white/5 border-white/5 text-slate-500 hover:text-slate-300'
+                        ? 'bg-white/5 border-white/5 text-slate-500 hover:text-slate-300 hover:bg-white/10 hover:border-slate-500'
                         : 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400 hover:bg-indigo-500/20 hover:text-indigo-300'
                     }`}
                   >
                     {feed.is_read ? <EyeOff size={13} /> : <Eye size={13} />}
                   </button>
 
-                  {/* Dismiss button */}
                   <button
                     type="button"
                     onClick={() => handleDeleteFeed(feed.id)}
@@ -1453,7 +1601,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
             ))}
 
             {filteredFeeds.length === 0 && (
-              <div className="glass-panel p-16 rounded-3xl text-center text-slate-500 flex flex-col items-center justify-center space-y-3 bg-brand-dark/20 border border-white/5">
+              <div className="glass-panel p-16 rounded-3xl text-center text-slate-500 flex flex-col items-center justify-center space-y-3 bg-brand-dark/20 border border-white/5 shadow-xl">
                 <Bell size={40} className="opacity-30 text-indigo-400" />
                 <h4 className="text-xs font-bold text-white uppercase tracking-wider">All Clear!</h4>
                 <p className="text-[10px] text-slate-500 italic max-w-xs leading-relaxed">No alerts match the active filter criteria. Sleep soundly, your data pipeline is operating as expected.</p>
@@ -1478,40 +1626,48 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
             )}
           </div>
         ) : (
-          <div className="glass-panel rounded-3xl border border-white/10 overflow-hidden bg-brand-dark/40">
+          <div className="glass-panel rounded-3xl border border-white/10 overflow-hidden bg-brand-dark/40 shadow-xl">
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full text-left border-collapse border-spacing-0">
                 <thead>
                   <tr className="border-b border-white/5 text-[9px] uppercase tracking-widest text-slate-500 font-bold bg-white/[0.02]">
-                    <th className="px-5 py-3.5">Severity</th>
-                    <th className="px-5 py-3.5">Pipeline</th>
-                    <th className="px-5 py-3.5">Channel</th>
-                    <th className="px-5 py-3.5">Message</th>
-                    <th className="px-5 py-3.5">Time</th>
-                    <th className="px-5 py-3.5">Status</th>
-                    <th className="px-5 py-3.5 text-right">Actions</th>
+                    <th className="px-6 py-4">Severity</th>
+                    <th className="px-6 py-4">Pipeline</th>
+                    <th className="px-6 py-4">Channel</th>
+                    <th className="px-6 py-4">Message</th>
+                    <th className="px-6 py-4">Time</th>
+                    <th className="px-6 py-4">Status</th>
+                    <th className="px-6 py-4 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5 text-xs">
+                <tbody className="divide-y divide-white/5 text-xs text-slate-300">
                   {pagedFeeds.map(feed => (
-                    <tr key={feed.id} className="hover:bg-white/[0.02] transition-colors">
-                      <td className="px-5 py-3.5">
-                        <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
-                          feed.severity === 'error' ? 'bg-brand-rose/10 text-brand-rose border-brand-rose/20'
+                    <tr key={feed.id} className="hover:bg-white/[0.02] transition-colors group">
+                      <td className="px-6 py-3.5">
+                        <span className={`text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full border shadow-sm ${
+                          feed.severity === 'error' ? 'bg-brand-rose/10 text-brand-rose border-brand-rose/20 shadow-sm'
                           : feed.severity === 'warning' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                           : 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
                         }`}>{feed.severity}</span>
                       </td>
-                      <td className="px-5 py-3.5 text-slate-300 font-bold">{feed.pipeline_name || '—'}</td>
-                      <td className="px-5 py-3.5 text-[10px] text-slate-400 capitalize">{feed.channel_type || '—'}</td>
-                      <td className="px-5 py-3.5 text-[10px] text-slate-400 max-w-xs truncate">{feed.message}</td>
-                      <td className="px-5 py-3.5 text-[10px] font-mono text-slate-500">{new Date(feed.created_at).toLocaleString()}</td>
-                      <td className="px-5 py-3.5">
-                        <span className={`text-[9px] font-bold uppercase ${feed.is_read ? 'text-slate-500' : 'text-indigo-400'}`}>
+                      <td className="px-6 py-3.5 font-bold text-white">
+                        <div className="flex flex-col gap-0.5">
+                          <span>{feed.pipeline_name || '—'}</span>
+                          {feed.job_id && <span className="text-[8px] font-mono text-slate-500 font-normal">Job #{feed.job_id}</span>}
+                        </div>
+                      </td>
+                      <td className="px-6 py-3.5 text-[10px] text-slate-400 capitalize">{feed.channel_type || '—'}</td>
+                      <td className="px-6 py-3.5 text-[10px] text-slate-300 font-sans max-w-xs truncate" title={feed.message}>{feed.message}</td>
+                      <td className="px-6 py-3.5 text-[10px] font-mono text-slate-500">{new Date(feed.created_at).toLocaleString()}</td>
+                      <td className="px-6 py-3.5">
+                        <span className={`inline-flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-wider ${
+                          feed.is_read ? 'text-slate-500' : 'text-indigo-400 font-bold'
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${feed.is_read ? 'bg-slate-700' : 'bg-indigo-400 animate-pulse'}`} />
                           {feed.is_read ? 'Read' : 'Unread'}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td className="px-6 py-3.5">
                         <div className="flex items-center gap-1.5 justify-end">
                           <button type="button" onClick={() => handleToggleFeedRead(feed.id, feed.is_read)}
                             title={feed.is_read ? 'Mark unread' : 'Mark read'}
@@ -1527,13 +1683,13 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                     </tr>
                   ))}
                   {filteredFeeds.length === 0 && (
-                    <tr><td colSpan={7} className="px-5 py-10 text-center text-slate-600 italic text-xs">No alerts match the active filter criteria.</td></tr>
+                    <tr><td colSpan={7} className="px-6 py-12 text-center text-slate-500 italic text-xs">No alerts match the active filter criteria.</td></tr>
                   )}
                 </tbody>
               </table>
             </div>
             {totalFeedPages > 1 && (
-              <div className="flex items-center justify-between px-5 py-3 border-t border-white/5">
+              <div className="flex items-center justify-between px-6 py-4 border-t border-white/5">
                 <button type="button" onClick={() => setFeedPage(p => Math.max(1, p - 1))} disabled={feedPage === 1}
                   className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 transition-all flex items-center gap-1.5">
                   <ArrowLeft size={13} /> Prev

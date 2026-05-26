@@ -204,7 +204,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [viewMode, setViewMode] = useState<'card' | 'table'>('card');
+  const [viewMode, setViewMode] = useState<'card' | 'table'>('table');
   const [modalOpen, setModalOpen] = useState(false);
   const [isEditingId, setIsEditingId] = useState<number | null>(null);
   

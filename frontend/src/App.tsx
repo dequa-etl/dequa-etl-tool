@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { LayoutDashboard, MessageSquare, ShieldCheck, Database, RefreshCw, Users, LogOut, Layers, Sun, Moon, Bell, Activity, GitBranch, AlertTriangle, Search, Menu, X, CalendarClock } from 'lucide-react';
+import { LayoutDashboard, MessageSquare, ShieldCheck, Database, RefreshCw, Users, LogOut, Layers, Sun, Moon, Bell, Activity, GitBranch, AlertTriangle, Search, Menu, X, CalendarClock, ChevronLeft, ChevronRight, FileCheck } from 'lucide-react';
 import { Dashboard } from './components/Dashboard';
 import { AIChatPlayground } from './components/AIChatPlayground';
 import { PipelineWizard } from './components/PipelineWizard';
@@ -13,8 +13,9 @@ import { DataLineage } from './components/DataLineage';
 import { GlobalSearch } from './components/GlobalSearch';
 import { OnboardingWizard } from './components/OnboardingWizard';
 import { ScheduledReports } from './components/ScheduledReports';
+import { ValidationHistory } from './components/ValidationHistory';
 
-type Tab = 'dashboard' | 'playground' | 'pipelines' | 'management' | 'connections' | 'alerts' | 'health' | 'lineage' | 'reports';
+type Tab = 'dashboard' | 'history' | 'playground' | 'pipelines' | 'management' | 'connections' | 'alerts' | 'health' | 'lineage' | 'reports';
 type Environment = 'dev' | 'staging' | 'prod';
 
 const ENV_CONFIG: Record<Environment, { label: string; color: string; dot: string; banner: string }> = {
@@ -25,6 +26,17 @@ const ENV_CONFIG: Record<Environment, { label: string; color: string; dot: strin
 
 const App: React.FC = () => {
   const [globalError, setGlobalError] = useState<string | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    return localStorage.getItem('aegis_sidebar_collapsed') === 'true';
+  });
+
+  const toggleSidebarCollapse = () => {
+    setSidebarCollapsed(prev => {
+      const next = !prev;
+      localStorage.setItem('aegis_sidebar_collapsed', String(next));
+      return next;
+    });
+  };
 
   useEffect(() => {
     const handleError = (e: ErrorEvent) => {
@@ -50,7 +62,14 @@ const App: React.FC = () => {
     const saved = localStorage.getItem('aegis_active_tab');
     return (saved as Tab) || 'dashboard';
   });
-  const [currentUser, setCurrentUser] = useState<any | null>(null);
+  const [currentUser, setCurrentUser] = useState<any | null>(() => {
+    try {
+      const savedUser = localStorage.getItem("aegis_user");
+      return savedUser ? JSON.parse(savedUser) : null;
+    } catch {
+      return null;
+    }
+  });
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     const saved = localStorage.getItem('aegis_theme');
     return (saved === 'light' || saved === 'dark') ? saved : 'dark';
@@ -174,11 +193,13 @@ const App: React.FC = () => {
     { tab: 'reports', icon: CalendarClock, label: 'Scheduled Reports' },
     { tab: 'health', icon: Activity, label: 'System Health' },
     { tab: 'lineage', icon: GitBranch, label: 'Data Lineage' },
+    { tab: 'history', icon: FileCheck, label: 'Validation History' },
     { tab: 'management', icon: Users, label: 'User Management', adminOnly: true },
   ];
 
   const tabBreadcrumbs: Record<Tab, string> = {
     dashboard: 'SYSTEM / OVERVIEW / RECONCILIATION',
+    history: 'SYSTEM / HISTORY / ASSERTION_LOGS',
     playground: 'AI_AGENT / PLAYGROUND / SCRIPTS',
     connections: 'DATABASES / METADATA / CONNECTIONS',
     pipelines: 'PIPELINES / CONFIGURATION / REGISTRY',
@@ -191,8 +212,10 @@ const App: React.FC = () => {
 
   return (
     <div className="h-full w-full text-slate-100 flex relative overflow-hidden font-sans selection:bg-indigo-500/30 selection:text-white">
-      {/* Background Decorative Glowing Blobs */}
-      <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] rounded-full bg-indigo-500/10 blur-[120px] pointer-events-none animate-pulse" style={{ animationDuration: '8s' }} />
+      {/* Background Decorative Fluid Glowing Blobs (Lava Lamp Effect) */}
+      <div className={`absolute top-[-15%] left-[-15%] w-[55%] h-[55%] bg-gradient-to-tr from-indigo-500/12 to-purple-500/4 blur-[100px] pointer-events-none animate-fluid-blob-1 ${theme === 'light' ? 'opacity-40' : 'opacity-100'}`} />
+      <div className={`absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-gradient-to-tr from-emerald-500/8 to-teal-500/2 blur-[120px] pointer-events-none animate-fluid-blob-2 ${theme === 'light' ? 'opacity-35' : 'opacity-100'}`} />
+      <div className={`absolute top-[30%] left-[35%] w-[35%] h-[35%] bg-gradient-to-br from-rose-500/8 to-amber-500/2 blur-[130px] pointer-events-none animate-fluid-blob-3 ${theme === 'light' ? 'opacity-30' : 'opacity-100'}`} />
 
       {/* ── #115 Mobile overlay backdrop ── */}
       {sidebarOpen && (
@@ -205,111 +228,174 @@ const App: React.FC = () => {
       {/* 1. Sidebar Panel */}
       <aside className={`
         fixed md:relative inset-y-0 left-0 z-40
-        w-64 border-r border-white/5 bg-brand-dark/95 backdrop-blur-xl
+        border-r border-white/5 bg-brand-dark/95 backdrop-blur-xl
         flex flex-col justify-between shrink-0
-        transition-transform duration-300 ease-out
+        ${sidebarCollapsed ? 'md:w-20 w-64' : 'w-64'}
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
       `}>
-        <div>
+        {/* Floating Border Toggle Button */}
+        <button
+          onClick={toggleSidebarCollapse}
+          title={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+          className="absolute top-[24px] -right-3 h-6 w-6 rounded-full bg-brand-dark/90 hover:bg-indigo-500 text-slate-400 hover:text-white flex items-center justify-center border border-white/10 hover:border-indigo-500/30 shadow-md backdrop-blur-md active:scale-95 transition-all duration-300 z-50 hover:scale-110 cursor-pointer hidden md:flex animate-fade-in"
+        >
+          <ChevronLeft size={13} className={`transition-transform duration-500 ${sidebarCollapsed ? 'rotate-180' : ''}`} />
+        </button>
+
+        {/* Top Segment: Brand Logo + Scrollable Nav */}
+        <div className="flex flex-col flex-1 min-h-0">
           {/* Logo Brand Header */}
-          <div className="p-6 flex items-center justify-between border-b border-white/5">
+          <div className={`flex items-center justify-between border-b border-white/5 shrink-0 sidebar-padding-transition ${sidebarCollapsed ? 'p-5' : 'py-4 px-5'}`}>
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-indigo-500/15 border border-indigo-500/20 flex items-center justify-center text-indigo-400 glow-indigo">
+              <div className="h-10 w-10 rounded-xl bg-indigo-500/15 border border-indigo-500/20 flex items-center justify-center text-indigo-400 glow-indigo shrink-0">
                 <ShieldCheck size={22} className="glow-text-indigo" />
               </div>
-              <div>
-                <h1 className="font-extrabold text-sm text-white tracking-wider uppercase font-sans">Aegis ETL</h1>
-                <span className="text-[10px] text-indigo-400 font-semibold tracking-widest uppercase">AI SaaS Agent</span>
+              <div className={`sidebar-text-transition ${sidebarCollapsed ? 'sidebar-text-collapsed' : 'sidebar-text-expanded'}`}>
+                <h1 className="font-extrabold text-sm text-white tracking-wider uppercase font-sans leading-none">Aegis ETL</h1>
+                <span className="text-[10px] text-indigo-400 font-semibold tracking-widest uppercase block mt-1">AI SaaS Agent</span>
               </div>
             </div>
             {/* Close button (mobile) */}
-            <button
-              className="md:hidden p-1.5 rounded-lg text-slate-500 hover:text-white hover:bg-white/10 transition-all"
-              onClick={() => setSidebarOpen(false)}
-            >
-              <X size={16} />
-            </button>
+            {!sidebarCollapsed && (
+              <button
+                className="md:hidden p-1.5 rounded-lg text-slate-500 hover:text-white hover:bg-white/10 transition-all animate-fade-in"
+                onClick={() => setSidebarOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            )}
           </div>
 
-          {/* Navigation Links */}
-          <nav className="p-4 space-y-1.5">
+          {/* Navigation Links — Scrollable */}
+          <nav className={`space-y-1 overflow-y-auto flex-1 min-h-0 sidebar-padding-transition ${sidebarCollapsed ? 'p-3' : 'p-4'}`}>
             {navItems.map(({ tab, icon: Icon, label, adminOnly }) => {
               if (adminOnly && !isAdmin) return null;
               return (
                 <button
                   key={tab}
                   onClick={() => handleNavClick(tab)}
-                  className={`w-full flex items-center justify-start text-left gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
+                  title={sidebarCollapsed ? label : undefined}
+                  className={`flex items-center rounded-xl text-xs font-bold sidebar-btn-transition ${
+                    sidebarCollapsed ? 'w-10 h-10 pl-[12px] pr-0 gap-0 mx-auto justify-start' : 'w-full h-10 px-4 gap-3 justify-start'
+                  } ${
                     activeTab === tab
                       ? 'bg-indigo-500/15 text-indigo-400 border border-indigo-500/20 glow-indigo font-extrabold'
                       : 'text-slate-400 hover:text-slate-200 hover:bg-white/5 border border-transparent'
                   }`}
                 >
                   <Icon size={16} className="shrink-0" />
-                  <span className="truncate">{label}</span>
+                  <span className={`sidebar-text-transition truncate ${sidebarCollapsed ? 'sidebar-text-collapsed' : 'sidebar-text-expanded'}`}>
+                    {label}
+                  </span>
                 </button>
               );
             })}
           </nav>
         </div>
 
-        {/* Footer: Environment + Connection Status */}
-        <div className="p-4 border-t border-white/5 bg-brand-deep/30 space-y-3">
+        {/* Footer: Environment + Connection Status — Locked at the bottom */}
+        <div className={`border-t border-white/5 bg-brand-deep/30 shrink-0 sidebar-padding-transition ${
+          sidebarCollapsed ? 'p-3 space-y-2' : 'p-4 space-y-2.5'
+        }`}>
+          {/* ── Environment switcher morph panel ── */}
+          <div className={`relative sidebar-panel-container ${
+            sidebarCollapsed 
+              ? 'h-auto w-10 p-0 bg-transparent border-transparent mx-auto' 
+              : 'h-auto w-full p-3 rounded-xl bg-white/5 border border-white/5'
+          }`}>
+            {/* Collapsed mini view */}
+            <button
+              id="env-switch-collapsed"
+              onClick={() => {
+                const envs: Environment[] = ['dev', 'staging', 'prod'];
+                const nextIndex = (envs.indexOf(environment) + 1) % envs.length;
+                switchEnvironment(envs[nextIndex]);
+              }}
+              title={`Active Environment: ${envCfg.label} (Click to switch)`}
+              className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-10 w-10 rounded-xl bg-white/5 border border-white/5 flex items-center justify-center hover:bg-white/10 transition-all duration-500 select-none ${
+                sidebarCollapsed ? 'opacity-100 pointer-events-auto scale-100' : 'opacity-0 pointer-events-none scale-90'
+              }`}
+            >
+              <span className={`h-2.5 w-2.5 rounded-full ${envCfg.dot} animate-pulse`} />
+            </button>
 
-          {/* ── #109 — Environment switcher ── */}
-          <div className="p-3 rounded-xl bg-white/5 border border-white/5 space-y-2">
-            <span className="text-[9px] uppercase tracking-wider text-slate-500 font-bold block">Environment</span>
-            <div className="flex items-center gap-1">
-              {(['dev', 'staging', 'prod'] as Environment[]).map(env => (
-                <button
-                  key={env}
-                  id={`env-switch-${env}`}
-                  onClick={() => switchEnvironment(env)}
-                  className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${
-                    environment === env
-                      ? `${ENV_CONFIG[env].color} bg-white/10 border border-white/10`
-                      : 'text-slate-600 hover:text-slate-400 border border-transparent'
-                  }`}
-                >
-                  {ENV_CONFIG[env].label}
-                </button>
-              ))}
+            {/* Expanded full view */}
+            <div className={`transition-all duration-500 space-y-2 ${sidebarCollapsed ? 'opacity-0 pointer-events-none scale-95' : 'opacity-100 scale-100'}`}>
+              <span className="text-[9px] uppercase tracking-wider text-slate-500 font-bold block">Environment</span>
+              <div className="flex items-center gap-1">
+                {(['dev', 'staging', 'prod'] as Environment[]).map(env => (
+                  <button
+                    key={env}
+                    id={`env-switch-${env}`}
+                    onClick={() => switchEnvironment(env)}
+                    className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${
+                      environment === env
+                        ? `${ENV_CONFIG[env].color} bg-white/10 border border-white/10`
+                        : 'text-slate-600 hover:text-slate-400 border border-transparent'
+                    }`}
+                  >
+                    {ENV_CONFIG[env].label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          {/* Connection status */}
-          <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-white/5 border border-white/5">
-            <div className="flex items-center gap-2 truncate">
-              <span className={`h-2 w-2 rounded-full shrink-0 ${
-                checkingConnection
-                  ? 'bg-amber-400 animate-ping'
-                  : isSimulated
-                    ? 'bg-amber-500 glow-rose'
-                    : 'bg-emerald-500 glow-emerald'
-              }`} />
-              <div className="truncate">
-                <span className="text-[9px] uppercase tracking-wider block text-slate-500 font-bold">System Status</span>
-                <span className="text-[10px] text-slate-300 font-semibold truncate block">
-                  {checkingConnection ? 'Checking status...' : isSimulated ? 'Simulated Sandbox' : 'FastAPI Connected'}
-                </span>
-              </div>
-            </div>
-
+          {/* ── System Connection Status morph panel ── */}
+          <div className={`relative sidebar-panel-container ${
+            sidebarCollapsed 
+              ? 'h-10 w-10 p-0 bg-transparent border-transparent mx-auto' 
+              : 'h-auto w-full p-3 rounded-xl bg-white/5 border border-white/5'
+          }`}>
+            {/* Collapsed mini view */}
             <button
               onClick={handleRetryConnection}
               disabled={checkingConnection}
-              title="Refresh Connection"
-              className={`p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-all shrink-0 ${checkingConnection ? 'animate-spin' : ''}`}
+              title={checkingConnection ? 'Checking connection...' : isSimulated ? 'Simulated Sandbox (Click to retry)' : 'FastAPI Connected (Click to refresh)'}
+              className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-10 w-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 flex items-center justify-center hover:scale-105 transition-all duration-500 ${
+                sidebarCollapsed ? 'opacity-100 pointer-events-auto scale-100' : 'opacity-0 pointer-events-none scale-90'
+              }`}
             >
-              <RefreshCw size={11} />
+              <RefreshCw size={14} className={checkingConnection ? 'text-amber-400 animate-spin' : isSimulated ? 'text-amber-500' : 'text-emerald-400'} />
+              <span className={`absolute top-1 right-1 h-2 w-2 rounded-full border border-brand-dark ${
+                checkingConnection ? 'bg-amber-400 animate-ping' : isSimulated ? 'bg-amber-500' : 'bg-emerald-500'
+              }`} />
             </button>
+
+            {/* Expanded full view */}
+            <div className={`flex items-center justify-between gap-2 transition-all duration-500 ${
+              sidebarCollapsed ? 'opacity-0 pointer-events-none scale-95' : 'opacity-100 scale-100'
+            }`}>
+              <div className="flex items-center gap-2 truncate">
+                <span className={`h-2 w-2 rounded-full shrink-0 ${
+                  checkingConnection ? 'bg-amber-400 animate-ping' : isSimulated ? 'bg-amber-500 glow-rose' : 'bg-emerald-500 glow-emerald'
+                }`} />
+                <div className="truncate">
+                  <span className="text-[9px] uppercase tracking-wider block text-slate-500 font-bold">System Status</span>
+                  <span className="text-[10px] text-slate-300 font-semibold truncate block">
+                    {checkingConnection ? 'Checking status...' : isSimulated ? 'Simulated Sandbox' : 'FastAPI Connected'}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                onClick={handleRetryConnection}
+                disabled={checkingConnection}
+                title="Refresh Connection"
+                className={`p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-all shrink-0 ${checkingConnection ? 'animate-spin' : ''}`}
+              >
+                <RefreshCw size={11} />
+              </button>
+            </div>
           </div>
 
           {/* Restart tour button */}
           <button
             id="restart-onboarding-tour"
             onClick={() => setShowOnboarding(true)}
-            className="w-full text-[10px] text-slate-600 hover:text-slate-400 transition-colors text-left px-1 py-0.5"
+            className={`w-full text-[10px] text-slate-600 hover:text-slate-400 transition-all text-left px-1 py-0.5 sidebar-text-transition ${
+              sidebarCollapsed ? 'sidebar-text-collapsed' : 'sidebar-text-expanded'
+            }`}
           >
             ✨ Restart Setup Tour
           </button>
@@ -353,7 +439,7 @@ const App: React.FC = () => {
             <button
               onClick={() => setTheme(prev => prev === 'dark' ? 'light' : 'dark')}
               title={theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
-              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white border border-white/5 transition-all active:scale-95 flex items-center justify-center shrink-0"
+              className="theme-toggle-btn p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white border border-white/5 transition-all active:scale-95 flex items-center justify-center shrink-0"
             >
               {theme === 'dark' ? (
                 <Sun size={14} className="text-amber-400" />
@@ -408,8 +494,13 @@ const App: React.FC = () => {
           {activeTab === 'dashboard' && (
             <Dashboard
               onCreatePipelineClick={() => setActiveTab('pipelines')}
+              onViewHistoryClick={() => setActiveTab('history')}
               currentUser={currentUser}
             />
+          )}
+
+          {activeTab === 'history' && (
+            <ValidationHistory currentUser={currentUser} />
           )}
 
           {activeTab === 'connections' && (

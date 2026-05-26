@@ -825,10 +825,10 @@ if __name__ == "__main__":
   };
 
   return (
-    <div className="space-y-6 overflow-hidden flex-1 min-h-0 pr-1">
+    <div className="space-y-6 overflow-hidden flex-1 min-h-0 pr-1 flex flex-col">
       
       {/* 3-Column Layout Workspace */}
-      <div className="grid grid-cols-1 xl:grid-cols-4 gap-6 h-[calc(100vh-11rem)] min-h-[500px]">
+      <div className="grid grid-cols-1 xl:grid-cols-4 gap-6 flex-1 min-h-0">
         
         {/* COLUMN 1: Pipeline Setup Selectors Panel */}
         <div className="xl:col-span-1 glass-panel rounded-3xl border border-white/10 overflow-hidden flex flex-col h-full bg-brand-dark/20 shadow-xl">

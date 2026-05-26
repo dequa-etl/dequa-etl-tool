@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { GitBranch, Search, CheckCircle, XCircle, Clock, Database, ArrowRight, X, Layers, ArrowLeft, ZoomIn, ZoomOut, Maximize2, Download, AlertTriangle, LayoutGrid, List } from 'lucide-react';
+import { GitBranch, Search, CheckCircle, XCircle, Clock, Database, ArrowRight, X, Layers, ArrowLeft, ZoomIn, ZoomOut, Maximize2, Download, AlertTriangle, LayoutGrid, List, Play, Loader2 } from 'lucide-react';
 import { apiService } from '../services/api';
 
 interface Connection {
@@ -327,10 +327,12 @@ function ConnectionDetailModal({ conn, onClose, lineageData }: { conn: Connectio
   );
 }
 
-function ColumnMappingPanel({ node, onClose, onTraceColumn }: {
+function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runningPipelineId }: {
   node: LineageNode;
   onClose: () => void;
   onTraceColumn: (col: string) => void;
+  onRunPipeline: (pipelineId: number) => Promise<void>;
+  runningPipelineId: number | null;
 }) {
   const { pipeline, lastJob } = node;
 
@@ -425,17 +427,41 @@ function ColumnMappingPanel({ node, onClose, onTraceColumn }: {
             </div>
           )}
 
-          {lastJob && (
-            <div className={`p-3 rounded-xl border flex items-center gap-3 ${lastJob.status === 'passed' ? 'bg-emerald-500/5 border-emerald-500/20' : 'bg-rose-500/5 border-rose-500/20'}`}>
-              {lastJob.status === 'passed' ? <CheckCircle size={14} className="text-emerald-400" /> : <XCircle size={14} className="text-rose-400" />}
-              <div>
-                <span className={`text-[10px] font-bold uppercase ${lastJob.status === 'passed' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  Last Run: {lastJob.status.toUpperCase()}
-                </span>
-                  <span className="text-[9px] text-slate-500 block">{new Date(lastJob.started_at).toLocaleString()}</span>
-              </div>
+          <div className="flex items-center justify-between pt-4 border-t border-white/5 mt-4">
+            <div className="flex-1">
+              {lastJob ? (
+                <div className={`p-2.5 rounded-xl border flex items-center gap-2 max-w-xs ${lastJob.status === 'passed' ? 'bg-emerald-500/5 border-emerald-500/10' : 'bg-rose-500/5 border-rose-500/10'}`}>
+                  {lastJob.status === 'passed' ? <CheckCircle size={13} className="text-emerald-400" /> : <XCircle size={13} className="text-rose-400" />}
+                  <div>
+                    <span className={`text-[9px] font-bold uppercase block ${lastJob.status === 'passed' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      Last Run: {lastJob.status.toUpperCase()}
+                    </span>
+                    <span className="text-[8px] text-slate-500 block">{new Date(lastJob.started_at).toLocaleString()}</span>
+                  </div>
+                </div>
+              ) : (
+                <span className="text-[9px] text-slate-500 italic">No runs yet.</span>
+              )}
             </div>
-          )}
+
+            <button
+              type="button"
+              disabled={runningPipelineId === pipeline.id}
+              onClick={() => onRunPipeline(pipeline.id)}
+              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all select-none cursor-pointer ${
+                runningPipelineId === pipeline.id
+                  ? 'bg-white/5 text-slate-400 border border-white/5 cursor-not-allowed'
+                  : 'bg-indigo-500 hover:bg-indigo-600 text-white shadow-md shadow-indigo-500/15'
+              }`}
+            >
+              {runningPipelineId === pipeline.id ? (
+                <Loader2 size={12} className="animate-spin text-indigo-400" />
+              ) : (
+                <Play size={10} fill="currentColor" />
+              )}
+              {runningPipelineId === pipeline.id ? 'Validating...' : 'Execute'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -448,12 +474,44 @@ export const DataLineage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [currentPage, setCurrentPage] = useState(1);
-  const [viewMode, setViewMode] = useState<'card' | 'table'>('card');
+  const [viewMode, setViewMode] = useState<'card' | 'table'>('table');
   const [selectedNode, setSelectedNode] = useState<LineageNode | null>(null);
   const [selectedConn, setSelectedConn] = useState<Connection | null>(null);
   const [viewport, setViewport] = useState({ zoom: 1, pan: { x: 0, y: 0 }, tick: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [tracedColumn, setTracedColumn] = useState<string | null>(null);
+  const [runningPipelineId, setRunningPipelineId] = useState<number | null>(null);
+
+  const handleRunPipeline = useCallback(async (pipelineId: number, e?: React.MouseEvent) => {
+    if (e) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+    setRunningPipelineId(pipelineId);
+    try {
+      await apiService.runPipeline(pipelineId);
+      setTimeout(async () => {
+        try {
+          const data = await apiService.getPipelineLineage();
+          setLineageData(data || []);
+          setSelectedNode(prev => {
+            if (prev && prev.pipeline.id === pipelineId) {
+              const updatedNode = (data || []).find(n => n.pipeline.id === pipelineId);
+              return updatedNode || prev;
+            }
+            return prev;
+          });
+        } catch (err) {
+          console.error("Failed to update lineage data:", err);
+        } finally {
+          setRunningPipelineId(null);
+        }
+      }, 3000);
+    } catch (err) {
+      console.error("Failed to run pipeline in lineage page:", err);
+      setRunningPipelineId(null);
+    }
+  }, []);
 
   const allColumns = React.useMemo(() => {
     const cols = new Set<string>();
@@ -969,13 +1027,21 @@ export const DataLineage: React.FC = () => {
                     <th className="px-5 py-3.5">Target Table</th>
                     <th className="px-5 py-3.5">Status</th>
                     <th className="px-5 py-3.5">Last Run</th>
+                    <th className="px-5 py-3.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5 text-slate-300 text-xs">
                   {paginated.map(node => {
                     const jobStatus = node.lastJob?.status ?? 'no_runs';
                     return (
-                      <tr key={node.pipeline.id} className="hover:bg-white/[0.02] transition-colors cursor-pointer" onClick={() => setSelectedNode(node)}>
+                      <tr 
+                        key={node.pipeline.id} 
+                        className="hover:bg-white/[0.02] transition-colors cursor-pointer" 
+                        onClick={() => {
+                          setViewMode('card');
+                          setSelectedNode(node);
+                        }}
+                      >
                         <td className="px-5 py-3.5 font-bold text-white">{node.pipeline.name}</td>
                         <td className="px-5 py-3.5 text-slate-400">{node.sourceConnection?.name ?? '—'}</td>
                         <td className="px-5 py-3.5 font-mono text-indigo-300 text-[10px]">{node.pipeline.source_table}</td>
@@ -988,6 +1054,40 @@ export const DataLineage: React.FC = () => {
                         </td>
                         <td className="px-5 py-3.5 text-[10px] text-slate-500 font-mono">
                           {node.lastJob ? new Date(node.lastJob.started_at).toLocaleString() : '—'}
+                        </td>
+                        <td className="px-5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-end gap-2">
+                            {/* Locate in Graph Button */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setViewMode('card');
+                                setSelectedNode(node);
+                              }}
+                              title="Locate in Graph View"
+                              className="p-1.5 rounded-lg bg-white/5 hover:bg-indigo-500/10 text-slate-400 hover:text-indigo-400 border border-white/5 hover:border-indigo-500/20 transition-all cursor-pointer flex items-center"
+                            >
+                              <GitBranch size={12} />
+                            </button>
+                            {/* Run Validation Pipeline Button */}
+                            <button
+                              type="button"
+                              disabled={runningPipelineId === node.pipeline.id}
+                              onClick={(e) => handleRunPipeline(node.pipeline.id, e)}
+                              title="Execute Pipeline"
+                              className={`p-1.5 rounded-lg border transition-all cursor-pointer flex items-center ${
+                                runningPipelineId === node.pipeline.id
+                                  ? 'bg-white/5 text-slate-500 border-white/5 cursor-not-allowed'
+                                  : 'bg-white/5 hover:bg-emerald-500/10 text-slate-400 hover:text-emerald-400 border-white/5 hover:border-emerald-500/20'
+                              }`}
+                            >
+                              {runningPipelineId === node.pipeline.id ? (
+                                <Loader2 size={12} className="animate-spin text-emerald-400" />
+                              ) : (
+                                <Play size={12} fill="currentColor" />
+                              )}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1026,8 +1126,22 @@ export const DataLineage: React.FC = () => {
       )}
 
       {/* ── Modals ─────────────────────────────────────────────────────────── */}
-      {selectedNode && <ColumnMappingPanel node={selectedNode} onClose={() => setSelectedNode(null)} />}
-      {selectedConn && <ConnectionDetailModal conn={selectedConn} onClose={() => setSelectedConn(null)} />}
+      {selectedNode && (
+        <ColumnMappingPanel 
+          node={selectedNode} 
+          onClose={() => setSelectedNode(null)} 
+          onTraceColumn={setTracedColumn}
+          onRunPipeline={handleRunPipeline}
+          runningPipelineId={runningPipelineId}
+        />
+      )}
+      {selectedConn && (
+        <ConnectionDetailModal 
+          conn={selectedConn} 
+          onClose={() => setSelectedConn(null)} 
+          lineageData={lineageData}
+        />
+      )}
     </div>
   );
 };

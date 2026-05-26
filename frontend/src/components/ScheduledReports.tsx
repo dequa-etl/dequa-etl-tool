@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   CalendarClock, Plus, Trash2, Send, Edit3, ToggleLeft, ToggleRight,
-  Loader2, CheckCircle, AlertCircle, Mail, Clock, ChevronDown, X, ArrowLeft, ArrowRight, LayoutGrid, List,
+  Loader2, CheckCircle, AlertCircle, Mail, Clock, ChevronDown, X, ArrowLeft, ArrowRight, LayoutGrid, List, Search,
 } from 'lucide-react';
 import { apiService } from '../services/api';
 
@@ -55,7 +55,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
   const [sendingId, setSendingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [reportPage, setReportPage] = useState(1);
-  const [reportViewMode, setReportViewMode] = useState<'card' | 'table'>('card');
+  const [reportViewMode, setReportViewMode] = useState<'card' | 'table'>('table');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -70,12 +70,19 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
     }
   }, [tenantId]);
 
+  const [searchTerm, setSearchTerm] = useState('');
+
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { setReportPage(1); }, [reports]);
+  useEffect(() => { setReportPage(1); }, [reports, searchTerm]);
+
+  const filteredReports = reports.filter(r =>
+    r.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    r.recipients.some(email => email.toLowerCase().includes(searchTerm.toLowerCase()))
+  );
 
   const REPORTS_PER_PAGE = 10;
-  const totalReportPages = Math.ceil(reports.length / REPORTS_PER_PAGE);
-  const pagedReports = reports.slice((reportPage - 1) * REPORTS_PER_PAGE, reportPage * REPORTS_PER_PAGE);
+  const totalReportPages = Math.ceil(filteredReports.length / REPORTS_PER_PAGE);
+  const pagedReports = filteredReports.slice((reportPage - 1) * REPORTS_PER_PAGE, reportPage * REPORTS_PER_PAGE);
 
   const flash = (msg: string) => {
     setSuccess(msg);
@@ -191,16 +198,6 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-0.5 p-1 rounded-xl bg-white/5 border border-white/5">
-            <button type="button" onClick={() => setReportViewMode('card')} title="Card view"
-              className={`p-1.5 rounded-lg transition-all ${reportViewMode === 'card' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
-              <LayoutGrid size={13} />
-            </button>
-            <button type="button" onClick={() => setReportViewMode('table')} title="Table view"
-              className={`p-1.5 rounded-lg transition-all ${reportViewMode === 'table' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
-              <List size={13} />
-            </button>
-          </div>
           <button
             onClick={openCreate}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-bold uppercase tracking-wider transition-all shadow-lg shadow-indigo-500/20 active:scale-[0.97]"
@@ -223,6 +220,44 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
         </div>
       )}
 
+      {/* Operations Panel */}
+      <div className="glass-panel p-5 rounded-2xl border border-white/5 bg-brand-dark/20 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="h-9 w-9 rounded-xl bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 text-indigo-400">
+            <CalendarClock size={18} />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-white uppercase tracking-wider">Reports Catalog</h2>
+            <p className="text-[10px] text-slate-400 mt-0.5">List of configured automated email digests</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          {/* Search */}
+          <div className="relative w-full sm:w-64">
+            <Search size={14} className="absolute left-3.5 text-slate-500 pointer-events-none top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Search reports or recipients..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full bg-white/5 border border-white/10 focus:border-indigo-500 focus:bg-indigo-500/5 rounded-xl pl-10 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none transition-all"
+            />
+          </div>
+          {/* View toggle */}
+          <div className="flex items-center gap-0.5 p-1 rounded-xl bg-white/5 border border-white/5 shrink-0">
+            <button type="button" onClick={() => setReportViewMode('card')} title="Card view"
+              className={`p-1.5 rounded-lg transition-all ${reportViewMode === 'card' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
+              <LayoutGrid size={13} />
+            </button>
+            <button type="button" onClick={() => setReportViewMode('table')} title="Table view"
+              className={`p-1.5 rounded-lg transition-all ${reportViewMode === 'table' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
+              <List size={13} />
+            </button>
+          </div>
+        </div>
+      </div>
+
       {/* Report list */}
       {loading ? (
         <div className="flex items-center justify-center flex-1 gap-2 text-slate-500 text-sm">
@@ -242,6 +277,22 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
             className="px-4 py-2.5 rounded-xl bg-indigo-500/15 border border-indigo-500/25 text-indigo-400 text-xs font-bold uppercase tracking-wider hover:bg-indigo-500/20 transition-all"
           >
             <Plus size={12} className="inline mr-1.5" />Create First Report
+          </button>
+        </div>
+      ) : filteredReports.length === 0 ? (
+        <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center p-8">
+          <div className="h-16 w-16 rounded-2xl bg-white/5 border border-white/5 flex items-center justify-center text-slate-600">
+            <Search size={28} className="animate-pulse" />
+          </div>
+          <div>
+            <p className="text-white font-bold">No matching reports found</p>
+            <p className="text-slate-500 text-xs mt-1">We couldn't find any configured reports matching "{searchTerm}".</p>
+          </div>
+          <button
+            onClick={() => setSearchTerm('')}
+            className="px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 text-xs font-bold uppercase tracking-wider hover:bg-white/10 transition-all"
+          >
+            Clear Search Filter
           </button>
         </div>
       ) : reportViewMode === 'card' ? (
@@ -331,7 +382,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
           )}
         </div>
       ) : (
-        <div className="glass-panel rounded-3xl border border-white/10 overflow-hidden bg-brand-dark/40 flex-1">
+        <div className="glass-panel rounded-3xl border border-white/10 overflow-hidden bg-brand-dark/40">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>

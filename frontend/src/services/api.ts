@@ -1200,13 +1200,18 @@ export const apiService = {
         fetch(`${BASE_API_URL}/connections/tenant/1`, { headers: getAuthHeaders() }).then(r => r.json()),
         fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=1`, { headers: getAuthHeaders() }).then(r => r.json()),
       ]);
-      return (pipes || []).map((p: any) => ({
+      const pipesList = Array.isArray(pipes) ? pipes : (pipes?.items ?? []);
+      const connsList = Array.isArray(conns) ? conns : (conns?.items ?? []);
+      const jobsList = Array.isArray(jobs) ? jobs : (jobs?.items ?? []);
+
+      return pipesList.map((p: any) => ({
         pipeline: p,
-        sourceConnection: (conns || []).find((c: any) => c.id === p.source_conn_id) || null,
-        targetConnection: (conns || []).find((c: any) => c.id === p.target_conn_id) || null,
-        lastJob: (jobs || []).filter((j: any) => j.pipeline_id === p.id).slice(-1)[0] || null,
+        sourceConnection: connsList.find((c: any) => c.id === p.source_conn_id) || null,
+        targetConnection: connsList.find((c: any) => c.id === p.target_conn_id) || null,
+        lastJob: jobsList.filter((j: any) => j.pipeline_id === p.id).slice(-1)[0] || null,
       }));
-    } catch {
+    } catch (e) {
+      console.error("Failed to load getPipelineLineage:", e);
       return [];
     }
   },

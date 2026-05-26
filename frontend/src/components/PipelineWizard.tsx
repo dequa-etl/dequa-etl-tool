@@ -103,7 +103,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   const [selectedPipelineName, setSelectedPipelineName] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pipeViewMode, setPipeViewMode] = useState<'card' | 'table'>('card');
+  const [pipeViewMode, setPipeViewMode] = useState<'card' | 'table'>('table');
   const [bulkRunning, setBulkRunning] = useState(false);
   const [pipelineTags, setPipelineTags] = useState<Record<number, string[]>>(() => {
     try { return JSON.parse(localStorage.getItem('aegis_pipeline_tags') || '{}'); } catch { return {}; }
@@ -1101,7 +1101,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                     return (
                       <div 
                         key={pipe.id}
-                        className="glass-panel p-5 rounded-3xl border border-white/10 shadow-xl relative overflow-hidden flex flex-col justify-between h-56 bg-brand-dark/40"
+                        className="glass-panel p-5 rounded-3xl border border-white/10 shadow-xl relative overflow-hidden flex flex-col justify-between min-h-[280px] bg-brand-dark/40"
                       >
                         <div className="absolute top-0 right-0 w-24 h-24 bg-white/5 rounded-full blur-xl pointer-events-none" />
                         
@@ -1370,7 +1370,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
       {/* --- MODE 2 & 3: Create / Edit Pipeline 3-Step Wizard --- */}
       {(mode === 'create' || mode === 'edit') && (
         <ErrorBoundary>
-          <div className="max-w-xl mx-auto glass-panel p-8 rounded-3xl border border-white/10 shadow-2xl relative overflow-hidden bg-gradient-to-br from-brand-dark to-brand-deep">
+          <div className="max-w-5xl mx-auto glass-panel p-8 rounded-3xl border border-white/10 shadow-2xl relative overflow-hidden bg-gradient-to-br from-brand-dark to-brand-deep transition-all duration-300">
           {/* Glowing Accents */}
           <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none" />
           <div className="absolute bottom-0 left-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-2xl pointer-events-none" />
