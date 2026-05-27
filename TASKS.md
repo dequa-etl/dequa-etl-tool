@@ -20,6 +20,7 @@
 | 9 | **Page transition animations** — Implemented smooth tab fade-in slide transitions using key-bound animate-fade-in wrappers | `App.tsx` | ✅ Done |
 | 10 | **Accessibility pass** — `aria-label` on all icon-only buttons across App shell and key pages. Added `aria-pressed` on view mode toggles. Improved placeholder contrast to meet WCAG AA. | `App.tsx`, `Dashboard.tsx`, `ValidationHistory.tsx`, `ScheduledReports.tsx` | ✅ Done |
 | 11 | **Remove legacy brand tokens** — Cleaned up unused `brand.dark`, `brand.light`, `brand.glow`, `brand.accent` color tokens from config | `tailwind.config.js` | ✅ Done |
+| 12 | **Redis metadata caching** — Upgraded schema, table, and column metadata queries with Redis cache + container service, with a robust thread-safe in-memory cache fallback | `schema_extractor.py`, `config.py`, `docker-compose.yml`, `requirements.txt`, `.env`, `.env.example` | ✅ Done |
 
 ---
 
