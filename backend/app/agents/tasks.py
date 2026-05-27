@@ -1,5 +1,5 @@
 from crewai import Task
-from .agents import create_test_generation_agent, create_root_cause_analyzer_agent
+from .agents import create_test_generation_agent, create_root_cause_analyzer_agent, create_general_assistant_agent
 
 def task_generate_pyspark_script(source_details: dict, target_details: dict, requirements: str, provider: str = None) -> Task:
     agent = create_test_generation_agent(provider)
@@ -28,6 +28,22 @@ def task_analyze_failure(error_logs: str, pipeline_context: str, provider: str =
             "so the developer knows exactly which records broke."
         ),
         expected_output="A markdown-formatted Root Cause Analysis report including a structured table of specific mismatched and orphan rows.",
+        agent=agent
+    )
+
+
+def task_general_assistant(query: str, context_details: dict, provider: str = None) -> Task:
+    agent = create_general_assistant_agent(provider)
+    return Task(
+        description=(
+            f"The user has asked a general or conversational question: '{query}'.\n\n"
+            f"Here is the context of their current workspace state (connections, tables, columns, etc.):\n{context_details}\n\n"
+            "Formulate a helpful, friendly, and precise markdown response. "
+            "If they ask about active connections, tables, or columns, summarize the provided context contextually. "
+            "If they ask generic questions (e.g. 'who are you'), introduce yourself as Aegis AI Assistant and explain what you do. "
+            "Do NOT output code blocks of python script unless they explicitly asked you to write code."
+        ),
+        expected_output="A helpful, conversational markdown-formatted response.",
         agent=agent
     )
 

@@ -1,8 +1,29 @@
 from sqlalchemy import create_engine, inspect
 import time
 import os
+import json
+import redis
 from typing import Dict, Tuple, Any
 from contextlib import contextmanager
+from app.core.config import settings
+
+# Global Redis client configuration
+_redis_client = None
+_redis_disabled = False
+
+def _get_redis_client():
+    global _redis_client, _redis_disabled
+    if _redis_disabled:
+        return None
+    if _redis_client is None:
+        try:
+            _redis_client = redis.Redis.from_url(settings.REDIS_URL, socket_timeout=2.0, socket_connect_timeout=2.0)
+            _redis_client.ping()
+        except Exception as e:
+            print(f"[Redis Cache] Failed to connect to Redis at {settings.REDIS_URL}: {e}. Falling back to in-memory cache.")
+            _redis_client = None
+            _redis_disabled = True
+    return _redis_client
 
 try:
     from sshtunnel import SSHTunnelForwarder
@@ -25,7 +46,31 @@ def _get_cache_key(prefix: str, db_type: str, details: dict, *args) -> tuple:
     service_name = details.get('service_name', '')
     return (prefix, db_type, host, port, database, username, service_name) + args
 
+def _get_redis_key(prefix: str, db_type: str, details: dict, *args) -> str:
+    """
+    Constructs a deterministic Redis key string.
+    """
+    host = details.get('host', '')
+    port = details.get('port', '')
+    database = details.get('database', '')
+    username = details.get('username', '')
+    service_name = details.get('service_name', '')
+    args_str = ":".join(str(a) for a in args)
+    return f"aegis:cache:{prefix}:{db_type}:{host}:{port}:{database}:{username}:{service_name}:{args_str}"
+
 def get_cached_item(prefix: str, db_type: str, details: dict, *args) -> Any:
+    # Try Redis cache first
+    r = _get_redis_client()
+    if r is not None:
+        try:
+            r_key = _get_redis_key(prefix, db_type, details, *args)
+            cached_val = r.get(r_key)
+            if cached_val is not None:
+                return json.loads(cached_val.decode('utf-8'))
+        except Exception as e:
+            print(f"[Redis Cache] Error getting key: {e}. Falling back to in-memory.")
+
+    # Fallback to local in-memory cache
     key = _get_cache_key(prefix, db_type, details, *args)
     if key in _introspection_cache:
         val, expiry = _introspection_cache[key]
@@ -36,6 +81,17 @@ def get_cached_item(prefix: str, db_type: str, details: dict, *args) -> Any:
     return None
 
 def set_cached_item(prefix: str, db_type: str, details: dict, value: Any, *args):
+    # Try Redis cache first
+    r = _get_redis_client()
+    if r is not None:
+        try:
+            r_key = _get_redis_key(prefix, db_type, details, *args)
+            r.setex(r_key, int(CACHE_TTL), json.dumps(value))
+            return
+        except Exception as e:
+            print(f"[Redis Cache] Error setting key: {e}. Falling back to in-memory.")
+
+    # Fallback to local in-memory cache
     key = _get_cache_key(prefix, db_type, details, *args)
     _introspection_cache[key] = (value, time.time() + CACHE_TTL)
 

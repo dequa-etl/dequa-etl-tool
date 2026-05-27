@@ -61,3 +61,23 @@ def create_root_cause_analyzer_agent(provider: str = None) -> Agent:
     )
 
 
+def create_general_assistant_agent(provider: str = None) -> Agent:
+    """
+    Agent responsible for general conversational queries and guidance.
+    """
+    model = get_llm(provider)
+    return Agent(
+        role="Aegis ETL AI Assistant",
+        goal="Provide helpful, conversational responses about Aegis ETL validation, data connections, schemas, pipeline status, and answer common questions like 'who are you'.",
+        backstory=(
+            "You are Aegis AI Assistant, a friendly and helpful virtual companion inside the Aegis ETL SaaS platform. "
+            "Your job is to answer questions about the system, explain how things work, and help users understand their "
+            "data connections, tables, and validation history without writing raw code unless specifically asked."
+        ),
+        verbose=True,
+        allow_delegation=False,
+        llm=model
+    )
+
+
+

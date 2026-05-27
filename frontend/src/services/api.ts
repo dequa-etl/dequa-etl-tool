@@ -1404,4 +1404,88 @@ export const apiService = {
 
     return { pipelines, connections, jobs, alerts };
   },
+
+  chat: async (query: string, context: any, provider = 'ollama') => {
+    if (isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 800));
+      return getSimulatedChatResponse(query, context, provider);
+    }
+    try {
+      const res = await fetch(`${BASE_API_URL}/ai/chat`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ query, context, provider })
+      });
+      if (!res.ok) {
+        throw new Error(`Chat HTTP error: ${res.status}`);
+      }
+      return res.json();
+    } catch (e) {
+      console.warn("FastAPI chat endpoint error, falling back to client simulated chat response", e);
+      return getSimulatedChatResponse(query, context, provider);
+    }
+  }
 };
+
+function getSimulatedChatResponse(query: string, context: any, provider: string) {
+  const q = query.toLowerCase();
+  const ctx = context || {};
+  
+  const sourceTable = ctx.sourceTable || "BRONZE_SALES";
+  const targetTable = ctx.targetTable || "GOLD_SALES_AGG";
+  const sourceConn = ctx.sourceConnectionName || "SQLite Bronze Source";
+  const targetConn = ctx.targetConnectionName || "SQLite Gold Target";
+  const sourceCols = ctx.sourceColumns || [];
+  const targetCols = ctx.targetColumns || [];
+  const mappings = ctx.mappings || [];
+  
+  let text = "";
+  
+  if (q.includes("who are you") || q.includes("what is your name") || q.includes("your role") || q.includes("what are you") || q.includes("who you are")) {
+    text = `I am **Aegis AI Assistant**, your dedicated intelligent companion built to assist with ETL validations, automated data reconciliation, schema checks, and data quality debugging within the Aegis ETL framework.
+
+Here's what I can do for you:
+1. 🛠️ **Reconciliation Generation**: Construct robust validation scripts that compare data from source databases with target targets.
+2. 🔀 **Schema Mapping Assistance**: Map column mappings, align keys, and assert data value constraints.
+3. 🔍 **Error Diagnostics**: Deep-dive into failure logs, trace root-causes, and map anomalies.
+4. 📊 **SaaS Navigation Guidance**: Guide you through how to establish data connections, schedule digests, or monitor lineage.`;
+  } else if (q.includes("schema") || q.includes("column") || q.includes("table") || q.includes("data") || q.includes("active") || q.includes("mapping") || q.includes("connection")) {
+    let mappingsStr = "";
+    if (mappings && mappings.length > 0) {
+      mappingsStr = mappings.map((m: any) => `- \`${m.source}\` ${m.isKey ? '🔑 (Join Key)' : '➡️'} \`${m.target || m.source}\``).join("\n");
+    } else {
+      mappingsStr = "No active column mappings defined yet.";
+    }
+    
+    text = `Based on your current configuration in the left panel, here is an overview of the active dataset properties:
+
+### 📥 Source Endpoint: \`${sourceConn}\`
+* **Table:** \`${sourceTable}\`
+* **Columns:** ${sourceCols.length > 0 ? sourceCols.map((c: string) => `\`${c}\``).join(', ') : 'None loaded'}
+
+### 📤 Target Endpoint: \`${targetConn}\`
+* **Table:** \`${targetTable}\`
+* **Columns:** ${targetCols.length > 0 ? targetCols.map((c: string) => `\`${c}\``).join(', ') : 'None loaded'}
+
+### 🔀 Active Mappings:
+${mappingsStr}`;
+  } else {
+    text = `I am here to help you configure your pipelines, generate custom validation scripts, and troubleshoot anomalies.
+
+If you want me to generate a script, simply let me know what you want to reconcile. Otherwise, you can ask me questions about your schemas, tables, system settings, or how to run a verification pipeline.`;
+  }
+  
+  return {
+    status: "success",
+    text: text,
+    token_usage: {
+      prompt_tokens: 120,
+      completion_tokens: 180,
+      total_tokens: 300,
+      estimated_cost: provider === 'openai' ? 0.003 : provider === 'gemini' ? 0.00006 : 0.0,
+      provider: provider,
+      model: provider === 'openai' ? 'gpt-4o' : provider === 'gemini' ? 'gemini-1.5-flash' : 'mistral',
+    }
+  };
+}
+

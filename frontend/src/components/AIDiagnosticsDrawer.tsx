@@ -51,22 +51,22 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
     return text.split('\n').map((line, index) => {
       // Headers
       if (line.startsWith('### ')) {
-        return <h3 key={index} className="text-lg font-bold text-white mt-4 mb-2 border-b border-indigo-500/20 pb-1 glow-text-indigo">{line.replace('### ', '')}</h3>;
+        return <h3 key={index} className="text-lg font-bold text-indigo-950 mt-4 mb-2 border-b border-indigo-100 pb-1">{line.replace('### ', '')}</h3>;
       }
       if (line.startsWith('#### ')) {
-        return <h4 key={index} className="text-md font-semibold text-indigo-300 mt-3 mb-1">{line.replace('#### ', '')}</h4>;
+        return <h4 key={index} className="text-md font-semibold text-indigo-700 mt-3 mb-1">{line.replace('#### ', '')}</h4>;
       }
       // Action Plans / Bullet points
       if (line.startsWith('- ') || line.startsWith('* ')) {
         return (
-          <li key={index} className="ml-4 list-disc text-slate-300 text-sm py-0.5">
+          <li key={index} className="ml-4 list-disc text-slate-700 text-sm py-0.5">
             {line.substring(2)}
           </li>
         );
       }
       if (/^\d+\.\s/.test(line)) {
         return (
-          <li key={index} className="ml-4 list-decimal text-slate-300 text-sm py-0.5">
+          <li key={index} className="ml-4 list-decimal text-slate-700 text-sm py-0.5">
             {line.replace(/^\d+\.\s/, '')}
           </li>
         );
@@ -74,7 +74,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
       // Code blocks or commands
       if (line.startsWith('`') && line.endsWith('`')) {
         return (
-          <pre key={index} className="bg-brand-deep/80 text-emerald-400 p-2.5 rounded border border-emerald-500/10 font-mono text-xs my-2 overflow-x-auto">
+          <pre key={index} className="bg-slate-50 text-emerald-700 p-2.5 rounded border border-slate-200 font-mono text-xs my-2 overflow-x-auto">
             {line.replace(/`/g, '')}
           </pre>
         );
@@ -82,7 +82,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
       if (line.trim() === '') return <div key={index} className="h-2" />;
       
       // Standard Paragraph text
-      return <p key={index} className="text-slate-300 text-sm leading-relaxed mb-1.5">{line}</p>;
+      return <p key={index} className="text-slate-700 text-sm leading-relaxed mb-1.5">{line}</p>;
     });
   };
 
@@ -96,25 +96,25 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
     <div className="fixed inset-0 z-50 overflow-hidden flex justify-end">
       {/* Backdrop */}
       <div 
-        className="absolute inset-0 bg-brand-deep/60 backdrop-blur-sm transition-opacity" 
+        className="absolute inset-0 bg-slate-900/15 dark-backdrop backdrop-blur-sm transition-opacity" 
         onClick={onClose}
       />
 
       {/* Slide-out Panel */}
-      <div className="relative w-full max-w-2xl bg-brand-dark/95 border-l border-white/10 shadow-2xl flex flex-col h-full z-10 transition-transform duration-300">
+      <div className="relative w-full max-w-2xl bg-white border-l border-slate-200 panel-elevated flex flex-col h-full z-10 transition-transform duration-300">
         
         {/* Drawer Header */}
-        <div className="p-5 border-b border-white/10 flex items-center justify-between bg-brand-deep/30">
+        <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50" style={{boxShadow:'0 2px 8px rgba(15,23,42,0.05)'}}>
           <div>
             <div className="flex items-center gap-2">
               <span className={`h-2.5 w-2.5 rounded-full ${job.status === 'passed' ? 'bg-brand-emerald glow-emerald' : 'bg-brand-rose glow-rose'}`} />
-              <span className="text-xs uppercase tracking-wider text-slate-400 font-semibold">Validation Diagnostics</span>
+              <span className="text-xs uppercase tracking-wider text-slate-500 font-semibold">Validation Diagnostics</span>
             </div>
-            <h2 className="text-xl font-bold text-white mt-1 font-sans">{pipelineName}</h2>
+            <h2 className="text-xl font-bold text-slate-900 mt-1 font-sans">{pipelineName}</h2>
           </div>
           <button 
             onClick={onClose} 
-            className="p-1.5 rounded-lg bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+            className="p-1.5 rounded-lg bg-slate-100 text-slate-500 hover:text-slate-800 hover:bg-slate-200 transition-colors"
           >
             <X size={18} />
           </button>
@@ -125,59 +125,63 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
           
           {/* Metadata Cards */}
           <div className="grid grid-cols-3 gap-4">
-            <div className="glass-panel p-3.5 rounded-xl flex items-center gap-3">
-              <Clock className="text-indigo-400" size={20} />
+            <div className="bg-white border border-slate-200 p-3.5 rounded-xl flex items-center gap-3 shadow-card hover:shadow-elevated transition-shadow duration-200">
+              <div className="h-8 w-8 rounded-lg bg-indigo-50 flex items-center justify-center icon-glow-purple shrink-0">
+                <Clock className="text-indigo-600" size={16} />
+              </div>
               <div>
-                <span className="text-[10px] text-slate-400 block uppercase font-medium">Duration</span>
-                <span className="text-sm font-semibold text-white">{getDuration(job.started_at, job.completed_at)}</span>
+                <span className="text-[10px] text-slate-500 block uppercase font-medium">Duration</span>
+                <span className="text-sm font-semibold text-slate-900">{getDuration(job.started_at, job.completed_at)}</span>
               </div>
             </div>
-            <div className="glass-panel p-3.5 rounded-xl flex items-center gap-3">
-              {job.status === 'passed' ? (
-                <CheckCircle className="text-brand-emerald" size={20} />
-              ) : (
-                <AlertTriangle className="text-brand-rose animate-pulse" size={20} />
-              )}
+            <div className="bg-white border border-slate-200 p-3.5 rounded-xl flex items-center gap-3 shadow-card hover:shadow-elevated transition-shadow duration-200">
+              <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${job.status === 'passed' ? 'bg-emerald-50 icon-glow-green' : 'bg-rose-50 icon-glow-red'}`}>
+                {job.status === 'passed' ? (
+                  <CheckCircle className="text-emerald-600" size={16} />
+                ) : (
+                  <AlertTriangle className="text-rose-600 animate-pulse" size={16} />
+                )}
+              </div>
               <div>
-                <span className="text-[10px] text-slate-400 block uppercase font-medium">Status</span>
-                <span className={`text-sm font-semibold uppercase ${job.status === 'passed' ? 'text-brand-emerald' : 'text-brand-rose'}`}>
+                <span className="text-[10px] text-slate-500 block uppercase font-medium">Status</span>
+                <span className={`text-sm font-semibold uppercase ${job.status === 'passed' ? 'text-emerald-600' : 'text-rose-600'}`}>
                   {job.status}
                 </span>
               </div>
             </div>
-            <div className="glass-panel p-3.5 rounded-xl flex items-center gap-3">
-              <div className="text-indigo-400 font-bold text-lg">#</div>
+            <div className="bg-white border border-slate-200 p-3.5 rounded-xl flex items-center gap-3 shadow-card hover:shadow-elevated transition-shadow duration-200">
+              <div className="h-8 w-8 rounded-lg bg-blue-50 flex items-center justify-center icon-glow-blue text-blue-600 font-bold text-sm shrink-0">#</div>
               <div>
-                <span className="text-[10px] text-slate-400 block uppercase font-medium">Job ID</span>
-                <span className="text-sm font-semibold text-white">#{job.id}</span>
+                <span className="text-[10px] text-slate-500 block uppercase font-medium">Job ID</span>
+                <span className="text-sm font-semibold text-slate-900">#{job.id}</span>
               </div>
             </div>
           </div>
 
           {/* Granular Reconciliation Results */}
           <div>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400 mb-3">Reconciliation Metrics</h3>
-            <div className="glass-panel rounded-xl overflow-hidden border border-white/5">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 mb-3">Reconciliation Metrics</h3>
+            <div className="bg-white rounded-xl overflow-hidden border border-slate-200 shadow-card">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-white/5 border-b border-white/10 text-[10px] uppercase font-bold tracking-wider text-slate-400">
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase font-bold tracking-wider text-slate-500" style={{boxShadow:'0 1px 3px rgba(15,23,42,0.04)'}}>
                     <th className="p-3">Metric Name</th>
                     <th className="p-3 text-center">Source (Bronze)</th>
                     <th className="p-3 text-center">Target (Gold)</th>
                     <th className="p-3 text-center">Result</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5">
+                <tbody className="divide-y divide-slate-100">
                   {job.results.map((metric, i) => (
-                    <tr key={i} className="text-xs hover:bg-white/5 transition-colors">
-                      <td className="p-3 font-semibold text-slate-200">{metric.metric_name.replace(/_/g, ' ')}</td>
-                      <td className="p-3 text-center font-mono text-slate-400">{metric.source_value || 'N/A'}</td>
-                      <td className="p-3 text-center font-mono text-slate-400">{metric.target_value || 'N/A'}</td>
+                    <tr key={i} className="text-xs hover:bg-slate-50 transition-colors">
+                      <td className="p-3 font-semibold text-slate-700">{metric.metric_name.replace(/_/g, ' ')}</td>
+                      <td className="p-3 text-center font-mono text-slate-500">{metric.source_value || 'N/A'}</td>
+                      <td className="p-3 text-center font-mono text-slate-500">{metric.target_value || 'N/A'}</td>
                       <td className="p-3 text-center">
                         <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
                           metric.is_anomaly 
-                            ? 'bg-brand-rose/10 text-brand-rose border border-brand-rose/20' 
-                            : 'bg-brand-emerald/10 text-brand-emerald border border-brand-emerald/20'
+                            ? 'bg-red-50 text-red-600 border border-red-200' 
+                            : 'bg-emerald-50 text-emerald-600 border border-emerald-200'
                         }`}>
                           {metric.is_anomaly ? 'Anomaly' : 'OK'}
                         </span>
@@ -197,17 +201,17 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
           {/* Side-by-Side Mismatched Data Samples Preview (#38) */}
           {job.mismatch_samples && job.mismatch_samples.length > 0 && (
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-2">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-2">
                 🔎 Discrepant Data Previews
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 uppercase tracking-wide font-sans">
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-50 text-indigo-600 border border-indigo-200 uppercase tracking-wide font-sans">
                   Top 10 samples
                 </span>
               </h3>
-              <div className="glass-panel rounded-xl overflow-hidden border border-white/5 bg-brand-dark/40">
+              <div className="bg-white rounded-xl overflow-hidden border border-slate-200 shadow-card">
                 <div className="overflow-x-auto font-sans">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-white/5 border-b border-white/10 text-[10px] uppercase font-bold tracking-wider text-slate-400">
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase font-bold tracking-wider text-slate-500">
                         <th className="p-3">Primary Key</th>
                         <th className="p-3">Drifted Column</th>
                         <th className="p-3 text-center">Source (Bronze)</th>
@@ -215,15 +219,15 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                         <th className="p-3 text-right">Failure Mode</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/5 font-mono">
+                    <tbody className="divide-y divide-slate-100 font-mono">
                       {job.mismatch_samples.map((sample, i) => (
-                        <tr key={i} className="hover:bg-white/5 transition-colors">
-                          <td className="p-3 font-semibold text-slate-300">{sample.key}</td>
-                          <td className="p-3 text-indigo-400 font-bold">{sample.column}</td>
-                          <td className="p-3 text-center text-brand-rose bg-brand-rose/5 font-bold">{sample.source_value}</td>
-                          <td className="p-3 text-center text-brand-emerald bg-brand-emerald/5 font-bold">{sample.target_value}</td>
-                          <td className="p-3 text-right text-slate-400 text-[10px] uppercase font-sans font-semibold">
-                            {sample.type || 'Value Mismatch'}
+                        <tr key={i} className="hover:bg-slate-50 transition-colors">
+                          <td className="p-3 font-semibold text-slate-600">{sample.key}</td>
+                          <td className="p-3 text-indigo-600 font-bold">{sample.column}</td>
+                          <td className="p-3 text-center text-red-600 bg-red-50/50 font-bold">{sample.source_value}</td>
+                          <td className="p-3 text-center text-emerald-600 bg-emerald-50/50 font-bold">{sample.target_value}</td>
+                          <td className="p-3 text-right text-slate-500 text-[10px] uppercase font-sans font-semibold">
+                            {sample.type || 'Value Drift'}
                           </td>
                         </tr>
                       ))}
@@ -241,26 +245,26 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
           {job.ai_root_cause_analysis && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400">AI Remediation Diagnosis</h3>
+                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500">AI Remediation Diagnosis</h3>
                 <button 
                   onClick={handleCopy}
-                  className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 transition-all font-medium border border-white/5"
+                  className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded bg-slate-50 text-slate-600 hover:text-slate-800 hover:bg-slate-100 transition-all font-medium border border-slate-200"
                 >
                   {copied ? <Check size={13} className="text-brand-emerald" /> : <Copy size={13} />}
                   {copied ? 'Copied!' : 'Copy Diagnosis'}
                 </button>
               </div>
-              <div className="glass-panel p-5 rounded-2xl border border-indigo-500/15 bg-gradient-to-br from-brand-dark via-indigo-950/10 to-brand-dark">
-                <div className="flex gap-3 mb-4 border-b border-indigo-500/10 pb-3">
-                  <div className="h-8 w-8 rounded-lg bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 text-indigo-400 font-bold">
+              <div className="ai-remediation-box p-5 rounded-2xl border shadow-elevated">
+                <div className="flex gap-3 mb-4 border-b border-indigo-100 pb-3">
+                  <div className="h-8 w-8 rounded-lg bg-indigo-50 flex items-center justify-center border border-indigo-200 text-indigo-600 font-bold">
                     AI
                   </div>
                   <div>
-                    <span className="text-[10px] text-indigo-400 font-bold uppercase tracking-wider">CrewAI Analyzer Expert</span>
-                    <span className="text-slate-400 block text-xs">Diagnostic reports generated successfully.</span>
+                    <span className="text-[10px] text-indigo-600 font-bold uppercase tracking-wider">CrewAI Analyzer Expert</span>
+                    <span className="text-slate-500 block text-xs">Diagnostic reports generated successfully.</span>
                   </div>
                 </div>
-                <div className="space-y-2 prose prose-invert max-w-none">
+                <div className="space-y-2 prose prose-slate max-w-none">
                   {renderMarkdown(job.ai_root_cause_analysis)}
                 </div>
               </div>

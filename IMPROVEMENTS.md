@@ -19,9 +19,9 @@
 | System Health | 7 | 7 | 0 |
 | Data Lineage | 7 | 7 | 0 |
 | User Management | 8 | 8 | 0 |
-| Backend / API | 12 | 11 | 1 |
+| Backend / API | 12 | 12 | 0 |
 | New Features | 12 | 12 | 0 |
-| **Total** | **115** | **114** | **1** |
+| **Total** | **115** | **115** | **0** |
 
 ---
 
@@ -189,7 +189,7 @@
 | 94 | Pagination on all list endpoints (currently `limit=100` hardcoded) | ✅ Complete | Generic `PaginatedResponse[T]` schema; all list endpoints return `{total, items}`; default limit=50 2026-05-25 |
 | 95 | Soft delete for pipelines and connections (trash + restore) | ✅ Complete | `is_deleted` flag + trash/restore/hard-delete endpoints already implemented on both models 2026-05-25 |
 | 96 | Background task queue (Celery / ARQ) so validation jobs don't block FastAPI | ✅ Complete | `ThreadPoolExecutor`-backed `task_queue.py` (4 workers); graceful drain on shutdown; replaces FastAPI BackgroundTasks 2026-05-25 |
-| 97 | Response caching with Redis for schema / table metadata | ⬜ Pending | In-memory TTL cache already exists in schema_extractor; Redis requires broker infrastructure — deferred |
+| 97 | Response caching with Redis for schema / table metadata | ✅ Complete | Upgraded schema_extractor with Redis client caching and automatic thread-safe in-memory local fallback 2026-05-27 |
 | 98 | Fix `get_llm()` in agents.py — modifies `os.environ` globally (thread-unsafe in async) | ✅ Complete | Now returns crewai.LLM object 2026-05-24 |
 | 99 | Fix CrewAI agent setup — LLM passed as string not object; `analyze_root_cause()` called but not defined in crew.py | ✅ Complete | LLM object returned, method confirmed present 2026-05-24 |
 | 100 | Fix validation_engine fallback — catches all exceptions and silently retries with SQLite | ✅ Complete | Silent fallback removed 2026-05-24 |

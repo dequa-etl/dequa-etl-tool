@@ -388,3 +388,89 @@ async def websocket_generate_test(websocket: WebSocket):
         })
     except WebSocketDisconnect:
         print("WebSocket client disconnected")
+
+
+class ChatRequest(BaseModel):
+    query: str
+    provider: Optional[str] = "ollama"
+    context: Optional[dict] = None
+
+
+def get_fallback_chat_response(query: str, context: Optional[dict] = None) -> str:
+    q = query.lower()
+    ctx = context or {}
+    
+    source_table = ctx.get("sourceTable") or "BRONZE_SALES"
+    target_table = ctx.get("targetTable") or "GOLD_SALES_AGG"
+    source_conn = ctx.get("sourceConnectionName") or "SQLite Bronze Source"
+    target_conn = ctx.get("targetConnectionName") or "SQLite Gold Target"
+    source_cols = ctx.get("sourceColumns") or []
+    target_cols = ctx.get("targetColumns") or []
+    mappings = ctx.get("mappings") or []
+    
+    if any(k in q for k in ["who are you", "what is your name", "your role", "what are you"]):
+        return (
+            "I am **Aegis AI Assistant**, your dedicated intelligent companion built to assist with ETL validations, "
+            "automated data reconciliation, schema checks, and data quality debugging within the Aegis ETL framework.\n\n"
+            "Here's what I can do for you:\n"
+            "1. 🛠️ **Reconciliation Generation**: Construct robust validation scripts that compare data from source databases with target targets.\n"
+            "2. 🔀 **Schema Mapping Assistance**: Map column mappings, align keys, and assert data value constraints.\n"
+            "3. 🔍 **Error Diagnostics**: Deep-dive into failure logs, trace root-causes, and map anomalies.\n"
+            "4. 📊 **SaaS Navigation Guidance**: Guide you through how to establish data connections, schedule digests, or monitor lineage."
+        )
+        
+    if any(k in q for k in ["schema", "column", "table", "data", "active", "mapping", "connection"]):
+        mappings_str = ""
+        if mappings:
+            mappings_str = "\n".join(f"- `{m.get('source')}` {'🔑 (Join Key)' if m.get('isKey') else '➡️'} `{m.get('target') or m.get('source')}`" for m in mappings)
+        else:
+            mappings_str = "No active column mappings defined yet."
+            
+        return (
+            f"Based on your current workspace configuration, here is an overview of the active dataset properties:\n\n"
+            f"### 📥 Source Endpoint: `{source_conn}`\n"
+            f"* **Table:** `{source_table}`\n"
+            f"* **Columns:** {', '.join(f'`{c}`' for c in source_cols) if source_cols else 'None loaded'}\n\n"
+            f"### 📤 Target Endpoint: `{target_conn}`\n"
+            f"* **Table:** `{target_table}`\n"
+            f"* **Columns:** {', '.join(f'`{c}`' for c in target_cols) if target_cols else 'None loaded'}\n\n"
+            f"### 🔀 Active Mappings:\n"
+            f"{mappings_str}"
+        )
+        
+    return (
+        "I am here to help you configure your pipelines, generate custom validation scripts, and troubleshoot anomalies.\n\n"
+        "If you want me to generate a script, simply let me know what you want to reconcile. Otherwise, you can "
+        "ask me questions about your schemas, tables, system settings, or how to run a verification pipeline."
+    )
+
+
+@router.post("/chat")
+def chat_with_assistant(req: ChatRequest):
+    """
+    HTTP POST endpoint for conversational chat interactions with Aegis AI Assistant.
+    """
+    try:
+        response_text = crew_engine.answer_general_query(
+            query=req.query,
+            context_details=req.context or {},
+            provider=req.provider
+        )
+        prompt_full = f"{req.context}\n{req.query}"
+        usage = calculate_token_usage(prompt_full, response_text, req.provider)
+        return {
+            "status": "success",
+            "text": response_text,
+            "token_usage": usage
+        }
+    except Exception as e:
+        print(f"General chat crew failed ({e}), falling back to local chat compiler...")
+        response_text = get_fallback_chat_response(req.query, req.context)
+        prompt_full = f"{req.context}\n{req.query}"
+        usage = calculate_token_usage(prompt_full, response_text, req.provider)
+        return {
+            "status": "success",
+            "text": response_text,
+            "token_usage": usage
+        }
+

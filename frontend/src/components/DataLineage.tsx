@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { GitBranch, Search, CheckCircle, XCircle, Clock, Database, ArrowRight, X, Layers, ArrowLeft, ZoomIn, ZoomOut, Maximize2, Download, AlertTriangle, LayoutGrid, List, Play, Loader2 } from 'lucide-react';
 import { apiService } from '../services/api';
 
@@ -60,8 +61,10 @@ function escapeXml(s: string) {
 function DbTypeBadge({ dbType }: { dbType: string }) {
   const color = getDbColor(dbType);
   return (
-    <span className="px-2 py-0.5 rounded-md text-[8px] font-bold uppercase tracking-wider"
-      style={{ backgroundColor: `${color}20`, color, border: `1px solid ${color}40` }}>
+    <span
+      className="px-2 py-0.5 rounded-md text-[8px] font-bold uppercase tracking-wider"
+      style={{ backgroundColor: `${color}15`, color, border: `1px solid ${color}35` }}
+    >
       {dbType || 'unknown'}
     </span>
   );
@@ -76,10 +79,10 @@ const AnimatedEdge = React.memo(function AnimatedEdge({ svgRef, fromId, toId, st
   highlighted?: boolean;
   faded?: boolean;
 }) {
-  const baseColor = status === 'passed' ? '#10b981' : status === 'failed' ? '#f43f5e' : '#6366f1';
-  const color = highlighted ? '#06b6d4' : baseColor;
-  const strokeOpacity = faded ? 0.01 : highlighted ? 0.9 : 0.7;
-  const bgOpacity = faded ? 0.01 : highlighted ? 0.25 : 0.08;
+  const baseColor = status === 'passed' ? '#10b981' : status === 'failed' ? '#f43f5e' : '#94a3b8';
+  const color = highlighted ? '#2563eb' : baseColor;
+  const strokeOpacity = faded ? 0.04 : highlighted ? 0.85 : 0.55;
+  const bgOpacity = faded ? 0.02 : highlighted ? 0.18 : 0.08;
   const [path, setPath] = useState('');
   const rafRef = useRef<number>(0);
 
@@ -122,15 +125,15 @@ const AnimatedEdge = React.memo(function AnimatedEdge({ svgRef, fromId, toId, st
   return (
     <g style={{ transition: 'all 0.3s ease' }}>
       <path d={path} fill="none" stroke={color} strokeWidth={highlighted ? "8" : "6"} strokeOpacity={bgOpacity} />
-      <path d={path} fill="none" stroke={color} strokeWidth={highlighted ? "2.5" : "2"} strokeOpacity={strokeOpacity} strokeLinecap="round" />
+      <path d={path} fill="none" stroke={color} strokeWidth={highlighted ? "2.5" : "1.5"} strokeOpacity={strokeOpacity} strokeLinecap="round" />
       <path
         d={path}
         fill="none"
         stroke={color}
-        strokeWidth={highlighted ? "2.5" : "2"}
+        strokeWidth={highlighted ? "2.5" : "1.5"}
         strokeLinecap="round"
         strokeDasharray={highlighted ? "10 8" : "8 12"}
-        strokeOpacity={faded ? 0 : 0.9}
+        strokeOpacity={faded ? 0 : 0.85}
         style={{ animation: 'dashflow 2s linear infinite' }}
       />
     </g>
@@ -142,8 +145,8 @@ function ConnectionDetailModal({ conn, onClose, lineageData }: { conn: Connectio
   const color = getDbColor(conn.db_type);
 
   const directPipelines = React.useMemo(() => {
-    return lineageData.filter(node => 
-      node.pipeline.source_conn_id === conn.id || 
+    return lineageData.filter(node =>
+      node.pipeline.source_conn_id === conn.id ||
       node.pipeline.target_conn_id === conn.id
     );
   }, [lineageData, conn.id]);
@@ -153,7 +156,7 @@ function ConnectionDetailModal({ conn, onClose, lineageData }: { conn: Connectio
     const cascade: LineageNode[] = [];
     const queue = directPipelines.map(node => node.pipeline.id);
     directPipelines.forEach(node => visited.add(node.pipeline.id));
-    
+
     let index = 0;
     while (index < queue.length) {
       const currentId = queue[index++];
@@ -171,11 +174,11 @@ function ConnectionDetailModal({ conn, onClose, lineageData }: { conn: Connectio
 
   const totalImpactCount = directPipelines.length + downstreamCascade.length;
   const severity = totalImpactCount >= 3 ? 'High' : totalImpactCount >= 1 ? 'Medium' : 'Low';
-  
-  const severityColor = 
-    severity === 'High' ? 'text-rose-400 bg-rose-500/10 border-rose-500/20' : 
-    severity === 'Medium' ? 'text-amber-400 bg-amber-500/10 border-amber-500/20' : 
-    'text-emerald-400 bg-emerald-500/10 border-emerald-500/20';
+
+  const severityStyles =
+    severity === 'High' ? 'text-red-700 bg-red-50 border-red-200' :
+    severity === 'Medium' ? 'text-amber-700 bg-amber-50 border-amber-200' :
+    'text-green-700 bg-green-50 border-green-200';
 
   const affectedTables = React.useMemo(() => {
     const set = new Set<string>();
@@ -184,28 +187,38 @@ function ConnectionDetailModal({ conn, onClose, lineageData }: { conn: Connectio
     return Array.from(set);
   }, [directPipelines, downstreamCascade]);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(6px)' }}>
-      <div className="glass-panel rounded-3xl border border-white/10 w-full max-w-md shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
-        <div className="flex items-center justify-between p-5 border-b border-white/5">
-          <div>
-            <h3 className="text-sm font-bold text-white">{conn.name}</h3>
-            <p className="text-[10px] text-slate-400 mt-0.5">Connection Details & Diagnostics</p>
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[9999] flex items-center justify-center p-4 animate-fade-in">
+      <div className="absolute inset-0" onClick={onClose} />
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden flex flex-col relative z-10">
+        {/* Modal Header */}
+        <div className="flex items-center justify-between p-5 border-b border-slate-200">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-lg flex items-center justify-center border" style={{ backgroundColor: `${color}15`, borderColor: `${color}35` }}>
+              <Database size={16} style={{ color }} />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-slate-800">{conn.name}</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Connection Details &amp; Diagnostics</p>
+            </div>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close connection detail"
-            className="p-2 rounded-xl hover:bg-white/10 text-slate-400 hover:text-white transition-all">
+          <button type="button" onClick={onClose} aria-label="Close"
+            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
             <X size={16} />
           </button>
         </div>
 
-        {/* Tab Header */}
-        <div className="flex gap-1 p-1 rounded-xl bg-white/5 border border-white/5 mx-5 mt-4">
+        {/* Tabs */}
+        <div className="flex gap-1 p-3 border-b border-slate-100 bg-slate-50">
           <button
             type="button"
             onClick={() => setActiveTab('details')}
-            className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${
-              activeTab === 'details' ? 'bg-indigo-500 text-white shadow' : 'text-slate-400 hover:text-white'
+            className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              activeTab === 'details'
+                ? 'bg-white text-blue-600 border border-slate-200 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700'
             }`}
           >
             Settings
@@ -213,13 +226,15 @@ function ConnectionDetailModal({ conn, onClose, lineageData }: { conn: Connectio
           <button
             type="button"
             onClick={() => setActiveTab('impact')}
-            className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 ${
-              activeTab === 'impact' ? 'bg-indigo-500 text-white shadow' : 'text-slate-400 hover:text-white'
+            className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+              activeTab === 'impact'
+                ? 'bg-white text-blue-600 border border-slate-200 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700'
             }`}
           >
-            <Layers size={10} /> Impact Diagnostics
+            <Layers size={11} /> Impact
             {totalImpactCount > 0 && (
-              <span className="h-4 px-1.5 rounded-full bg-white/20 text-[8px] font-bold font-mono text-white flex items-center justify-center">
+              <span className="h-4 px-1.5 rounded-full bg-blue-100 text-blue-700 text-[9px] font-bold flex items-center justify-center">
                 {totalImpactCount}
               </span>
             )}
@@ -227,49 +242,55 @@ function ConnectionDetailModal({ conn, onClose, lineageData }: { conn: Connectio
         </div>
 
         {activeTab === 'details' ? (
-          <div className="p-5 space-y-3 max-h-[25rem] overflow-y-auto">
+          <div className="p-5 space-y-3 max-h-80 overflow-y-auto">
             <div className="flex items-center gap-3">
-              <Database size={14} style={{ color }} />
-              <span className="text-xs text-slate-400">Type:</span>
+              <Database size={13} style={{ color }} />
+              <span className="text-xs text-slate-500">Type:</span>
               <DbTypeBadge dbType={conn.db_type} />
             </div>
             {Object.entries(conn.connection_details || {}).map(([k, v]) =>
               k !== 'password' && k !== 'secret' && k !== 'token' ? (
-                <div key={k} className="flex items-start gap-3 p-2 rounded-xl bg-white/3 border border-white/5">
-                  <span className="text-[10px] text-slate-500 font-mono uppercase w-20 flex-shrink-0">{k}</span>
-                  <span className="text-[10px] text-slate-300 font-mono break-all">{String(v)}</span>
+                <div key={k} className="flex items-start gap-3 p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                  <span className="text-[10px] text-slate-400 font-mono uppercase w-20 flex-shrink-0 pt-0.5">{k}</span>
+                  <span className="text-[10px] text-slate-600 font-mono break-all">{String(v)}</span>
                 </div>
               ) : null
             )}
           </div>
         ) : (
-          <div className="p-5 space-y-4 max-h-[25rem] overflow-y-auto">
-            <div className={`p-4 rounded-2xl border ${severityColor} flex items-start gap-3`}>
-              <AlertTriangle size={18} className="shrink-0 mt-0.5" />
+          <div className="p-5 space-y-4 max-h-80 overflow-y-auto">
+            <div className={`p-3.5 rounded-xl border ${severityStyles} flex items-start gap-2.5`}>
+              <AlertTriangle size={15} className="shrink-0 mt-0.5" />
               <div>
-                <span className="text-[10px] uppercase font-bold tracking-wider block">Impact Severity: {severity}</span>
-                <span className="text-[9px] text-slate-300 leading-normal block mt-1">
-                  {totalImpactCount === 0 
-                    ? "No active pipelines reference this connection. Changes will have minimal system impact." 
-                    : `Modifying this connection affects ${directPipelines.length} direct pipelines and ${downstreamCascade.length} dependent cascade transformations. Proceed with extreme caution.`}
+                <span className="text-xs font-semibold block">Impact Severity: {severity}</span>
+                <span className="text-xs leading-relaxed block mt-1 opacity-80">
+                  {totalImpactCount === 0
+                    ? 'No active pipelines reference this connection. Changes will have minimal system impact.'
+                    : `Modifying this connection affects ${directPipelines.length} direct pipeline${directPipelines.length !== 1 ? 's' : ''} and ${downstreamCascade.length} downstream cascade${downstreamCascade.length !== 1 ? 's' : ''}. Proceed with caution.`}
                 </span>
               </div>
             </div>
 
             {directPipelines.length > 0 && (
               <div className="space-y-2">
-                <span className="text-[9px] text-slate-500 uppercase font-bold tracking-wider block">🚨 Directly Affected Pipelines ({directPipelines.length})</span>
+                <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider block">
+                  Directly Affected Pipelines ({directPipelines.length})
+                </span>
                 <div className="space-y-1.5">
                   {directPipelines.map(node => (
-                    <div key={node.pipeline.id} className="p-2.5 rounded-xl bg-white/3 border border-white/5 hover:bg-white/5 transition-all">
+                    <div key={node.pipeline.id} className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 hover:bg-slate-100 transition-colors">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold text-white truncate">{node.pipeline.name}</span>
-                        <span className={`px-1.5 py-0.5 rounded text-[7px] font-mono font-bold uppercase ${node.lastJob?.status === 'passed' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'}`}>
+                        <span className="text-xs font-semibold text-slate-700 truncate">{node.pipeline.name}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-semibold ${
+                          node.lastJob?.status === 'passed'
+                            ? 'bg-green-50 text-green-700 border border-green-200'
+                            : 'bg-red-50 text-red-600 border border-red-200'
+                        }`}>
                           {node.lastJob?.status || 'no runs'}
                         </span>
                       </div>
-                      <div className="text-[8px] text-slate-400 font-mono mt-1">
-                        Source: <span className="text-indigo-300">{node.pipeline.source_table}</span> &rarr; Target: <span className="text-emerald-300">{node.pipeline.target_table}</span>
+                      <div className="text-[10px] text-slate-400 font-mono mt-1">
+                        {node.pipeline.source_table} &rarr; {node.pipeline.target_table}
                       </div>
                     </div>
                   ))}
@@ -279,22 +300,24 @@ function ConnectionDetailModal({ conn, onClose, lineageData }: { conn: Connectio
 
             {downstreamCascade.length > 0 && (
               <div className="space-y-2">
-                <span className="text-[9px] text-slate-500 uppercase font-bold tracking-wider block">⛓️ Downstream Dependent Cascades ({downstreamCascade.length})</span>
+                <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider block">
+                  Downstream Cascades ({downstreamCascade.length})
+                </span>
                 <div className="space-y-1.5">
                   {downstreamCascade.map(node => (
-                    <div key={node.pipeline.id} className="p-2.5 rounded-xl bg-white/3 border border-white/5 hover:bg-white/5 transition-all pl-5 relative">
-                      <div className="absolute left-2.5 top-0 bottom-0 border-l border-indigo-500/20" />
-                      <div className="absolute left-2.5 top-1/2 -translate-y-1/2 w-1.5 border-t border-indigo-500/20" />
-                      
+                    <div key={node.pipeline.id} className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 hover:bg-slate-100 transition-colors pl-5 relative">
+                      <div className="absolute left-2.5 top-0 bottom-0 border-l-2 border-blue-200" />
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold text-slate-300 truncate">{node.pipeline.name}</span>
-                        <span className={`px-1.5 py-0.5 rounded text-[7px] font-mono font-bold uppercase ${node.lastJob?.status === 'passed' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'}`}>
+                        <span className="text-xs font-medium text-slate-600 truncate">{node.pipeline.name}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-semibold ${
+                          node.lastJob?.status === 'passed'
+                            ? 'bg-green-50 text-green-700 border border-green-200'
+                            : 'bg-red-50 text-red-600 border border-red-200'
+                        }`}>
                           {node.lastJob?.status || 'no runs'}
                         </span>
                       </div>
-                      <div className="text-[8px] text-slate-400 font-mono mt-1">
-                        Triggered via Parent Pipeline
-                      </div>
+                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">Triggered via parent pipeline</div>
                     </div>
                   ))}
                 </div>
@@ -302,11 +325,13 @@ function ConnectionDetailModal({ conn, onClose, lineageData }: { conn: Connectio
             )}
 
             {affectedTables.length > 0 && (
-              <div className="space-y-2 pt-2 border-t border-white/5">
-                <span className="text-[9px] text-slate-500 uppercase font-bold tracking-wider block">📊 Downstream Data Assets At Risk</span>
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider block">
+                  Downstream Data Assets at Risk
+                </span>
                 <div className="flex flex-wrap gap-1.5">
                   {affectedTables.map((t, i) => (
-                    <span key={i} className="px-2 py-1 rounded bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 font-mono text-[8px]">
+                    <span key={i} className="px-2 py-1 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-700 font-mono text-[10px]">
                       {t}
                     </span>
                   ))}
@@ -315,15 +340,16 @@ function ConnectionDetailModal({ conn, onClose, lineageData }: { conn: Connectio
             )}
 
             {totalImpactCount > 0 && (
-              <div className="p-2.5 rounded-xl bg-amber-500/5 border border-amber-500/10 text-amber-300 text-[8px] flex items-center gap-1.5 leading-normal">
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-xs flex items-center gap-2 leading-relaxed">
                 <AlertTriangle size={12} className="shrink-0" />
-                <span>Warnings: Triggering configuration updates will alert standard Slack channels and PagerDuty endpoints.</span>
+                <span>Configuration updates will alert standard notification channels and on-call endpoints.</span>
               </div>
             )}
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -352,95 +378,113 @@ function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runni
     }
   });
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(6px)' }}>
-      <div className="glass-panel rounded-3xl border border-white/10 w-full max-w-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        <div className="flex items-center justify-between p-5 border-b border-white/5">
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[9999] flex items-center justify-center p-4 animate-fade-in">
+      <div className="absolute inset-0" onClick={onClose} />
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden relative z-10">
+        {/* Modal Header */}
+        <div className="flex items-center justify-between p-5 border-b border-slate-200">
           <div>
-            <h3 className="text-sm font-bold text-white">{pipeline.name}</h3>
-            <p className="text-[10px] text-slate-400 mt-0.5">Column-Level Provenance Map</p>
+            <h3 className="text-sm font-semibold text-slate-800">{pipeline.name}</h3>
+            <p className="text-xs text-slate-500 mt-0.5">Column-Level Provenance Map</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close column mapping panel"
-            className="p-2 rounded-xl hover:bg-white/10 text-slate-400 hover:text-white transition-all">
+          <button type="button" onClick={onClose} aria-label="Close"
+            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
             <X size={16} />
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-5 space-y-5">
+          {/* Source → Target */}
           <div className="grid grid-cols-3 gap-3 text-center">
-            <div className="glass-panel p-3 rounded-xl border border-indigo-500/20">
-              <span className="text-[8px] text-slate-400 uppercase block mb-1">Source Table</span>
-              <span className="text-xs font-bold text-indigo-400 font-mono">{pipeline.source_table}</span>
+            <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200">
+              <span className="text-[10px] text-indigo-500 uppercase font-semibold block mb-1">Source Table</span>
+              <span className="text-xs font-bold text-indigo-700 font-mono">{pipeline.source_table}</span>
             </div>
             <div className="flex items-center justify-center">
-              <ArrowRight size={16} className="text-slate-500" />
+              <ArrowRight size={16} className="text-slate-300" />
             </div>
-            <div className="glass-panel p-3 rounded-xl border border-emerald-500/20">
-              <span className="text-[8px] text-slate-400 uppercase block mb-1">Target Table</span>
-              <span className="text-xs font-bold text-emerald-400 font-mono">{pipeline.target_table}</span>
+            <div className="p-3 rounded-xl bg-green-50 border border-green-200">
+              <span className="text-[10px] text-green-600 uppercase font-semibold block mb-1">Target Table</span>
+              <span className="text-xs font-bold text-green-700 font-mono">{pipeline.target_table}</span>
             </div>
           </div>
 
+          {/* Key Columns */}
           {keyColumns.length > 0 && (
             <div>
-              <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block mb-2">🔑 Join Keys</span>
+              <span className="text-xs text-slate-500 uppercase font-semibold tracking-wider block mb-2">Join Keys</span>
               <div className="flex flex-wrap gap-2">
                 {keyColumns.map((k, i) => (
-                  <span key={i} className="px-3 py-1 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-[10px] font-mono font-bold flex items-center gap-1.5 hover:bg-indigo-500/20 cursor-pointer group transition-all"
+                  <span
+                    key={i}
+                    className="px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-mono font-semibold flex items-center gap-1.5 hover:bg-indigo-100 cursor-pointer group transition-colors"
                     onClick={() => { onTraceColumn(k); onClose(); }}
                     title={`Trace key '${k}' globally`}
                   >
                     {k}
-                    <GitBranch size={9} className="opacity-0 group-hover:opacity-100 text-indigo-400 transition-all font-bold" />
+                    <GitBranch size={9} className="opacity-0 group-hover:opacity-100 transition-opacity" />
                   </span>
                 ))}
               </div>
             </div>
           )}
 
+          {/* Column Mappings */}
           {compareCols.length > 0 && (
             <div>
-              <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block mb-2">⚖️ Column Mappings</span>
+              <span className="text-xs text-slate-500 uppercase font-semibold tracking-wider block mb-2">Column Mappings</span>
               <div className="space-y-1.5 max-h-48 overflow-y-auto">
                 {compareCols.map((col, i) => (
-                  <div key={i} className="flex items-center gap-3 p-2 rounded-xl bg-white/3 border border-white/5 hover:bg-white/5 transition-all group">
-                    <span className="text-[10px] font-mono text-slate-300 flex-1">{col.source}</span>
+                  <div key={i} className="flex items-center gap-3 p-2.5 rounded-lg bg-slate-50 border border-slate-100 hover:bg-slate-100 transition-colors group">
+                    <span className="text-xs font-mono text-slate-600 flex-1">{col.source}</span>
                     <button
                       type="button"
-                      onClick={() => {
-                        onTraceColumn(col.source);
-                        onClose();
-                      }}
-                      className="opacity-0 group-hover:opacity-100 px-2 py-0.5 rounded bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/20 text-[9px] font-bold text-cyan-400 uppercase transition-all flex items-center gap-1 select-none cursor-pointer"
+                      onClick={() => { onTraceColumn(col.source); onClose(); }}
+                      className="opacity-0 group-hover:opacity-100 px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[10px] font-semibold text-blue-600 transition-all flex items-center gap-1 cursor-pointer"
                       title={`Trace '${col.source}' column globally`}
                     >
                       <GitBranch size={9} /> Trace
                     </button>
-                    <span className={`px-2 py-0.5 rounded text-[8px] font-bold uppercase ${col.type === 'direct' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}>
-                      {col.type === 'direct' ? '⚖️ Match' : '🔀 Alias'}
+                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-semibold border ${
+                      col.type === 'direct'
+                        ? 'bg-green-50 text-green-700 border-green-200'
+                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                    }`}>
+                      {col.type === 'direct' ? 'Match' : 'Alias'}
                     </span>
-                    <span className="text-[10px] font-mono text-slate-300 flex-1 text-right">{col.target}</span>
+                    <span className="text-xs font-mono text-slate-600 flex-1 text-right">{col.target}</span>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          <div className="flex items-center justify-between pt-4 border-t border-white/5 mt-4">
+          {/* Footer: last job + run button */}
+          <div className="flex items-center justify-between pt-4 border-t border-slate-100">
             <div className="flex-1">
               {lastJob ? (
-                <div className={`p-2.5 rounded-xl border flex items-center gap-2 max-w-xs ${lastJob.status === 'passed' ? 'bg-emerald-500/5 border-emerald-500/10' : 'bg-rose-500/5 border-rose-500/10'}`}>
-                  {lastJob.status === 'passed' ? <CheckCircle size={13} className="text-emerald-400" /> : <XCircle size={13} className="text-rose-400" />}
+                <div className={`p-2.5 rounded-lg border flex items-center gap-2 max-w-xs ${
+                  lastJob.status === 'passed'
+                    ? 'bg-green-50 border-green-200'
+                    : 'bg-red-50 border-red-200'
+                }`}>
+                  {lastJob.status === 'passed'
+                    ? <CheckCircle size={13} className="text-green-600" />
+                    : <XCircle size={13} className="text-red-500" />}
                   <div>
-                    <span className={`text-[9px] font-bold uppercase block ${lastJob.status === 'passed' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    <span className={`text-[10px] font-semibold uppercase block ${
+                      lastJob.status === 'passed' ? 'text-green-700' : 'text-red-600'
+                    }`}>
                       Last Run: {lastJob.status.toUpperCase()}
                     </span>
-                    <span className="text-[8px] text-slate-500 block">{new Date(lastJob.started_at).toLocaleString()}</span>
+                    <span className="text-[10px] text-slate-400 block">{new Date(lastJob.started_at).toLocaleString()}</span>
                   </div>
                 </div>
               ) : (
-                <span className="text-[9px] text-slate-500 italic">No runs yet.</span>
+                <span className="text-xs text-slate-400 italic">No runs yet.</span>
               )}
             </div>
 
@@ -448,23 +492,22 @@ function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runni
               type="button"
               disabled={runningPipelineId === pipeline.id}
               onClick={() => onRunPipeline(pipeline.id)}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all select-none cursor-pointer ${
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
                 runningPipelineId === pipeline.id
-                  ? 'bg-white/5 text-slate-400 border border-white/5 cursor-not-allowed'
-                  : 'bg-indigo-500 hover:bg-indigo-600 text-white shadow-md shadow-indigo-500/15'
+                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
+                  : 'bg-blue-600 hover:bg-blue-700 text-white'
               }`}
             >
-              {runningPipelineId === pipeline.id ? (
-                <Loader2 size={12} className="animate-spin text-indigo-400" />
-              ) : (
-                <Play size={10} fill="currentColor" />
-              )}
+              {runningPipelineId === pipeline.id
+                ? <Loader2 size={13} className="animate-spin" />
+                : <Play size={12} fill="currentColor" />}
               {runningPipelineId === pipeline.id ? 'Validating...' : 'Execute'}
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -648,10 +691,8 @@ export const DataLineage: React.FC = () => {
     const H = Math.round(svgRect.height);
 
     let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">`;
-    s += `<rect width="${W}" height="${H}" fill="#0f1118"/>`;
-    // Copy live edge paths from the overlay SVG
+    s += `<rect width="${W}" height="${H}" fill="#f8fafc"/>`;
     svgEl.querySelectorAll('g').forEach(g => { s += g.outerHTML; });
-    // Draw node boxes and labels
     paginatedRef.current.forEach(node => {
       const nodeStatus = node.lastJob?.status;
       const pipeColor = nodeStatus === 'passed' ? '#10b981' : nodeStatus === 'failed' ? '#f43f5e' : '#6366f1';
@@ -667,8 +708,8 @@ export const DataLineage: React.FC = () => {
         const y = Math.round(r.top - svgRect.top);
         const w = Math.round(r.width);
         const h = Math.round(r.height);
-        s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${color}1a" stroke="${color}66" stroke-width="1"/>`;
-        s += `<text x="${x + 8}" y="${y + 16}" font-family="monospace" font-size="9" fill="white">${escapeXml(label.slice(0, 24))}</text>`;
+        s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="white" stroke="${color}66" stroke-width="1"/>`;
+        s += `<text x="${x + 8}" y="${y + 16}" font-family="monospace" font-size="9" fill="#1e293b">${escapeXml(label.slice(0, 24))}</text>`;
         s += `<text x="${x + 8}" y="${y + 28}" font-family="monospace" font-size="8" fill="${color}">${escapeXml(sub.slice(0, 28))}</text>`;
       });
     });
@@ -701,422 +742,522 @@ export const DataLineage: React.FC = () => {
   const paginated = filtered.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
   paginatedRef.current = paginated;
 
-  return (
-    <div className="space-y-6 overflow-y-auto flex-1 min-h-0 pr-1">
+  const statusFilterLabels: Record<string, string> = { all: 'All', passed: 'Passed', failed: 'Failed', no_runs: 'No Runs' };
 
+  return (
+    <div className="space-y-5 overflow-y-auto flex-1 min-h-0 pr-1">
       <style>{`@keyframes dashflow { to { stroke-dashoffset: -20; } }`}</style>
 
-      {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight flex items-center gap-3">
-            <GitBranch size={24} className="text-indigo-400" />
-            Data Lineage Graph
-          </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Scroll to zoom · drag to pan · click source/target nodes to inspect connections
-          </p>
+      {/* Header — Premium Banner */}
+      <div
+        className="rounded-xl p-5 border border-indigo-100 flex flex-col md:flex-row md:items-center justify-between gap-4 lineage-banner"
+      >
+        <div className="flex items-center gap-4">
+          <div
+            className="h-12 w-12 rounded-xl flex items-center justify-center shrink-0 lineage-banner-icon"
+          >
+            <GitBranch size={22} className="text-white" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">Data Lineage Graph</h1>
+            <p className="text-xs text-slate-500 mt-0.5">Scroll to zoom · drag to pan · click nodes to inspect connections and run pipelines</p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
           {/* Search */}
           <div className="relative">
-            <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Search pipelines..."
-              className="pl-8 pr-3 py-2 text-xs rounded-xl bg-white/5 border border-white/10 text-slate-300 placeholder-slate-600 focus:outline-none focus:border-indigo-500/40 w-44"
+              className="pl-9 pr-3 py-2 text-xs rounded-lg bg-white border border-slate-200 text-slate-700 placeholder-slate-400 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 w-44 transition-all"
             />
           </div>
 
           {/* Status filter */}
-          <div className="flex gap-1 p-1 rounded-xl bg-white/5 border border-white/5">
+          <div className="flex gap-1 p-1 rounded-lg bg-white border border-slate-200">
             {['all', 'passed', 'failed', 'no_runs'].map(f => (
               <button
                 key={f}
                 type="button"
                 onClick={() => setFilterStatus(f)}
-                className={`px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${
-                  filterStatus === f ? 'bg-indigo-500 text-white shadow-lg' : 'text-slate-400 hover:text-white'
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
+                  filterStatus === f
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                {f === 'no_runs' ? 'No Runs' : f}
+                {statusFilterLabels[f]}
               </button>
             ))}
           </div>
 
           {/* Column Trace Selector */}
-          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-white/5 border border-white/5">
-            <Layers size={11} className={tracedColumn ? "text-cyan-400 animate-pulse ml-1" : "text-slate-500 ml-1"} />
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200">
+            <Layers size={12} className={tracedColumn ? 'text-blue-500' : 'text-slate-400'} />
             <select
               id="column-trace-select"
               title="Select a column to trace its lineage"
               value={tracedColumn || ''}
               onChange={e => setTracedColumn(e.target.value || null)}
-              className="bg-transparent rounded-lg px-1.5 py-0.5 text-[10px] text-slate-400 placeholder-slate-600 focus:outline-none font-mono cursor-pointer"
+              className="bg-transparent text-xs text-slate-600 focus:outline-none cursor-pointer font-mono"
             >
-              <option value="" className="bg-slate-900 text-slate-500">-- Trace Column --</option>
+              <option value="">Trace Column</option>
               {allColumns.map(col => (
-                <option key={col} value={col} className="bg-slate-900 text-white font-mono">{col}</option>
+                <option key={col} value={col}>{col}</option>
               ))}
             </select>
             {tracedColumn && (
               <button
                 type="button"
                 onClick={() => setTracedColumn(null)}
-                className="p-1 rounded bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 transition-all text-[9px] font-bold uppercase cursor-pointer"
-                title="Clear Column Trace"
+                className="p-0.5 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
+                title="Clear trace"
               >
-                <X size={10} />
+                <X size={11} />
               </button>
             )}
           </div>
 
           {/* Zoom controls */}
-          <div className="flex items-center gap-0.5 p-1 rounded-xl bg-white/5 border border-white/5">
+          <div className="flex items-center gap-0.5 p-1 rounded-lg bg-white border border-slate-200">
             <button type="button"
               onClick={() => setViewport(prev => ({ ...prev, zoom: Math.max(0.3, +(prev.zoom - 0.1).toFixed(2)), tick: prev.tick + 1 }))}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-all" title="Zoom out">
+              className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-colors" title="Zoom out">
               <ZoomOut size={13} />
             </button>
-            <span className="text-[10px] font-mono text-slate-400 w-10 text-center select-none">
+            <span className="text-xs font-mono text-slate-500 w-9 text-center select-none">
               {Math.round(viewport.zoom * 100)}%
             </span>
             <button type="button"
               onClick={() => setViewport(prev => ({ ...prev, zoom: Math.min(3, +(prev.zoom + 0.1).toFixed(2)), tick: prev.tick + 1 }))}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-all" title="Zoom in">
+              className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-colors" title="Zoom in">
               <ZoomIn size={13} />
             </button>
             <button type="button"
               onClick={() => setViewport({ zoom: 1, pan: { x: 0, y: 0 }, tick: viewport.tick + 1 })}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-all" title="Reset view">
+              className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-colors" title="Reset view">
               <Maximize2 size={13} />
             </button>
           </div>
 
           {/* Export SVG */}
           <button type="button" onClick={handleExportSVG}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-indigo-500/20 border border-white/10 hover:border-indigo-500/30 text-xs font-bold text-slate-300 hover:text-white transition-all">
+            className="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg px-4 py-2 text-sm flex items-center gap-2 transition-colors">
             <Download size={13} /> Export SVG
           </button>
 
           {/* View toggle */}
-          <div className="flex items-center gap-0.5 p-1 rounded-xl bg-white/5 border border-white/5">
+          <div className="flex items-center gap-0.5 p-1 rounded-lg bg-white border border-slate-200">
             <button type="button" onClick={() => setViewMode('card')} title="Graph view"
-              className={`p-1.5 rounded-lg transition-all ${viewMode === 'card' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
+              className={`p-1.5 rounded-md transition-all ${viewMode === 'card' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-600'}`}>
               <LayoutGrid size={13} />
             </button>
             <button type="button" onClick={() => setViewMode('table')} title="Table view"
-              className={`p-1.5 rounded-lg transition-all ${viewMode === 'table' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
+              className={`p-1.5 rounded-md transition-all ${viewMode === 'table' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-600'}`}>
               <List size={13} />
             </button>
           </div>
         </div>
       </div>
 
-      {/* ── Legend ─────────────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-6 text-[10px] font-mono text-slate-500 px-1">
-        <span className="flex items-center gap-2"><span className="h-2 w-8 rounded-full bg-indigo-400/60" style={{ display: 'inline-block' }} />Source Node</span>
-        <span className="flex items-center gap-2"><span className="h-2 w-8 rounded-full bg-emerald-400/60" style={{ display: 'inline-block' }} />Target Node</span>
-        <span className="flex items-center gap-2"><span className="h-2 w-8 rounded-full bg-slate-600/60" style={{ display: 'inline-block' }} />Pipeline Transform</span>
+      {/* Legend */}
+      <div className="flex items-center gap-5 text-xs text-slate-400 px-1 flex-wrap">
         <span className="flex items-center gap-2">
-          <span className="inline-block w-8 border-t-2 border-dashed border-emerald-400/60" />Passed Flow
+          <span className="h-3 w-3 rounded-full bg-indigo-200 border border-indigo-400 inline-block" />
+          Source Node
         </span>
         <span className="flex items-center gap-2">
-          <span className="inline-block w-8 border-t-2 border-dashed border-rose-400/60" />Failed Flow
+          <span className="h-3 w-3 rounded-full bg-green-200 border border-green-400 inline-block" />
+          Target Node
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="h-3 w-3 rounded-full bg-slate-200 border border-slate-400 inline-block" />
+          Pipeline Transform
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="inline-block w-8 border-t-2 border-dashed border-green-400" />
+          Passed Flow
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="inline-block w-8 border-t-2 border-dashed border-red-400" />
+          Failed Flow
         </span>
       </div>
 
-      {/* ── Graph Area ─────────────────────────────────────────────────────── */}
+      {/* Graph Area */}
       {loading ? (
-        <div className="flex items-center justify-center h-64 text-slate-500 text-xs">
-          <div className="animate-spin h-5 w-5 border-2 border-indigo-500 border-t-transparent rounded-full mr-3" />
-          Loading lineage graph...
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          {/* Graph skeleton — mimics the node layout */}
+          <div className="relative p-6" style={{ minHeight: 280 }}>
+            {/* SVG connecting lines skeleton */}
+            <svg className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">
+              <line x1="22%" y1="20%" x2="50%" y2="25%" stroke="#e2e8f0" strokeWidth="2" strokeDasharray="6 4" />
+              <line x1="22%" y1="50%" x2="50%" y2="50%" stroke="#e2e8f0" strokeWidth="2" strokeDasharray="6 4" />
+              <line x1="22%" y1="80%" x2="50%" y2="75%" stroke="#e2e8f0" strokeWidth="2" strokeDasharray="6 4" />
+              <line x1="50%" y1="25%" x2="78%" y2="20%" stroke="#e2e8f0" strokeWidth="2" strokeDasharray="6 4" />
+              <line x1="50%" y1="50%" x2="78%" y2="50%" stroke="#e2e8f0" strokeWidth="2" strokeDasharray="6 4" />
+              <line x1="50%" y1="75%" x2="78%" y2="80%" stroke="#e2e8f0" strokeWidth="2" strokeDasharray="6 4" />
+            </svg>
+
+            {/* Three columns of node skeletons */}
+            <div className="grid grid-cols-3 gap-4 relative z-10">
+              {/* Source nodes */}
+              <div className="space-y-4">
+                <p className="skeleton h-2.5 w-16 mb-3" />
+                {[0,1,2].map(i => (
+                  <div key={i} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 space-y-2 shadow-sm">
+                    <div className="flex items-center gap-2">
+                      <div className="skeleton h-6 w-6 rounded-lg" />
+                      <div className="skeleton h-3 flex-1" />
+                    </div>
+                    <div className="skeleton h-2.5 w-3/4" />
+                    <div className="skeleton h-4 w-16 rounded-full" />
+                  </div>
+                ))}
+              </div>
+
+              {/* Pipeline nodes */}
+              <div className="space-y-4">
+                <p className="skeleton h-2.5 w-16 mb-3" />
+                {[0,1,2].map(i => (
+                  <div key={i} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 space-y-2 shadow-sm">
+                    <div className="flex items-center gap-2">
+                      <div className="skeleton h-6 w-6 rounded-lg" />
+                      <div className="skeleton h-3 flex-1" />
+                    </div>
+                    <div className="skeleton h-2.5 w-2/3" />
+                    <div className="flex gap-1.5">
+                      <div className="skeleton h-4 w-12 rounded-full" />
+                      <div className="skeleton h-4 w-12 rounded-full" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Target nodes */}
+              <div className="space-y-4">
+                <p className="skeleton h-2.5 w-16 mb-3" />
+                {[0,1,2].map(i => (
+                  <div key={i} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 space-y-2 shadow-sm">
+                    <div className="flex items-center gap-2">
+                      <div className="skeleton h-6 w-6 rounded-lg" />
+                      <div className="skeleton h-3 flex-1" />
+                    </div>
+                    <div className="skeleton h-2.5 w-3/4" />
+                    <div className="skeleton h-4 w-16 rounded-full" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-64 text-slate-600 gap-3">
-          <GitBranch size={32} className="opacity-30" />
-          <p className="text-sm italic">No pipelines match your filter criteria.</p>
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col items-center py-16 text-center">
+          <GitBranch size={32} className="text-slate-300 mb-3" />
+          <p className="text-sm text-slate-400">No pipelines match your filter criteria.</p>
         </div>
       ) : (
         <>
-          {viewMode === 'card' ? (<>
-          {/* Zoomable / pannable container */}
-          <div
-            ref={containerRef}
-            id="lineage-graph-container"
-            className="relative rounded-2xl border border-white/5 bg-white/2 overflow-hidden select-none"
-            style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
-            onMouseLeave={handleMouseUp}
-          >
-            {/* SVG overlay — NOT transformed; drawn in viewport/screen space */}
-            <svg
-              ref={svgRef}
-              className="absolute inset-0 w-full h-full pointer-events-none z-10"
-              style={{ overflow: 'visible' }}
-            >
-              {paginated.map(node => {
-                const matches = nodeMatchesTrace(node, tracedColumn);
-                const faded = tracedColumn !== null && !matches;
-                const highlighted = tracedColumn !== null && matches;
-                return (
-                  <AnimatedEdge
-                    key={`src-${node.pipeline.id}`}
-                    svgRef={svgRef}
-                    fromId={`src-node-${node.pipeline.id}`}
-                    toId={`pipe-node-${node.pipeline.id}`}
-                    status={node.lastJob?.status ?? 'none'}
-                    tick={viewport.tick}
-                    highlighted={highlighted}
-                    faded={faded}
-                  />
-                );
-              })}
-              {paginated.map(node => {
-                const matches = nodeMatchesTrace(node, tracedColumn);
-                const faded = tracedColumn !== null && !matches;
-                const highlighted = tracedColumn !== null && matches;
-                return (
-                  <AnimatedEdge
-                    key={`tgt-${node.pipeline.id}`}
-                    svgRef={svgRef}
-                    fromId={`pipe-node-${node.pipeline.id}`}
-                    toId={`tgt-node-${node.pipeline.id}`}
-                    status={node.lastJob?.status ?? 'none'}
-                    tick={viewport.tick}
-                    highlighted={highlighted}
-                    faded={faded}
-                  />
-                );
-              })}
-            </svg>
-
-            {/* Node rows — transformed for zoom/pan */}
+          {viewMode === 'card' ? (
             <div
-              className="space-y-6 p-4 relative z-0"
+              ref={containerRef}
+              id="lineage-graph-container"
+              className="relative rounded-xl border border-slate-200 shadow-sm overflow-hidden select-none"
               style={{
-                transform: `translate(${viewport.pan.x}px, ${viewport.pan.y}px) scale(${viewport.zoom})`,
-                transformOrigin: '0 0',
-                willChange: 'transform',
+                cursor: isDragging ? 'grabbing' : 'grab',
+                minHeight: '340px',
+                background: '#f8fafc',
+                backgroundImage: 'radial-gradient(circle, #cbd5e1 1px, transparent 1px)',
+                backgroundSize: '20px 20px',
               }}
+              onMouseDown={handleMouseDown}
+              onMouseMove={handleMouseMove}
+              onMouseUp={handleMouseUp}
+              onMouseLeave={handleMouseUp}
             >
-              {paginated.map(node => {
-                const jobStatus = node.lastJob?.status ?? 'no_runs';
-                const statusColor = jobStatus === 'passed' ? '#10b981' : jobStatus === 'failed' ? '#f43f5e' : '#6366f1';
+              {/* SVG overlay */}
+              <svg
+                ref={svgRef}
+                className="absolute inset-0 w-full h-full pointer-events-none z-10"
+                style={{ overflow: 'visible' }}
+              >
+                {paginated.map(node => {
+                  const matches = nodeMatchesTrace(node, tracedColumn);
+                  const faded = tracedColumn !== null && !matches;
+                  const highlighted = tracedColumn !== null && matches;
+                  return (
+                    <AnimatedEdge
+                      key={`src-${node.pipeline.id}`}
+                      svgRef={svgRef}
+                      fromId={`src-node-${node.pipeline.id}`}
+                      toId={`pipe-node-${node.pipeline.id}`}
+                      status={node.lastJob?.status ?? 'none'}
+                      tick={viewport.tick}
+                      highlighted={highlighted}
+                      faded={faded}
+                    />
+                  );
+                })}
+                {paginated.map(node => {
+                  const matches = nodeMatchesTrace(node, tracedColumn);
+                  const faded = tracedColumn !== null && !matches;
+                  const highlighted = tracedColumn !== null && matches;
+                  return (
+                    <AnimatedEdge
+                      key={`tgt-${node.pipeline.id}`}
+                      svgRef={svgRef}
+                      fromId={`pipe-node-${node.pipeline.id}`}
+                      toId={`tgt-node-${node.pipeline.id}`}
+                      status={node.lastJob?.status ?? 'none'}
+                      tick={viewport.tick}
+                      highlighted={highlighted}
+                      faded={faded}
+                    />
+                  );
+                })}
+              </svg>
 
-                const isTraceActive = tracedColumn !== null;
-                const matches = nodeMatchesTrace(node, tracedColumn);
-                const isNodeFaded = isTraceActive && !matches;
-                const isNodeHighlighted = isTraceActive && matches;
+              {/* Node rows */}
+              <div
+                className="space-y-5 p-5 relative z-0"
+                style={{
+                  transform: `translate(${viewport.pan.x}px, ${viewport.pan.y}px) scale(${viewport.zoom})`,
+                  transformOrigin: '0 0',
+                  willChange: 'transform',
+                }}
+              >
+                {paginated.map(node => {
+                  const jobStatus = node.lastJob?.status ?? 'no_runs';
+                  const isTraceActive = tracedColumn !== null;
+                  const matches = nodeMatchesTrace(node, tracedColumn);
+                  const isNodeFaded = isTraceActive && !matches;
+                  const isNodeHighlighted = isTraceActive && matches;
 
-                const nodeStyle = {
-                  opacity: isNodeFaded ? 0.15 : 1,
-                  pointerEvents: isNodeFaded ? 'none' as const : 'auto' as const,
-                  transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                  boxShadow: isNodeHighlighted ? '0 0 15px rgba(6, 182, 212, 0.25)' : undefined,
-                };
+                  const nodeBorderColor =
+                    jobStatus === 'passed' ? '#10b981' :
+                    jobStatus === 'failed' ? '#f43f5e' :
+                    '#cbd5e1';
 
-                return (
-                  <div key={node.pipeline.id} className="grid grid-cols-7 gap-4 items-center">
+                  const nodeStyle = {
+                    opacity: isNodeFaded ? 0.15 : 1,
+                    pointerEvents: isNodeFaded ? 'none' as const : 'auto' as const,
+                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                    boxShadow: isNodeHighlighted ? '0 0 0 2px #2563eb40, 0 4px 12px rgba(37,99,235,0.12)' : undefined,
+                  };
 
-                    {/* Source Node — clickable → ConnectionDetailModal */}
-                    <div
-                      id={`src-node-${node.pipeline.id}`}
-                      onClick={() => node.sourceConnection && setSelectedConn(node.sourceConnection)}
-                      onMouseDown={e => e.stopPropagation()}
-                      className={`col-span-2 glass-panel p-4 rounded-2xl border hover:scale-105 transition-all cursor-pointer ${isNodeHighlighted ? 'border-[#06b6d4]' : 'border-indigo-500/20 hover:border-indigo-500/50'}`}
-                      style={nodeStyle}
-                    >
-                      <div className="flex items-center gap-2 mb-2">
-                        <div className="h-7 w-7 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
-                          <Database size={14} className="text-indigo-400" />
+                  return (
+                    <div key={node.pipeline.id} className="grid grid-cols-7 gap-4 items-center">
+
+                      {/* Source Node */}
+                      <div
+                        id={`src-node-${node.pipeline.id}`}
+                        onClick={() => node.sourceConnection && setSelectedConn(node.sourceConnection)}
+                        onMouseDown={e => e.stopPropagation()}
+                        className={`col-span-2 bg-white rounded-xl border p-4 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer ${
+                          isNodeHighlighted ? 'border-blue-400' : 'border-indigo-200 hover:border-indigo-400'
+                        }`}
+                        style={nodeStyle}
+                      >
+                        <div className="flex items-center gap-2 mb-2">
+                          <div className="h-7 w-7 rounded-lg bg-indigo-50 border border-indigo-200 flex items-center justify-center">
+                            <Database size={13} className="text-indigo-600" />
+                          </div>
+                          <span className="text-[10px] text-indigo-500 uppercase font-semibold tracking-wider">Source</span>
                         </div>
-                        <span className="text-[10px] text-slate-400 uppercase font-bold">Source</span>
+                        <div className="font-semibold text-slate-800 text-xs truncate mb-1">{node.sourceConnection?.name ?? 'Unknown'}</div>
+                        <div className="font-mono text-[10px] text-indigo-600 truncate mb-2">{node.pipeline.source_table}</div>
+                        {node.sourceConnection && <DbTypeBadge dbType={node.sourceConnection.db_type} />}
                       </div>
-                      <div className="font-bold text-white text-xs truncate mb-1">{node.sourceConnection?.name ?? 'Unknown'}</div>
-                      <div className="font-mono text-[10px] text-indigo-300 truncate mb-2">{node.pipeline.source_table}</div>
-                      {node.sourceConnection && <DbTypeBadge dbType={node.sourceConnection.db_type} />}
-                    </div>
 
-                    {/* Spacer */}
-                    <div className="col-span-1" />
+                      {/* Spacer */}
+                      <div className="col-span-1" />
 
-                    {/* Pipeline Transform Node — clickable → ColumnMappingPanel */}
-                    <div
-                      id={`pipe-node-${node.pipeline.id}`}
-                      onClick={() => setSelectedNode(node)}
-                      onMouseDown={e => e.stopPropagation()}
-                      className={`col-span-1 glass-panel p-4 rounded-2xl border cursor-pointer hover:scale-105 transition-all text-center ${isNodeHighlighted ? 'border-[#06b6d4]' : ''}`}
-                      style={{
-                        ...nodeStyle,
-                        borderColor: isNodeHighlighted ? '#06b6d4' : `${statusColor}40`,
-                        backgroundColor: isNodeHighlighted ? 'rgba(6, 182, 212, 0.08)' : `${statusColor}08`,
-                      }}
-                    >
-                      <div className="flex justify-center mb-2">
-                        <div className="h-8 w-8 rounded-xl flex items-center justify-center"
-                          style={{ backgroundColor: isNodeHighlighted ? 'rgba(6, 182, 212, 0.2)' : `${statusColor}20`, border: `1px solid ${isNodeHighlighted ? '#06b6d4' : `${statusColor}40`}` }}>
-                          <Layers size={16} style={{ color: isNodeHighlighted ? '#06b6d4' : statusColor }} />
-                        </div>
-                      </div>
-                      <div className="text-[9px] font-bold text-slate-300 leading-tight truncate">
-                        {node.pipeline.name.split(' ').slice(0, 3).join(' ')}
-                      </div>
-                      <div className="mt-1.5 flex items-center justify-center gap-1">
-                        {isNodeHighlighted ? (
-                          <CheckCircle size={10} className="text-cyan-400 animate-pulse" />
-                        ) : jobStatus === 'passed' ? (
-                          <CheckCircle size={10} className="text-emerald-400" />
-                        ) : jobStatus === 'failed' ? (
-                          <XCircle size={10} className="text-rose-400" />
-                        ) : (
-                          <Clock size={10} className="text-slate-500" />
-                        )}
-                        <span className="text-[8px] font-bold uppercase" style={{ color: isNodeHighlighted ? '#06b6d4' : statusColor }}>
-                          {isNodeHighlighted ? 'Active Trace' : jobStatus === 'no_runs' ? 'No Runs' : jobStatus}
-                        </span>
-                      </div>
-                      {node.lastJob && (
-                        <div className="text-[8px] text-slate-600 font-mono mt-1">
-                          {new Date(node.lastJob.started_at).toLocaleDateString()}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Spacer */}
-                    <div className="col-span-1" />
-
-                    {/* Target Node — clickable → ConnectionDetailModal */}
-                    <div
-                      id={`tgt-node-${node.pipeline.id}`}
-                      onClick={() => node.targetConnection && setSelectedConn(node.targetConnection)}
-                      onMouseDown={e => e.stopPropagation()}
-                      className={`col-span-2 glass-panel p-4 rounded-2xl border hover:scale-105 transition-all cursor-pointer ${isNodeHighlighted ? 'border-[#06b6d4]' : 'border-emerald-500/20 hover:border-emerald-500/50'}`}
-                      style={nodeStyle}
-                    >
-                      <div className="flex items-center gap-2 mb-2">
-                        <div className="h-7 w-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
-                          <Database size={14} className="text-emerald-400" />
-                        </div>
-                        <span className="text-[10px] text-slate-400 uppercase font-bold">Target</span>
-                      </div>
-                      <div className="font-bold text-white text-xs truncate mb-1">{node.targetConnection?.name ?? 'Unknown'}</div>
-                      <div className="font-mono text-[10px] text-emerald-300 truncate mb-2">{node.pipeline.target_table}</div>
-                      {node.targetConnection && <DbTypeBadge dbType={node.targetConnection.db_type} />}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          </>) : (
-          <div className="glass-panel rounded-3xl border border-white/10 overflow-hidden bg-brand-dark/40">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-white/5 text-[9px] uppercase tracking-widest text-slate-500 font-bold bg-white/[0.02]">
-                    <th className="px-5 py-3.5">Pipeline</th>
-                    <th className="px-5 py-3.5">Source DB</th>
-                    <th className="px-5 py-3.5">Source Table</th>
-                    <th className="px-5 py-3.5">Target DB</th>
-                    <th className="px-5 py-3.5">Target Table</th>
-                    <th className="px-5 py-3.5">Status</th>
-                    <th className="px-5 py-3.5">Last Run</th>
-                    <th className="px-5 py-3.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5 text-slate-300 text-xs">
-                  {paginated.map(node => {
-                    const jobStatus = node.lastJob?.status ?? 'no_runs';
-                    return (
-                      <tr 
-                        key={node.pipeline.id} 
-                        className="hover:bg-white/[0.02] transition-colors cursor-pointer" 
-                        onClick={() => {
-                          setViewMode('card');
-                          setSelectedNode(node);
+                      {/* Pipeline Transform Node */}
+                      <div
+                        id={`pipe-node-${node.pipeline.id}`}
+                        onClick={() => setSelectedNode(node)}
+                        onMouseDown={e => e.stopPropagation()}
+                        className="col-span-1 bg-white rounded-xl border p-3 cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all text-center"
+                        style={{
+                          ...nodeStyle,
+                          borderColor: isNodeHighlighted ? '#2563eb' : nodeBorderColor,
+                          borderWidth: '1.5px',
                         }}
                       >
-                        <td className="px-5 py-3.5 font-bold text-white">{node.pipeline.name}</td>
-                        <td className="px-5 py-3.5 text-slate-400">{node.sourceConnection?.name ?? '—'}</td>
-                        <td className="px-5 py-3.5 font-mono text-indigo-300 text-[10px]">{node.pipeline.source_table}</td>
-                        <td className="px-5 py-3.5 text-slate-400">{node.targetConnection?.name ?? '—'}</td>
-                        <td className="px-5 py-3.5 font-mono text-emerald-300 text-[10px]">{node.pipeline.target_table}</td>
-                        <td className="px-5 py-3.5">
-                          <span className={`text-[9px] font-bold uppercase tracking-wider ${
-                            jobStatus === 'passed' ? 'text-emerald-400' : jobStatus === 'failed' ? 'text-rose-400' : 'text-slate-500'
-                          }`}>{jobStatus === 'no_runs' ? 'No Runs' : jobStatus}</span>
-                        </td>
-                        <td className="px-5 py-3.5 text-[10px] text-slate-500 font-mono">
-                          {node.lastJob ? new Date(node.lastJob.started_at).toLocaleString() : '—'}
-                        </td>
-                        <td className="px-5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center justify-end gap-2">
-                            {/* Locate in Graph Button */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setViewMode('card');
-                                setSelectedNode(node);
-                              }}
-                              title="Locate in Graph View"
-                              className="p-1.5 rounded-lg bg-white/5 hover:bg-indigo-500/10 text-slate-400 hover:text-indigo-400 border border-white/5 hover:border-indigo-500/20 transition-all cursor-pointer flex items-center"
-                            >
-                              <GitBranch size={12} />
-                            </button>
-                            {/* Run Validation Pipeline Button */}
-                            <button
-                              type="button"
-                              disabled={runningPipelineId === node.pipeline.id}
-                              onClick={(e) => handleRunPipeline(node.pipeline.id, e)}
-                              title="Execute Pipeline"
-                              className={`p-1.5 rounded-lg border transition-all cursor-pointer flex items-center ${
-                                runningPipelineId === node.pipeline.id
-                                  ? 'bg-white/5 text-slate-500 border-white/5 cursor-not-allowed'
-                                  : 'bg-white/5 hover:bg-emerald-500/10 text-slate-400 hover:text-emerald-400 border-white/5 hover:border-emerald-500/20'
-                              }`}
-                            >
-                              {runningPipelineId === node.pipeline.id ? (
-                                <Loader2 size={12} className="animate-spin text-emerald-400" />
-                              ) : (
-                                <Play size={12} fill="currentColor" />
-                              )}
-                            </button>
+                        <div className="flex justify-center mb-2">
+                          <div className="h-8 w-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center">
+                            <Layers size={15} className="text-slate-500" />
                           </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                        </div>
+                        <div className="text-[10px] font-semibold text-slate-700 leading-tight truncate">
+                          {node.pipeline.name.split(' ').slice(0, 3).join(' ')}
+                        </div>
+                        <div className="mt-1.5 flex items-center justify-center gap-1">
+                          {isNodeHighlighted ? (
+                            <CheckCircle size={10} className="text-blue-500" />
+                          ) : jobStatus === 'passed' ? (
+                            <CheckCircle size={10} className="text-green-500" />
+                          ) : jobStatus === 'failed' ? (
+                            <XCircle size={10} className="text-red-500" />
+                          ) : (
+                            <Clock size={10} className="text-slate-400" />
+                          )}
+                          <span className={`text-[9px] font-semibold uppercase ${
+                            isNodeHighlighted ? 'text-blue-600' :
+                            jobStatus === 'passed' ? 'text-green-600' :
+                            jobStatus === 'failed' ? 'text-red-500' :
+                            'text-slate-400'
+                          }`}>
+                            {isNodeHighlighted ? 'Traced' : jobStatus === 'no_runs' ? 'No Runs' : jobStatus}
+                          </span>
+                        </div>
+                        {node.lastJob && (
+                          <div className="text-[9px] text-slate-400 font-mono mt-1">
+                            {new Date(node.lastJob.started_at).toLocaleDateString()}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Spacer */}
+                      <div className="col-span-1" />
+
+                      {/* Target Node */}
+                      <div
+                        id={`tgt-node-${node.pipeline.id}`}
+                        onClick={() => node.targetConnection && setSelectedConn(node.targetConnection)}
+                        onMouseDown={e => e.stopPropagation()}
+                        className={`col-span-2 bg-white rounded-xl border p-4 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer ${
+                          isNodeHighlighted ? 'border-blue-400' : 'border-green-200 hover:border-green-400'
+                        }`}
+                        style={nodeStyle}
+                      >
+                        <div className="flex items-center gap-2 mb-2">
+                          <div className="h-7 w-7 rounded-lg bg-green-50 border border-green-200 flex items-center justify-center">
+                            <Database size={13} className="text-green-600" />
+                          </div>
+                          <span className="text-[10px] text-green-600 uppercase font-semibold tracking-wider">Target</span>
+                        </div>
+                        <div className="font-semibold text-slate-800 text-xs truncate mb-1">{node.targetConnection?.name ?? 'Unknown'}</div>
+                        <div className="font-mono text-[10px] text-green-600 truncate mb-2">{node.pipeline.target_table}</div>
+                        {node.targetConnection && <DbTypeBadge dbType={node.targetConnection.db_type} />}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          ) : (
+            /* Table view */
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200">
+                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Pipeline</th>
+                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Source DB</th>
+                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Source Table</th>
+                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Target DB</th>
+                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Target Table</th>
+                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Status</th>
+                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Last Run</th>
+                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginated.map(node => {
+                      const jobStatus = node.lastJob?.status ?? 'no_runs';
+                      return (
+                        <tr
+                          key={node.pipeline.id}
+                          className="hover:bg-slate-50 border-b border-slate-100 cursor-pointer transition-colors"
+                          onClick={() => { setViewMode('card'); setSelectedNode(node); }}
+                        >
+                          <td className="px-4 py-3.5 text-slate-700">
+                            <span className="font-semibold text-slate-800 text-sm">{node.pipeline.name}</span>
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-700 text-sm">{node.sourceConnection?.name ?? '—'}</td>
+                          <td className="px-4 py-3.5">
+                            <span className="font-mono text-xs text-indigo-600">{node.pipeline.source_table}</span>
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-700 text-sm">{node.targetConnection?.name ?? '—'}</td>
+                          <td className="px-4 py-3.5">
+                            <span className="font-mono text-xs text-green-600">{node.pipeline.target_table}</span>
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                              jobStatus === 'passed'
+                                ? 'bg-green-50 text-green-700 border border-green-200'
+                                : jobStatus === 'failed'
+                                ? 'bg-red-50 text-red-600 border border-red-200'
+                                : 'bg-slate-100 text-slate-500'
+                            }`}>
+                              {jobStatus === 'no_runs' ? 'No Runs' : jobStatus}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-700">
+                            <span className="text-xs text-slate-500 font-mono">
+                              {node.lastJob ? new Date(node.lastJob.started_at).toLocaleString() : '—'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-right" onClick={e => e.stopPropagation()}>
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => { setViewMode('card'); setSelectedNode(node); }}
+                                title="View in Graph"
+                                className="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 hover:border-indigo-300 text-slate-400 hover:text-indigo-600 transition-all"
+                              >
+                                <GitBranch size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={runningPipelineId === node.pipeline.id}
+                                onClick={e => handleRunPipeline(node.pipeline.id, e)}
+                                title="Execute Pipeline"
+                                className={`p-1.5 rounded-lg border transition-all ${
+                                  runningPipelineId === node.pipeline.id
+                                    ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
+                                    : 'bg-white border-slate-200 hover:bg-green-50 hover:border-green-300 text-slate-400 hover:text-green-600'
+                                }`}
+                              >
+                                {runningPipelineId === node.pipeline.id
+                                  ? <Loader2 size={13} className="animate-spin" />
+                                  : <Play size={13} fill="currentColor" />}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           )}
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-4 border-t border-white/5 mt-6 px-1">
+            <div className="flex items-center justify-between pt-2">
               <button
                 type="button"
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                 disabled={currentPage === 1}
-                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 disabled:hover:bg-white/5 transition-all flex items-center gap-1.5"
+                className="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg px-4 py-2 text-sm flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
                 <ArrowLeft size={13} /> Prev
               </button>
-              <span className="text-[10px] text-slate-500 font-mono tracking-wider">
-                Page <span className="text-white font-bold">{currentPage}</span> of <span className="text-white font-bold">{totalPages}</span>
+              <span className="text-xs text-slate-500">
+                Page <span className="font-semibold text-slate-700">{currentPage}</span> of <span className="font-semibold text-slate-700">{totalPages}</span>
               </span>
               <button
                 type="button"
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                 disabled={currentPage === totalPages}
-                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 disabled:hover:bg-white/5 transition-all flex items-center gap-1.5"
+                className="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg px-4 py-2 text-sm flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
                 Next <ArrowRight size={13} />
               </button>
@@ -1125,20 +1266,20 @@ export const DataLineage: React.FC = () => {
         </>
       )}
 
-      {/* ── Modals ─────────────────────────────────────────────────────────── */}
+      {/* Modals */}
       {selectedNode && (
-        <ColumnMappingPanel 
-          node={selectedNode} 
-          onClose={() => setSelectedNode(null)} 
+        <ColumnMappingPanel
+          node={selectedNode}
+          onClose={() => setSelectedNode(null)}
           onTraceColumn={setTracedColumn}
           onRunPipeline={handleRunPipeline}
           runningPipelineId={runningPipelineId}
         />
       )}
       {selectedConn && (
-        <ConnectionDetailModal 
-          conn={selectedConn} 
-          onClose={() => setSelectedConn(null)} 
+        <ConnectionDetailModal
+          conn={selectedConn}
+          onClose={() => setSelectedConn(null)}
           lineageData={lineageData}
         />
       )}

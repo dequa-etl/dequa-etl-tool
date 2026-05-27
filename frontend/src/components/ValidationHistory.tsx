@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   FileCheck, Search, ArrowLeft, ArrowRight, LayoutGrid, List,
-  Download, RefreshCw, X, Loader2, Clock, CheckCircle, AlertTriangle,
-  ArrowUpRight, Play, Eye
+  Download, RefreshCw, AlertTriangle, ArrowUpRight, Eye
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
@@ -37,7 +36,7 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  
+
   // Dynamic Filters State
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'passed' | 'failed'>('all');
@@ -81,7 +80,7 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
   // Filter Jobs list
   const filteredJobs = jobs.filter(job => {
     const pipeName = getPipelineName(job.pipeline_id);
-    
+
     const matchesSearch = searchTerm.trim() === ''
       ? true
       : pipeName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -131,192 +130,261 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
     a.click();
   };
 
+  // Derived page range for numbered pagination buttons
+  const getPageNumbers = () => {
+    const delta = 2;
+    const range: (number | '...')[] = [];
+    const left = Math.max(2, currentPage - delta);
+    const right = Math.min(totalPages - 1, currentPage + delta);
+    range.push(1);
+    if (left > 2) range.push('...');
+    for (let i = left; i <= right; i++) range.push(i);
+    if (right < totalPages - 1) range.push('...');
+    if (totalPages > 1) range.push(totalPages);
+    return range;
+  };
+
   return (
-    <div className="flex-1 flex flex-col min-h-0 space-y-6 pr-1">
-      {/* 1. Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-indigo-500/15 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
-            <FileCheck size={20} />
+    <div className="space-y-6">
+
+      {/* ── 1. Consolidated Control & Filter Panel ── */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-4">
+        {/* Top Row: Title, Run count & Action Buttons */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
+              <FileCheck size={18} />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-800 tracking-tight">Audit Parity Catalog</h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {filteredJobs.length} validation run{filteredJobs.length !== 1 ? 's' : ''} in database
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-lg font-extrabold text-white uppercase tracking-wider">Validation History</h2>
-            <p className="text-xs text-slate-500">Comprehensive audit trail of historical data parity assertion logs</p>
+
+          <div className="flex items-center gap-2 self-end md:self-auto">
+            {filteredJobs.length > 0 && (
+              <button
+                onClick={handleExportCSV}
+                className="flex items-center gap-2 px-3.5 py-2 text-xs rounded-lg bg-white border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 hover:border-slate-300 transition-all active:scale-[0.98] shadow-sm"
+              >
+                <Download size={13} />
+                Export CSV
+              </button>
+            )}
+            <button
+              onClick={loadData}
+              disabled={loading}
+              className="flex items-center gap-2 px-3.5 py-2 text-xs rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold border border-blue-600 transition-all disabled:opacity-50 shadow-sm"
+            >
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+              Refresh
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {filteredJobs.length > 0 && (
-            <button
-              onClick={handleExportCSV}
-              className="flex items-center gap-2 px-4 py-2.5 text-xs rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-semibold border border-white/10 hover:border-white/20 transition-all active:scale-[0.98]"
-            >
-              <Download size={13} />
-              Export Config CSV
-            </button>
-          )}
-          <button
-            onClick={loadData}
-            disabled={loading}
-            className="flex items-center gap-2 px-4 py-2.5 text-xs rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 font-semibold border border-indigo-500/20 hover:border-indigo-500/30 transition-all disabled:opacity-40"
-          >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-            Refresh
-          </button>
+        {/* Bottom Row: Filter pills, Search & View toggle */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Status filter pills */}
+            <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+              {(['all', 'passed', 'failed'] as const).map(status => (
+                <button
+                  key={status}
+                  onClick={() => setFilterStatus(status)}
+                  className={`px-3.5 py-1.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider transition-all ${
+                    filterStatus === status
+                      ? 'bg-white text-blue-600 shadow-sm border border-slate-200'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
+
+            {/* Time range filter pills */}
+            <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+              {(['7d', '30d', '90d', 'all'] as const).map(range => (
+                <button
+                  key={range}
+                  onClick={() => setTimeRange(range)}
+                  className={`px-3.5 py-1.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider transition-all ${
+                    timeRange === range
+                      ? 'bg-white text-blue-600 shadow-sm border border-slate-200'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  {range === 'all' ? 'All Time' : range}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 w-full lg:w-auto">
+            {/* Search input */}
+            <div className="relative w-full lg:w-60">
+              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search pipeline or Job ID..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-xs text-slate-700 placeholder-slate-400 bg-white focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 transition-all"
+              />
+              {searchTerm && (
+                <button
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-sm font-bold"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+
+            {/* View mode toggle */}
+            <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 border border-slate-200 shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewMode('card')}
+                title="Card view"
+                aria-label="Switch to card view"
+                aria-pressed={viewMode === 'card'}
+                className={`p-1.5 rounded-md transition-all ${
+                  viewMode === 'card'
+                    ? 'bg-white text-blue-600 shadow-sm border border-slate-200'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                <LayoutGrid size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                title="Table view"
+                aria-label="Switch to table view"
+                aria-pressed={viewMode === 'table'}
+                className={`p-1.5 rounded-md transition-all ${
+                  viewMode === 'table'
+                    ? 'bg-white text-blue-600 shadow-sm border border-slate-200'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                <List size={13} />
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
+      {/* ── Error Banner ── */}
       {error && (
-        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-400 text-xs font-semibold flex items-center justify-between gap-3">
+        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center justify-between gap-3 animate-fade-in">
           <div className="flex items-center gap-2">
-            <AlertTriangle size={14} />
+            <AlertTriangle size={14} className="shrink-0 text-red-500" />
             <span>{error}</span>
           </div>
-          <button onClick={loadData} className="text-indigo-400 hover:text-indigo-300 underline uppercase tracking-widest text-[9px] font-bold">Retry</button>
+          <button
+            onClick={loadData}
+            className="text-blue-600 hover:text-blue-700 underline text-[10px] font-bold uppercase tracking-widest whitespace-nowrap"
+          >
+            Retry
+          </button>
         </div>
       )}
 
-      {/* 2. Operations Panel */}
-      <div className="glass-panel p-5 rounded-2xl border border-white/5 bg-brand-dark/20 flex flex-col xl:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-3 self-start xl:self-auto">
-          <div className="h-9 w-9 rounded-xl bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 text-indigo-400">
-            <FileCheck size={18} />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-white uppercase tracking-wider">Historical Runs</h2>
-            <p className="text-[10px] text-slate-400 mt-0.5">Showing {filteredJobs.length} validation runs in catalog</p>
-          </div>
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-center gap-3 w-full xl:w-auto">
-          {/* Status Filter */}
-          <div className="flex items-center gap-0.5 p-1 rounded-xl bg-white/5 border border-white/5 shrink-0 w-full sm:w-auto justify-center">
-            {(['all', 'passed', 'failed'] as const).map(status => (
-              <button
-                key={status}
-                onClick={() => setFilterStatus(status)}
-                className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all ${
-                  filterStatus === status 
-                    ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/20' 
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
-                }`}
-              >
-                {status}
-              </button>
-            ))}
-          </div>
-
-          {/* Time range Filter */}
-          <div className="flex items-center gap-0.5 p-1 rounded-xl bg-white/5 border border-white/5 shrink-0 w-full sm:w-auto justify-center">
-            {(['7d', '30d', '90d', 'all'] as const).map(range => (
-              <button
-                key={range}
-                onClick={() => setTimeRange(range)}
-                className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all ${
-                  timeRange === range 
-                    ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/20' 
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
-                }`}
-              >
-                {range === 'all' ? 'All Time' : range}
-              </button>
-            ))}
-          </div>
-
-          {/* Search bar */}
-          <div className="relative w-full sm:w-64">
-            <Search size={14} className="absolute left-3.5 text-slate-500 pointer-events-none top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search by pipeline or Job ID..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 focus:border-indigo-500 focus:bg-indigo-500/5 rounded-xl pl-10 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none transition-all"
-            />
-          </div>
-
-          {/* View toggle */}
-          <div className="flex items-center gap-0.5 p-1 rounded-xl bg-white/5 border border-white/5 shrink-0">
-            <button type="button" onClick={() => setViewMode('card')} title="Card view"
-              className={`p-1.5 rounded-lg transition-all ${viewMode === 'card' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
-              <LayoutGrid size={13} />
-            </button>
-            <button type="button" onClick={() => setViewMode('table')} title="Table view"
-              className={`p-1.5 rounded-lg transition-all ${viewMode === 'table' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
-              <List size={13} />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Job lists viewport */}
+      {/* ── 3. Job List Viewport ── */}
       {loading && jobs.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center gap-2 text-slate-500 text-sm p-16">
-          <Loader2 size={20} className="animate-spin text-indigo-400" /> Loading assertion logs history...
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          {/* Skeleton header */}
+          <div className="flex items-center gap-4 px-5 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-700">
+            {['w-10', 'w-36', 'w-20', 'w-24', 'w-24', 'w-28', 'w-28', 'w-10'].map((w, i) => (
+              <div key={i} className={`skeleton h-3 ${w}`} />
+            ))}
+          </div>
+          {/* Skeleton rows */}
+          {[0,1,2,3,4,5,6,7].map(i => (
+            <div key={i} className="flex items-center gap-4 px-5 py-3.5 border-b border-slate-100 dark:border-slate-800">
+              <div className="skeleton h-3 w-10" />
+              <div className="skeleton h-3.5 w-36" />
+              <div className="skeleton h-5 w-20 rounded-full" />
+              <div className="skeleton h-3 w-24" />
+              <div className="skeleton h-3 w-16" />
+              <div className="skeleton h-3 w-28" />
+              <div className="skeleton h-3 w-28" />
+              <div className="skeleton h-7 w-7 rounded-lg ml-auto" />
+            </div>
+          ))}
         </div>
+
       ) : filteredJobs.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center p-16 glass-panel rounded-3xl border border-white/5 bg-brand-dark/20">
-          <div className="h-16 w-16 rounded-2xl bg-white/5 border border-white/5 flex items-center justify-center text-slate-600">
-            <Search size={28} className="animate-pulse" />
+        <div className="flex flex-col items-center justify-center gap-4 text-center p-16 bg-white rounded-xl border border-slate-200 shadow-sm">
+          <div className="h-14 w-14 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400">
+            <Search size={24} />
           </div>
           <div>
-            <p className="text-white font-bold">No validation logs found</p>
-            <p className="text-slate-500 text-xs mt-1">We couldn't find any data parity records matching the selected search criteria.</p>
+            <p className="text-sm font-semibold text-slate-700">No validation logs found</p>
+            <p className="text-xs text-slate-500 mt-1">
+              No data parity records match the selected search criteria.
+            </p>
           </div>
           <button
             onClick={() => { setSearchTerm(''); setFilterStatus('all'); setTimeRange('all'); }}
-            className="px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 text-xs font-bold uppercase tracking-wider hover:bg-white/10 transition-all active:scale-[0.98]"
+            className="px-4 py-2 rounded-lg bg-white border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 hover:border-slate-300 transition-all active:scale-[0.98] shadow-sm"
           >
             Reset Filters
           </button>
         </div>
+
       ) : viewMode === 'card' ? (
-        <div className="space-y-3 flex-1 pr-1 overflow-y-auto">
+        /* ── Card View ── */
+        <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {pagedJobs.map(job => {
               const pipeName = getPipelineName(job.pipeline_id);
               const anomalyCount = job.results?.filter(r => r.is_anomaly).length || 0;
+              const isPassed = job.status === 'passed';
               return (
                 <div
                   key={job.id}
                   onClick={() => handleInspectJob(job)}
-                  className="glass-panel p-5 rounded-2xl border border-white/8 bg-brand-dark/60 hover:bg-white/[0.02] cursor-pointer transition-all duration-300 relative overflow-hidden group hover:scale-[1.005]"
+                  className="bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md cursor-pointer transition-all duration-200 relative overflow-hidden group hover:border-blue-200"
                 >
-                  <div className={`absolute top-0 bottom-0 left-0 w-1 transition-all group-hover:w-1.5 ${
-                    job.status === 'passed' ? 'bg-brand-emerald' : 'bg-brand-rose'
-                  }`} />
-                  
-                  <div className="flex items-start justify-between gap-4 pl-1">
-                    <div className="space-y-1.5 truncate">
-                      <div className="flex items-center gap-2">
-                        <span className={`h-2 w-2 rounded-full shrink-0 ${
-                          job.status === 'passed' ? 'bg-brand-emerald glow-emerald' : 'bg-brand-rose glow-rose'
-                        }`} />
-                        <h4 className="text-sm font-bold text-white truncate max-w-[220px]">{pipeName}</h4>
-                      </div>
-                      <p className="text-[10px] text-slate-500 font-mono block uppercase font-semibold">
-                        Run ID #{job.id} · {new Date(job.started_at).toLocaleString()}
-                      </p>
-                      
-                      <div className="flex flex-wrap items-center gap-2 pt-1.5">
-                        <span className="text-[9px] font-mono text-slate-400 bg-white/5 px-2 py-0.5 rounded border border-white/5">
-                          Assertions: {job.results?.length || 0}
-                        </span>
-                        {anomalyCount > 0 && (
-                          <span className="text-[9px] font-mono font-bold text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20">
-                            Anomalies: {anomalyCount}
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                  {/* Status accent bar */}
+                  <div className={`absolute top-0 bottom-0 left-0 w-1 ${isPassed ? 'bg-emerald-500' : 'bg-red-500'}`} />
 
-                    <div className="flex items-center gap-1 shrink-0 text-slate-400 group-hover:text-white transition-colors">
-                      <span className={`text-[10px] font-extrabold uppercase tracking-wider ${
-                        job.status === 'passed' ? 'text-brand-emerald' : 'text-brand-rose'
-                      }`}>
-                        {job.status}
-                      </span>
-                      <ArrowUpRight size={14} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                  <div className="p-5 pl-5">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className={`h-2 w-2 rounded-full shrink-0 ${isPassed ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                          <h4 className="text-sm font-semibold text-slate-800 truncate">{pipeName}</h4>
+                        </div>
+                        <p className="text-[10px] text-slate-400 font-mono uppercase tracking-wide">
+                          Run ID #{job.id} · {new Date(job.started_at).toLocaleString()}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <span className="text-[10px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                            {job.results?.length || 0} assertions
+                          </span>
+                          {anomalyCount > 0 && (
+                            <span className="text-[10px] font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded border border-red-200">
+                              {anomalyCount} anomalies
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className={`text-[10px] font-bold uppercase tracking-wide ${isPassed ? 'text-emerald-600' : 'text-red-600'}`}>
+                          {job.status}
+                        </span>
+                        <ArrowUpRight
+                          size={13}
+                          className="text-slate-400 group-hover:text-blue-500 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -326,77 +394,114 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
 
           {/* Card Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-6 border-t border-white/5 mt-4">
-              <button type="button" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}
-                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 transition-all flex items-center gap-1.5">
+            <div className="flex items-center justify-between pt-4 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+              >
                 <ArrowLeft size={13} /> Prev
               </button>
-              <span className="text-[10px] text-slate-500 font-mono tracking-wider">
-                Page <span className="text-white font-bold">{currentPage}</span> of <span className="text-white font-bold">{totalPages}</span>
-                <span className="ml-2 text-slate-600">({filteredJobs.length} total runs)</span>
-              </span>
-              <button type="button" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}
-                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 transition-all flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
+                {getPageNumbers().map((page, idx) =>
+                  page === '...' ? (
+                    <span key={`ellipsis-${idx}`} className="h-8 w-8 flex items-center justify-center text-xs text-slate-400">…</span>
+                  ) : (
+                    <button
+                      key={page}
+                      type="button"
+                      onClick={() => setCurrentPage(page as number)}
+                      className={`h-8 w-8 rounded-lg text-xs font-semibold transition-all ${
+                        currentPage === page
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {page}
+                    </button>
+                  )
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+              >
                 Next <ArrowRight size={13} />
               </button>
             </div>
           )}
         </div>
+
       ) : (
-        <div className="glass-panel rounded-3xl border border-white/10 overflow-hidden bg-brand-dark/40 shadow-xl flex-1 flex flex-col min-h-0 justify-between">
-          <div className="overflow-y-auto flex-1">
-            <table className="w-full text-left border-collapse border-spacing-0">
+        /* ── Table View ── */
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-white/5 text-[9px] uppercase tracking-widest text-slate-500 font-bold bg-white/[0.02] sticky top-0 backdrop-blur z-10">
-                  <th className="px-6 py-4">Run #</th>
-                  <th className="px-6 py-4">Pipeline</th>
-                  <th className="px-6 py-4">Status</th>
-                  <th className="px-6 py-4">Assertions</th>
-                  <th className="px-6 py-4">Drift Assertions</th>
-                  <th className="px-6 py-4">Started At</th>
-                  <th className="px-6 py-4">Completed At</th>
-                  <th className="px-6 py-4 text-right">Inspect</th>
+                <tr className="bg-slate-50 border-b border-slate-200">
+                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">Run #</th>
+                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">Pipeline</th>
+                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">Status</th>
+                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">Assertions</th>
+                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">Drift Assertions</th>
+                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">Started At</th>
+                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">Completed At</th>
+                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide text-right whitespace-nowrap">Inspect</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5 text-xs text-slate-300">
+              <tbody>
                 {pagedJobs.map(job => {
                   const pipeName = getPipelineName(job.pipeline_id);
                   const anomalyCount = job.results?.filter(r => r.is_anomaly).length || 0;
+                  const isPassed = job.status === 'passed';
                   return (
                     <tr
                       key={job.id}
                       onClick={() => handleInspectJob(job)}
-                      className="hover:bg-white/[0.02] transition-colors group cursor-pointer"
+                      className="border-b border-slate-100 hover:bg-slate-50 transition-colors group cursor-pointer"
                     >
-                      <td className="px-6 py-4 font-mono text-slate-400">#{job.id}</td>
-                      <td className="px-6 py-4 font-bold text-white font-sans">{pipeName}</td>
-                      <td className="px-6 py-4">
-                        <span className={`text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full border shadow-sm ${
-                          job.status === 'passed' 
-                            ? 'bg-brand-emerald/10 text-brand-emerald border-brand-emerald/20' 
-                            : 'bg-brand-rose/10 text-brand-rose border-brand-rose/20'
+                      <td className="px-5 py-3.5 text-xs font-mono text-slate-400 whitespace-nowrap">
+                        #{job.id}
+                      </td>
+                      <td className="px-5 py-3.5 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                        {pipeName}
+                      </td>
+                      <td className="px-5 py-3.5 whitespace-nowrap">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${
+                          isPassed
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-red-50 text-red-700 border-red-200'
                         }`}>
                           {job.status}
                         </span>
                       </td>
-                      <td className="px-6 py-4 font-mono text-slate-400">{job.results?.length || 0} asserts</td>
-                      <td className="px-6 py-4 font-mono">
+                      <td className="px-5 py-3.5 text-xs font-mono text-slate-500 whitespace-nowrap">
+                        {job.results?.length || 0} asserts
+                      </td>
+                      <td className="px-5 py-3.5 text-xs font-mono whitespace-nowrap">
                         {anomalyCount > 0 ? (
-                          <span className="text-rose-400 font-bold">{anomalyCount} anomalies</span>
+                          <span className="font-semibold text-red-600">{anomalyCount} anomalies</span>
                         ) : (
-                          <span className="text-slate-500 italic">none</span>
+                          <span className="text-slate-400 italic">none</span>
                         )}
                       </td>
-                      <td className="px-6 py-4 font-mono text-slate-500">{new Date(job.started_at).toLocaleString()}</td>
-                      <td className="px-6 py-4 font-mono text-slate-500">
+                      <td className="px-5 py-3.5 text-xs font-mono text-slate-500 whitespace-nowrap">
+                        {new Date(job.started_at).toLocaleString()}
+                      </td>
+                      <td className="px-5 py-3.5 text-xs font-mono text-slate-500 whitespace-nowrap">
                         {job.completed_at ? new Date(job.completed_at).toLocaleString() : '—'}
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-5 py-3.5 whitespace-nowrap">
                         <div className="flex items-center justify-end">
                           <button
                             type="button"
                             onClick={(e) => { e.stopPropagation(); handleInspectJob(job); }}
-                            className="p-1.5 rounded-lg bg-white/5 border border-white/5 text-slate-400 group-hover:text-indigo-400 group-hover:border-indigo-500/30 transition-all flex items-center justify-center"
+                            className="h-7 w-7 flex items-center justify-center rounded-lg bg-slate-100 border border-slate-200 text-slate-500 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition-all"
+                            title="Inspect job"
+                            aria-label={`Inspect job #${job.id}`}
                           >
                             <Eye size={12} />
                           </button>
@@ -411,25 +516,55 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
 
           {/* Table Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between px-6 py-4 border-t border-white/5 shrink-0 bg-white/[0.01]">
-              <button type="button" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}
-                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 transition-all flex items-center gap-1.5">
-                <ArrowLeft size={13} /> Prev
-              </button>
-              <span className="text-[10px] text-slate-500 font-mono">
-                Page <span className="text-white font-bold">{currentPage}</span> of <span className="text-white font-bold">{totalPages}</span>
-                <span className="ml-2 text-slate-600">({filteredJobs.length} total runs)</span>
+            <div className="flex items-center justify-between px-5 py-3 border-t border-slate-100 bg-slate-50">
+              <span className="text-xs text-slate-500">
+                Showing <span className="font-semibold text-slate-700">{(currentPage - 1) * JOBS_PER_PAGE + 1}–{Math.min(currentPage * JOBS_PER_PAGE, filteredJobs.length)}</span> of <span className="font-semibold text-slate-700">{filteredJobs.length}</span> runs
               </span>
-              <button type="button" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}
-                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 transition-all flex items-center gap-1.5">
-                Next <ArrowRight size={13} />
-              </button>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="h-8 w-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+                >
+                  <ArrowLeft size={13} />
+                </button>
+
+                {getPageNumbers().map((page, idx) =>
+                  page === '...' ? (
+                    <span key={`ellipsis-${idx}`} className="h-8 w-8 flex items-center justify-center text-xs text-slate-400">…</span>
+                  ) : (
+                    <button
+                      key={page}
+                      type="button"
+                      onClick={() => setCurrentPage(page as number)}
+                      className={`h-8 w-8 rounded-lg text-xs font-semibold transition-all ${
+                        currentPage === page
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 shadow-sm'
+                      }`}
+                    >
+                      {page}
+                    </button>
+                  )
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="h-8 w-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+                >
+                  <ArrowRight size={13} />
+                </button>
+              </div>
             </div>
           )}
         </div>
       )}
 
-      {/* 4. AI Diagnostics slide-out drawer */}
+      {/* ── 4. AI Diagnostics slide-out drawer ── */}
       <AIDiagnosticsDrawer
         job={selectedJob}
         pipelineName={selectedPipelineName}

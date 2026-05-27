@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldCheck, Mail, Lock, Loader2, KeyRound, RotateCcw, Smartphone } from 'lucide-react';
+import { ShieldCheck, Mail, Lock, Loader2, KeyRound, RotateCcw, Smartphone, Eye, EyeOff } from 'lucide-react';
 import { apiService } from '../services/api';
 
 interface LoginProps {
@@ -14,6 +14,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
   // Credentials step
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [partialToken, setPartialToken] = useState('');
 
@@ -86,34 +87,54 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
   };
 
   // ---------------------------------------------------------------------------
-  // Shared card wrapper
+  // Render
   // ---------------------------------------------------------------------------
   return (
-    <div className="h-full w-full flex items-center justify-center relative p-6 font-sans">
-      <div className="absolute top-[15%] left-[20%] w-[40%] h-[40%] rounded-full bg-indigo-500/10 blur-[130px] pointer-events-none animate-pulse" style={{ animationDuration: '6s' }} />
-      <div className="absolute bottom-[15%] right-[20%] w-[45%] h-[45%] rounded-full bg-purple-500/5 blur-[130px] pointer-events-none animate-pulse" style={{ animationDuration: '8s' }} />
+    <div className="h-full w-full flex items-center justify-center relative p-6 font-sans overflow-hidden">
+      {/* Animated background orbs */}
+      <div className="absolute top-[10%] left-[15%] w-[50%] h-[50%] rounded-full pointer-events-none animate-pulse bg-[radial-gradient(circle,rgba(99,102,241,0.15)_0%,transparent_70%)] blur-[60px] duration-[6000ms]" />
+      <div className="absolute bottom-[10%] right-[15%] w-[45%] h-[45%] rounded-full pointer-events-none animate-pulse bg-[radial-gradient(circle,rgba(139,92,246,0.1)_0%,transparent_70%)] blur-[80px] duration-[9000ms]" />
+      <div className="absolute top-[40%] right-[30%] w-[30%] h-[30%] rounded-full pointer-events-none animate-pulse bg-[radial-gradient(circle,rgba(59,130,246,0.08)_0%,transparent_70%)] blur-[60px] duration-[12000ms]" />
 
-      <div className="w-full max-w-md glass-panel p-8 rounded-3xl border border-white/10 shadow-2xl relative overflow-hidden bg-gradient-to-b from-brand-dark/90 to-brand-deep/95">
-        <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-indigo-500/0 via-indigo-500/55 to-purple-500/0" />
+      {/* Login card — always dark glass */}
+      <div className="w-full max-w-md relative overflow-hidden bg-gradient-to-br from-slate-900/90 to-slate-950/95 backdrop-blur-xl border border-white/10 rounded-[24px] shadow-[0_32px_64px_rgba(0,0,0,0.5)] p-8">
+        
+        {/* Top gradient accent line */}
+        <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-indigo-500/60 via-purple-500/40 to-transparent" />
+
+        {/* Subtle inner glow */}
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-px bg-white/5" />
 
         {/* Header */}
         <div className="text-center mb-8">
-          <div className="inline-flex h-14 w-14 rounded-2xl bg-indigo-500/15 border border-indigo-500/25 items-center justify-center text-indigo-400 mb-4 glow-indigo">
-            {step === '2fa' ? <Smartphone size={30} /> : <ShieldCheck size={30} className="glow-text-indigo" />}
+          <div className="inline-flex h-16 w-16 rounded-2xl items-center justify-center mb-4 relative bg-gradient-to-br from-indigo-500/20 to-purple-500/15 border border-indigo-500/30 shadow-[0_0_24px_rgba(99,102,241,0.2)]">
+            {step === '2fa'
+              ? <Smartphone size={28} className="text-indigo-300" />
+              : <ShieldCheck size={28} className="text-indigo-300" />
+            }
           </div>
-          <h2 className="text-2xl font-extrabold text-white tracking-tight uppercase">
-            {step === '2fa' ? 'Two-Factor Auth' : step === 'forgot' || step === 'reset_sent' ? 'Reset Password' : 'Aegis SaaS Platform'}
-          </h2>
-          <p className="text-xs text-slate-400 mt-1.5 font-medium">
-            {step === '2fa' ? 'Enter the 6-digit code from your authenticator app'
-              : step === 'forgot' ? 'Enter your email to receive a reset link'
-              : step === 'reset_sent' ? 'Check your inbox for the reset link'
-              : 'ETL Reconciliation & Continuous Diagnostics'}
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-50 -tracking-[0.02em]">
+            {step === '2fa'
+              ? 'Two-Factor Auth'
+              : step === 'forgot' || step === 'reset_sent'
+              ? 'Reset Password'
+              : 'Aegis ETL Platform'}
+          </h1>
+          <p className="text-xs mt-1.5 font-medium text-slate-400/90">
+            {step === '2fa'
+              ? 'Enter the 6-digit code from your authenticator app'
+              : step === 'forgot'
+              ? 'Enter your email to receive a reset link'
+              : step === 'reset_sent'
+              ? 'Check your inbox for the reset link'
+              : 'AI-Powered Data Reconciliation & Quality'}
           </p>
         </div>
 
+        {/* Error message */}
         {error && (
-          <div className="mb-6 p-4 rounded-xl bg-brand-rose/10 border border-brand-rose/25 text-brand-rose text-xs font-semibold leading-relaxed">
+          <div className="mb-5 p-3.5 rounded-xl text-xs font-semibold leading-relaxed flex items-start gap-2 bg-red-500/10 border border-red-500/25 text-red-300">
+            <span className="shrink-0 mt-0.5">⚠</span>
             {error}
           </div>
         )}
@@ -123,52 +144,79 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         {/* ---------------------------------------------------------------- */}
         {step === 'credentials' && (
           <form onSubmit={handleCredentials} className="space-y-4">
+            {/* Email field */}
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 ml-1">Email Address</label>
+              <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 ml-0.5 text-slate-400/80">
+                Email Address
+              </label>
               <div className="relative flex items-center">
-                <Mail className="absolute left-3.5 text-slate-500" size={15} />
+                <Mail className="absolute left-3.5 pointer-events-none text-slate-500/80" size={14} />
                 <input
-                  type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@company.com" required
-                  className="w-full bg-white/5 border border-white/10 focus:border-indigo-500/50 focus:bg-indigo-500/5 rounded-xl pl-11 pr-4 py-3 text-sm text-white focus:outline-none transition-all placeholder:text-slate-500"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@company.com"
+                  required
+                  className="w-full bg-white/5 border border-white/10 rounded-xl pl-11 pr-4 py-3 text-sm text-slate-200 placeholder-slate-500 outline-none transition-all duration-200 focus:border-indigo-500/50 focus:bg-indigo-500/5 focus:ring-4 focus:ring-indigo-500/10"
                 />
               </div>
             </div>
 
+            {/* Password field */}
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 ml-1">Password</label>
+              <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 ml-0.5 text-slate-400/80">
+                Password
+              </label>
               <div className="relative flex items-center">
-                <Lock className="absolute left-3.5 text-slate-500" size={15} />
+                <Lock className="absolute left-3.5 pointer-events-none text-slate-500/80" size={14} />
                 <input
-                  type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••" required
-                  className="w-full bg-white/5 border border-white/10 focus:border-indigo-500/50 focus:bg-indigo-500/5 rounded-xl pl-11 pr-4 py-3 text-sm text-white focus:outline-none transition-all placeholder:text-slate-500"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  required
+                  className="w-full bg-white/5 border border-white/10 rounded-xl pl-11 pr-12 py-3 text-sm text-slate-200 placeholder-slate-500 outline-none transition-all duration-200 focus:border-indigo-500/50 focus:bg-indigo-500/5 focus:ring-4 focus:ring-indigo-500/10"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3.5 text-slate-500 hover:text-slate-300 transition-colors"
+                >
+                  {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
               </div>
             </div>
 
-            {/* Remember me + Forgot password row */}
+            {/* Remember me + Forgot password */}
             <div className="flex items-center justify-between pt-1">
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input
-                  type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-3.5 h-3.5 accent-indigo-500 rounded"
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded accent-indigo-500"
                 />
-                <span className="text-[11px] text-slate-400 font-medium">Remember me for 30 days</span>
+                <span className="text-[11px] font-medium text-slate-400/80">Remember me for 30 days</span>
               </label>
               <button
-                type="button" onClick={() => { setResetEmail(email); setError(''); setStep('forgot'); }}
-                className="text-[11px] text-indigo-400 hover:text-indigo-300 font-semibold transition-colors"
+                type="button"
+                onClick={() => { setResetEmail(email); setError(''); setStep('forgot'); }}
+                className="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300 transition-colors"
               >
                 Forgot password?
               </button>
             </div>
 
+            {/* Sign in button */}
             <button
-              type="submit" disabled={loading}
-              className="w-full h-12 mt-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 active:scale-[0.98] text-white text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/20"
+              type="submit"
+              disabled={loading}
+              className="w-full h-12 mt-2 rounded-xl font-bold text-xs uppercase tracking-widest transition-all flex items-center justify-center gap-2 relative overflow-hidden disabled:opacity-60 bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/40 tracking-[0.08em]"
             >
-              {loading ? <><Loader2 size={14} className="animate-spin" />Validating credentials...</> : <><KeyRound size={14} />Sign In Securely</>}
+              {loading
+                ? <><Loader2 size={14} className="animate-spin" />Validating credentials…</>
+                : <><KeyRound size={14} />Sign In Securely</>
+              }
             </button>
           </form>
         )}
@@ -179,23 +227,37 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         {step === '2fa' && (
           <form onSubmit={handle2FA} className="space-y-4">
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 ml-1">Authenticator Code</label>
+              <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 ml-0.5 text-slate-400/80">
+                Authenticator Code
+              </label>
               <input
-                type="text" value={totpCode} onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="000000" required maxLength={6} inputMode="numeric"
-                className="w-full bg-white/5 border border-white/10 focus:border-indigo-500/50 rounded-xl px-4 py-3 text-2xl text-white text-center tracking-[0.4em] focus:outline-none transition-all placeholder:text-slate-600"
+                type="text"
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000"
+                required
+                maxLength={6}
+                inputMode="numeric"
+                className="w-full bg-white/5 border border-white/10 rounded-xl py-3.5 text-3xl text-slate-200 text-center tracking-[0.4em] outline-none font-mono transition-all duration-200 focus:border-indigo-500/50 focus:ring-4 focus:ring-indigo-500/10"
               />
             </div>
 
             <button
-              type="submit" disabled={loading || totpCode.length !== 6}
-              className="w-full h-12 rounded-xl bg-indigo-500 hover:bg-indigo-600 disabled:opacity-50 text-white text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2"
+              type="submit"
+              disabled={loading || totpCode.length !== 6}
+              className="w-full h-12 rounded-xl font-bold text-xs uppercase tracking-widest transition-all flex items-center justify-center gap-2 disabled:opacity-50 bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/40 tracking-[0.08em]"
             >
-              {loading ? <><Loader2 size={14} className="animate-spin" />Verifying...</> : <><Smartphone size={14} />Verify Code</>}
+              {loading
+                ? <><Loader2 size={14} className="animate-spin" />Verifying…</>
+                : <><Smartphone size={14} />Verify Code</>
+              }
             </button>
 
-            <button type="button" onClick={() => { setStep('credentials'); setTotpCode(''); setError(''); }}
-              className="w-full text-center text-[11px] text-slate-500 hover:text-slate-300 transition-colors pt-1">
+            <button
+              type="button"
+              onClick={() => { setStep('credentials'); setTotpCode(''); setError(''); }}
+              className="w-full text-center text-[11px] transition-colors pt-1 text-slate-500 hover:text-slate-300"
+            >
               ← Back to sign in
             </button>
           </form>
@@ -207,61 +269,80 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         {step === 'forgot' && (
           <form onSubmit={handleForgotPassword} className="space-y-4">
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 ml-1">Email Address</label>
+              <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 ml-0.5 text-slate-400/80">
+                Email Address
+              </label>
               <div className="relative flex items-center">
-                <Mail className="absolute left-3.5 text-slate-500" size={15} />
+                <Mail className="absolute left-3.5 pointer-events-none text-slate-500/80" size={14} />
                 <input
-                  type="email" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)}
-                  placeholder="you@company.com" required
-                  className="w-full bg-white/5 border border-white/10 focus:border-indigo-500/50 rounded-xl pl-11 pr-4 py-3 text-sm text-white focus:outline-none transition-all placeholder:text-slate-500"
+                  type="email"
+                  value={resetEmail}
+                  onChange={(e) => setResetEmail(e.target.value)}
+                  placeholder="you@company.com"
+                  required
+                  className="w-full bg-white/5 border border-white/10 rounded-xl pl-11 pr-4 py-3 text-sm text-slate-200 placeholder-slate-500 outline-none transition-all duration-200 focus:border-indigo-500/50 focus:bg-indigo-500/5 focus:ring-4 focus:ring-indigo-500/10"
                 />
               </div>
             </div>
 
-            <button type="submit" disabled={loading}
-              className="w-full h-12 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2">
-              {loading ? <><Loader2 size={14} className="animate-spin" />Sending...</> : <><RotateCcw size={14} />Send Reset Link</>}
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full h-12 rounded-xl font-bold text-xs uppercase tracking-widest transition-all flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/40 tracking-[0.08em]"
+            >
+              {loading
+                ? <><Loader2 size={14} className="animate-spin" />Sending…</>
+                : <><RotateCcw size={14} />Send Reset Link</>
+              }
             </button>
 
-            <button type="button" onClick={() => { setStep('credentials'); setError(''); }}
-              className="w-full text-center text-[11px] text-slate-500 hover:text-slate-300 transition-colors pt-1">
+            <button
+              type="button"
+              onClick={() => { setStep('credentials'); setError(''); }}
+              className="w-full text-center text-[11px] transition-colors pt-1 text-slate-500 hover:text-slate-300"
+            >
               ← Back to sign in
             </button>
           </form>
         )}
 
         {/* ---------------------------------------------------------------- */}
-        {/* Step: reset link sent confirmation                                */}
+        {/* Step: reset link sent                                             */}
         {/* ---------------------------------------------------------------- */}
         {step === 'reset_sent' && (
           <div className="text-center space-y-4">
-            <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-sm font-medium">
+            <div className="p-4 rounded-xl text-sm font-medium bg-emerald-500/10 border border-emerald-500/25 text-emerald-300">
               If <span className="font-bold">{resetEmail}</span> is registered, a reset link has been sent. Check your inbox.
             </div>
-            <button onClick={() => { setStep('credentials'); setError(''); }}
-              className="w-full h-12 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-bold uppercase tracking-wider transition-all">
+            <button
+              onClick={() => { setStep('credentials'); setError(''); }}
+              className="w-full h-12 rounded-xl font-bold text-xs uppercase tracking-widest transition-all bg-white/5 border border-white/10 hover:bg-white/10 text-slate-200 tracking-[0.08em]"
+            >
               ← Back to Sign In
             </button>
           </div>
         )}
 
-        {/* Demo accounts hint (no passwords) */}
+        {/* Demo accounts hint */}
         {step === 'credentials' && (
-          <div className="mt-8 pt-6 border-t border-white/5">
-            <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500 mb-3 text-center">
-              Demo Accounts (click to pre-fill email)
+          <div className="mt-7 pt-6 border-t border-white/5">
+            <span className="block text-[9px] font-bold uppercase tracking-widest text-center mb-3 text-slate-500/75">
+              Demo Accounts — click to pre-fill
             </span>
             <div className="grid grid-cols-2 gap-2">
               {[
-                { label: 'Tenant Admin', email: 'admin@aegis.com' },
-                { label: 'Data Engineer', email: 'engineer@aegis.com' },
-                { label: 'Viewer / Client', email: 'viewer@aegis.com' },
-                { label: 'Super Admin', email: 'super@aegis.com' },
-              ].map(({ label, email: demoEmail }) => (
-                <button key={demoEmail} onClick={() => setEmail(demoEmail)}
-                  className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 hover:border-indigo-500/30 text-left flex flex-col gap-0.5 transition-all">
-                  <span className="text-white text-[9px] font-bold uppercase tracking-wider">{label}</span>
-                  <span className="text-[8px] text-slate-400 truncate">{demoEmail}</span>
+                { label: 'Tenant Admin',    email: 'admin@aegis.com',    color: 'text-indigo-400 border-indigo-500/30 hover:bg-indigo-500/5 hover:border-indigo-500/50' },
+                { label: 'Data Engineer',   email: 'engineer@aegis.com', color: 'text-cyan-400 border-cyan-500/30 hover:bg-cyan-500/5 hover:border-cyan-500/50' },
+                { label: 'Viewer / Client', email: 'viewer@aegis.com',   color: 'text-slate-400 border-slate-500/30 hover:bg-slate-500/5 hover:border-slate-500/50' },
+                { label: 'Super Admin',     email: 'super@aegis.com',    color: 'text-purple-400 border-purple-500/30 hover:bg-purple-500/5 hover:border-purple-500/50' },
+              ].map(({ label, email: demoEmail, color }) => (
+                <button
+                  key={demoEmail}
+                  onClick={() => setEmail(demoEmail)}
+                  className={`px-3 py-2.5 rounded-xl text-left flex flex-col gap-0.5 transition-all bg-white/5 border border-white/10 ${color}`}
+                >
+                  <span className="text-[10px] font-bold uppercase tracking-wider">{label}</span>
+                  <span className="text-[9px] truncate text-slate-400/60">{demoEmail}</span>
                 </button>
               ))}
             </div>

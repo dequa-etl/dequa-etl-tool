@@ -6,7 +6,7 @@ interface NotificationChannel {
   id: number;
   tenant_id: number;
   name: string;
-  channel_type: string; // slack, teams, email, pagerduty, opsgenie
+  channel_type: string;
   destination: string;
   is_active: boolean;
   cc_addresses?: string[] | null;
@@ -39,7 +39,6 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [editingChannel, setEditingChannel] = useState<NotificationChannel | null>(null);
@@ -51,17 +50,14 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     setTimeout(() => setCopiedId(null), 1500);
   };
 
-  // Pipeline filter state
   const [pipelines, setPipelines] = useState<{ id: number; name: string }[]>([]);
 
-  // SMTP panel state
   const [showSmtpPanel, setShowSmtpPanel] = useState(false);
   const [smtpConfig, setSmtpConfig] = useState<any>(null);
   const [smtpPassword, setSmtpPassword] = useState('');
   const [showSmtpPassword, setShowSmtpPassword] = useState(false);
   const [smtpConfigSaving, setSmtpConfigSaving] = useState(false);
 
-  // Modal-level SMTP password visibility (separate from panel)
   const [showModalSmtpPassword, setShowModalSmtpPassword] = useState(false);
 
   const [newChannel, setNewChannel] = useState({
@@ -238,41 +234,27 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     const now = new Date();
     const date = new Date(dateStr);
     const diffMs = now.getTime() - date.getTime();
-
     if (isNaN(diffMs)) return "Recent";
-
     const diffSecs = Math.floor(diffMs / 1000);
     const diffMins = Math.floor(diffSecs / 60);
     const diffHours = Math.floor(diffMins / 60);
-
     if (diffSecs < 60) return "Just now";
     if (diffMins < 60) return `${diffMins}m ago`;
     if (diffHours < 24) return `${diffHours}h ago`;
-
     return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   };
 
   const filteredFeeds = feeds.filter(feed => {
-    const matchesStatus = filterStatus === 'all'
-      ? true
-      : filterStatus === 'unread'
-        ? !feed.is_read
-        : feed.is_read;
-
-    const matchesSeverity = filterSeverity === 'all'
-      ? true
-      : feed.severity === filterSeverity;
-
+    const matchesStatus = filterStatus === 'all' ? true : filterStatus === 'unread' ? !feed.is_read : feed.is_read;
+    const matchesSeverity = filterSeverity === 'all' ? true : feed.severity === filterSeverity;
     const matchesSearch = searchTerm.trim() === ''
       ? true
       : (feed.pipeline_name && feed.pipeline_name.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (feed.message && feed.message.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (feed.job_id && String(feed.job_id).includes(searchTerm));
-
     return matchesStatus && matchesSeverity && matchesSearch;
   });
 
-  // Reset to page 1 whenever filters change
   useEffect(() => { setFeedPage(1); }, [filterStatus, filterSeverity, feeds, searchTerm]);
 
   const FEEDS_PER_PAGE = 10;
@@ -285,9 +267,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     setError('');
     setSuccessMsg('');
     try {
-      const updated = await apiService.updateNotificationChannel(channel.id, {
-        is_active: !channel.is_active
-      });
+      const updated = await apiService.updateNotificationChannel(channel.id, { is_active: !channel.is_active });
       setChannels(prev => prev.map(c => c.id === channel.id ? updated : c));
       setSuccessMsg(`Channel '${channel.name}' ${!channel.is_active ? 'activated' : 'deactivated'} successfully.`);
     } catch (e: any) {
@@ -304,7 +284,6 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     try {
       const res = await apiService.testNotificationChannel(channelId);
       setSuccessMsg(res.message || "Verification webhook ping completed successfully!");
-      // Refresh channels to reflect updated last_ping_at / last_ping_status
       await loadChannels();
       await loadFeeds();
     } catch (e: any) {
@@ -339,7 +318,6 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     setError('');
     setSuccessMsg('');
 
-    // Quick validation
     if (!newChannel.name || !newChannel.destination) {
       setError("Please fill in all required fields.");
       setLoading(false);
@@ -411,9 +389,8 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     }
   };
 
-  // Sleek Slack SVG Helper with drop shadow filters
   const SlackLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-    <svg className={`${className} drop-shadow-[0_0_6px_rgba(224,30,90,0.2)] shrink-0`} viewBox="0 0 120 120" fill="none">
+    <svg className={`${className} shrink-0`} viewBox="0 0 120 120" fill="none">
       <path d="M25 42.5a7.5 7.5 0 11-7.5-7.5H25v7.5zm0 5v20a7.5 7.5 0 01-15 0v-20a7.5 7.5 0 0115 0z" fill="#E01E5A"/>
       <path d="M42.5 25a7.5 7.5 0 117.5-7.5V25h-7.5zm5 0h20a7.5 7.5 0 010 15h-20a7.5 7.5 0 010-15z" fill="#36C5F0"/>
       <path d="M95 77.5a7.5 7.5 0 117.5 7.5H95v-7.5zm0-5v-20a7.5 7.5 0 0115 0v20a7.5 7.5 0 01-15 0z" fill="#2EB67D"/>
@@ -421,9 +398,8 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     </svg>
   );
 
-  // Teams SVG logo
   const TeamsLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-    <svg className={`${className} drop-shadow-[0_0_6px_rgba(98,100,167,0.3)] shrink-0`} viewBox="0 0 120 120" fill="none">
+    <svg className={`${className} shrink-0`} viewBox="0 0 120 120" fill="none">
       <rect x="20" y="20" width="80" height="80" rx="16" fill="#6264A7"/>
       <path d="M45 40v30h10V40H45zm20 0v30h10V40H65z" fill="#FFFFFF"/>
       <circle cx="55" cy="40" r="4" fill="#FFFFFF"/>
@@ -431,57 +407,53 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     </svg>
   );
 
-  // Email/Mail SVG Icon
   const EmailLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-    <svg className={`${className} drop-shadow-[0_0_6px_rgba(99,102,241,0.2)] shrink-0`} viewBox="0 0 120 120" fill="none">
-      <rect x="15" y="25" width="90" height="70" rx="14" fill="#6366F1" fillOpacity="0.2" stroke="#6366F1" strokeWidth="6"/>
+    <svg className={`${className} shrink-0`} viewBox="0 0 120 120" fill="none">
+      <rect x="15" y="25" width="90" height="70" rx="14" fill="#6366F1" fillOpacity="0.15" stroke="#6366F1" strokeWidth="6"/>
       <path d="M20 30l40 32.5L100 30" stroke="#6366F1" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/>
     </svg>
   );
 
-  // PagerDuty SVG Logo
   const PagerDutyLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-    <svg className={`${className} drop-shadow-[0_0_6px_rgba(0,166,81,0.2)] shrink-0`} viewBox="0 0 120 120" fill="none">
+    <svg className={`${className} shrink-0`} viewBox="0 0 120 120" fill="none">
       <circle cx="60" cy="60" r="50" fill="#00A651" fillOpacity="0.1" stroke="#00A651" strokeWidth="6" />
       <path d="M40 35h25c12 0 20 6 20 17s-8 17-20 17H48v16h-8V35zm8 26h17c7 0 12-3 12-9s-5-9-12-9H48v18z" fill="#00A651" />
     </svg>
   );
 
-  // OpsGenie SVG Logo
   const OpsGenieLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-    <svg className={`${className} drop-shadow-[0_0_6px_rgba(0,191,255,0.2)] shrink-0`} viewBox="0 0 120 120" fill="none">
+    <svg className={`${className} shrink-0`} viewBox="0 0 120 120" fill="none">
       <circle cx="60" cy="60" r="50" fill="#00BFFF" fillOpacity="0.1" stroke="#00BFFF" strokeWidth="6" />
       <path d="M60 25c-5 10-15 15-15 25 0 8 7 15 15 15s15-7 15-15c0-10-10-15-15-25z" fill="#00BFFF" />
       <path d="M60 40c-3 6-9 9-9 15 0 5 4 9 9 9s9-4 9-9c0-6-6-9-9-15z" fill="#FFFFFF" />
     </svg>
   );
 
-  const inputCls = "w-full bg-white/5 border border-white/10 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-indigo-500 transition-colors";
-  const labelCls = "block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5";
+  const inputCls = "w-full bg-white border border-slate-200 rounded-lg px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-500 transition-colors placeholder:text-slate-400";
+  const labelCls = "block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5";
 
   return (
     <div className="space-y-6 overflow-y-auto flex-1 min-h-0 pr-1">
 
-      {/* 1. Modal Overlay for Adding / Editing Notification Channel */}
+      {/* Modal: Add / Edit Notification Channel */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-brand-deep/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <form
             onSubmit={handleSubmit}
-            className="glass-panel p-6 max-w-lg w-full rounded-3xl border border-white/10 shadow-2xl space-y-4 bg-brand-dark/95 max-h-[90vh] overflow-y-auto"
+            className="bg-white p-6 max-w-lg w-full rounded-xl border border-slate-200 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
           >
-            <div className="flex items-center gap-3 text-indigo-400">
-              <Bell size={24} />
-              <h3 className="text-lg font-bold text-white">
+            <div className="flex items-center gap-3 text-blue-600">
+              <Bell size={20} />
+              <h3 className="text-base font-semibold text-slate-800">
                 {editingChannel ? 'Edit Alert Channel' : 'Register Alert Webhook'}
               </h3>
             </div>
 
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500">
               Configure external messaging interfaces to capture and broadcast real-time data drifts.
             </p>
 
-            <div className="space-y-4 pt-2">
-              {/* Basic Info */}
+            <div className="space-y-4 pt-1">
               <div>
                 <label htmlFor="modal-channel-name" className={labelCls}>Channel/Integration Name *</label>
                 <input
@@ -501,7 +473,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                   id="channel-type-select"
                   value={newChannel.channel_type}
                   onChange={(e) => setNewChannel(prev => ({ ...prev, channel_type: e.target.value }))}
-                  className="w-full bg-brand-dark border border-white/10 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors"
+                  className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-500 transition-colors"
                   required
                 >
                   <option value="slack">Slack Webhook integration</option>
@@ -512,7 +484,6 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                 </select>
               </div>
 
-              {/* Destination */}
               <div>
                 <label htmlFor="modal-channel-destination" className={labelCls}>
                   {newChannel.channel_type === 'email'
@@ -544,8 +515,8 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
 
               {/* Email Extras */}
               {newChannel.channel_type === 'email' && (
-                <div className="space-y-3 p-4 rounded-2xl bg-white/5 border border-white/5">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Email Recipients</span>
+                <div className="space-y-3 p-4 rounded-lg bg-slate-50 border border-slate-200">
+                  <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide block">Email Recipients</span>
 
                   <div>
                     <label htmlFor="modal-cc-addresses" className={labelCls}>CC Addresses</label>
@@ -571,17 +542,16 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                     />
                   </div>
 
-                  {/* Custom SMTP toggle */}
-                  <div className="flex items-center justify-between pt-2 border-t border-white/5">
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-200">
                     <div>
-                      <span className="text-xs font-bold text-slate-300">Use Custom SMTP Server</span>
-                      <p className="text-[10px] text-slate-500">Override global SMTP settings for this channel</p>
+                      <span className="text-sm font-semibold text-slate-700">Use Custom SMTP Server</span>
+                      <p className="text-xs text-slate-500">Override global SMTP settings for this channel</p>
                     </div>
                     <button
                       type="button"
                       aria-label={newChannel.use_custom_smtp ? 'Disable custom SMTP server' : 'Enable custom SMTP server'}
                       onClick={() => setNewChannel(prev => ({ ...prev, use_custom_smtp: !prev.use_custom_smtp }))}
-                      className={`relative inline-flex h-5 w-9 rounded-full border-2 border-transparent transition-colors ${newChannel.use_custom_smtp ? 'bg-indigo-500' : 'bg-white/10'}`}
+                      className={`relative inline-flex h-5 w-9 rounded-full border-2 border-transparent transition-colors ${newChannel.use_custom_smtp ? 'bg-blue-600' : 'bg-slate-200'}`}
                     >
                       <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${newChannel.use_custom_smtp ? 'translate-x-4' : 'translate-x-0'}`} />
                     </button>
@@ -637,7 +607,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                             type="button"
                             aria-label={showModalSmtpPassword ? 'Hide password' : 'Show password'}
                             onClick={() => setShowModalSmtpPassword(p => !p)}
-                            className="absolute right-2 top-2.5 text-slate-400 hover:text-slate-200 transition-colors"
+                            className="absolute right-2 top-2.5 text-slate-400 hover:text-slate-600 transition-colors"
                           >
                             {showModalSmtpPassword ? <EyeOff size={14} /> : <Eye size={14} />}
                           </button>
@@ -649,9 +619,9 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                           type="checkbox"
                           checked={newChannel.smtp_use_tls}
                           onChange={e => setNewChannel(prev => ({ ...prev, smtp_use_tls: e.target.checked }))}
-                          className="rounded"
+                          className="rounded border-slate-300"
                         />
-                        <label htmlFor="modal-smtp-tls" className="text-xs text-slate-300">Use TLS / STARTTLS</label>
+                        <label htmlFor="modal-smtp-tls" className="text-sm text-slate-700">Use TLS / STARTTLS</label>
                       </div>
                     </div>
                   )}
@@ -660,13 +630,13 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
 
               {/* Email Cadence Selector */}
               {newChannel.channel_type === 'email' && (
-                <div className="space-y-3 p-4 rounded-2xl bg-white/5 border border-white/5">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Email Delivery Cadence</span>
+                <div className="space-y-3 p-4 rounded-lg bg-slate-50 border border-slate-200">
+                  <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide block">Email Delivery Cadence</span>
                   <select
                     id="digest-mode-select"
                     value={newChannel.digest_mode}
                     onChange={(e) => setNewChannel(prev => ({ ...prev, digest_mode: e.target.value }))}
-                    className="w-full bg-brand-dark border border-white/10 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors"
+                    className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-500 transition-colors"
                     required
                   >
                     <option value="instant">Instant Dispatch (Alert immediately on failure)</option>
@@ -678,8 +648,8 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
 
               {/* Webhook Retry Config */}
               {newChannel.channel_type !== 'email' && (
-                <div className="space-y-3 p-4 rounded-2xl bg-white/5 border border-white/5">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <div className="space-y-3 p-4 rounded-lg bg-slate-50 border border-slate-200">
+                  <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide flex items-center gap-1.5">
                     <RefreshCw size={11} /> Webhook Retry on Failure
                   </span>
                   <div className="grid grid-cols-2 gap-3">
@@ -713,12 +683,12 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
 
               {/* Custom Payload Template */}
               {newChannel.channel_type !== 'email' && (
-                <div className="space-y-3 p-4 rounded-2xl bg-white/5 border border-white/5">
+                <div className="space-y-3 p-4 rounded-lg bg-slate-50 border border-slate-200">
                   <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide flex items-center gap-1.5">
                       <Code2 size={11} /> Custom Webhook Payload Template
                     </span>
-                    <p className="text-[9px] text-slate-500 mt-1">Leave blank to use the default integration payload format.</p>
+                    <p className="text-xs text-slate-400 mt-1">Leave blank to use the default integration payload format.</p>
                   </div>
                   <textarea
                     id="modal-payload-template"
@@ -734,7 +704,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                         key={v}
                         type="button"
                         onClick={() => setNewChannel(prev => ({ ...prev, payload_template: prev.payload_template + v }))}
-                        className="px-2 py-0.5 rounded text-[9px] font-mono bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 hover:bg-indigo-500/20 transition-all"
+                        className="px-2 py-0.5 rounded text-xs font-mono bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100 transition-all"
                       >
                         {v}
                       </button>
@@ -743,9 +713,9 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                 </div>
               )}
 
-              {/* Rate Limiting Configuration */}
-              <div className="space-y-3 p-4 rounded-2xl bg-white/5 border border-white/5">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              {/* Rate Limiting */}
+              <div className="space-y-3 p-4 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide flex items-center gap-1.5">
                   <ShieldCheck size={11} /> Rate Storm Protection
                 </span>
                 <div className="grid grid-cols-2 gap-3">
@@ -774,14 +744,13 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                     />
                   </div>
                 </div>
-                <p className="text-[9px] text-slate-500 mt-1">Limits dispatch count to prevent high-volume alert fatigue during pipeline failures. Leave blank to disable limit.</p>
+                <p className="text-xs text-slate-400 mt-1">Limits dispatch count to prevent high-volume alert fatigue during pipeline failures. Leave blank to disable limit.</p>
               </div>
 
               {/* Routing Rules */}
-              <div className="space-y-3 p-4 rounded-2xl bg-white/5 border border-white/5">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Routing Rules</span>
+              <div className="space-y-3 p-4 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide block">Routing Rules</span>
 
-                {/* Severity checkboxes */}
                 <div>
                   <span className={`${labelCls} mb-1.5 block`}>Notify On Severity</span>
                   <div className="flex items-center gap-3">
@@ -796,17 +765,16 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                               : newChannel.notify_on_severities.filter(s => s !== sev);
                             setNewChannel(prev => ({ ...prev, notify_on_severities: updated }));
                           }}
-                          className="rounded"
+                          className="rounded border-slate-300"
                         />
-                        <span className={`text-[10px] font-bold uppercase ${
-                          sev === 'error' ? 'text-brand-rose' : sev === 'warning' ? 'text-amber-400' : 'text-indigo-400'
+                        <span className={`text-xs font-semibold uppercase ${
+                          sev === 'error' ? 'text-red-600' : sev === 'warning' ? 'text-amber-600' : 'text-blue-600'
                         }`}>{sev}</span>
                       </label>
                     ))}
                   </div>
                 </div>
 
-                {/* Pipeline filter */}
                 <div>
                   <span className={`${labelCls} mb-1.5 block`}>Monitor Pipelines</span>
                   <div className="flex items-center gap-2 mb-2">
@@ -815,9 +783,9 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                       type="checkbox"
                       checked={newChannel.all_pipelines}
                       onChange={e => setNewChannel(prev => ({ ...prev, all_pipelines: e.target.checked, pipeline_filter: [] }))}
-                      className="rounded"
+                      className="rounded border-slate-300"
                     />
-                    <label htmlFor="modal-all-pipelines" className="text-xs text-slate-300">All pipelines</label>
+                    <label htmlFor="modal-all-pipelines" className="text-sm text-slate-700">All pipelines</label>
                   </div>
                   {!newChannel.all_pipelines && (
                     <div className="flex flex-wrap gap-1.5">
@@ -831,17 +799,17 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                               : [...newChannel.pipeline_filter, p.id];
                             setNewChannel(prev => ({ ...prev, pipeline_filter: updated }));
                           }}
-                          className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold transition-all border ${
+                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all border ${
                             newChannel.pipeline_filter.includes(p.id)
-                              ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
-                              : 'bg-white/5 text-slate-400 border-white/10 hover:border-slate-500'
+                              ? 'bg-blue-50 text-blue-700 border-blue-300'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
                           }`}
                         >
                           {p.name}
                         </button>
                       ))}
                       {pipelines.length === 0 && (
-                        <span className="text-[10px] text-slate-500 italic">No pipelines configured yet.</span>
+                        <span className="text-xs text-slate-400 italic">No pipelines configured yet.</span>
                       )}
                     </div>
                   )}
@@ -849,18 +817,18 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/5">
+            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
               <button
                 type="button"
                 onClick={resetModal}
-                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold transition-all"
+                className="px-4 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition-all"
                 disabled={loading}
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-semibold transition-all shadow-lg shadow-indigo-500/20 flex items-center gap-1.5"
+                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-all flex items-center gap-1.5"
                 disabled={loading}
               >
                 {loading ? <Loader2 size={12} className="animate-spin" /> : null}
@@ -871,22 +839,22 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
         </div>
       )}
 
-      {/* 2. Modal Overlay for Deletion Confirmation */}
+      {/* Modal: Delete Confirmation */}
       {deletingId !== null && (
-        <div className="fixed inset-0 bg-brand-deep/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="glass-panel p-6 max-w-md w-full rounded-3xl border border-white/10 shadow-2xl space-y-4 bg-brand-dark/95">
-            <div className="flex items-center gap-3 text-brand-rose">
-              <AlertTriangle size={24} />
-              <h3 className="text-lg font-bold text-white">Delete Alert Connection?</h3>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white p-6 max-w-md w-full rounded-xl border border-slate-200 shadow-xl space-y-4">
+            <div className="flex items-center gap-3 text-red-600">
+              <AlertTriangle size={20} />
+              <h3 className="text-base font-semibold text-slate-800">Delete Alert Connection?</h3>
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-sm text-slate-600 leading-relaxed">
               Are you sure you want to disconnect this alert integration? You will stop receiving automatic pipeline failures and diagnostics.
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setDeletingId(null)}
-                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold transition-all"
+                className="px-4 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition-all"
                 disabled={loading}
               >
                 Cancel
@@ -894,7 +862,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
               <button
                 type="button"
                 onClick={handleDeleteChannel}
-                className="px-4 py-2 rounded-xl bg-brand-rose hover:bg-rose-600 text-brand-light text-xs font-semibold transition-all shadow-lg shadow-rose-500/20 flex items-center gap-1.5"
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition-all flex items-center gap-1.5"
                 disabled={loading}
               >
                 {loading ? <Loader2 size={12} className="animate-spin" /> : null}
@@ -904,18 +872,16 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
           </div>
         </div>
       )}
-      {/* 3. Redesigned Page Hero / Header */}
-      <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-r from-indigo-950/20 via-brand-dark/40 to-indigo-950/15 p-6 md:p-8 shadow-2xl">
-        <div className="absolute top-0 right-0 w-80 h-80 bg-indigo-500/5 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20 animate-pulse" />
-        <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 text-[10px] font-bold uppercase tracking-wider">
-              <Bell size={12} className="animate-bounce text-indigo-400" /> System Telemetry
+
+      {/* Page Header */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold">
+              <Bell size={12} /> System Telemetry
             </div>
-            <h1 className="text-2xl md:text-3xl font-extrabold text-white font-sans tracking-tight glow-text-indigo">
-              Alerts & Webhooks
-            </h1>
-            <p className="text-xs text-slate-400 max-w-2xl leading-relaxed">
+            <h1 className="text-xl font-bold text-slate-800">Alerts & Webhooks</h1>
+            <p className="text-sm text-slate-500 max-w-2xl leading-relaxed">
               Configure Slack, Microsoft Teams, PagerDuty, OpsGenie or Email integrations to receive instant telemetry and root cause diagnostics when validation pipelines fail.
             </p>
           </div>
@@ -923,96 +889,92 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
             <button
               type="button"
               onClick={() => { resetModal(); setIsModalOpen(true); }}
-              className="group relative flex items-center gap-2 px-5 py-3 text-xs rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-bold uppercase tracking-wider transition-all shadow-lg hover:shadow-indigo-500/30 glow-indigo shrink-0 overflow-hidden"
+              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all shrink-0"
             >
-              <Plus size={14} className="group-hover:rotate-90 transition-transform duration-300" />
+              <Plus size={14} />
               <span>Register Webhook</span>
-              <div className="absolute inset-0 rounded-xl bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity" />
             </button>
           )}
         </div>
       </div>
 
-      {/* Toasts / Alerts message block */}
+      {/* Toast messages */}
       {error && (
-        <div className="p-3.5 rounded-2xl bg-brand-rose/10 border border-brand-rose/20 text-brand-rose text-xs font-semibold animate-fade-in flex items-center gap-2.5 glow-rose">
-          <AlertTriangle size={15} className="shrink-0 text-brand-rose" />
+        <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-semibold flex items-center gap-2.5">
+          <AlertTriangle size={15} className="shrink-0" />
           <span>{error}</span>
         </div>
       )}
-
       {successMsg && (
-        <div className="p-3.5 rounded-2xl bg-brand-emerald/10 border border-brand-emerald/20 text-brand-emerald text-xs font-semibold animate-fade-in flex items-center gap-2.5 glow-emerald">
-          <Check size={15} className="shrink-0 text-brand-emerald" />
+        <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-semibold flex items-center gap-2.5">
+          <Check size={15} className="shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
 
-      {/* 4. Top Grid Section - Split Column Layout */}
+      {/* Main Grid: Channels + SMTP */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        
-        {/* Left Column: Configured Integration Channels (8/12 span) */}
+
+        {/* Left: Configured Channels */}
         <div className="lg:col-span-8 space-y-4">
-          <div className="flex items-center justify-between pb-1">
+          <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-xs font-extrabold text-white uppercase tracking-widest flex items-center gap-2">
-                <LayoutGrid size={13} className="text-indigo-400" />
+              <h3 className="text-base font-semibold text-slate-800 flex items-center gap-2">
+                <LayoutGrid size={15} className="text-blue-600" />
                 Active Integrations
               </h3>
-              <p className="text-[10px] text-slate-500">Connected validation job messaging channels</p>
+              <p className="text-xs text-slate-500 mt-0.5">Connected validation job messaging channels</p>
             </div>
-            <span className="text-[9px] font-mono font-extrabold text-slate-400 bg-white/5 px-2.5 py-1 rounded-lg border border-white/5">
+            <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
               Total: {channels.length}
             </span>
           </div>
 
           {loading && channels.length === 0 ? (
-            <div className="glass-panel p-16 rounded-3xl text-center text-slate-500 flex flex-col items-center justify-center space-y-3 bg-brand-dark/20 border border-white/5">
-              <Loader2 size={32} className="animate-spin text-indigo-400" />
-              <p className="text-xs italic">Syncing active alerts integrations...</p>
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-16 text-center flex flex-col items-center justify-center space-y-3">
+              <Loader2 size={32} className="animate-spin text-blue-500" />
+              <p className="text-sm text-slate-500">Syncing active alert integrations...</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {channels.map(channel => (
                 <div
                   key={channel.id}
-                  className={`glass-panel p-5 rounded-3xl border border-white/10 shadow-xl relative overflow-hidden flex flex-col justify-between transition-all duration-300 glass-panel-hover ${
-                    channel.is_active ? "bg-brand-dark/30" : "opacity-60 bg-white/[0.01]"
+                  className={`bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between transition-all duration-200 hover:shadow-md ${
+                    !channel.is_active ? 'opacity-60' : ''
                   }`}
                 >
-                  <div className="absolute top-0 right-0 w-24 h-24 bg-white/5 rounded-full blur-xl pointer-events-none" />
-
                   <div>
-                    <div className="flex items-start justify-between gap-4">
+                    <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className={`p-2 rounded-2xl bg-white/5 border border-white/5 shadow-inner shrink-0 ${
-                          channel.channel_type === 'slack' ? 'bg-rose-500/10 text-rose-400' :
-                          channel.channel_type === 'teams' ? 'bg-indigo-500/10 text-indigo-400' :
-                          channel.channel_type === 'email' ? 'bg-indigo-500/10 text-indigo-400' :
-                          channel.channel_type === 'pagerduty' ? 'bg-emerald-500/10 text-emerald-400' :
-                          'bg-sky-500/10 text-sky-400'
+                        <div className={`p-2 rounded-xl border shrink-0 ${
+                          channel.channel_type === 'slack' ? 'bg-rose-50 border-rose-100' :
+                          channel.channel_type === 'teams' ? 'bg-indigo-50 border-indigo-100' :
+                          channel.channel_type === 'email' ? 'bg-blue-50 border-blue-100' :
+                          channel.channel_type === 'pagerduty' ? 'bg-emerald-50 border-emerald-100' :
+                          'bg-sky-50 border-sky-100'
                         }`}>
-                          {channel.channel_type === 'slack' && <SlackLogo className="w-8 h-8" />}
-                          {channel.channel_type === 'teams' && <TeamsLogo className="w-8 h-8" />}
-                          {channel.channel_type === 'email' && <EmailLogo className="w-8 h-8" />}
-                          {channel.channel_type === 'pagerduty' && <PagerDutyLogo className="w-8 h-8" />}
-                          {channel.channel_type === 'opsgenie' && <OpsGenieLogo className="w-8 h-8" />}
+                          {channel.channel_type === 'slack' && <SlackLogo className="w-7 h-7" />}
+                          {channel.channel_type === 'teams' && <TeamsLogo className="w-7 h-7" />}
+                          {channel.channel_type === 'email' && <EmailLogo className="w-7 h-7" />}
+                          {channel.channel_type === 'pagerduty' && <PagerDutyLogo className="w-7 h-7" />}
+                          {channel.channel_type === 'opsgenie' && <OpsGenieLogo className="w-7 h-7" />}
                         </div>
                         <div className="min-w-0">
-                          <h4 className="text-sm font-bold text-white truncate max-w-[140px] sm:max-w-[180px]" title={channel.name}>
+                          <h4 className="text-sm font-semibold text-slate-800 truncate max-w-[140px] sm:max-w-[180px]" title={channel.name}>
                             {channel.name}
                           </h4>
-                          <span className="text-[9px] uppercase tracking-wider font-mono text-slate-500 block mt-0.5">
+                          <span className="text-xs text-slate-400 capitalize block mt-0.5">
                             {channel.channel_type} integration
                           </span>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className={`px-2 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wider ${
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                           channel.is_active
-                            ? 'bg-brand-emerald/10 text-brand-emerald border border-brand-emerald/20 glow-emerald'
-                            : 'bg-white/5 text-slate-500 border border-white/5'
+                            ? 'bg-emerald-100 text-emerald-700 border border-emerald-200'
+                            : 'bg-slate-100 text-slate-500 border border-slate-200'
                         }`}>
                           {channel.is_active ? 'Active' : 'Suspended'}
                         </span>
@@ -1023,7 +985,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                               type="button"
                               onClick={() => handleEditClick(channel)}
                               title="Edit Channel"
-                              className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-all border border-white/5 hover:border-slate-500"
+                              className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-all"
                               disabled={actionLoadingId === channel.id}
                             >
                               <Edit3 size={11} />
@@ -1032,7 +994,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                               type="button"
                               onClick={() => setDeletingId(channel.id)}
                               title="Disconnect Integration"
-                              className="p-1.5 rounded-lg bg-white/5 hover:bg-brand-rose/10 text-slate-400 hover:text-brand-rose transition-all shrink-0 border border-white/5 hover:border-brand-rose/20"
+                              className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition-all"
                               disabled={actionLoadingId === channel.id}
                             >
                               <Trash2 size={11} />
@@ -1043,7 +1005,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                     </div>
 
                     <div className="mt-4">
-                      <span className="text-[9px] uppercase tracking-wider text-slate-500 font-bold block">
+                      <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide block">
                         {channel.channel_type === 'email'
                           ? 'Recipients Address'
                           : channel.channel_type === 'pagerduty'
@@ -1052,43 +1014,43 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                               ? 'OpsGenie Integration Secret'
                               : 'Webhook Endpoint'}
                       </span>
-                      <div className="flex items-center gap-2 bg-white/5 rounded-xl px-3 py-2 mt-1.5 border border-white/5 hover:border-white/10 transition-colors">
-                        <span className="text-xs text-slate-300 truncate font-mono flex-1 select-all" title={channel.destination}>
+                      <div className="flex items-center gap-2 bg-slate-50 rounded-lg px-3 py-2 mt-1.5 border border-slate-200 hover:border-slate-300 transition-colors">
+                        <span className="text-xs text-slate-700 truncate font-mono flex-1 select-all" title={channel.destination}>
                           {channel.destination}
                         </span>
                         <button
                           type="button"
                           onClick={() => handleCopy(channel.id, channel.destination)}
-                          className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/5 transition-colors shrink-0"
+                          className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
                           title="Copy to Clipboard"
                         >
-                          {copiedId === channel.id ? <Check size={12} className="text-brand-emerald" /> : <Copy size={12} />}
+                          {copiedId === channel.id ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
                         </button>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2 mt-3">
                       {channel.last_ping_at ? (
-                        <span className={`text-[9px] font-mono flex items-center gap-1.5 ${
-                          channel.last_ping_status === 'success' ? 'text-brand-emerald' : 'text-brand-rose'
+                        <span className={`text-xs font-mono flex items-center gap-1.5 ${
+                          channel.last_ping_status === 'success' ? 'text-emerald-600' : 'text-red-600'
                         }`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${
-                            channel.last_ping_status === 'success' ? 'bg-brand-emerald animate-pulse' : 'bg-brand-rose'
+                            channel.last_ping_status === 'success' ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'
                           }`} />
                           Last tested: {getRelativeTimeString(channel.last_ping_at)}
                         </span>
                       ) : (
-                        <span className="text-[9px] text-slate-600 italic flex items-center gap-1.5">
-                          <span className="w-1.5 h-1.5 rounded-full bg-slate-700" />
+                        <span className="text-xs text-slate-400 flex items-center gap-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />
                           Never tested
                         </span>
                       )}
-                      
+
                       {channel.notify_on_severities && channel.notify_on_severities.length < 3 && (
                         <div className="flex gap-1 ml-auto">
                           {channel.notify_on_severities.map(s => (
-                            <span key={s} className={`px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider ${
-                              s === 'error' ? 'bg-brand-rose/10 text-brand-rose' : s === 'warning' ? 'bg-amber-500/10 text-amber-400' : 'bg-indigo-500/10 text-indigo-400'
+                            <span key={s} className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                              s === 'error' ? 'bg-red-100 text-red-700' : s === 'warning' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'
                             }`}>{s}</span>
                           ))}
                         </div>
@@ -1097,45 +1059,45 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
 
                     <div className="flex gap-1.5 flex-wrap mt-2.5">
                       {channel.channel_type !== 'email' && channel.max_retries !== undefined && channel.max_retries !== null && channel.max_retries > 0 && (
-                        <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[8px] font-bold bg-amber-500/5 text-amber-400 border border-amber-500/10">
-                          <RefreshCw size={7} />
+                        <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                          <RefreshCw size={9} />
                           {channel.max_retries}x retry
                         </span>
                       )}
                       {channel.channel_type !== 'email' && channel.payload_template && (
-                        <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[8px] font-bold bg-indigo-500/5 text-indigo-400 border border-indigo-500/10">
-                          <Code2 size={7} />
+                        <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                          <Code2 size={9} />
                           custom payload
                         </span>
                       )}
                       {channel.channel_type === 'email' && channel.digest_mode && channel.digest_mode !== 'instant' && (
-                        <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[8px] font-bold bg-indigo-500/5 text-indigo-400 border border-indigo-500/10">
-                          <Bell size={7} />
+                        <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                          <Bell size={9} />
                           {channel.digest_mode} digest
                         </span>
                       )}
                       {channel.rate_limit_max && channel.rate_limit_window_hours && (
-                        <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[8px] font-bold bg-rose-500/5 text-rose-400 border border-rose-500/10">
-                          <ShieldCheck size={7} />
+                        <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+                          <ShieldCheck size={9} />
                           rate limit: {channel.rate_limit_max}/{channel.rate_limit_window_hours}h
                         </span>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between border-t border-white/5 pt-3 mt-4">
+                  <div className="flex items-center justify-between border-t border-slate-100 pt-3 mt-4">
                     <button
                       type="button"
                       onClick={() => handleTestChannel(channel.id)}
                       disabled={actionLoadingId === channel.id || !channel.is_active}
-                      className={`flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest transition-all py-1.5 px-3 rounded-xl border border-transparent ${
+                      className={`flex items-center gap-1.5 text-xs font-semibold transition-all py-1.5 px-3 rounded-lg border ${
                         !channel.is_active
-                          ? 'text-slate-600 cursor-not-allowed bg-transparent'
-                          : 'text-indigo-400 bg-indigo-500/5 hover:bg-indigo-500/10 hover:text-indigo-300 border-indigo-500/10 hover:border-indigo-500/20 shadow-sm'
+                          ? 'text-slate-300 cursor-not-allowed border-transparent bg-transparent'
+                          : 'text-blue-600 bg-blue-50 border-blue-200 hover:bg-blue-100'
                       }`}
                     >
                       {actionLoadingId === channel.id ? (
-                        <Loader2 size={11} className="animate-spin text-indigo-400" />
+                        <Loader2 size={11} className="animate-spin" />
                       ) : (
                         <Play size={10} fill="currentColor" />
                       )}
@@ -1147,16 +1109,16 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                         type="button"
                         onClick={() => handleToggleActive(channel)}
                         disabled={actionLoadingId === channel.id}
-                        className="group flex items-center gap-2 text-[10px] text-slate-400 hover:text-white font-bold transition-all py-1 px-2 rounded-lg hover:bg-white/5"
+                        className="flex items-center gap-2 text-xs text-slate-500 hover:text-slate-800 font-semibold transition-all py-1 px-2 rounded-lg hover:bg-slate-50"
                       >
                         {channel.is_active ? (
                           <>
-                            <ToggleRight size={20} className="text-brand-emerald group-hover:scale-110 transition-transform" />
+                            <ToggleRight size={20} className="text-emerald-500" />
                             <span>Active</span>
                           </>
                         ) : (
                           <>
-                            <ToggleLeft size={20} className="text-slate-600 group-hover:scale-110 transition-transform" />
+                            <ToggleLeft size={20} className="text-slate-400" />
                             <span>Suspended</span>
                           </>
                         )}
@@ -1167,71 +1129,70 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
               ))}
 
               {channels.length === 0 && (
-                <div className="col-span-full glass-panel p-16 rounded-3xl text-center text-slate-500 flex flex-col items-center justify-center space-y-3 bg-brand-dark/20 border border-white/5">
-                  <Bell size={36} className="opacity-30 text-indigo-400" />
-                  <p className="text-xs italic">No alerting integrations connected yet.</p>
+                <div className="col-span-full flex flex-col items-center py-12 text-center bg-white rounded-xl border border-slate-200 shadow-sm">
+                  <Bell size={36} className="text-slate-300 mb-3" />
+                  <p className="text-sm font-semibold text-slate-700">No alerting integrations connected yet</p>
+                  <p className="text-xs text-slate-400 mt-1">Register a webhook to start receiving pipeline notifications.</p>
                 </div>
               )}
             </div>
           )}
         </div>
 
-        {/* Right Column: Global SMTP Configuration (4/12 span) */}
+        {/* Right: Global SMTP Configuration */}
         <div className="lg:col-span-4 space-y-4">
-          <div className="pb-1">
-            <h3 className="text-xs font-extrabold text-white uppercase tracking-widest flex items-center gap-2">
-              <ShieldCheck size={13} className="text-indigo-400" />
+          <div>
+            <h3 className="text-base font-semibold text-slate-800 flex items-center gap-2">
+              <ShieldCheck size={15} className="text-blue-600" />
               SMTP Gateway
             </h3>
-            <p className="text-[10px] text-slate-500">Core server defaults & fallbacks</p>
+            <p className="text-xs text-slate-500 mt-0.5">Core server defaults & fallbacks</p>
           </div>
 
-          <div className="glass-panel p-5 rounded-3xl border border-white/10 bg-brand-dark/20 shadow-xl relative overflow-hidden flex flex-col justify-between transition-all duration-300">
-            <div className="absolute top-0 right-0 w-20 h-20 bg-indigo-500/5 rounded-full blur-xl pointer-events-none" />
-            
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
             {!showSmtpPanel ? (
               <div className="space-y-4">
                 <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-indigo-500/10 rounded-xl text-indigo-400 border border-indigo-500/15 shrink-0 shadow-inner">
+                  <div className="p-2.5 bg-blue-50 rounded-xl border border-blue-100 shrink-0">
                     <EmailLogo className="w-6 h-6" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-white uppercase tracking-wider">Default Server</h4>
-                    <span className="text-[9px] text-slate-500 font-mono block mt-0.5">
+                    <h4 className="text-sm font-semibold text-slate-800">Default Server</h4>
+                    <span className="text-xs text-slate-500 block mt-0.5">
                       {smtpConfig?.smtp_host ? "Server active" : "Gateway offline"}
                     </span>
                   </div>
                 </div>
 
                 {smtpConfig?.smtp_host ? (
-                  <div className="space-y-2 bg-white/5 rounded-2xl p-3.5 border border-white/5 text-[11px]">
+                  <div className="space-y-2 bg-slate-50 rounded-lg p-3 border border-slate-200 text-sm">
                     <div className="flex justify-between items-center">
                       <span className="text-slate-500">Host:</span>
-                      <span className="text-slate-300 font-mono font-bold">{smtpConfig.smtp_host}</span>
+                      <span className="text-slate-800 font-mono font-semibold">{smtpConfig.smtp_host}</span>
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-slate-500">Port:</span>
-                      <span className="text-slate-300 font-mono">{smtpConfig.smtp_port}</span>
+                      <span className="text-slate-700 font-mono">{smtpConfig.smtp_port}</span>
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-slate-500">TLS Security:</span>
-                      <span className="text-brand-emerald font-mono font-bold">{smtpConfig.smtp_use_tls ? "TLS / STARTTLS" : "None"}</span>
+                      <span className="text-emerald-600 font-semibold">{smtpConfig.smtp_use_tls ? "TLS / STARTTLS" : "None"}</span>
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-slate-500">From Address:</span>
-                      <span className="text-slate-300 truncate max-w-[140px]" title={smtpConfig.smtp_from_email}>{smtpConfig.smtp_from_email || '—'}</span>
+                      <span className="text-slate-700 truncate max-w-[140px]" title={smtpConfig.smtp_from_email}>{smtpConfig.smtp_from_email || '—'}</span>
                     </div>
                   </div>
                 ) : (
-                  <div className="p-4 rounded-2xl border border-white/5 bg-white/[0.01] text-center text-slate-500">
-                    <p className="text-[10px] italic">Global SMTP configuration allows fallback alerts via email integration channels.</p>
+                  <div className="p-4 rounded-lg border border-slate-200 bg-slate-50 text-center text-slate-400">
+                    <p className="text-xs">Global SMTP configuration allows fallback alerts via email integration channels.</p>
                   </div>
                 )}
 
                 <button
                   type="button"
                   onClick={() => setShowSmtpPanel(true)}
-                  className="w-full py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-bold uppercase tracking-wider border border-white/5 hover:border-slate-500 transition-all flex items-center justify-center gap-2"
+                  className="w-full py-2.5 px-4 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition-all flex items-center justify-center gap-2"
                 >
                   <Edit3 size={12} />
                   Configure Server
@@ -1239,12 +1200,12 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="flex items-center justify-between pb-2 border-b border-white/5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400">Configure SMTP</span>
-                  <button 
-                    type="button" 
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                  <span className="text-sm font-semibold text-blue-600">Configure SMTP</span>
+                  <button
+                    type="button"
                     onClick={() => setShowSmtpPanel(false)}
-                    className="text-[10px] text-slate-500 hover:text-slate-300 transition-all font-semibold"
+                    className="text-xs text-slate-500 hover:text-slate-700 transition-all font-semibold"
                   >
                     Collapse
                   </button>
@@ -1299,7 +1260,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                       <label htmlFor="panel-smtp-password" className={labelCls}>
                         Password{' '}
                         {smtpConfig.has_password && (
-                          <span className="text-brand-emerald text-[9px] normal-case tracking-normal font-normal">&#9679; active</span>
+                          <span className="text-emerald-600 text-xs normal-case tracking-normal font-normal">&#9679; active</span>
                         )}
                       </label>
                       <div className="relative">
@@ -1315,7 +1276,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                           type="button"
                           aria-label={showSmtpPassword ? 'Hide password' : 'Show password'}
                           onClick={() => setShowSmtpPassword(p => !p)}
-                          className="absolute right-2.5 top-3 text-slate-400 hover:text-slate-200 transition-colors"
+                          className="absolute right-2.5 top-3 text-slate-400 hover:text-slate-600 transition-colors"
                         >
                           {showSmtpPassword ? <EyeOff size={13} /> : <Eye size={13} />}
                         </button>
@@ -1327,16 +1288,16 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                         type="checkbox"
                         checked={!!smtpConfig.smtp_use_tls}
                         onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_use_tls: e.target.checked }))}
-                        className="rounded"
+                        className="rounded border-slate-300"
                       />
-                      <label htmlFor="panel-smtp-tls" className="text-xs text-slate-300 cursor-pointer select-none">Use TLS / STARTTLS</label>
+                      <label htmlFor="panel-smtp-tls" className="text-sm text-slate-700 cursor-pointer select-none">Use TLS / STARTTLS</label>
                     </div>
-                    
-                    <div className="flex gap-2 pt-2 border-t border-white/5">
+
+                    <div className="flex gap-2 pt-2 border-t border-slate-200">
                       <button
                         type="button"
                         onClick={() => setShowSmtpPanel(false)}
-                        className="flex-1 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold transition-all"
+                        className="flex-1 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition-all"
                       >
                         Cancel
                       </button>
@@ -1344,7 +1305,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                         type="button"
                         onClick={handleSaveSmtpConfig}
                         disabled={smtpConfigSaving}
-                        className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-semibold transition-all shadow-md shadow-indigo-500/20 disabled:opacity-50"
+                        className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-all disabled:opacity-50"
                       >
                         {smtpConfigSaving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
                         Save Config
@@ -1352,7 +1313,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                     </div>
                   </div>
                 ) : (
-                  <div className="p-4 text-center"><Loader2 className="animate-spin text-indigo-400 inline" /></div>
+                  <div className="p-4 text-center"><Loader2 className="animate-spin text-blue-500 inline" /></div>
                 )}
               </div>
             )}
@@ -1360,15 +1321,15 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
         </div>
       </div>
 
-      {/* 5. Bottom Section: Active Alert Feeds Logs & Timeline */}
-      <div className="space-y-4 pt-6 border-t border-white/5">
+      {/* Alert Feed Log */}
+      <div className="space-y-4 pt-4 border-t border-slate-200">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h3 className="text-xs font-extrabold text-white uppercase tracking-widest flex items-center gap-2">
-              <Inbox size={14} className="text-indigo-400" />
+            <h3 className="text-base font-semibold text-slate-800 flex items-center gap-2">
+              <Inbox size={15} className="text-blue-600" />
               Active Feed Log
             </h3>
-            <p className="text-[10px] text-slate-500 mt-0.5">Real-time audit log of all system checks and anomalies triggered by validation runs</p>
+            <p className="text-xs text-slate-500 mt-0.5">Real-time audit log of all system checks and anomalies triggered by validation runs</p>
           </div>
 
           <div className="flex items-center gap-3 self-end sm:self-auto">
@@ -1376,7 +1337,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
               <button
                 type="button"
                 onClick={handleMarkAllRead}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 hover:text-indigo-300 border border-indigo-500/20 transition-all shadow-sm"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-all"
               >
                 <CheckCircle size={12} />
                 Mark all as read
@@ -1386,68 +1347,45 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
         </div>
 
         {/* Filters Panel */}
-        <div className="flex flex-wrap items-center justify-between gap-4 bg-brand-dark/40 border border-white/5 rounded-2xl p-4 shadow-inner">
-          <div className="flex flex-wrap items-center gap-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
+          <div className="flex flex-wrap items-center gap-3">
             {/* Status Filter */}
-            <div className="flex items-center gap-1 bg-white/5 rounded-xl p-1 border border-white/5 shadow-inner">
+            <div className="flex items-center gap-1 bg-white rounded-lg p-1 border border-slate-200">
+              {(['all', 'unread', 'read'] as const).map(s => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setFilterStatus(s)}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all capitalize relative ${
+                    filterStatus === s
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-800 hover:bg-slate-50'
+                  }`}
+                >
+                  {s}
+                  {s === 'unread' && feeds.some(f => !f.is_read) && (
+                    <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-red-500 rounded-full" />
+                  )}
+                </button>
+              ))}
+            </div>
+
+            {/* Severity Filter */}
+            <div className="flex items-center gap-1 bg-white rounded-lg p-1 border border-slate-200">
               <button
                 type="button"
-                onClick={() => setFilterStatus('all')}
-                className={`px-3.5 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all ${
-                  filterStatus === 'all' 
-                    ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/20' 
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                onClick={() => setFilterSeverity('all')}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                  filterSeverity === 'all' ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-600 hover:text-slate-800 hover:bg-slate-50'
                 }`}
               >
                 All
               </button>
               <button
                 type="button"
-                onClick={() => setFilterStatus('unread')}
-                className={`px-3.5 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all relative ${
-                  filterStatus === 'unread' 
-                    ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/20' 
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
-                }`}
-              >
-                Unread
-                {feeds.some(f => !f.is_read) && (
-                  <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-rose-500 rounded-full animate-pulse" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilterStatus('read')}
-                className={`px-3.5 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all ${
-                  filterStatus === 'read' 
-                    ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/20' 
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
-                }`}
-              >
-                Read
-              </button>
-            </div>
-
-            {/* Severity Filter */}
-            <div className="flex items-center gap-1 bg-white/5 rounded-xl p-1 border border-white/5 shadow-inner">
-              <button
-                type="button"
-                onClick={() => setFilterSeverity('all')}
-                className={`px-3 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all ${
-                  filterSeverity === 'all' 
-                    ? 'bg-white/10 text-white border border-white/10 shadow-sm' 
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
-                }`}
-              >
-                All Severity
-              </button>
-              <button
-                type="button"
                 onClick={() => setFilterSeverity('error')}
-                className={`px-3 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all ${
-                  filterSeverity === 'error' 
-                    ? 'bg-brand-rose/15 text-brand-rose border border-brand-rose/25 glow-rose shadow-sm' 
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                  filterSeverity === 'error' ? 'bg-red-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-800 hover:bg-slate-50'
                 }`}
               >
                 Errors
@@ -1455,10 +1393,8 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
               <button
                 type="button"
                 onClick={() => setFilterSeverity('warning')}
-                className={`px-3 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all ${
-                  filterSeverity === 'warning' 
-                    ? 'bg-amber-500/15 text-amber-400 border border-amber-500/25 shadow-sm' 
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                  filterSeverity === 'warning' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-600 hover:text-slate-800 hover:bg-slate-50'
                 }`}
               >
                 Warnings
@@ -1466,73 +1402,67 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
               <button
                 type="button"
                 onClick={() => setFilterSeverity('info')}
-                className={`px-3 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all ${
-                  filterSeverity === 'info' 
-                    ? 'bg-indigo-500/15 text-indigo-400 border border-indigo-500/25 glow-indigo shadow-sm' 
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                  filterSeverity === 'info' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-800 hover:bg-slate-50'
                 }`}
               >
                 Info
               </button>
             </div>
 
-            {/* Search Input inline */}
+            {/* Search */}
             <div className="relative w-full sm:w-60 shrink-0">
-              <Search size={12} className="absolute left-3 text-slate-500 pointer-events-none top-1/2 -translate-y-1/2" />
+              <Search size={12} className="absolute left-3 text-slate-400 pointer-events-none top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Filter logs by pipeline, message..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full bg-white/5 border border-white/10 focus:border-indigo-500 focus:bg-indigo-500/5 rounded-xl pl-8.5 pr-3 py-1.5 text-[10px] text-white placeholder-slate-500 focus:outline-none transition-all"
+                className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-sm focus:border-blue-500 focus:outline-none transition-all pl-8 placeholder:text-slate-400"
               />
             </div>
           </div>
 
           <div className="flex items-center gap-4">
-            <div className="text-[10px] text-slate-500 font-mono">
+            <div className="text-xs text-slate-500">
               Showing {filteredFeeds.length} of {feeds.length} events
-              {filteredFeeds.length > 10 && <span className="ml-2 text-slate-600">(page {feedPage} of {Math.ceil(filteredFeeds.length / 10)})</span>}
+              {filteredFeeds.length > 10 && <span className="ml-2 text-slate-400">(page {feedPage} of {Math.ceil(filteredFeeds.length / 10)})</span>}
             </div>
-            {/* View toggle */}
-            <div className="flex items-center gap-0.5 p-1 rounded-xl bg-white/5 border border-white/5 shrink-0">
+            <div className="flex items-center gap-0.5 p-1 rounded-lg bg-white border border-slate-200 shrink-0">
               <button type="button" onClick={() => setFeedViewMode('card')} title="Card view"
-                className={`p-1.5 rounded-lg transition-all ${feedViewMode === 'card' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
+                className={`p-1.5 rounded-md transition-all ${feedViewMode === 'card' ? 'bg-slate-100 text-slate-800' : 'text-slate-400 hover:text-slate-600'}`}>
                 <LayoutGrid size={13} />
               </button>
               <button type="button" onClick={() => setFeedViewMode('table')} title="Table view"
-                className={`p-1.5 rounded-lg transition-all ${feedViewMode === 'table' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
+                className={`p-1.5 rounded-md transition-all ${feedViewMode === 'table' ? 'bg-slate-100 text-slate-800' : 'text-slate-400 hover:text-slate-600'}`}>
                 <List size={13} />
               </button>
             </div>
           </div>
         </div>
 
-        {/* Alert Cards Stack */}
+        {/* Feed Content */}
         {feedsLoading && feeds.length === 0 ? (
-          <div className="glass-panel p-16 rounded-3xl text-center text-slate-500 flex flex-col items-center justify-center space-y-3 bg-brand-dark/20 border border-white/5">
-            <Loader2 size={32} className="animate-spin text-indigo-400" />
-            <p className="text-xs italic">Loading alert feed history...</p>
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-16 text-center flex flex-col items-center justify-center space-y-3">
+            <Loader2 size={32} className="animate-spin text-blue-500" />
+            <p className="text-sm text-slate-500">Loading alert feed history...</p>
           </div>
         ) : feedViewMode === 'card' ? (
           <div className="space-y-3">
             {pagedFeeds.map(feed => (
               <div
                 key={feed.id}
-                className={`group glass-panel p-4.5 rounded-2xl border transition-all duration-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative overflow-hidden glass-panel-hover ${
-                  feed.is_read
-                    ? 'border-white/5 bg-brand-dark/10 opacity-75'
-                    : 'border-white/10 bg-brand-dark/30 hover:border-white/20 shadow-lg'
+                className={`bg-white rounded-xl border shadow-sm p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative overflow-hidden transition-all hover:shadow-md ${
+                  feed.is_read ? 'border-slate-200 opacity-70' : 'border-slate-200'
                 }`}
               >
-                {/* Visual Accent bar indicating severity */}
-                <div className={`absolute left-0 top-0 bottom-0 w-1 transition-all group-hover:w-1.5 ${
-                  feed.severity === 'error' ? 'bg-brand-rose' : feed.severity === 'warning' ? 'bg-amber-500' : 'bg-indigo-500'
+                {/* Severity accent bar */}
+                <div className={`absolute left-0 top-0 bottom-0 w-1 ${
+                  feed.severity === 'error' ? 'bg-red-500' : feed.severity === 'warning' ? 'bg-amber-500' : 'bg-blue-500'
                 }`} />
 
-                <div className="flex items-start gap-4 flex-1 min-w-0 pl-1.5">
-                  {/* Channel icon badge */}
-                  <div className="p-2.5 bg-white/5 border border-white/5 rounded-xl shrink-0 shadow-inner group-hover:scale-105 transition-transform">
+                <div className="flex items-start gap-4 flex-1 min-w-0 pl-2">
+                  <div className="p-2 bg-slate-50 border border-slate-200 rounded-xl shrink-0">
                     {feed.channel_type === 'slack' && <SlackLogo className="w-5 h-5" />}
                     {feed.channel_type === 'teams' && <TeamsLogo className="w-5 h-5" />}
                     {feed.channel_type === 'email' && <EmailLogo className="w-5 h-5" />}
@@ -1542,57 +1472,54 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
 
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className={`text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full border shadow-sm ${
+                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                         feed.severity === 'error'
-                          ? 'bg-brand-rose/10 text-brand-rose border-brand-rose/20'
+                          ? 'bg-red-100 text-red-700 border border-red-200'
                           : feed.severity === 'warning'
-                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                            : 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
+                            ? 'bg-amber-100 text-amber-700 border border-amber-200'
+                            : 'bg-blue-100 text-blue-700 border border-blue-200'
                       }`}>
                         {feed.severity}
                       </span>
                       {feed.pipeline_name && (
-                        <span className="text-[10px] font-bold text-slate-200 truncate max-w-[200px]" title={feed.pipeline_name}>
+                        <span className="text-sm font-semibold text-slate-700 truncate max-w-[200px]" title={feed.pipeline_name}>
                           {feed.pipeline_name}
                         </span>
                       )}
                       {feed.job_id && (
-                        <span className="text-[9px] font-mono text-slate-500 bg-white/5 px-1.5 py-0.5 rounded border border-white/5">
+                        <span className="text-xs font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
                           Job #{feed.job_id}
                         </span>
                       )}
-                      <span className="text-[9px] text-slate-500 font-mono ml-auto sm:ml-0 flex items-center gap-1">
-                        <span className="w-1 h-1 rounded-full bg-slate-600" />
+                      <span className="text-xs text-slate-400 font-mono ml-auto sm:ml-0 flex items-center gap-1">
+                        <span className="w-1 h-1 rounded-full bg-slate-300" />
                         {getRelativeTimeString(feed.created_at)}
                       </span>
                     </div>
-
-                    <p className="text-xs text-slate-300 mt-2 leading-relaxed font-sans pr-4">
+                    <p className="text-sm text-slate-600 mt-1.5 leading-relaxed pr-4">
                       {feed.message}
                     </p>
                   </div>
                 </div>
 
-                {/* Actions Block */}
-                <div className="flex items-center gap-1.5 self-end sm:self-auto border-t border-white/5 sm:border-0 pt-2.5 sm:pt-0 w-full sm:w-auto justify-end shrink-0">
+                <div className="flex items-center gap-1.5 self-end sm:self-auto border-t border-slate-100 sm:border-0 pt-2.5 sm:pt-0 w-full sm:w-auto justify-end shrink-0">
                   <button
                     type="button"
                     onClick={() => handleToggleFeedRead(feed.id, feed.is_read)}
                     title={feed.is_read ? "Mark as unread" : "Mark as read"}
-                    className={`p-2 rounded-xl border transition-all ${
+                    className={`p-2 rounded-lg border transition-all ${
                       feed.is_read
-                        ? 'bg-white/5 border-white/5 text-slate-500 hover:text-slate-300 hover:bg-white/10 hover:border-slate-500'
-                        : 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400 hover:bg-indigo-500/20 hover:text-indigo-300'
+                        ? 'bg-white border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50'
+                        : 'bg-blue-50 border-blue-200 text-blue-600 hover:bg-blue-100'
                     }`}
                   >
                     {feed.is_read ? <EyeOff size={13} /> : <Eye size={13} />}
                   </button>
-
                   <button
                     type="button"
                     onClick={() => handleDeleteFeed(feed.id)}
                     title="Dismiss alert log"
-                    className="p-2 rounded-xl bg-white/5 border border-white/5 text-slate-400 hover:text-brand-rose hover:bg-brand-rose/10 hover:border-brand-rose/20 transition-all"
+                    className="p-2 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition-all"
                   >
                     <Trash2 size={13} />
                   </button>
@@ -1601,81 +1528,81 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
             ))}
 
             {filteredFeeds.length === 0 && (
-              <div className="glass-panel p-16 rounded-3xl text-center text-slate-500 flex flex-col items-center justify-center space-y-3 bg-brand-dark/20 border border-white/5 shadow-xl">
-                <Bell size={40} className="opacity-30 text-indigo-400" />
-                <h4 className="text-xs font-bold text-white uppercase tracking-wider">All Clear!</h4>
-                <p className="text-[10px] text-slate-500 italic max-w-xs leading-relaxed">No alerts match the active filter criteria. Sleep soundly, your data pipeline is operating as expected.</p>
+              <div className="flex flex-col items-center py-12 text-center bg-white rounded-xl border border-slate-200 shadow-sm">
+                <Bell size={40} className="text-slate-300 mb-3" />
+                <h4 className="text-sm font-semibold text-slate-800">All Clear!</h4>
+                <p className="text-xs text-slate-400 mt-1 max-w-xs leading-relaxed">No alerts match the active filter criteria. Your data pipeline is operating as expected.</p>
               </div>
             )}
 
             {totalFeedPages > 1 && (
-              <div className="flex items-center justify-between pt-4 border-t border-white/5 mt-2 px-1">
+              <div className="flex items-center justify-between pt-4 border-t border-slate-200 mt-2">
                 <button type="button" onClick={() => setFeedPage(p => Math.max(1, p - 1))} disabled={feedPage === 1}
-                  className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 transition-all flex items-center gap-1.5">
+                  className="px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold disabled:opacity-30 transition-all flex items-center gap-1.5">
                   <ArrowLeft size={13} /> Prev
                 </button>
-                <span className="text-[10px] text-slate-500 font-mono tracking-wider">
-                  Page <span className="text-white font-bold">{feedPage}</span> of <span className="text-white font-bold">{totalFeedPages}</span>
-                  <span className="ml-2 text-slate-600">({filteredFeeds.length} total)</span>
+                <span className="text-xs text-slate-500">
+                  Page <span className="font-semibold text-slate-800">{feedPage}</span> of <span className="font-semibold text-slate-800">{totalFeedPages}</span>
+                  <span className="ml-2 text-slate-400">({filteredFeeds.length} total)</span>
                 </span>
                 <button type="button" onClick={() => setFeedPage(p => Math.min(totalFeedPages, p + 1))} disabled={feedPage === totalFeedPages}
-                  className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 transition-all flex items-center gap-1.5">
+                  className="px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold disabled:opacity-30 transition-all flex items-center gap-1.5">
                   Next <ArrowRight size={13} />
                 </button>
               </div>
             )}
           </div>
         ) : (
-          <div className="glass-panel rounded-3xl border border-white/10 overflow-hidden bg-brand-dark/40 shadow-xl">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse border-spacing-0">
+              <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-white/5 text-[9px] uppercase tracking-widest text-slate-500 font-bold bg-white/[0.02]">
-                    <th className="px-6 py-4">Severity</th>
-                    <th className="px-6 py-4">Pipeline</th>
-                    <th className="px-6 py-4">Channel</th>
-                    <th className="px-6 py-4">Message</th>
-                    <th className="px-6 py-4">Time</th>
-                    <th className="px-6 py-4">Status</th>
-                    <th className="px-6 py-4 text-right">Actions</th>
+                  <tr className="border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wide bg-slate-50">
+                    <th className="px-5 py-3.5">Severity</th>
+                    <th className="px-5 py-3.5">Pipeline</th>
+                    <th className="px-5 py-3.5">Channel</th>
+                    <th className="px-5 py-3.5">Message</th>
+                    <th className="px-5 py-3.5">Time</th>
+                    <th className="px-5 py-3.5">Status</th>
+                    <th className="px-5 py-3.5 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5 text-xs text-slate-300">
+                <tbody className="divide-y divide-slate-100 text-sm">
                   {pagedFeeds.map(feed => (
-                    <tr key={feed.id} className="hover:bg-white/[0.02] transition-colors group">
-                      <td className="px-6 py-3.5">
-                        <span className={`text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full border shadow-sm ${
-                          feed.severity === 'error' ? 'bg-brand-rose/10 text-brand-rose border-brand-rose/20 shadow-sm'
-                          : feed.severity === 'warning' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                          : 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
+                    <tr key={feed.id} className="hover:bg-slate-50 transition-colors">
+                      <td className="px-5 py-3.5">
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                          feed.severity === 'error' ? 'bg-red-100 text-red-700 border border-red-200'
+                          : feed.severity === 'warning' ? 'bg-amber-100 text-amber-700 border border-amber-200'
+                          : 'bg-blue-100 text-blue-700 border border-blue-200'
                         }`}>{feed.severity}</span>
                       </td>
-                      <td className="px-6 py-3.5 font-bold text-white">
+                      <td className="px-5 py-3.5 font-semibold text-slate-800">
                         <div className="flex flex-col gap-0.5">
                           <span>{feed.pipeline_name || '—'}</span>
-                          {feed.job_id && <span className="text-[8px] font-mono text-slate-500 font-normal">Job #{feed.job_id}</span>}
+                          {feed.job_id && <span className="text-xs font-mono text-slate-400 font-normal">Job #{feed.job_id}</span>}
                         </div>
                       </td>
-                      <td className="px-6 py-3.5 text-[10px] text-slate-400 capitalize">{feed.channel_type || '—'}</td>
-                      <td className="px-6 py-3.5 text-[10px] text-slate-300 font-sans max-w-xs truncate" title={feed.message}>{feed.message}</td>
-                      <td className="px-6 py-3.5 text-[10px] font-mono text-slate-500">{new Date(feed.created_at).toLocaleString()}</td>
-                      <td className="px-6 py-3.5">
-                        <span className={`inline-flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-wider ${
-                          feed.is_read ? 'text-slate-500' : 'text-indigo-400 font-bold'
+                      <td className="px-5 py-3.5 text-xs text-slate-500 capitalize">{feed.channel_type || '—'}</td>
+                      <td className="px-5 py-3.5 text-xs text-slate-600 max-w-xs truncate" title={feed.message}>{feed.message}</td>
+                      <td className="px-5 py-3.5 text-xs font-mono text-slate-400">{new Date(feed.created_at).toLocaleString()}</td>
+                      <td className="px-5 py-3.5">
+                        <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                          feed.is_read ? 'text-slate-400' : 'text-blue-600'
                         }`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${feed.is_read ? 'bg-slate-700' : 'bg-indigo-400 animate-pulse'}`} />
+                          <span className={`w-1.5 h-1.5 rounded-full ${feed.is_read ? 'bg-slate-300' : 'bg-blue-500 animate-pulse'}`} />
                           {feed.is_read ? 'Read' : 'Unread'}
                         </span>
                       </td>
-                      <td className="px-6 py-3.5">
+                      <td className="px-5 py-3.5">
                         <div className="flex items-center gap-1.5 justify-end">
                           <button type="button" onClick={() => handleToggleFeedRead(feed.id, feed.is_read)}
                             title={feed.is_read ? 'Mark unread' : 'Mark read'}
-                            className="p-1.5 rounded-lg bg-white/5 hover:bg-indigo-500/10 text-slate-400 hover:text-indigo-400 border border-white/5 transition-all">
+                            className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-blue-600 hover:bg-blue-50 hover:border-blue-200 transition-all">
                             {feed.is_read ? <EyeOff size={11} /> : <Eye size={11} />}
                           </button>
                           <button type="button" onClick={() => handleDeleteFeed(feed.id)} title="Dismiss"
-                            className="p-1.5 rounded-lg bg-white/5 hover:bg-rose-500/10 text-slate-400 hover:text-rose-400 border border-white/5 transition-all">
+                            className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition-all">
                             <Trash2 size={11} />
                           </button>
                         </div>
@@ -1683,22 +1610,24 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                     </tr>
                   ))}
                   {filteredFeeds.length === 0 && (
-                    <tr><td colSpan={7} className="px-6 py-12 text-center text-slate-500 italic text-xs">No alerts match the active filter criteria.</td></tr>
+                    <tr>
+                      <td colSpan={7} className="px-5 py-12 text-center text-sm text-slate-400">No alerts match the active filter criteria.</td>
+                    </tr>
                   )}
                 </tbody>
               </table>
             </div>
             {totalFeedPages > 1 && (
-              <div className="flex items-center justify-between px-6 py-4 border-t border-white/5">
+              <div className="flex items-center justify-between px-5 py-3 border-t border-slate-200">
                 <button type="button" onClick={() => setFeedPage(p => Math.max(1, p - 1))} disabled={feedPage === 1}
-                  className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 transition-all flex items-center gap-1.5">
+                  className="px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold disabled:opacity-30 transition-all flex items-center gap-1.5">
                   <ArrowLeft size={13} /> Prev
                 </button>
-                <span className="text-[10px] text-slate-500 font-mono">
-                  Page <span className="text-white font-bold">{feedPage}</span> of <span className="text-white font-bold">{totalFeedPages}</span>
+                <span className="text-xs text-slate-500">
+                  Page <span className="font-semibold text-slate-800">{feedPage}</span> of <span className="font-semibold text-slate-800">{totalFeedPages}</span>
                 </span>
                 <button type="button" onClick={() => setFeedPage(p => Math.min(totalFeedPages, p + 1))} disabled={feedPage === totalFeedPages}
-                  className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 transition-all flex items-center gap-1.5">
+                  className="px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold disabled:opacity-30 transition-all flex items-center gap-1.5">
                   Next <ArrowRight size={13} />
                 </button>
               </div>
