@@ -220,13 +220,13 @@ const FieldLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 const renderInlineStyles = (inputText: string): React.ReactNode[] => {
   // Split by bold indicators '**'
   const parts = inputText.split(/\*\*([^*]+)\*\*/g);
-  
+
   return parts.map((part, partIdx) => {
     const isBold = partIdx % 2 !== 0;
 
     // Inside this part, also split by inline code '`'
     const codeParts = part.split(/`([^`]+)`/g);
-    
+
     const renderedCodeParts = codeParts.map((subPart, subIdx) => {
       const isCode = subIdx % 2 !== 0;
       if (isCode) {
@@ -246,7 +246,7 @@ const renderInlineStyles = (inputText: string): React.ReactNode[] => {
         </strong>
       );
     }
-    
+
     return <span key={partIdx}>{renderedCodeParts}</span>;
   });
 };
@@ -368,7 +368,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     isOpen: false,
     title: '',
     message: '',
-    onConfirm: () => {}
+    onConfirm: () => { }
   });
   const [saveSessionDialog, setSaveSessionDialog] = useState({
     isOpen: false,
@@ -684,7 +684,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     const name = saveSessionName.trim();
     if (!name) return;
     setSaveSessionDialog({ isOpen: false, defaultValue: '' });
-    
+
     const newSession = {
       id: Date.now().toString(),
       name,
@@ -807,7 +807,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
   const classifyIntent = (input: string): 'chat' | 'code' => {
     const q = input.toLowerCase().trim();
-    
+
     // Explicit conversational terms
     const chatPhrases = [
       'who are you', 'who you are', 'what are you', 'your name', 'your role', 'who developed you',
@@ -818,36 +818,36 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       'tell me about the data', 'can you explain', 'what is the data', 'what does the data',
       'explain the pipeline', 'describe the pipeline'
     ];
-    
+
     // Explicit code generation terms
     const codePhrases = [
       'code', 'script', 'pyspark', 'python', 'generate', 'write', 'synthesize', 'reconcile',
       'reconciliation', 'validation logic', 'run test', 'create script', 'spark', 'sql'
     ];
-    
+
     const hasCodeRequest = codePhrases.some(phrase => q.includes(phrase));
     const hasChatRequest = chatPhrases.some(phrase => q.includes(phrase));
-    
+
     if (hasCodeRequest) {
       return 'code';
     }
-    
+
     if (hasChatRequest) {
       return 'chat';
     }
-    
+
     // If the query contains explanatory/informational queries and doesn't explicitly ask for code, treat as 'chat'
     const infoWords = ['explain', 'describe', 'what', 'tell', 'show', 'how', 'who', 'where', 'why', 'greetings', 'hello', 'hi'];
     const hasInfoRequest = infoWords.some(word => q.includes(word));
     if (hasInfoRequest && !hasCodeRequest) {
       return 'chat';
     }
-    
+
     // If it is short (<= 5 words) and doesn't match code phrases, treat as conversational chat (e.g. "hi there", "tell me more")
     if (q.split(/\s+/).length <= 5) {
       return 'chat';
     }
-    
+
     // Default to code for longer prompts if not explicitly conversational
     return 'code';
   };
@@ -872,10 +872,10 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       setLoading(true);
       setStreamingLogs([]);
       setMessages((prev) => [...prev, { sender: 'user', text: userText }]);
-      
+
       const sourceConnName = connections.find(c => c.id.toString() === selectedSourceId)?.name || 'SQLite Bronze Source';
       const targetConnName = connections.find(c => c.id.toString() === selectedTargetId)?.name || 'SQLite Gold Target';
-      
+
       const context = {
         sourceTable,
         targetTable,
@@ -885,7 +885,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
         targetColumns,
         mappings
       };
-      
+
       try {
         setStreamingLogs(['🔌 Contacting Aegis AI Assistant conversational portal...']);
         const response = await apiService.chat(userText, context, provider);
@@ -977,7 +977,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
     setStreamingLogs((prev) => [...prev, '🔌 Resolving WebSocket link for live agent logs...']);
 
-    const apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000') as string;
+    const apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000') as string;
     const wsUrl = `${apiOrigin.replace(/^http/, 'ws')}/api/v1/ai/ws/generate-pyspark-test`;
     const MAX_RETRIES = 3;
     let attempt = 0;
@@ -1141,16 +1141,16 @@ if __name__ == "__main__":
   // ---------------------------------------------------------------------------
 
   const selectCls =
-    'w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all disabled:opacity-50 cursor-pointer shadow-sm';
+    'w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all disabled:opacity-50 cursor-pointer shadow-sm';
   const inputCls =
-    'w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all disabled:opacity-50 font-mono shadow-sm';
+    'w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all disabled:opacity-50 font-mono shadow-sm';
 
   // ---------------------------------------------------------------------------
   // Left panel (Pipeline Setup)
   // ---------------------------------------------------------------------------
 
   const LeftPanel = (
-    <div className="card bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden h-full">
+    <div className="card bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden h-full">
       {/* Panel header */}
       <div className="px-4 py-3.5 border-b border-slate-100 flex items-center gap-2.5 shrink-0 playground-header">
         <div className="h-7 w-7 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
@@ -1175,7 +1175,7 @@ if __name__ == "__main__":
         </button>
         {/* Mobile close button */}
         <button
-          className="lg:hidden p-1.5 rounded-lg hover:bg-white border border-transparent hover:border-slate-200 text-slate-400 transition-all"
+          className="lg:hidden p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 text-slate-400 transition-all"
           onClick={() => setLeftPanelOpen(false)}
         >
           <X size={14} />
@@ -1375,28 +1375,26 @@ if __name__ == "__main__":
               {mappings.map((mapping, idx) => {
                 const exactMatch = mapping.source.toLowerCase() === mapping.target?.toLowerCase();
                 return (
-                  <div key={idx} className="p-2.5 rounded-lg border border-slate-100 bg-white shadow-sm space-y-2 group">
+                  <div key={idx} className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm space-y-2 group">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => handleMappingChange(idx, { isKey: !mapping.isKey })}
                           disabled={loading || isViewer}
-                          className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${
-                            mapping.isKey
+                          className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${mapping.isKey
                               ? 'bg-blue-100 text-blue-700 border border-blue-200'
                               : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          }`}
+                            }`}
                         >
                           {mapping.isKey ? 'Key' : 'Compare'}
                         </button>
                         {!mapping.isKey && (
                           <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                              exactMatch
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${exactMatch
                                 ? 'bg-emerald-50 text-emerald-600'
                                 : 'bg-amber-50 text-amber-600'
-                            }`}
+                              }`}
                           >
                             {exactMatch ? 'Match' : 'Alias'}
                           </span>
@@ -1420,7 +1418,7 @@ if __name__ == "__main__":
                           value={mapping.source}
                           onChange={(e) => handleMappingChange(idx, { source: e.target.value })}
                           disabled={loading || isViewer}
-                          className="w-full px-2 py-1 bg-white border border-slate-200 rounded-md text-xs text-slate-700 focus:border-blue-500 focus:outline-none font-mono disabled:opacity-50"
+                          className="w-full px-2 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-700 dark:text-slate-300 focus:border-blue-500 focus:outline-none font-mono disabled:opacity-50"
                         >
                           {sourceColumns.length === 0 ? (
                             <option value={mapping.source}>{mapping.source}</option>
@@ -1435,7 +1433,7 @@ if __name__ == "__main__":
                           value={mapping.target || ''}
                           onChange={(e) => handleMappingChange(idx, { target: e.target.value })}
                           disabled={loading || isViewer}
-                          className="w-full px-2 py-1 bg-white border border-slate-200 rounded-md text-xs text-slate-700 focus:border-blue-500 focus:outline-none font-mono disabled:opacity-50"
+                          className="w-full px-2 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-700 dark:text-slate-300 focus:border-blue-500 focus:outline-none font-mono disabled:opacity-50"
                         >
                           {targetColumns.length === 0 ? (
                             <option value={mapping.target}>{mapping.target}</option>
@@ -1472,13 +1470,12 @@ if __name__ == "__main__":
                         onClick={() => toggleCompareColumn(col)}
                         onDoubleClick={() => toggleKeyColumn(col)}
                         title="Click to toggle compare, double-click to toggle key"
-                        className={`px-1.5 py-0.5 rounded border font-mono text-[9px] transition-colors ${
-                          isKey
+                        className={`px-1.5 py-0.5 rounded border font-mono text-[9px] transition-colors ${isKey
                             ? 'bg-blue-100 text-blue-700 border-blue-200 font-bold'
                             : isComp
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-400'
-                        }`}
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-400'
+                          }`}
                       >
                         {col}
                       </button>
@@ -1501,13 +1498,12 @@ if __name__ == "__main__":
                         onClick={() => toggleCompareColumn(col)}
                         onDoubleClick={() => toggleKeyColumn(col)}
                         title="Click to toggle compare, double-click to toggle key"
-                        className={`px-1.5 py-0.5 rounded border font-mono text-[9px] transition-colors ${
-                          isKey
+                        className={`px-1.5 py-0.5 rounded border font-mono text-[9px] transition-colors ${isKey
                             ? 'bg-blue-100 text-blue-700 border-blue-200 font-bold'
                             : isComp
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-400'
-                        }`}
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-400'
+                          }`}
                       >
                         {col}
                       </button>
@@ -1573,13 +1569,13 @@ if __name__ == "__main__":
   // ---------------------------------------------------------------------------
 
   const CenterPanel = (
-    <div className="card bg-white rounded-xl border border-slate-200 shadow-card flex flex-col overflow-hidden h-full min-h-0">
+    <div className="card bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card flex flex-col overflow-hidden h-full min-h-0">
 
       {/* Chat header */}
       <div className="px-4 py-3.5 border-b border-slate-100 flex items-center gap-3 shrink-0 playground-header">
         {/* Mobile left panel toggle */}
         <button
-          className="lg:hidden p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors"
+          className="lg:hidden p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
           onClick={() => setLeftPanelOpen(true)}
           title="Open pipeline setup"
         >
@@ -1588,7 +1584,7 @@ if __name__ == "__main__":
 
         {/* Desktop left panel toggle */}
         <button
-          className="hidden lg:flex p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors animate-fade-in"
+          className="hidden lg:flex p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors animate-fade-in"
           onClick={() => setLeftPanelOpenDesktop(!leftPanelOpenDesktop)}
           title={leftPanelOpenDesktop ? "Hide pipeline setup" : "Show pipeline setup"}
         >
@@ -1617,7 +1613,7 @@ if __name__ == "__main__":
               value={provider}
               onChange={(e) => setProvider(e.target.value)}
               disabled={loading || isViewer}
-              className="pl-7 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 font-semibold focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none cursor-pointer disabled:opacity-50 transition-all shadow-sm"
+              className="pl-7 pr-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 font-semibold focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none cursor-pointer disabled:opacity-50 transition-all shadow-sm"
             >
               <option value="ollama">Ollama (Mistral)</option>
               <option value="openai">OpenAI (GPT-4o)</option>
@@ -1648,7 +1644,7 @@ if __name__ == "__main__":
               }
             });
           }}
-          className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors"
+          className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors"
           title="Clear Chat History"
         >
           <Trash2 size={12} />
@@ -1659,11 +1655,10 @@ if __name__ == "__main__":
         <button
           type="button"
           onClick={() => setRightPanelOpen(!rightPanelOpen)}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors border shadow-sm ${
-            rightPanelOpen
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors border shadow-sm ${rightPanelOpen
               ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-              : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-          }`}
+              : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+            }`}
           title={rightPanelOpen ? "Collapse Agent Logs panel" : "Expand Agent Logs panel"}
         >
           <Terminal size={12} className={rightPanelOpen ? "text-emerald-600 animate-pulse" : "text-slate-400"} />
@@ -1687,7 +1682,7 @@ if __name__ == "__main__":
       </div>
 
       {/* Sessions bar */}
-      <div className="px-4 py-2 border-b border-slate-100 bg-white flex items-center gap-3 shrink-0 overflow-x-auto">
+      <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center gap-3 shrink-0 overflow-x-auto">
         <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide shrink-0">Sessions:</span>
         <button
           type="button"
@@ -1702,11 +1697,10 @@ if __name__ == "__main__":
             <div
               key={s.id}
               onClick={() => handleLoadSession(s.id)}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-full border cursor-pointer transition-all shrink-0 text-xs shadow-sm ${
-                activeSessionId === s.id
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-full border cursor-pointer transition-all shrink-0 text-xs shadow-sm ${activeSessionId === s.id
                   ? 'bg-blue-600 border-blue-600 text-white font-semibold'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
+                  : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700'
+                }`}
             >
               <span className="truncate max-w-[120px]">{s.name}</span>
               <button
@@ -1741,11 +1735,10 @@ if __name__ == "__main__":
             className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
           >
             <div
-              className={`text-sm leading-relaxed ${
-                msg.sender === 'user'
+              className={`text-sm leading-relaxed ${msg.sender === 'user'
                   ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-3 ml-auto max-w-[80%] shadow-sm'
-                  : 'bg-white border border-slate-200 rounded-2xl rounded-tl-sm px-5 py-3 mr-auto max-w-[90%] text-slate-700 shadow-sm'
-              }`}
+                  : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-tl-sm px-5 py-3 mr-auto max-w-[90%] text-slate-700 dark:text-slate-300 shadow-sm'
+                }`}
             >
               {msg.sender === 'agent' && (
                 <div className="flex items-center gap-1.5 mb-1.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
@@ -1761,13 +1754,12 @@ if __name__ == "__main__":
                   {msg.token_usage && (
                     <div className="flex items-center flex-wrap gap-1">
                       <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                          msg.token_usage.provider === 'openai'
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${msg.token_usage.provider === 'openai'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             : msg.token_usage.provider === 'gemini'
-                            ? 'bg-blue-50 text-blue-700 border-blue-200'
-                            : 'bg-slate-100 text-slate-600 border-slate-200'
-                        }`}
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
                       >
                         <Sparkles size={9} className="shrink-0" />
                         {msg.token_usage.model.toUpperCase()}
@@ -1803,18 +1795,17 @@ if __name__ == "__main__":
                       <button
                         onClick={() => handleCreatePipelineFromChat(i)}
                         disabled={deployingIndex === i || deploymentSuccess === i}
-                        className={`flex items-center gap-1 transition-colors font-semibold ${
-                          deploymentSuccess === i
+                        className={`flex items-center gap-1 transition-colors font-semibold ${deploymentSuccess === i
                             ? 'text-emerald-600'
                             : 'text-blue-600 hover:text-blue-700'
-                        } disabled:opacity-50`}
+                          } disabled:opacity-50`}
                       >
                         <Plus size={11} />
                         {deployingIndex === i
                           ? 'Deploying…'
                           : deploymentSuccess === i
-                          ? 'Deployed!'
-                          : 'Deploy as Pipeline'}
+                            ? 'Deployed!'
+                            : 'Deploy as Pipeline'}
                       </button>
                     )}
                   </div>
@@ -1834,7 +1825,7 @@ if __name__ == "__main__":
         {/* Loading indicator */}
         {loading && (
           <div className="flex justify-start">
-            <div className="bg-white border border-slate-200 rounded-2xl rounded-tl-sm px-4 py-3 flex items-center gap-2 text-sm text-slate-500 shadow-sm">
+            <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-tl-sm px-4 py-3 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 shadow-sm">
               <Loader2 size={13} className="animate-spin text-blue-500" />
               <Sparkles size={12} className="text-blue-400 animate-pulse" />
               <span>Streaming agent thinking logs…</span>
@@ -1846,7 +1837,7 @@ if __name__ == "__main__":
       </div>
 
       {/* Input area */}
-      <div className="border-t border-slate-100 bg-white shrink-0">
+      <div className="border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
         {/* Template picker */}
         {!isViewer && (
           <div className="px-4 pt-3 relative">
@@ -1864,7 +1855,7 @@ if __name__ == "__main__":
             </button>
 
             {showTemplates && (
-              <div className="absolute bottom-full left-4 mb-2 z-30 w-80 bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden">
+              <div className="absolute bottom-full left-4 mb-2 z-30 w-80 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
                 <div className="px-3 py-2 border-b border-slate-100 bg-slate-50">
                   <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
                     Pre-Built Prompt Templates
@@ -1913,7 +1904,7 @@ if __name__ == "__main__":
                 ? 'Viewers cannot trigger generation.'
                 : 'Ask me to generate a validation script… (Enter to send)'
             }
-            className="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 resize-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all disabled:opacity-50 leading-relaxed shadow-inner"
+            className="flex-1 px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 resize-none focus:bg-white dark:focus:bg-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all disabled:opacity-50 leading-relaxed shadow-inner"
             style={{ minHeight: '40px', maxHeight: '120px', overflowY: 'auto' }}
           />
           <button
@@ -1934,7 +1925,7 @@ if __name__ == "__main__":
   // ---------------------------------------------------------------------------
 
   const RightPanel = (
-    <div className="card rounded-xl border border-slate-200 flex flex-col overflow-hidden h-full bg-white shadow-sm">
+    <div className="card rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden h-full bg-white dark:bg-slate-900 shadow-sm">
       {/* Header */}
       <div className="px-4 py-3.5 border-b border-slate-100 flex items-center gap-2.5 shrink-0 playground-header bg-slate-50/50">
         <div
@@ -2005,13 +1996,12 @@ if __name__ == "__main__":
 
       {/* Desktop 2 or 3-column layout */}
       <div
-        className={`hidden lg:grid gap-4 h-full min-h-0 transition-all duration-300 ${
-          leftPanelOpenDesktop 
+        className={`hidden lg:grid gap-4 h-full min-h-0 transition-all duration-300 ${leftPanelOpenDesktop
             ? (leftPanelExpanded
-                ? (rightPanelOpen ? 'grid-cols-[420px_1fr_280px]' : 'grid-cols-[420px_1fr]')
-                : (rightPanelOpen ? 'grid-cols-[280px_1fr_280px]' : 'grid-cols-[280px_1fr]'))
+              ? (rightPanelOpen ? 'grid-cols-[420px_1fr_280px]' : 'grid-cols-[420px_1fr]')
+              : (rightPanelOpen ? 'grid-cols-[280px_1fr_280px]' : 'grid-cols-[280px_1fr]'))
             : (rightPanelOpen ? 'grid-cols-[1fr_280px]' : 'grid-cols-1')
-        }`}
+          }`}
       >
         {leftPanelOpenDesktop && LeftPanel}
         {CenterPanel}
@@ -2039,7 +2029,7 @@ if __name__ == "__main__":
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[9999] flex items-center justify-center p-4 animate-fade-in">
           {/* Backdrop click close */}
           <div className="absolute inset-0" onClick={() => setSaveSessionDialog(prev => ({ ...prev, isOpen: false }))} />
-          
+
           {/* Modal Card */}
           <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-2xl max-w-sm w-full border border-slate-100 dark:border-slate-800 relative z-10 text-center flex flex-col justify-center">
             {/* Close absolute button */}
@@ -2088,7 +2078,7 @@ if __name__ == "__main__":
               >
                 Cancel
               </button>
-              
+
               <button
                 onClick={confirmSaveSession}
                 disabled={!saveSessionName.trim()}

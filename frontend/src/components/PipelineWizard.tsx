@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, SlidersHorizontal, Database } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight } from 'lucide-react';
 import { apiService } from '../services/api';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
 import { ConfirmModal } from './ConfirmModal';
@@ -62,7 +63,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
   render() {
     if (this.state.hasError) {
       return (
-        <div className="bg-white rounded-xl border border-red-200 shadow-sm p-8 space-y-4 max-w-xl mx-auto">
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-red-200 dark:border-red-900/50 shadow-sm p-8 space-y-4 max-w-xl mx-auto">
           <div className="flex items-center gap-3 text-red-600">
             <AlertTriangle size={22} className="shrink-0" />
             <h3 className="text-sm font-bold text-slate-800">Wizard Component Error</h3>
@@ -100,6 +101,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   const [selectedPipelineName, setSelectedPipelineName] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [pipelinesPerPage, setPipelinesPerPage] = useState(10);
   const [pipeViewMode, setPipeViewMode] = useState<'card' | 'table'>('table');
   const [bulkRunning, setBulkRunning] = useState(false);
   const [pipelineTags, setPipelineTags] = useState<Record<number, string[]>>(() => {
@@ -127,7 +129,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     isOpen: false,
     title: '',
     message: '',
-    onConfirm: () => {}
+    onConfirm: () => { }
   });
 
   useEffect(() => {
@@ -334,14 +336,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     if ((mode === 'create' || mode === 'edit') && step === 2) {
       loadSchemasAndTables();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, formData.source_conn_id, formData.target_conn_id, mode]);
 
   useEffect(() => {
     if ((mode === 'create' || mode === 'edit') && step === 3) {
       loadColumns();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, mode]);
 
   useEffect(() => {
@@ -446,8 +448,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
 
   const loadData = async () => {
     try {
-      const pipesData = await apiService.getPipelines(currentUser?.tenant_id ?? 1);
-      const jobsData = await apiService.getJobs();
+      const tenantId = currentUser?.tenant_id ?? 1;
+      const [pipesData, jobsData] = await Promise.all([
+        apiService.getPipelines(tenantId),
+        apiService.getJobs(undefined, tenantId)
+      ]);
       setPipelines(pipesData);
       setJobs(jobsData);
     } catch (e) {
@@ -524,11 +529,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
       : (typeof pipe.key_columns === 'string' ? pipe.key_columns : '');
     const compare_columns_str = Array.isArray(pipe.compare_columns)
       ? pipe.compare_columns.map((col: any) => {
-          if (typeof col === 'object' && col !== null && 'source' in col && 'target' in col) {
-            return `${col.source} -> ${col.target}`;
-          }
-          return col;
-        }).join(', ')
+        if (typeof col === 'object' && col !== null && 'source' in col && 'target' in col) {
+          return `${col.source} -> ${col.target}`;
+        }
+        return col;
+      }).join(', ')
       : (typeof pipe.compare_columns === 'string' ? pipe.compare_columns : '');
 
     let srcSchema = 'public', srcTable = pipe.source_table || '';
@@ -673,8 +678,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     const key_columns_str = Array.isArray(pipe.key_columns) ? pipe.key_columns.join(', ') : '';
     const compare_columns_str = Array.isArray(pipe.compare_columns)
       ? pipe.compare_columns.map((col: any) =>
-          typeof col === 'object' && col.source && col.target ? `${col.source} -> ${col.target}` : col
-        ).join(', ')
+        typeof col === 'object' && col.source && col.target ? `${col.source} -> ${col.target}` : col
+      ).join(', ')
       : '';
     setFormData({
       name: `Copy of ${pipe.name}`, description: pipe.description || '',
@@ -746,12 +751,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   );
 
   // ── Input class helpers ──
-  const inputCls = "w-full px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-colors";
-  const selectCls = "w-full px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-colors";
+  const inputCls = "w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-colors";
+  const selectCls = "w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-colors";
   const labelCls = "block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wide";
-  const cardCls = "bg-white rounded-xl border border-slate-200 shadow-[0_1px_3px_rgba(0,0,0,0.06)]";
+  const cardCls = "bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-[0_1px_3px_rgba(0,0,0,0.06)]";
   const btnPrimary = "bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2";
-  const btnSecondary = "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2";
+  const btnSecondary = "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2";
   const btnDanger = "bg-red-500 hover:bg-red-600 text-white rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2";
 
   return (
@@ -762,118 +767,107 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
       {/* ── LIST MODE ── */}
       {mode === 'list' && (
         <div className="space-y-4">
-          {/* Consolidated Control & Pipelines Panel */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-4">
-            {/* Top Row: Title, pipeline count & Action Buttons */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-3">
-                <div className="h-9 w-9 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
-                  <Layers size={17} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-800 tracking-tight">Active Pipelines Catalog</h3>
-                  <p className="text-xs text-slate-400 mt-0.5">{pipelines.length} pipeline{pipelines.length !== 1 ? 's' : ''} registered</p>
-                </div>
-              </div>
-
-              {!isViewer && (
-                <div className="flex items-center gap-2 self-end md:self-auto flex-wrap">
-                  <button
-                    type="button"
-                    onClick={handleBulkRun}
-                    disabled={bulkRunning || pipelines.length === 0}
-                    className="flex items-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-40 shadow-sm"
-                  >
-                    {bulkRunning ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} fill="currentColor" />}
-                    {bulkRunning ? 'Running...' : 'Run All'}
-                  </button>
-                  <label className="flex items-center gap-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg px-3.5 py-2 text-xs font-semibold cursor-pointer transition-colors shadow-sm">
-                    <Download size={14} className="rotate-180 text-slate-500 shrink-0" />
-                    Import Config
-                    <input
-                      type="file"
-                      accept=".json"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const reader = new FileReader();
-                        reader.onload = async (event) => {
-                          try {
-                            const json = JSON.parse(event.target?.result as string);
-                            if (!json.name || !json.source_conn_id || !json.target_conn_id) {
-                              setError("Invalid JSON config: Missing name, source_conn_id or target_conn_id.");
-                              return;
-                            }
-                            setLoading(true);
-                            const payload = {
-                              name: json.name, description: json.description || "",
-                              source_conn_id: json.source_conn_id, target_conn_id: json.target_conn_id,
-                              source_table: json.source_table || "", target_table: json.target_table || "",
-                              key_columns: json.key_columns || ["id"], compare_columns: json.compare_columns || [],
-                              tenant_id: currentUser?.tenant_id ?? 1,
-                              is_scheduled: json.is_scheduled || false,
-                              schedule_interval: json.is_scheduled ? (json.schedule_interval || "@daily") : null,
-                              validation_rules: json.validation_rules || [],
-                              alert_threshold_percent: json.alert_threshold_percent || 0.0,
-                              parent_pipeline_id: json.parent_pipeline_id || null
-                            };
-                            await apiService.createPipeline(payload);
-                            setError(""); loadData();
-                          } catch (err: any) {
-                            setError("Failed to parse and import pipeline config: " + err.message);
-                          } finally {
-                            setLoading(false);
-                          }
-                        };
-                        reader.readAsText(file);
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleAddNewClick}
-                    className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors shadow-sm"
-                  >
-                    <Plus size={15} />
-                    Create Pipeline
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Bottom Row: Search & View toggle */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="relative w-full sm:w-80">
+          {/* Control Toolbar */}
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm px-4 py-3">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              {/* LEFT: search */}
+              <div className="relative w-full sm:w-72">
                 <Search size={13} className="absolute left-3 text-slate-400 pointer-events-none top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   placeholder="Filter pipelines..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="bg-white border border-slate-200 rounded-lg pl-9 pr-4 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/10 transition-colors w-full"
+                  className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg pl-9 pr-4 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/10 transition-colors w-full"
                 />
               </div>
 
-              <div className="flex items-center gap-0.5 p-1 rounded-lg bg-slate-100 border border-slate-200 shrink-0 self-end sm:self-auto">
-                <button type="button" onClick={() => setPipeViewMode('card')} title="Card view"
-                  className={`p-1.5 rounded-md transition-all ${pipeViewMode === 'card' ? 'bg-white text-slate-700 shadow-sm border border-slate-200' : 'text-slate-400 hover:text-slate-600'}`}>
-                  <LayoutGrid size={13} />
-                </button>
-                <button type="button" onClick={() => setPipeViewMode('table')} title="Table view"
-                  className={`p-1.5 rounded-md transition-all ${pipeViewMode === 'table' ? 'bg-white text-slate-700 shadow-sm border border-slate-200' : 'text-slate-400 hover:text-slate-600'}`}>
-                  <List size={13} />
-                </button>
+              {/* RIGHT: view toggle + actions */}
+              <div className="flex items-center gap-2 ml-auto flex-wrap">
+                <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
+                  <button type="button" onClick={() => setPipeViewMode('card')} title="Card view"
+                    className={`p-1.5 rounded-md transition-all ${pipeViewMode === 'card' ? 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-600' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
+                    <LayoutGrid size={13} />
+                  </button>
+                  <button type="button" onClick={() => setPipeViewMode('table')} title="Table view"
+                    className={`p-1.5 rounded-md transition-all ${pipeViewMode === 'table' ? 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-600' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
+                    <List size={13} />
+                  </button>
+                </div>
+
+                {!isViewer && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleBulkRun}
+                      disabled={bulkRunning || pipelines.length === 0}
+                      className="flex items-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-40 shadow-sm"
+                    >
+                      {bulkRunning ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} fill="currentColor" />}
+                      {bulkRunning ? 'Running...' : 'Run All'}
+                    </button>
+                    <label className="flex items-center gap-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg px-3.5 py-2 text-xs font-semibold cursor-pointer transition-colors shadow-sm">
+                      <Download size={14} className="rotate-180 text-slate-500 shrink-0" />
+                      Import Config
+                      <input
+                        type="file"
+                        accept=".json"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = async (event) => {
+                            try {
+                              const json = JSON.parse(event.target?.result as string);
+                              if (!json.name || !json.source_conn_id || !json.target_conn_id) {
+                                setError("Invalid JSON config: Missing name, source_conn_id or target_conn_id.");
+                                return;
+                              }
+                              setLoading(true);
+                              const payload = {
+                                name: json.name, description: json.description || "",
+                                source_conn_id: json.source_conn_id, target_conn_id: json.target_conn_id,
+                                source_table: json.source_table || "", target_table: json.target_table || "",
+                                key_columns: json.key_columns || ["id"], compare_columns: json.compare_columns || [],
+                                tenant_id: currentUser?.tenant_id ?? 1,
+                                is_scheduled: json.is_scheduled || false,
+                                schedule_interval: json.is_scheduled ? (json.schedule_interval || "@daily") : null,
+                                validation_rules: json.validation_rules || [],
+                                alert_threshold_percent: json.alert_threshold_percent || 0.0,
+                                parent_pipeline_id: json.parent_pipeline_id || null
+                              };
+                              await apiService.createPipeline(payload);
+                              setError(""); loadData();
+                            } catch (err: any) {
+                              setError("Failed to parse and import pipeline config: " + err.message);
+                            } finally {
+                              setLoading(false);
+                            }
+                          };
+                          reader.readAsText(file);
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleAddNewClick}
+                      className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors shadow-sm"
+                    >
+                      <Plus size={15} />
+                      Create Pipeline
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </div>
 
           {(() => {
-            const ITEMS_PER_PAGE = 9;
-            const totalPages = Math.ceil(filteredPipelines.length / ITEMS_PER_PAGE);
+            const totalPages = Math.ceil(filteredPipelines.length / pipelinesPerPage);
             const paginatedPipelines = filteredPipelines.slice(
-              (currentPage - 1) * ITEMS_PER_PAGE,
-              currentPage * ITEMS_PER_PAGE
+              (currentPage - 1) * pipelinesPerPage,
+              currentPage * pipelinesPerPage
             );
             return (
               <>
@@ -889,15 +883,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                             <div className="flex items-start justify-between gap-2 mb-2">
                               <h4 className="text-sm font-semibold text-slate-800 truncate" title={pipe.name}>{pipe.name}</h4>
                               <div className="flex items-center gap-1 shrink-0">
-                                <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                                  isPipeRunning
+                                <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${isPipeRunning
                                     ? 'bg-blue-50 text-blue-700 border-blue-200'
                                     : lastJob?.status === 'passed'
                                       ? 'bg-green-50 text-green-700 border-green-200'
                                       : lastJob?.status === 'failed'
                                         ? 'bg-red-50 text-red-700 border-red-200'
                                         : 'bg-slate-50 text-slate-500 border-slate-200'
-                                }`}>
+                                  }`}>
                                   {isPipeRunning ? 'Running' : lastJob ? lastJob.status : 'Idle'}
                                 </span>
                               </div>
@@ -969,11 +962,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                 <span className="text-xs text-slate-400 bg-slate-50 border border-slate-200 px-2 py-1 rounded-lg">Read Only</span>
                               ) : (
                                 <button onClick={(e) => handleRunPipeline(pipe.id, e)} disabled={isPipeRunning}
-                                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                                    isPipeRunning
+                                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${isPipeRunning
                                       ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
                                       : 'bg-blue-600 hover:bg-blue-700 text-white'
-                                  }`}>
+                                    }`}>
                                   {isPipeRunning ? <Loader2 size={11} className="animate-spin" /> : <Play size={11} fill="currentColor" />}
                                   {isPipeRunning ? 'Running' : 'Run'}
                                 </button>
@@ -984,18 +976,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                       );
                     })}
                     {filteredPipelines.length === 0 && (
-                      <div className="col-span-full bg-white rounded-xl border border-slate-200 p-12 text-center flex flex-col items-center gap-3">
+                      <div className="col-span-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-12 text-center flex flex-col items-center gap-3">
                         <Network size={32} className="text-slate-300" />
                         <p className="text-sm text-slate-500">No matching pipelines found.</p>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 overflow-hidden">
+                  <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 overflow-hidden">
                     <div className="overflow-x-auto border border-slate-100 rounded-xl">
                       <table className="w-full text-left border-collapse">
                         <thead>
-                          <tr className="bg-slate-50 border-b border-slate-150 text-slate-500 text-[10px] font-bold uppercase tracking-wider select-none animate-fade-in">
+                          <tr className="border-b border-slate-100 text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
                             <th className="px-4 py-3">
                               <div className="flex items-center gap-1.5 cursor-pointer">
                                 <span>Pipeline</span>
@@ -1036,7 +1028,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                             const lastJob = pipeJobs[0];
                             const isPipeRunning = runningPipelineId === pipe.id || (lastJob && lastJob.status === 'pending');
                             const mappingsCount = (pipe.key_columns?.length || 0) + (pipe.compare_columns?.length || 0);
-                            
+
                             return (
                               <tr key={pipe.id} className="border-b border-slate-100 hover:bg-slate-50/50 transition-colors">
                                 {/* Pipeline Name / Desc */}
@@ -1117,17 +1109,16 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                   <div className="flex items-center justify-end gap-1.5">
                                     {/* Run Now outline button */}
                                     {!isViewer && (
-                                      <button 
-                                        onClick={(e) => handleRunPipeline(pipe.id, e)} 
-                                        disabled={isPipeRunning} 
+                                      <button
+                                        onClick={(e) => handleRunPipeline(pipe.id, e)}
+                                        disabled={isPipeRunning}
                                         title="Run Now"
-                                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 border rounded-xl text-[10px] font-bold uppercase transition-all shadow-sm focus:outline-none shrink-0 ${
-                                          isPipeRunning 
-                                            ? 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed' 
-                                            : 'bg-white border-slate-200 text-slate-700 hover:border-blue-200 hover:text-blue-600 hover:bg-slate-50'
-                                        }`}
+                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-[10px] font-bold uppercase transition-colors shadow-sm focus:outline-none shrink-0 ${isPipeRunning
+                                            ? 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+                                            : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'
+                                          }`}
                                       >
-                                        {isPipeRunning ? <Loader2 size={8} className="animate-spin" /> : <Play size={8} fill="currentColor" />}
+                                        {isPipeRunning ? <Loader2 size={8} className="animate-spin shrink-0" /> : <Play size={8} className="fill-slate-800 text-slate-800 shrink-0" />}
                                         <span>Run Now</span>
                                       </button>
                                     )}
@@ -1135,7 +1126,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                     {/* Circular Diagnostics detail */}
                                     {lastJob && (
                                       <button type="button" onClick={() => handleViewJobDetails(lastJob, pipe.name)} title="Diagnostics"
-                                        className="h-7 w-7 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-400 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
                                         <Eye size={12} />
                                       </button>
                                     )}
@@ -1143,19 +1134,19 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                     {!isViewer && (<>
                                       {/* Circular Edit Button */}
                                       <button type="button" onClick={() => handleEditClick(pipe)} title="Edit"
-                                        className="h-7 w-7 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-400 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
                                         <Edit3 size={12} />
                                       </button>
 
                                       {/* Circular Clone Button */}
                                       <button type="button" onClick={() => handleClonePipeline(pipe)} title="Clone"
-                                        className="h-7 w-7 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-400 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
                                         <Copy size={12} />
                                       </button>
 
                                       {/* Circular Delete Button */}
                                       <button type="button" onClick={() => handleDeleteClick(pipe.id, pipe.name)} title="Delete"
-                                        className="h-7 w-7 rounded-full bg-white hover:bg-red-50 border border-slate-200 text-slate-400 hover:text-red-500 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-950/30 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-red-500 flex items-center justify-center shrink-0 shadow-sm transition-colors">
                                         <Trash2 size={12} />
                                       </button>
                                     </>)}
@@ -1174,38 +1165,45 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                 )}
 
                 {totalPages > 1 && (
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 bg-slate-50 rounded-b-2xl">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-b-2xl">
                     <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
                       <span>Rows per page:</span>
                       <div className="relative">
                         <select
-                          disabled
-                          className="pl-2 pr-6 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold focus:outline-none appearance-none"
+                          value={pipelinesPerPage}
+                          onChange={e => {
+                            setPipelinesPerPage(Number(e.target.value));
+                            setCurrentPage(1);
+                          }}
+                          className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold dark:text-slate-300 focus:outline-none appearance-none cursor-pointer"
                         >
-                          <option value="10">10</option>
+                          <option value={5}>5</option>
+                          <option value={10}>10</option>
+                          <option value={20}>20</option>
+                          <option value={50}>50</option>
                         </select>
                         <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                       </div>
                       <span className="mx-2 text-slate-200">|</span>
-                      <span>{(currentPage - 1) * 10 + 1}–{Math.min(currentPage * 10, filteredPipelines.length)} of {filteredPipelines.length} pipelines</span>
+                      <span>{(currentPage - 1) * pipelinesPerPage + 1}–{Math.min(currentPage * pipelinesPerPage, filteredPipelines.length)} of {filteredPipelines.length} pipelines</span>
                     </div>
 
                     <div className="flex items-center gap-1 select-none">
                       <button type="button" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}
-                        className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 hover:text-slate-700 transition-colors">
+                        className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 hover:text-slate-700 transition-colors flex items-center justify-center h-8 w-8">
                         <ChevronLeft size={14} />
                       </button>
                       {Array.from({ length: totalPages }, (_, i) => (
                         <button
                           key={i}
                           onClick={() => setCurrentPage(i + 1)}
-                          className={`h-8 w-8 rounded-lg text-xs font-semibold transition-colors border ${currentPage === i + 1 ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                          className={`h-8 w-8 rounded-full text-xs font-semibold transition-colors border flex items-center justify-center ${currentPage === i + 1 ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
                         >
                           {i + 1}
                         </button>
                       ))}
                       <button type="button" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}
-                        className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 hover:text-slate-700 transition-colors">
+                        className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 hover:text-slate-700 transition-colors flex items-center justify-center h-8 w-8">
                         <ChevronRight size={14} />
                       </button>
                     </div>
@@ -1248,13 +1246,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                 ].map(({ n, label }) => (
                   <React.Fragment key={n}>
                     <div className="flex items-center gap-2">
-                      <div className={`flex items-center justify-center h-8 w-8 rounded-full text-sm font-semibold transition-all ${
-                        step > n
+                      <div className={`flex items-center justify-center h-8 w-8 rounded-full text-sm font-semibold transition-all ${step > n
                           ? 'bg-green-500 text-white'
                           : step === n
                             ? 'bg-blue-600 text-white'
-                            : 'bg-white text-slate-400 border-2 border-slate-200'
-                      }`}>
+                            : 'bg-white dark:bg-slate-800 text-slate-400 dark:text-slate-500 border-2 border-slate-200 dark:border-slate-700'
+                        }`}>
                         {step > n ? <Check size={14} /> : n}
                       </div>
                       <span className={`text-xs font-semibold hidden sm:block ${step === n ? 'text-blue-600' : step > n ? 'text-green-600' : 'text-slate-400'}`}>{label}</span>
@@ -1374,7 +1371,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                             <option value="custom">Custom Cron Expression</option>
                           </select>
                         </div>
-                        {!['@hourly','@daily','@weekly','@monthly'].includes(formData.schedule_interval) && (
+                        {!['@hourly', '@daily', '@weekly', '@monthly'].includes(formData.schedule_interval) && (
                           <div>
                             <label className={labelCls}>Cron Expression *</label>
                             <input type="text"
@@ -1534,7 +1531,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                   </td>
                                   <td className="px-3 py-2">
                                     <select value={mapping.source} onChange={(e) => handleMappingChange(idx, { source: e.target.value })}
-                                      className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-blue-500 w-full max-w-[150px] font-mono">
+                                      className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-500 w-full max-w-[150px] font-mono">
                                       {(() => {
                                         const opts = Array.isArray(sourceColumns) ? [...sourceColumns] : [];
                                         if (mapping.source && !opts.includes(mapping.source)) opts.unshift(mapping.source);
@@ -1557,7 +1554,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                   </td>
                                   <td className="px-3 py-2">
                                     <select value={mapping.target || ""} onChange={(e) => handleMappingChange(idx, { target: e.target.value })}
-                                      className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-blue-500 w-full max-w-[150px] font-mono">
+                                      className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-500 w-full max-w-[150px] font-mono">
                                       {(() => {
                                         const opts = Array.isArray(targetColumns) ? [...targetColumns] : [];
                                         if (mapping.target && !opts.includes(mapping.target)) opts.unshift(mapping.target);
@@ -1595,11 +1592,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                 return (
                                   <button key={col} type="button" onClick={() => toggleCompareColumn(col)} onDoubleClick={() => toggleKeyColumn(col)}
                                     title="Click: toggle compare | Double-click: toggle key"
-                                    className={`px-2 py-1 rounded-md border text-xs font-mono transition-colors ${
-                                      isKey ? 'bg-blue-100 text-blue-700 border-blue-300 font-semibold'
-                                      : isComp ? 'bg-green-100 text-green-700 border-green-300'
-                                      : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-400'
-                                    }`}>
+                                    className={`px-2 py-1 rounded-md border text-xs font-mono transition-colors ${isKey ? 'bg-blue-100 text-blue-700 border-blue-300 font-semibold'
+                                        : isComp ? 'bg-green-100 text-green-700 border-green-300'
+                                          : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-400'
+                                      }`}>
                                     {col}
                                   </button>
                                 );
@@ -1615,11 +1611,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                 return (
                                   <button key={col} type="button" onClick={() => toggleCompareColumn(col)} onDoubleClick={() => toggleKeyColumn(col)}
                                     title="Click: toggle compare | Double-click: toggle key"
-                                    className={`px-2 py-1 rounded-md border text-xs font-mono transition-colors ${
-                                      isKey ? 'bg-blue-100 text-blue-700 border-blue-300 font-semibold'
-                                      : isComp ? 'bg-green-100 text-green-700 border-green-300'
-                                      : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-400'
-                                    }`}>
+                                    className={`px-2 py-1 rounded-md border text-xs font-mono transition-colors ${isKey ? 'bg-blue-100 text-blue-700 border-blue-300 font-semibold'
+                                        : isComp ? 'bg-green-100 text-green-700 border-green-300'
+                                          : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-400'
+                                      }`}>
                                     {col}
                                   </button>
                                 );
@@ -1795,7 +1790,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                         <span className="text-green-700 text-sm font-semibold">Imported {geImportResult.count} rules from GE suite</span>
                         <div className="flex flex-wrap gap-1.5 mt-1">
                           {geImportResult.rules.slice(0, 6).map((r, i) => (
-                            <span key={i} className="px-2 py-0.5 rounded bg-white border border-green-200 text-slate-600 text-xs font-mono">{r.column}: {r.rule}</span>
+                            <span key={i} className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-green-200 dark:border-green-900/50 text-slate-600 dark:text-slate-400 text-xs font-mono">{r.column}: {r.rule}</span>
                           ))}
                           {geImportResult.count > 6 && <span className="text-slate-500 text-xs">+{geImportResult.count - 6} more</span>}
                         </div>
@@ -1823,11 +1818,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                               } catch { setColumnProfile(null); }
                               finally { setProfileLoading(false); }
                             }}
-                            className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-colors ${
-                              profilingColumn === col
+                            className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-colors ${profilingColumn === col
                                 ? 'bg-violet-50 text-violet-700 border-violet-300'
                                 : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-violet-300 hover:text-violet-600'
-                            }`}>
+                              }`}>
                             {col}
                           </button>
                         ))}
@@ -1841,7 +1835,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                         <div className="p-4 rounded-lg bg-violet-50 border border-violet-200 space-y-3">
                           <div className="flex items-center justify-between">
                             <span className="text-sm font-bold text-violet-700 font-mono">{columnProfile.column}</span>
-                            <span className="text-xs px-2 py-0.5 rounded-full bg-white border border-violet-200 text-slate-500 font-mono uppercase">{columnProfile.data_type}</span>
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-violet-200 dark:border-violet-900/50 text-slate-500 dark:text-slate-400 font-mono uppercase">{columnProfile.data_type}</span>
                           </div>
                           <div className="grid grid-cols-3 gap-3">
                             {[
@@ -1852,7 +1846,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                               ...(columnProfile.max_value != null ? [{ label: 'Max', val: columnProfile.max_value, color: 'text-slate-600' }] : []),
                               ...(columnProfile.avg_value != null ? [{ label: 'Avg', val: columnProfile.avg_value, color: 'text-slate-600' }] : []),
                             ].map((stat, i) => (
-                              <div key={i} className="text-center p-2.5 rounded-lg bg-white border border-violet-100">
+                              <div key={i} className="text-center p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-violet-100 dark:border-violet-900/50">
                                 <div className={`text-sm font-bold ${stat.color}`}>{stat.val}</div>
                                 <div className="text-xs text-slate-400 uppercase tracking-wide mt-0.5">{stat.label}</div>
                               </div>
@@ -1863,7 +1857,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                               <span className="text-xs text-slate-500 font-semibold uppercase tracking-wide block mb-1.5">Top Values</span>
                               <div className="flex flex-wrap gap-1.5">
                                 {columnProfile.top_values.map((v: any, i: number) => (
-                                  <span key={i} className="px-2 py-0.5 rounded-full bg-white border border-violet-200 text-xs font-mono text-slate-600">
+                                  <span key={i} className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-violet-200 dark:border-violet-900/50 text-xs font-mono text-slate-600">
                                     {v.value} <span className="text-slate-400">({v.count})</span>
                                   </span>
                                 ))}
@@ -1891,11 +1885,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                 ) : (
                   <button type="submit" disabled={loading || loadingColumns || !stepReady}
                     title={loadingColumns ? 'Loading column metadata...' : !stepReady ? 'Please wait...' : ''}
-                    className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                      loadingColumns || !stepReady
+                    className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${loadingColumns || !stepReady
                         ? 'bg-slate-200 text-slate-500'
                         : 'bg-green-600 hover:bg-green-700 text-white'
-                    }`}>
+                      }`}>
                     {loadingColumns ? (
                       <><Loader2 size={14} className="animate-spin" />Loading Columns...</>
                     ) : loading ? (
@@ -1919,9 +1912,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
         const histJobs = jobs.filter(j => j.pipeline_id === historyPipelineId).sort(
           (a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime()
         );
-        return (
+        return createPortal(
           <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[80vh] flex flex-col">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-2xl max-h-[80vh] flex flex-col">
               <div className="flex items-center justify-between p-5 border-b border-slate-100 shrink-0">
                 <div>
                   <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
@@ -1942,11 +1935,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                   { key: 'audit', label: `Audit Logs (${auditLogs.length})` },
                 ].map(tab => (
                   <button key={tab.key} type="button" onClick={() => setHistoryTab(tab.key as any)}
-                    className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors ${
-                      historyTab === tab.key
+                    className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors ${historyTab === tab.key
                         ? 'border-blue-500 text-blue-600'
                         : 'border-transparent text-slate-500 hover:text-slate-700'
-                    }`}>
+                      }`}>
                     {tab.label}
                   </button>
                 ))}
@@ -1972,11 +1964,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                             <tr key={job.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
                               <td className="px-3 py-3 font-mono text-xs text-slate-500">#{job.id}</td>
                               <td className="px-3 py-3">
-                                <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                                  job.status === 'passed' ? 'bg-green-50 text-green-700 border-green-200'
-                                  : job.status === 'failed' ? 'bg-red-50 text-red-700 border-red-200'
-                                  : 'bg-slate-50 text-slate-500 border-slate-200'
-                                }`}>{job.status}</span>
+                                <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${job.status === 'passed' ? 'bg-green-50 text-green-700 border-green-200'
+                                    : job.status === 'failed' ? 'bg-red-50 text-red-700 border-red-200'
+                                      : 'bg-slate-50 text-slate-500 border-slate-200'
+                                  }`}>{job.status}</span>
                               </td>
                               <td className="px-3 py-3 text-slate-500 font-mono text-xs">
                                 {new Date(job.started_at).toLocaleString()}
@@ -2012,14 +2003,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                       <div className="py-10 text-center text-slate-400 text-sm italic">No configuration change logs found.</div>
                     ) : (
                       auditLogs.map((log: any) => (
-                        <div key={log.id} className="p-4 rounded-lg bg-slate-50 border border-slate-100 hover:bg-white hover:border-slate-200 transition-colors space-y-2.5">
+                        <div key={log.id} className="p-4 rounded-lg bg-slate-50 border border-slate-100 hover:bg-white dark:hover:bg-slate-800 hover:border-slate-200 dark:hover:border-slate-700 transition-colors space-y-2.5">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
-                              <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                                log.action === 'create' ? 'bg-green-50 text-green-700 border-green-200'
-                                : log.action === 'delete' ? 'bg-red-50 text-red-700 border-red-200'
-                                : 'bg-blue-50 text-blue-700 border-blue-200'
-                              }`}>{log.action}</span>
+                              <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${log.action === 'create' ? 'bg-green-50 text-green-700 border-green-200'
+                                  : log.action === 'delete' ? 'bg-red-50 text-red-700 border-red-200'
+                                    : 'bg-blue-50 text-blue-700 border-blue-200'
+                                }`}>{log.action}</span>
                               <span className="text-xs text-slate-500">by {log.changed_by}</span>
                             </div>
                             <span className="text-xs text-slate-400 font-mono">{new Date(log.created_at).toLocaleString()}</span>
@@ -2034,7 +2024,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                             {log.action === 'update' && log.changes && (
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mt-1">
                                 {Object.entries(log.changes).map(([key, diff]: any) => (
-                                  <div key={key} className="bg-white p-2.5 rounded-lg border border-slate-200 space-y-1">
+                                  <div key={key} className="bg-white dark:bg-slate-800 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 space-y-1">
                                     <span className="block text-xs text-slate-400 font-semibold uppercase tracking-wide">{key.replace('_', ' ')}</span>
                                     <div className="flex items-center gap-2 font-mono text-xs truncate">
                                       <span className="text-red-500 line-through truncate max-w-[120px]">{diff?.old !== null && diff?.old !== undefined ? JSON.stringify(diff.old) : 'None'}</span>
@@ -2053,7 +2043,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                 )}
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         );
       })()}
 

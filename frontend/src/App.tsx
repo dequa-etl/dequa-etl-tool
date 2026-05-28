@@ -30,9 +30,9 @@ type Tab =
 type Environment = 'dev' | 'staging' | 'prod';
 
 const ENV_STYLES: Record<Environment, { label: string; badge: string; dot: string }> = {
-  dev:     { label: 'Development', badge: 'bg-indigo-50 text-indigo-700 border-indigo-200',    dot: 'bg-indigo-500' },
-  staging: { label: 'Staging',     badge: 'bg-amber-50 text-amber-700 border-amber-200',       dot: 'bg-amber-500' },
-  prod:    { label: 'Production',  badge: 'bg-red-50 text-red-700 border-red-200',             dot: 'bg-red-500' },
+  dev: { label: 'Development', badge: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800', dot: 'bg-indigo-500' },
+  staging: { label: 'Staging', badge: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800', dot: 'bg-amber-500' },
+  prod: { label: 'Production', badge: 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800', dot: 'bg-red-500' },
 };
 
 /* ─── Nav Groups ──────────────────────────────────────────────────────────── */
@@ -40,23 +40,23 @@ const NAV_GROUPS = [
   {
     label: null,
     items: [
-      { tab: 'dashboard' as Tab,  icon: LayoutDashboard, label: 'Dashboard' },
-      { tab: 'playground' as Tab, icon: MessageSquare,   label: 'AI Studio' },
-      { tab: 'history' as Tab,    icon: FileCheck,       label: 'Validation Runs' },
+      { tab: 'dashboard' as Tab, icon: LayoutDashboard, label: 'Dashboard' },
+      { tab: 'playground' as Tab, icon: MessageSquare, label: 'AI Studio' },
+      { tab: 'history' as Tab, icon: FileCheck, label: 'Validation Runs' },
     ],
   },
   {
     label: 'DATA',
     items: [
-      { tab: 'connections' as Tab, icon: Database,   label: 'Connections' },
-      { tab: 'pipelines' as Tab,   icon: Layers,     label: 'Pipelines' },
-      { tab: 'lineage' as Tab,     icon: GitBranch,  label: 'Data Lineage' },
+      { tab: 'connections' as Tab, icon: Database, label: 'Connections' },
+      { tab: 'pipelines' as Tab, icon: Layers, label: 'Pipelines' },
+      { tab: 'lineage' as Tab, icon: GitBranch, label: 'Data Lineage' },
     ],
   },
   {
     label: 'NOTIFICATIONS',
     items: [
-      { tab: 'alerts' as Tab,  icon: Bell,         label: 'Alerts & Webhooks' },
+      { tab: 'alerts' as Tab, icon: Bell, label: 'Alerts & Webhooks' },
       { tab: 'reports' as Tab, icon: CalendarClock, label: 'Scheduled Reports' },
     ],
   },
@@ -69,17 +69,17 @@ const NAV_GROUPS = [
 ];
 
 const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
-  dashboard:   { title: 'Reconciliation Dashboard',   subtitle: 'Real-time insights and execution history' },
-  history:     { title: 'Validation Runs',             subtitle: 'Assertion logs and execution history' },
-  playground:  { title: 'AI Studio',                   subtitle: 'Generate test scripts with AI assistance' },
-  connections: { title: 'Data Connections',            subtitle: 'Manage source and target database connections' },
-  pipelines:   { title: 'Validation Pipelines',        subtitle: 'Configure and schedule validation workflows' },
-  management:  { title: 'User Management',             subtitle: 'Manage team members and access control' },
-  alerts:      { title: 'Alerts & Webhooks',           subtitle: 'Configure notifications and alert channels' },
-  health:      { title: 'System Health',               subtitle: 'Infrastructure and service monitoring' },
-  lineage:     { title: 'Data Lineage',                subtitle: 'Visualize data provenance and transformations' },
-  reports:     { title: 'Scheduled Reports',           subtitle: 'Automate report delivery via email' },
-  docs:        { title: 'Documentation',               subtitle: 'Guides, references, and help resources' },
+  dashboard: { title: 'Reconciliation Dashboard', subtitle: 'Real-time insights and execution history' },
+  history: { title: 'Validation Runs', subtitle: 'Assertion logs and execution history' },
+  playground: { title: 'AI Studio', subtitle: 'Generate test scripts with AI assistance' },
+  connections: { title: 'Data Connections', subtitle: 'Manage source and target database connections' },
+  pipelines: { title: 'Validation Pipelines', subtitle: 'Configure and schedule validation workflows' },
+  management: { title: 'User Management', subtitle: 'Manage team members and access control' },
+  alerts: { title: 'Alerts & Webhooks', subtitle: 'Configure notifications and alert channels' },
+  health: { title: 'System Health', subtitle: 'Infrastructure and service monitoring' },
+  lineage: { title: 'Data Lineage', subtitle: 'Visualize data provenance and transformations' },
+  reports: { title: 'Scheduled Reports', subtitle: 'Automate report delivery via email' },
+  docs: { title: 'Documentation', subtitle: 'Guides, references, and help resources' },
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
@@ -110,7 +110,7 @@ const App: React.FC = () => {
     isOpen: false,
     title: '',
     message: '',
-    onConfirm: () => {}
+    onConfirm: () => { }
   });
 
   const envCfg = ENV_STYLES[environment];
@@ -221,7 +221,7 @@ const App: React.FC = () => {
   const page = PAGE_TITLES[activeTab];
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-slate-100 font-sans">
+    <div className="flex h-screen w-screen overflow-hidden bg-slate-100 dark:bg-slate-950 font-sans">
 
       {/* ── Mobile overlay ── */}
       {sidebarOpen && (
@@ -233,19 +233,19 @@ const App: React.FC = () => {
       ══════════════════════════════════════════ */}
       <aside className={`
         fixed md:relative inset-y-0 left-0 z-40 flex flex-col
-        bg-white border-r border-slate-200 transition-all duration-300 shrink-0
+        bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 transition-all duration-300 shrink-0
         ${sidebarCollapsed ? 'md:w-[68px]' : 'w-64'}
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
       `}>
 
         {/* Logo */}
-        <div className={`flex items-center border-b border-slate-100 h-14 shrink-0 ${sidebarCollapsed ? 'px-3 justify-center' : 'px-5 gap-3'}`}>
+        <div className={`flex items-center border-b border-slate-100 dark:border-slate-800 h-14 shrink-0 ${sidebarCollapsed ? 'px-3 justify-center' : 'px-5 gap-3'}`}>
           <div className="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center shrink-0 icon-glow-blue">
             <ShieldCheck size={20} className="text-white" />
           </div>
           {!sidebarCollapsed && (
             <div className="animate-fade-in">
-              <p className="text-sm font-bold text-slate-900 leading-none">Aegis ETL</p>
+              <p className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-none">Aegis ETL</p>
               <p className="text-[10px] text-slate-400 mt-0.5">AI SaaS Platform</p>
             </div>
           )}
@@ -306,7 +306,7 @@ const App: React.FC = () => {
         </nav>
 
         {/* Bottom footer */}
-        <div className={`border-t border-slate-100 py-3 shrink-0 ${sidebarCollapsed ? 'px-2 space-y-1' : 'px-3 space-y-0.5'}`}>
+        <div className={`border-t border-slate-100 dark:border-slate-800 py-3 shrink-0 ${sidebarCollapsed ? 'px-2 space-y-1' : 'px-3 space-y-0.5'}`}>
           {/* Help Center */}
           <button
             onClick={() => handleNav('docs')}
@@ -328,21 +328,21 @@ const App: React.FC = () => {
           </button>
 
           {/* Divider */}
-          <div className="my-2 border-t border-slate-100" />
+          <div className="my-2 border-t border-slate-100 dark:border-slate-800" />
 
           {/* Connection + version */}
           {!sidebarCollapsed ? (
             <div className="px-3 py-2">
               <div className="flex items-center gap-2 mb-1">
                 <span className={`h-2 w-2 rounded-full shrink-0 ${checkingConnection ? 'bg-amber-400 animate-pulse' : isSimulated ? 'bg-amber-500' : 'bg-green-500'}`} />
-                <span className="text-[11px] text-slate-500 font-medium">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                   {checkingConnection ? 'Connecting...' : isSimulated ? 'Sandbox Mode' : 'API Connected'}
                 </span>
                 <button onClick={handleRetry} disabled={checkingConnection} className="ml-auto text-slate-400 hover:text-blue-600 transition-colors">
                   <RefreshCw size={12} className={checkingConnection ? 'animate-spin' : ''} />
                 </button>
               </div>
-              <p className="text-[10px] text-slate-400">Version 1.0.0 · Aegis ETL</p>
+              <p className="text-[10px] text-slate-400 dark:text-slate-500">Version 1.0.0 · Aegis ETL</p>
             </div>
           ) : (
             <button onClick={handleRetry} title={isSimulated ? 'Sandbox Mode' : 'API Connected'} className="nav-item justify-center px-0 nav-item-inactive w-full">
@@ -350,20 +350,6 @@ const App: React.FC = () => {
             </button>
           )}
 
-          {/* Collapse toggle (desktop) */}
-          <button
-            onClick={() => {
-              const next = !sidebarCollapsed;
-              setSidebarCollapsed(next);
-              localStorage.setItem('aegis_sidebar_collapsed', String(next));
-            }}
-            className="hidden md:flex nav-item justify-center px-0 nav-item-inactive w-full mt-1"
-            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            aria-expanded={!sidebarCollapsed}
-          >
-            {sidebarCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-          </button>
         </div>
       </aside>
 
@@ -373,14 +359,27 @@ const App: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
 
         {/* ── Top Navbar ── */}
-        <header className="h-14 bg-white border-b border-slate-200 px-4 md:px-6 flex items-center justify-between shrink-0 z-20">
+        <header className="h-14 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-6 flex items-center justify-between shrink-0 z-20">
           <div className="flex items-center gap-3">
             {/* Mobile hamburger */}
             <button
               onClick={() => setSidebarOpen(true)}
-              className="md:hidden p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors"
+              className="md:hidden p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors"
             >
               <Menu size={18} />
+            </button>
+
+            {/* Desktop Sidebar Toggle */}
+            <button
+              onClick={() => {
+                const next = !sidebarCollapsed;
+                setSidebarCollapsed(next);
+                localStorage.setItem('aegis_sidebar_collapsed', String(next));
+              }}
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className="hidden md:flex p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors mr-0.5"
+            >
+              {sidebarCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
             </button>
 
             {/* Environment badge + switcher */}
@@ -394,12 +393,12 @@ const App: React.FC = () => {
                 <ChevronDown size={12} />
               </button>
               {showEnvMenu && (
-                <div className="absolute top-full mt-1 left-0 bg-white border border-slate-200 rounded-xl shadow-dropdown z-50 overflow-hidden min-w-[160px] animate-fade-in">
+                <div className="absolute top-full mt-1 left-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-dropdown z-50 overflow-hidden min-w-[160px] animate-fade-in">
                   {(['dev', 'staging', 'prod'] as Environment[]).map(env => (
                     <button
                       key={env}
                       onClick={() => switchEnvironment(env)}
-                      className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-slate-50 transition-colors ${environment === env ? 'text-blue-600 font-semibold' : 'text-slate-700'}`}
+                      className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-805 transition-colors ${environment === env ? 'text-blue-600 font-semibold' : 'text-slate-700 dark:text-slate-300'}`}
                     >
                       <span className={`h-2 w-2 rounded-full ${ENV_STYLES[env].dot}`} />
                       {ENV_STYLES[env].label}
@@ -410,10 +409,10 @@ const App: React.FC = () => {
             </div>
 
             {/* Breadcrumb */}
-            <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-400 font-medium">
+            <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500 font-medium">
               <span>Aegis ETL</span>
               <ChevronRight size={12} />
-              <span className="text-slate-700 font-semibold">{page.title}</span>
+              <span className="text-slate-700 dark:text-slate-300 font-semibold">{page.title}</span>
             </div>
           </div>
 
@@ -422,11 +421,11 @@ const App: React.FC = () => {
             <button
               onClick={() => setSearchOpen(true)}
               aria-label="Open global search (Ctrl+K)"
-              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 text-xs font-medium transition-colors border border-slate-200"
+              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xs font-medium transition-colors border border-slate-200 dark:border-slate-700"
             >
               <Search size={14} />
               <span className="hidden md:block">Search</span>
-              <kbd className="hidden md:block px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[10px] font-mono text-slate-400">⌘K</kbd>
+              <kbd className="hidden md:block px-1.5 py-0.5 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded text-[10px] font-mono text-slate-400 dark:text-slate-400">⌘K</kbd>
             </button>
 
             {/* Onboarding */}
@@ -434,7 +433,7 @@ const App: React.FC = () => {
               onClick={() => setShowOnboarding(true)}
               title="Restart Setup Tour"
               aria-label="Restart setup tour"
-              className="p-2 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
+              className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
             >
               <Settings size={16} />
             </button>
@@ -444,19 +443,19 @@ const App: React.FC = () => {
               onClick={() => setTheme(t => t === 'light' ? 'dark' : 'light')}
               title="Toggle theme"
               aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-              className="p-2 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
+              className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
             >
               {theme === 'light' ? <Moon size={16} /> : <Sun size={16} className="text-amber-500" />}
             </button>
 
             {/* Divider */}
-            <div className="h-6 w-px bg-slate-200 mx-1" />
+            <div className="h-6 w-px bg-slate-200 dark:bg-slate-700 mx-1" />
 
             {/* User */}
             <div className="flex items-center gap-2.5">
               <div className="text-right hidden md:block">
-                <p className="text-sm font-semibold text-slate-800 leading-none">{currentUser.email?.split('@')[0] || 'User'}</p>
-                <p className="text-[10px] text-slate-400 mt-0.5 uppercase tracking-wide">{currentUser.role}</p>
+                <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 leading-none">{currentUser.email?.split('@')[0] || 'User'}</p>
+                <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 uppercase tracking-wide">{currentUser.role}</p>
               </div>
               <div className="h-9 w-9 rounded-full bg-blue-600 flex items-center justify-center text-sm font-bold text-white uppercase shrink-0 icon-glow-blue">
                 {currentUser.email?.substring(0, 2) || 'U'}
@@ -465,7 +464,7 @@ const App: React.FC = () => {
                 onClick={handleLogout}
                 title="Sign out"
                 aria-label="Sign out"
-                className="p-2 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors"
+                className="p-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-slate-400 hover:text-red-500 transition-colors"
               >
                 <LogOut size={16} />
               </button>
@@ -475,36 +474,36 @@ const App: React.FC = () => {
 
         {/* ── Prod warning banner ── */}
         {environment === 'prod' && (
-          <div className="bg-red-50 border-b border-red-200 px-6 py-2 flex items-center gap-2 text-xs font-semibold text-red-700 shrink-0">
+          <div className="bg-red-50 dark:bg-red-950/30 border-b border-red-200 dark:border-red-900/50 px-6 py-2 flex items-center gap-2 text-xs font-semibold text-red-700 dark:text-red-400 shrink-0">
             <AlertTriangle size={13} />
             You are in the <strong>PRODUCTION</strong> environment. Changes affect live data.
           </div>
         )}
         {environment === 'staging' && (
-          <div className="bg-amber-50 border-b border-amber-200 px-6 py-2 flex items-center gap-2 text-xs font-medium text-amber-700 shrink-0">
+          <div className="bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-900/50 px-6 py-2 flex items-center gap-2 text-xs font-medium text-amber-700 dark:text-amber-400 shrink-0">
             <Info size={13} />
             You are in the <strong>Staging</strong> environment.
           </div>
         )}
 
         {/* ── Page title bar ── */}
-        <div className="bg-white border-b border-slate-200 px-6 py-4 shrink-0">
-          <h1 className="text-xl font-bold text-slate-900">{page.title}</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{page.subtitle}</p>
+        <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-4 shrink-0">
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">{page.title}</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{page.subtitle}</p>
         </div>
 
         {/* ── Page content ── */}
         <main className="flex-1 overflow-y-auto overflow-x-hidden p-6">
           <div key={activeTab} className="animate-fade-in h-auto">
-            {activeTab === 'dashboard'   && <Dashboard onCreatePipelineClick={() => setActiveTab('pipelines')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} />}
-            {activeTab === 'history'     && <ValidationHistory currentUser={currentUser} />}
+            {activeTab === 'dashboard' && <Dashboard onCreatePipelineClick={() => setActiveTab('pipelines')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} />}
+            {activeTab === 'history' && <ValidationHistory currentUser={currentUser} />}
             {activeTab === 'connections' && <DataConnections currentUser={currentUser} />}
-            {activeTab === 'pipelines'   && <PipelineWizard currentUser={currentUser} />}
-            {activeTab === 'alerts'      && <AlertSettings currentUser={currentUser} />}
-            {activeTab === 'reports'     && <ScheduledReports currentUser={currentUser} />}
-            {activeTab === 'health'      && <SystemHealth />}
-            {activeTab === 'lineage'     && <DataLineage />}
-            {activeTab === 'docs'        && <Documentation currentUser={currentUser} />}
+            {activeTab === 'pipelines' && <PipelineWizard currentUser={currentUser} />}
+            {activeTab === 'alerts' && <AlertSettings currentUser={currentUser} />}
+            {activeTab === 'reports' && <ScheduledReports currentUser={currentUser} />}
+            {activeTab === 'health' && <SystemHealth />}
+            {activeTab === 'lineage' && <DataLineage />}
+            {activeTab === 'docs' && <Documentation currentUser={currentUser} />}
             {activeTab === 'management' && isAdmin && <UserManagement />}
           </div>
 
@@ -531,15 +530,15 @@ const App: React.FC = () => {
 
       {/* Global error dialog */}
       {globalError && (
-        <div className="fixed inset-0 bg-black/50 z-[9999] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-dropdown max-w-lg w-full p-6 space-y-4">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-dropdown max-w-lg w-full p-6 space-y-4">
             <div className="flex items-center gap-3 text-red-600">
               <AlertTriangle size={22} />
-              <h3 className="text-base font-bold text-slate-900">System Error</h3>
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">System Error</h3>
             </div>
-            <p className="text-sm text-slate-600">An unexpected error occurred. Copy the log below to share with support:</p>
-            <pre className="bg-red-50 border border-red-200 text-red-700 text-xs font-mono p-4 rounded-xl overflow-auto max-h-48 whitespace-pre-wrap break-all">{globalError}</pre>
-            <div className="flex gap-3 justify-end pt-2 border-t border-slate-200">
+            <p className="text-sm text-slate-600 dark:text-slate-300">An unexpected error occurred. Copy the log below to share with support:</p>
+            <pre className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-400 text-xs font-mono p-4 rounded-xl overflow-auto max-h-48 whitespace-pre-wrap break-all">{globalError}</pre>
+            <div className="flex gap-3 justify-end pt-2 border-t border-slate-200 dark:border-slate-800">
               <button onClick={() => { localStorage.clear(); window.location.reload(); }} className="btn-secondary">
                 Clear Cache & Reload
               </button>

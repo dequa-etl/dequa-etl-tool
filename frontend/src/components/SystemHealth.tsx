@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Activity, CheckCircle, AlertTriangle, XCircle, RefreshCw,
   Cpu, HardDrive, MemoryStick, Zap, Server, Database, Bot,
@@ -219,7 +220,7 @@ export const SystemHealth: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
-  const [rightPanelTab, setRightPanelTab] = useState<'events' | 'logs' | 'tables'>('events');
+  const [rightPanelTab, setRightPanelTab] = useState<'events' | 'logs' | 'tables' | 'digest' | 'slack'>('events');
   const [showThresholds, setShowThresholds] = useState(false);
   const [thresholds, setThresholds] = useState<Thresholds>(() => {
     try {
@@ -380,7 +381,7 @@ export const SystemHealth: React.FC = () => {
       icon: <Zap size={18} />,
       accent: healthyCount === totalServices ? 'border-l-green-500' : 'border-l-amber-500',
       iconBg: healthyCount === totalServices ? 'bg-green-50 text-green-600' : 'bg-amber-50 text-amber-600',
-      valueColor: healthyCount === totalServices ? 'text-slate-800' : 'text-amber-700',
+      valueColor: healthyCount === totalServices ? 'text-slate-800 dark:text-slate-200' : 'text-amber-700',
     },
     {
       label: 'Avg Response',
@@ -388,7 +389,7 @@ export const SystemHealth: React.FC = () => {
       icon: <Activity size={18} />,
       accent: avgLatency >= thresholds.latencyCrit ? 'border-l-red-500' : avgLatency >= thresholds.latencyWarn ? 'border-l-amber-500' : 'border-l-green-500',
       iconBg: avgLatency >= thresholds.latencyCrit ? 'bg-red-50 text-red-600' : avgLatency >= thresholds.latencyWarn ? 'bg-amber-50 text-amber-600' : 'bg-green-50 text-green-600',
-      valueColor: 'text-slate-800',
+      valueColor: 'text-slate-800 dark:text-slate-200',
     },
     {
       label: 'CPU Usage',
@@ -396,7 +397,7 @@ export const SystemHealth: React.FC = () => {
       icon: <Cpu size={18} />,
       accent: cpuPct >= thresholds.cpuCrit ? 'border-l-red-500' : cpuPct >= thresholds.cpuWarn ? 'border-l-amber-500' : 'border-l-blue-500',
       iconBg: cpuPct >= thresholds.cpuCrit ? 'bg-red-50 text-red-600' : cpuPct >= thresholds.cpuWarn ? 'bg-amber-50 text-amber-600' : 'bg-blue-50 text-blue-600',
-      valueColor: 'text-slate-800',
+      valueColor: 'text-slate-800 dark:text-slate-200',
     },
   ];
 
@@ -414,7 +415,7 @@ export const SystemHealth: React.FC = () => {
 
   // ─────────────────────────────────────────────────────────────────────────
   return (
-    <div className="space-y-6 overflow-y-auto flex-1 min-h-0 pr-1">
+    <div className="space-y-6 pr-1 animate-fade-in">
 
       {/* ── Critical Service Downtime Banner ──────────────────────────────── */}
       {unreachableServices.size > 0 && (
@@ -454,47 +455,43 @@ export const SystemHealth: React.FC = () => {
         </div>
       )}
 
-      {/* ── Page Header ──────────────────────────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-800 flex items-center gap-2.5">
-            <span
-              className={`h-3 w-3 rounded-full shrink-0 ${overallHealthy ? 'bg-green-500' : 'bg-red-500'} animate-pulse`}
-            />
-            System Health Monitor
-          </h1>
-          <p className="text-sm text-slate-500 mt-0.5">Live infrastructure health — 8-second polling</p>
+      {/* ── Sub-header Actions & Status ──────────────────────────────────── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="flex items-center gap-2.5">
+          <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${overallHealthy ? 'bg-green-500' : 'bg-red-500'} animate-pulse`} />
+          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+            System Status: {overallHealthy ? 'All Systems Operational' : 'Degraded Performance'}
+          </span>
         </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap sm:ml-auto">
           {lastRefresh && (
             <span className="text-xs font-mono text-slate-400">
-              Last: {lastRefresh.toLocaleTimeString()}
+              Last Check: {lastRefresh.toLocaleTimeString()}
             </span>
           )}
           <button
             type="button"
             onClick={() => { setDraftThresholds(thresholds); setShowThresholds(true); }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-800 hover:border-slate-300 text-xs font-medium shadow-sm transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 text-xs font-medium shadow-sm transition-colors"
           >
             <Settings size={13} /> Thresholds
           </button>
           <button
             type="button"
             onClick={() => setAutoRefresh(v => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium shadow-sm transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium shadow-sm transition-colors ${
               autoRefresh
                 ? 'bg-green-50 border-green-200 text-green-700 hover:bg-green-100'
-                : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
+                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-600'
             }`}
           >
-            {autoRefresh ? 'Live' : 'Paused'}
+            {autoRefresh ? 'Live Polling' : 'Polling Paused'}
           </button>
           <button
             type="button"
             onClick={fetchAll}
             disabled={isRefreshing}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold shadow-sm transition-colors active:scale-95"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold shadow-sm transition-colors active:scale-95"
           >
             <RefreshCw size={13} className={isRefreshing ? 'animate-spin' : ''} /> Refresh
           </button>
@@ -506,14 +503,14 @@ export const SystemHealth: React.FC = () => {
         {kpis.map((kpi, i) => (
           <div
             key={i}
-            className={`bg-white rounded-xl border border-slate-200 shadow-sm p-5 border-l-4 ${kpi.accent} flex items-center justify-between`}
+            className={`bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 border-l-4 ${kpi.accent} flex items-center justify-between`}
           >
-            <div className="space-y-1">
-              <p className="text-xs text-slate-500 font-medium uppercase tracking-wide">{kpi.label}</p>
-              <p className={`text-xl font-bold ${kpi.valueColor}`}>{kpi.value}</p>
+            <div className="space-y-0.5">
+              <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">{kpi.label}</p>
+              <p className={`text-lg font-bold ${kpi.valueColor}`}>{kpi.value}</p>
             </div>
-            <div className={`h-9 w-9 rounded-lg flex items-center justify-center ${kpi.iconBg}`}>
-              {kpi.icon}
+            <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${kpi.iconBg}`}>
+              {React.cloneElement(kpi.icon, { size: 16 })}
             </div>
           </div>
         ))}
@@ -526,53 +523,56 @@ export const SystemHealth: React.FC = () => {
         <div className="xl:col-span-2 space-y-6">
 
           {/* Service Health Cards */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-semibold text-slate-800">Service Health Status</h2>
-              <span className="text-xs text-slate-400 font-mono">
+              <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                <CheckCircle size={15} className="text-green-500" />
+                Service Health Status
+              </h2>
+              <span className="text-[10px] text-slate-400 font-mono">
                 {health ? `Checked ${new Date(health.checked_at).toLocaleTimeString()}` : 'Loading…'}
               </span>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {(health?.services ?? []).map(svc => (
                 <div
                   key={svc.key}
-                  className={`bg-white rounded-xl border border-slate-200 shadow-sm p-5 ${svcBorderLeft[svc.status] ?? 'border-l-4 border-l-slate-300'} flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+                  className={`bg-white dark:bg-slate-800 rounded-lg border border-slate-100 dark:border-slate-700 hover:border-slate-200 dark:hover:border-slate-600 shadow-sm p-3.5 ${svcBorderLeft[svc.status] ?? 'border-l-4 border-l-slate-300'} flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className="h-9 w-9 rounded-lg flex items-center justify-center shrink-0 bg-slate-50 border border-slate-200"
+                      className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 bg-slate-50 border border-slate-150"
                       style={{ color: STATUS_HEX[svc.status] ?? '#64748b' }}
                     >
-                      {SERVICE_ICONS[svc.key] ?? <Server size={16} />}
+                      {SERVICE_ICONS[svc.key] ? React.cloneElement(SERVICE_ICONS[svc.key] as React.ReactElement, { size: 14 }) : <Server size={14} />}
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-semibold text-slate-800">{svc.name}</span>
+                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">{svc.name}</span>
                         {svc.version && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-mono border border-slate-200">
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 font-mono border border-slate-200">
                             v{svc.version}
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-500 truncate">{svc.description}</p>
+                      <p className="text-[10px] text-slate-500 truncate">{svc.description}</p>
                       {svc.error && (
-                        <p className="text-xs text-red-500 mt-0.5 truncate">{svc.error}</p>
+                        <p className="text-[10px] text-red-500 mt-0.5 truncate">{svc.error}</p>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4 shrink-0">
-                    <div className="w-24 hidden sm:block">
+                  <div className="flex items-center gap-4 shrink-0 justify-between sm:justify-end">
+                    <div className="w-20 hidden sm:block">
                       <SparklineChart
                         values={latencyHistory[svc.key] ?? []}
                         color={STATUS_HEX[svc.status] ?? '#64748b'}
                       />
                     </div>
                     <div className="text-right">
-                      <p className="text-[10px] text-slate-400 uppercase tracking-wide">Latency</p>
-                      <p className="text-sm font-bold font-mono text-slate-700">
+                      <p className="text-[9px] text-slate-400 uppercase tracking-wide">Latency</p>
+                      <p className="text-xs font-bold font-mono text-slate-700 dark:text-slate-300">
                         {svc.latency_ms !== null ? `${svc.latency_ms}ms` : '—'}
                       </p>
                     </div>
@@ -589,360 +589,403 @@ export const SystemHealth: React.FC = () => {
             </div>
           </div>
 
-          {/* Historical Metrics Chart */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
-            <div className="mb-3">
-              <h2 className="text-base font-semibold text-slate-800">Resource Trend (Session)</h2>
-              <p className="text-xs text-slate-500 mt-0.5">CPU & Memory usage — last {metricsHistory.length} samples</p>
-            </div>
-            <MetricsHistoryChart history={metricsHistory} />
-          </div>
-
-          {/* Resource Utilisation Bars */}
+          {/* Unified Resource Card */}
           {metrics && (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
-              <h2 className="text-base font-semibold text-slate-800 mb-4">System Resource Utilisation</h2>
-              <div className="space-y-5">
-
-                {/* CPU */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-1.5 font-medium text-slate-700">
-                      <Cpu size={13} className="text-blue-500" /> CPU
-                      <span className="text-slate-400 font-normal">{metrics.cpu.core_count} cores</span>
-                    </span>
-                    <span className="font-mono font-semibold text-slate-700">{cpuPct}%</span>
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+              <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-3.5 flex items-center gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-700">
+                <Cpu size={15} className="text-blue-500" />
+                Infrastructure Resources
+              </h2>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Resource Trend Chart */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Resource Trend (Session)</p>
+                    <p className="text-[9px] text-slate-400">Last {metricsHistory.length} samples</p>
                   </div>
-                  <ProgressBar percent={cpuPct} colorClass={cpuBarColor} />
-                  <p className="text-[10px] text-slate-400">Warn: {thresholds.cpuWarn}% · Critical: {thresholds.cpuCrit}%</p>
+                  <MetricsHistoryChart history={metricsHistory} />
                 </div>
 
-                {/* Memory */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-1.5 font-medium text-slate-700">
-                      <MemoryStick size={13} className="text-green-500" /> Memory
-                      <span className="text-slate-400 font-normal">{metrics.memory.used_gb} GB / {metrics.memory.total_gb} GB</span>
-                    </span>
-                    <span className="font-mono font-semibold text-slate-700">{memPct}%</span>
-                  </div>
-                  <ProgressBar percent={memPct} colorClass={memBarColor} />
-                  <p className="text-[10px] text-slate-400">Warn: {thresholds.memWarn}% · Critical: {thresholds.memCrit}%</p>
-                </div>
+                {/* Resource Utilisation Bars */}
+                <div className="space-y-4">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Live Resource Utilisation</p>
+                  <div className="space-y-3">
+                    {/* CPU */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="flex items-center gap-1.5 font-medium text-slate-600">
+                          <Cpu size={12} className="text-blue-500 animate-pulse" /> CPU Usage
+                          <span className="text-[10px] text-slate-400 font-normal">({metrics.cpu.core_count} cores)</span>
+                        </span>
+                        <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 text-xs">{cpuPct}%</span>
+                      </div>
+                      <ProgressBar percent={cpuPct} colorClass={cpuBarColor} />
+                      <div className="flex justify-between text-[9px] text-slate-400 leading-none">
+                        <span>Warn: {thresholds.cpuWarn}%</span>
+                        <span>Crit: {thresholds.cpuCrit}%</span>
+                      </div>
+                    </div>
 
-                {/* Disk */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-1.5 font-medium text-slate-700">
-                      <HardDrive size={13} className="text-purple-500" /> Disk
-                      <span className="text-slate-400 font-normal">{metrics.disk.used_gb} GB / {metrics.disk.total_gb} GB</span>
-                    </span>
-                    <span className="font-mono font-semibold text-slate-700">{diskPct}%</span>
+                    {/* Memory */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="flex items-center gap-1.5 font-medium text-slate-600">
+                          <MemoryStick size={12} className="text-green-500" /> Memory Usage
+                          <span className="text-[10px] text-slate-400 font-normal">({metrics.memory.used_gb}G / {metrics.memory.total_gb}G)</span>
+                        </span>
+                        <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 text-xs">{memPct}%</span>
+                      </div>
+                      <ProgressBar percent={memPct} colorClass={memBarColor} />
+                      <div className="flex justify-between text-[9px] text-slate-400 leading-none">
+                        <span>Warn: {thresholds.memWarn}%</span>
+                        <span>Crit: {thresholds.memCrit}%</span>
+                      </div>
+                    </div>
+
+                    {/* Disk */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="flex items-center gap-1.5 font-medium text-slate-600">
+                          <HardDrive size={12} className="text-purple-500" /> Disk Storage
+                          <span className="text-[10px] text-slate-400 font-normal">({metrics.disk.used_gb}G / {metrics.disk.total_gb}G)</span>
+                        </span>
+                        <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 text-xs">{diskPct}%</span>
+                      </div>
+                      <ProgressBar percent={diskPct} colorClass={diskBarColor} />
+                      <div className="flex justify-between text-[9px] text-slate-400 leading-none">
+                        <span>Warn: {thresholds.diskWarn}%</span>
+                        <span>Crit: {thresholds.diskCrit}%</span>
+                      </div>
+                    </div>
                   </div>
-                  <ProgressBar percent={diskPct} colorClass={diskBarColor} />
-                  <p className="text-[10px] text-slate-400">Warn: {thresholds.diskWarn}% · Critical: {thresholds.diskCrit}%</p>
                 </div>
               </div>
             </div>
           )}
         </div>
 
-        {/* Right column: Tabbed panel — Events / Logs / Tables */}
-        <div className="space-y-3">
+        {/* Right column: Unified Stream & Tools Hub */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 flex flex-col h-full xl:min-h-0 xl:h-auto">
 
-          {/* Tab bar */}
-          <div className="flex gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200">
-            {(['events', 'logs', 'tables'] as const).map(tab => (
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-700 mb-4 shrink-0">
+            <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+              <Activity size={15} className="text-blue-500" />
+              Monitoring & Tools
+            </h2>
+            <span className="text-[10px] bg-slate-100 text-slate-500 font-semibold px-2 py-0.5 rounded-full uppercase">
+              Live Hub
+            </span>
+          </div>
+
+          {/* Tab selector */}
+          <div className="flex flex-wrap gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200 shrink-0 mb-4">
+            {([
+              { key: 'events', label: 'Events' },
+              { key: 'logs', label: 'Logs' },
+              { key: 'tables', label: 'DB Tables' },
+              { key: 'digest', label: 'Digest' },
+              { key: 'slack', label: 'Slack Bot' }
+            ] as const).map(tab => (
               <button
-                key={tab}
+                key={tab.key}
                 type="button"
-                onClick={() => setRightPanelTab(tab)}
-                className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                  rightPanelTab === tab
-                    ? 'bg-white text-blue-600 shadow-sm border border-slate-200'
+                onClick={() => setRightPanelTab(tab.key)}
+                className={`flex-1 min-w-[65px] py-1.5 rounded-md text-[11px] font-semibold transition-colors ${
+                  rightPanelTab === tab.key
+                    ? 'bg-white dark:bg-slate-800 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-700'
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
-                {tab === 'events' ? 'Events' : tab === 'logs' ? 'Backend Logs' : 'DB Tables'}
+                {tab.label}
               </button>
             ))}
           </div>
 
-          {/* Events tab — intentional dark log stream */}
-          {rightPanelTab === 'events' && (
-            <div
-              ref={logRef}
-              className="bg-slate-950 text-slate-200 rounded-xl p-4 font-mono text-xs h-[30rem] overflow-y-auto space-y-1"
-            >
-              {eventLog.length === 0 && (
-                <div className="flex items-center justify-center h-full text-slate-500 italic">
-                  Waiting for probe events…
-                </div>
-              )}
-              {eventLog.map((ev, i) => (
-                <div
-                  key={i}
-                  className={`flex items-start gap-2 py-1 px-2 rounded ${
-                    ev.type === 'ok'
-                      ? 'text-green-400'
-                      : ev.type === 'warn'
-                      ? 'text-amber-400'
-                      : 'text-red-400'
-                  }`}
-                >
-                  <span className="text-slate-500 shrink-0">{ev.ts}</span>
-                  <span className="text-slate-400 font-semibold shrink-0">[{ev.service.split(' ')[0]}]</span>
-                  <span className="break-all">{ev.message}</span>
-                </div>
-              ))}
-            </div>
-          )}
+          {/* Tab Content Area */}
+          <div className="flex-1 min-h-0">
 
-          {/* Backend Logs tab — intentional dark log stream */}
-          {rightPanelTab === 'logs' && (
-            <div className="space-y-2">
-              <div className="flex gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200">
-                {(['all', 'WARN', 'ERROR'] as const).map(f => (
-                  <button
-                    key={f}
-                    type="button"
-                    onClick={() => setLogFilter(f)}
-                    className={`flex-1 py-1 rounded-md text-xs font-semibold transition-colors ${
-                      logFilter === f
-                        ? 'bg-white text-slate-800 shadow-sm border border-slate-200'
-                        : 'text-slate-500 hover:text-slate-700'
+            {/* Events tab — intentional dark log stream */}
+            {rightPanelTab === 'events' && (
+              <div
+                ref={logRef}
+                className="bg-slate-950 text-slate-200 rounded-xl p-4 font-mono text-[11px] h-full overflow-y-auto space-y-1"
+              >
+                {eventLog.length === 0 && (
+                  <div className="flex items-center justify-center h-full text-slate-500 italic">
+                    Waiting for probe events…
+                  </div>
+                )}
+                {eventLog.map((ev, i) => (
+                  <div
+                    key={i}
+                    className={`flex items-start gap-2 py-0.5 px-1 rounded ${
+                      ev.type === 'ok'
+                        ? 'text-green-400'
+                        : ev.type === 'warn'
+                        ? 'text-amber-400'
+                        : 'text-red-400'
                     }`}
                   >
-                    {f === 'all' ? 'All' : f}
-                  </button>
-                ))}
-              </div>
-              <div className="bg-slate-950 text-slate-200 rounded-xl p-4 font-mono text-xs h-[28rem] overflow-y-auto space-y-0.5">
-                {filteredLogs.length === 0 ? (
-                  <div className="flex items-center justify-center h-full text-slate-500 italic">
-                    No log lines to display
-                  </div>
-                ) : filteredLogs.map((log, i) => (
-                  <div key={i} className="flex items-start gap-2 py-1 px-1 rounded hover:bg-slate-800 transition-colors">
-                    <span className="text-slate-500 shrink-0 w-20 truncate">
-                      {log.ts.split('T')[1]?.split('.')[0] ?? log.ts}
-                    </span>
-                    <span className={`shrink-0 w-10 font-semibold ${LOG_LEVEL_STYLE[log.level] ?? 'text-slate-400'}`}>
-                      {log.level}
-                    </span>
-                    <span className="text-blue-400 shrink-0 w-28 truncate">[{log.service}]</span>
-                    <span className="text-slate-300 break-all">{log.message}</span>
+                    <span className="text-slate-500 shrink-0">{ev.ts}</span>
+                    <span className="text-slate-400 font-semibold shrink-0">[{ev.service.split(' ')[0]}]</span>
+                    <span className="break-all">{ev.message}</span>
                   </div>
                 ))}
-              </div>
-            </div>
-          )}
-
-          {/* DB Tables tab */}
-          {rightPanelTab === 'tables' && (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden h-[30rem] overflow-y-auto">
-              <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
-                <Table2 size={14} className="text-blue-500" />
-                <h2 className="text-base font-semibold text-slate-800">Database Table Stats</h2>
-              </div>
-              {tableStats.length === 0 ? (
-                <div className="flex items-center justify-center h-40 text-slate-400 text-sm italic">
-                  Loading table stats…
-                </div>
-              ) : (
-                <table className="w-full text-xs">
-                  <thead className="bg-slate-50 sticky top-0">
-                    <tr className="border-b border-slate-200">
-                      <th className="text-left px-4 py-2.5 text-slate-500 font-semibold uppercase tracking-wide">Table</th>
-                      <th className="text-right px-4 py-2.5 text-slate-500 font-semibold uppercase tracking-wide">Rows</th>
-                      <th className="text-right px-4 py-2.5 text-slate-500 font-semibold uppercase tracking-wide">Size</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {tableStats.map((row, i) => (
-                      <tr key={i} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
-                        <td className="px-4 py-2.5 font-mono text-slate-700">{row.table}</td>
-                        <td className="px-4 py-2.5 text-right font-mono font-semibold text-green-600">
-                          {row.rows.toLocaleString()}
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-mono text-slate-500">
-                          {row.size_kb >= 1024 ? `${(row.size_kb / 1024).toFixed(1)} MB` : `${row.size_kb} KB`}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* ── Integration Cards (#104 + #110) ──────────────────────────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-        {/* Weekly Digest Card */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-lg">
-              📧
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-slate-800">Weekly Health Digest</h3>
-              <p className="text-xs text-slate-500">HTML email with pipeline pass rate, failures, and top issues</p>
-            </div>
-          </div>
-
-          {digestResult && (
-            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div>
-                  <p className="text-lg font-bold text-slate-800">{digestResult.summary.total_pipelines}</p>
-                  <p className="text-[10px] text-slate-500 uppercase tracking-wide">Pipelines</p>
-                </div>
-                <div>
-                  <p className="text-lg font-bold text-green-600">{digestResult.summary.pass_rate}%</p>
-                  <p className="text-[10px] text-slate-500 uppercase tracking-wide">Pass Rate</p>
-                </div>
-                <div>
-                  <p className="text-lg font-bold text-red-600">{digestResult.summary.failed_jobs}</p>
-                  <p className="text-[10px] text-slate-500 uppercase tracking-wide">Failures</p>
-                </div>
-              </div>
-              {digestResult.summary.top_failing?.length > 0 && (
-                <p className="text-xs text-amber-600">
-                  <span className="font-semibold">Top failing:</span>{' '}
-                  {digestResult.summary.top_failing.join(', ')}
-                </p>
-              )}
-              <p className="text-xs text-slate-400 italic">{digestResult.message}</p>
-            </div>
-          )}
-
-          <button
-            id="trigger-weekly-digest"
-            type="button"
-            onClick={async () => {
-              setDigestLoading(true);
-              try {
-                const result = await apiService.triggerWeeklyDigest();
-                setDigestResult(result);
-              } catch (e: any) {
-                setDigestResult({
-                  message: `Error: ${e.message}`,
-                  summary: { total_pipelines: 0, pass_rate: 0, failed_jobs: 0, top_failing: [] },
-                });
-              } finally {
-                setDigestLoading(false);
-              }
-            }}
-            disabled={digestLoading}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold shadow-sm transition-colors active:scale-95"
-          >
-            {digestLoading
-              ? <><RefreshCw size={13} className="animate-spin" /> Computing Digest…</>
-              : <>📧 Send Test Digest Now</>}
-          </button>
-
-          <p className="text-xs text-slate-400 leading-relaxed">
-            Automatically dispatched weekly to configured SMTP recipients. Configure SMTP via Alerts &rarr; SMTP Settings.
-          </p>
-        </div>
-
-        {/* Slack Bot Card */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-green-50 border border-green-100 flex items-center justify-center text-lg">
-              💬
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-slate-800">Slack Bot Integration</h3>
-              <p className="text-xs text-slate-500">Slash-command receiver — query and run pipelines from Slack</p>
-            </div>
-          </div>
-
-          <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 border border-slate-200">
-              <span className="text-slate-500 font-medium">Webhook endpoint</span>
-              <code className="text-green-600 font-mono text-[11px]">/api/v1/system/slack/events</code>
-            </div>
-            <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
-              <p className="text-slate-600 font-semibold">Supported commands:</p>
-              <div className="font-mono text-green-600 space-y-0.5 text-[11px]">
-                <div><code>/aegis status</code> <span className="text-slate-400">— view all pipeline statuses</span></div>
-                <div><code>/aegis run &lt;name&gt;</code> <span className="text-slate-400">— trigger a pipeline run</span></div>
-              </div>
-            </div>
-          </div>
-
-          {/* Command Simulator */}
-          <div className="space-y-2">
-            <label className="text-xs text-slate-500 font-semibold uppercase tracking-wide">
-              Command Simulator
-            </label>
-            <div className="flex items-center gap-2">
-              <div className="flex-1 flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-                <span className="text-slate-400 font-mono text-xs">/aegis</span>
-                <input
-                  id="slack-cmd-simulator"
-                  type="text"
-                  value={slackCmd}
-                  onChange={e => setSlackCmd(e.target.value)}
-                  placeholder="status  or  run sales pipeline"
-                  className="flex-1 bg-transparent text-xs text-slate-800 placeholder-slate-400 outline-none font-mono"
-                  onKeyDown={e => { if (e.key === 'Enter') document.getElementById('slack-sim-send')?.click(); }}
-                />
-              </div>
-              <button
-                id="slack-sim-send"
-                type="button"
-                onClick={async () => {
-                  setSlackSimLoading(true);
-                  setSlackSimResult(null);
-                  await new Promise(r => setTimeout(r, 400));
-                  const cmd = slackCmd.trim().toLowerCase();
-                  if (cmd === '' || cmd === 'status') {
-                    setSlackSimResult(
-                      '✅ `Sales Bronze to Gold Reconciliation` — **failed** — 2026-05-22 17:39\n✅ `Customer Silver Master Sync` — **passed** — 2026-05-22 16:15'
-                    );
-                  } else if (cmd.startsWith('run ')) {
-                    const name = cmd.slice(4);
-                    setSlackSimResult(`🚀 Run triggered for **${name}** by @you. Check back shortly for results.`);
-                  } else {
-                    setSlackSimResult('❓ Unknown command. Try `/aegis status` or `/aegis run <name>`');
-                  }
-                  setSlackSimLoading(false);
-                }}
-                disabled={slackSimLoading}
-                className="shrink-0 px-3 py-2 rounded-lg bg-green-600 hover:bg-green-700 disabled:opacity-60 text-white text-xs font-semibold shadow-sm transition-colors active:scale-95"
-              >
-                {slackSimLoading ? <RefreshCw size={12} className="animate-spin" /> : 'Send'}
-              </button>
-            </div>
-            {slackSimResult && (
-              /* Intentional dark terminal output for Slack simulation */
-              <div className="bg-slate-950 text-slate-200 rounded-xl p-4 font-mono text-xs whitespace-pre-line leading-relaxed">
-                {slackSimResult}
               </div>
             )}
+
+            {/* Backend Logs tab — intentional dark log stream */}
+            {rightPanelTab === 'logs' && (
+              <div className="flex flex-col h-full space-y-2">
+                <div className="flex gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200 shrink-0">
+                  {(['all', 'WARN', 'ERROR'] as const).map(f => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setLogFilter(f)}
+                      className={`flex-1 py-1 rounded-md text-[10px] font-semibold transition-colors ${
+                        logFilter === f
+                          ? 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-700'
+                          : 'text-slate-500 hover:text-slate-700'
+                      }`}
+                    >
+                      {f === 'all' ? 'All Logs' : f}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex-1 bg-slate-950 text-slate-200 rounded-xl p-4 font-mono text-[11px] overflow-y-auto space-y-1">
+                  {filteredLogs.length === 0 ? (
+                    <div className="flex items-center justify-center h-full text-slate-500 italic">
+                      No log lines to display
+                    </div>
+                  ) : filteredLogs.map((log, i) => (
+                    <div key={i} className="flex items-start gap-2 py-0.5 px-1 rounded hover:bg-slate-800 transition-colors">
+                      <span className="text-slate-500 shrink-0 w-16 truncate">
+                        {log.ts.split('T')[1]?.split('.')[0] ?? log.ts}
+                      </span>
+                      <span className={`shrink-0 w-8 font-semibold ${LOG_LEVEL_STYLE[log.level] ?? 'text-slate-400'}`}>
+                        {log.level}
+                      </span>
+                      <span className="text-blue-400 shrink-0 w-20 truncate">[{log.service}]</span>
+                      <span className="text-slate-300 break-all">{log.message}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* DB Tables tab */}
+            {rightPanelTab === 'tables' && (
+              <div className="border border-slate-100 rounded-xl h-full overflow-hidden flex flex-col">
+                <div className="bg-slate-50 border-b border-slate-100 px-4 py-2 flex items-center gap-2 shrink-0">
+                  <Table2 size={13} className="text-blue-500" />
+                  <span className="text-xs font-semibold text-slate-700">Database Table Stats</span>
+                </div>
+                {tableStats.length === 0 ? (
+                  <div className="flex-1 flex items-center justify-center text-slate-400 text-xs italic">
+                    Loading table stats…
+                  </div>
+                ) : (
+                  <div className="flex-1 overflow-y-auto">
+                    <table className="w-full text-left text-[11px]">
+                      <thead className="bg-slate-50 border-b border-slate-200 sticky top-0">
+                        <tr>
+                          <th className="px-3 py-2 text-slate-500 font-semibold uppercase tracking-wide">Table</th>
+                          <th className="px-3 py-2 text-right text-slate-500 font-semibold uppercase tracking-wide">Rows</th>
+                          <th className="px-3 py-2 text-right text-slate-500 font-semibold uppercase tracking-wide">Size</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {tableStats.map((row, i) => (
+                          <tr key={i} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                            <td className="px-3 py-2 font-mono text-slate-700">{row.table}</td>
+                            <td className="px-3 py-2 text-right font-mono font-semibold text-green-600">
+                              {row.rows.toLocaleString()}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono text-slate-500">
+                              {row.size_kb >= 1024 ? `${(row.size_kb / 1024).toFixed(1)} MB` : `${row.size_kb} KB`}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Weekly Digest Tab */}
+            {rightPanelTab === 'digest' && (
+              <div className="h-full overflow-y-auto space-y-4 pr-1">
+                <div className="flex items-center gap-3">
+                  <div className="h-9 w-9 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-base shrink-0">
+                    📧
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">Weekly Health Digest</h3>
+                    <p className="text-[10px] text-slate-500 font-medium leading-tight">Sends HTML email with pass rates, failures, and top pipeline issues</p>
+                  </div>
+                </div>
+
+                {digestResult ? (
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="bg-white dark:bg-slate-800 p-2 rounded border border-slate-100 dark:border-slate-700">
+                        <p className="text-sm font-bold text-slate-800 dark:text-slate-200">{digestResult.summary.total_pipelines}</p>
+                        <p className="text-[9px] text-slate-400 uppercase tracking-wide font-medium">Pipelines</p>
+                      </div>
+                      <div className="bg-white dark:bg-slate-800 p-2 rounded border border-slate-100 dark:border-slate-700">
+                        <p className="text-sm font-bold text-green-600">{digestResult.summary.pass_rate}%</p>
+                        <p className="text-[9px] text-slate-400 uppercase tracking-wide font-medium">Pass Rate</p>
+                      </div>
+                      <div className="bg-white dark:bg-slate-800 p-2 rounded border border-slate-100 dark:border-slate-700">
+                        <p className="text-sm font-bold text-red-650">{digestResult.summary.failed_jobs}</p>
+                        <p className="text-[9px] text-slate-400 uppercase tracking-wide font-medium">Failures</p>
+                      </div>
+                    </div>
+                    {digestResult.summary.top_failing?.length > 0 && (
+                      <p className="text-[11px] text-amber-600 bg-amber-50/50 p-2 rounded border border-amber-100/50">
+                        <span className="font-semibold">Top failing:</span>{' '}
+                        {digestResult.summary.top_failing.join(', ')}
+                      </p>
+                    )}
+                    <p className="text-[10px] text-slate-400 italic bg-white dark:bg-slate-800 p-2 rounded border border-slate-100 dark:border-slate-700">{digestResult.message}</p>
+                  </div>
+                ) : (
+                  <div className="p-3 text-center rounded-lg bg-slate-50 border border-slate-200/60 text-slate-500 text-xs italic">
+                    Digest computed weekly. Press button below to generate and send a preview email immediately.
+                  </div>
+                )}
+
+                <button
+                  id="trigger-weekly-digest"
+                  type="button"
+                  onClick={async () => {
+                    setDigestLoading(true);
+                    try {
+                      const result = await apiService.triggerWeeklyDigest();
+                      setDigestResult(result);
+                    } catch (e: any) {
+                      setDigestResult({
+                        message: `Error: ${e.message}`,
+                        summary: { total_pipelines: 0, pass_rate: 0, failed_jobs: 0, top_failing: [] },
+                      });
+                    } finally {
+                      setDigestLoading(false);
+                    }
+                  }}
+                  disabled={digestLoading}
+                  className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold shadow-sm transition-colors active:scale-95"
+                >
+                  {digestLoading
+                    ? <><RefreshCw size={13} className="animate-spin" /> Computing...</>
+                    : <>📧 Send Test Digest Now</>}
+                </button>
+
+                <p className="text-[10px] text-slate-400 leading-normal text-center bg-slate-50/50 p-2 rounded border border-dashed">
+                  Sent to recipients configured in <strong>Alerts &rarr; SMTP Settings</strong>.
+                </p>
+              </div>
+            )}
+
+            {/* Slack Bot Tab */}
+            {rightPanelTab === 'slack' && (
+              <div className="h-full overflow-y-auto space-y-4 pr-1">
+                <div className="flex items-center gap-3">
+                  <div className="h-9 w-9 rounded-lg bg-green-50 border border-green-100 flex items-center justify-center text-base shrink-0">
+                    💬
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">Slack Bot Integration</h3>
+                    <p className="text-[10px] text-slate-500 font-medium leading-tight">Slash-command webhook receiver — trigger workflows directly from Slack</p>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 text-[11px]">
+                  <div className="flex items-center justify-between px-2.5 py-1.5 rounded bg-slate-50 border border-slate-200">
+                    <span className="text-slate-500 font-medium">Webhook Endpoint</span>
+                    <code className="text-green-600 font-mono text-[10px] font-semibold">/api/v1/system/slack/events</code>
+                  </div>
+                  <div className="px-2.5 py-1.5 rounded bg-slate-50 border border-slate-200 space-y-1">
+                    <p className="text-slate-600 font-semibold">Supported Commands:</p>
+                    <div className="font-mono text-green-600 space-y-0.5 text-[10px]">
+                      <div><code>/aegis status</code> <span className="text-slate-400 font-sans">— View active pipelines</span></div>
+                      <div><code>/aegis run &lt;name&gt;</code> <span className="text-slate-400 font-sans">— Trigger run</span></div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Command Simulator */}
+                <div className="space-y-2">
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
+                    Interactive Simulator
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <div className="flex-1 flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                      <span className="text-slate-400 font-mono text-xs">/aegis</span>
+                      <input
+                        id="slack-cmd-simulator"
+                        type="text"
+                        value={slackCmd}
+                        onChange={e => setSlackCmd(e.target.value)}
+                        placeholder="status  or  run sales pipeline"
+                        className="flex-1 bg-transparent text-xs text-slate-800 placeholder-slate-450 outline-none font-mono"
+                        onKeyDown={e => { if (e.key === 'Enter') document.getElementById('slack-sim-send')?.click(); }}
+                      />
+                    </div>
+                    <button
+                      id="slack-sim-send"
+                      type="button"
+                      onClick={async () => {
+                        setSlackSimLoading(true);
+                        setSlackSimResult(null);
+                        await new Promise(r => setTimeout(r, 400));
+                        const cmd = slackCmd.trim().toLowerCase();
+                        if (cmd === '' || cmd === 'status') {
+                          setSlackSimResult(
+                            '✅ `Sales Bronze to Gold Reconciliation` — **failed** — 2026-05-22 17:39\n✅ `Customer Silver Master Sync` — **passed** — 2026-05-22 16:15'
+                          );
+                        } else if (cmd.startsWith('run ')) {
+                          const name = cmd.slice(4);
+                          setSlackSimResult(`🚀 Run triggered for **${name}** by @you. Check back shortly for results.`);
+                        } else {
+                          setSlackSimResult('❓ Unknown command. Try `/aegis status` or `/aegis run <name>`');
+                        }
+                        setSlackSimLoading(false);
+                      }}
+                      disabled={slackSimLoading}
+                      className="shrink-0 px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 disabled:opacity-60 text-white text-xs font-semibold shadow-sm transition-colors active:scale-95"
+                    >
+                      {slackSimLoading ? <RefreshCw size={12} className="animate-spin" /> : 'Send'}
+                    </button>
+                  </div>
+                  {slackSimResult && (
+                    <div className="bg-slate-950 text-slate-200 rounded-lg p-3 font-mono text-[10px] whitespace-pre-line leading-relaxed border border-slate-800">
+                      {slackSimResult}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
           </div>
         </div>
       </div>
 
       {/* ── Alert Thresholds Modal ────────────────────────────────────────── */}
-      {showThresholds && (
+      {showThresholds && createPortal(
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
           onClick={() => setShowThresholds(false)}
         >
           <div
-            className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden"
+            className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
             {/* Modal header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-700">
               <div>
-                <h3 className="text-sm font-semibold text-slate-800">Alert Thresholds</h3>
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">Alert Thresholds</h3>
                 <p className="text-xs text-slate-500 mt-0.5">Customise warn / critical levels for KPI colouring</p>
               </div>
               <button
@@ -965,9 +1008,9 @@ export const SystemHealth: React.FC = () => {
               ] as const).map(row => (
                 <div
                   key={row.key}
-                  className="bg-white border border-slate-200 rounded-xl p-5"
+                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5"
                 >
-                  <p className="text-xs font-semibold text-slate-700 mb-3">{row.label}</p>
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-3">{row.label}</p>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label
@@ -1013,7 +1056,7 @@ export const SystemHealth: React.FC = () => {
             </div>
 
             {/* Modal footer */}
-            <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-slate-100">
+            <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-slate-100 dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => setDraftThresholds(DEFAULT_THRESHOLDS)}
@@ -1030,7 +1073,8 @@ export const SystemHealth: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

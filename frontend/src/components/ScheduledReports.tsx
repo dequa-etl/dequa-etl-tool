@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CalendarClock, Plus, Trash2, Send, Edit3, ToggleLeft, ToggleRight,
-  Loader2, CheckCircle, AlertCircle, Mail, Clock, ChevronDown, X, ArrowLeft, ArrowRight, LayoutGrid, List, Search,
+  Loader2, CheckCircle, AlertCircle, Mail, Clock, ChevronDown, X, ArrowLeft, ArrowRight, LayoutGrid, List, Search, ChevronLeft, ChevronRight, Check
 } from 'lucide-react';
 import { apiService } from '../services/api';
 
@@ -55,6 +56,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
   const [sendingId, setSendingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [reportPage, setReportPage] = useState(1);
+  const [reportsPerPage, setReportsPerPage] = useState(10);
   const [reportViewMode, setReportViewMode] = useState<'card' | 'table'>('table');
 
   const load = useCallback(async () => {
@@ -73,16 +75,15 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
   const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { setReportPage(1); }, [reports, searchTerm]);
+  useEffect(() => { setReportPage(1); }, [reports, searchTerm, reportsPerPage]);
 
   const filteredReports = reports.filter(r =>
     r.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     r.recipients.some(email => email.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
-  const REPORTS_PER_PAGE = 10;
-  const totalReportPages = Math.ceil(filteredReports.length / REPORTS_PER_PAGE);
-  const pagedReports = filteredReports.slice((reportPage - 1) * REPORTS_PER_PAGE, reportPage * REPORTS_PER_PAGE);
+  const totalReportPages = Math.ceil(filteredReports.length / reportsPerPage);
+  const pagedReports = filteredReports.slice((reportPage - 1) * reportsPerPage, reportPage * reportsPerPage);
 
   const flash = (msg: string) => {
     setSuccess(msg);
@@ -187,27 +188,6 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
   return (
     <div className="flex-1 flex flex-col min-h-0 space-y-5">
 
-      {/* Header */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
-              <CalendarClock size={20} />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-slate-800">Scheduled Reports</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Automated pipeline health email digests</p>
-            </div>
-          </div>
-          <button
-            onClick={openCreate}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all"
-          >
-            <Plus size={14} /> New Report
-          </button>
-        </div>
-      </div>
-
       {/* Flash messages */}
       {success && (
         <div className="flex items-center gap-2 px-4 py-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-semibold">
@@ -223,19 +203,10 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
         </div>
       )}
 
-      {/* Catalog bar: search + view toggle */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
-            <CalendarClock size={15} />
-          </div>
-          <div>
-            <h3 className="text-base font-semibold text-slate-800">Reports Catalog</h3>
-            <p className="text-xs text-slate-500">List of configured automated email digests</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+      {/* Control Toolbar */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm px-4 py-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          {/* LEFT: search */}
           <div className="relative w-full sm:w-64">
             <Search size={13} className="absolute left-3 text-slate-400 pointer-events-none top-1/2 -translate-y-1/2" />
             <input
@@ -243,17 +214,27 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
               placeholder="Search reports or recipients..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-sm focus:border-blue-500 focus:outline-none transition-all pl-9 placeholder:text-slate-400"
+              className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg text-sm focus:border-blue-500 focus:outline-none transition-all placeholder:text-slate-400"
             />
           </div>
-          <div className="flex items-center gap-0.5 p-1 rounded-lg bg-slate-100 border border-slate-200 shrink-0">
-            <button type="button" onClick={() => setReportViewMode('card')} title="Card view"
-              className={`p-1.5 rounded-md transition-all ${reportViewMode === 'card' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
-              <LayoutGrid size={13} />
-            </button>
-            <button type="button" onClick={() => setReportViewMode('table')} title="Table view"
-              className={`p-1.5 rounded-md transition-all ${reportViewMode === 'table' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
-              <List size={13} />
+
+          {/* RIGHT: view toggle + new report */}
+          <div className="flex items-center gap-2 ml-auto flex-wrap">
+            <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
+              <button type="button" onClick={() => setReportViewMode('card')} title="Card view"
+                className={`p-1.5 rounded-md transition-all ${reportViewMode === 'card' ? 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-800' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
+                <LayoutGrid size={13} />
+              </button>
+              <button type="button" onClick={() => setReportViewMode('table')} title="Table view"
+                className={`p-1.5 rounded-md transition-all ${reportViewMode === 'table' ? 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-800' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
+                <List size={13} />
+              </button>
+            </div>
+            <button
+              onClick={openCreate}
+              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold transition-all shadow-sm"
+            >
+              <Plus size={14} /> New Report
             </button>
           </div>
         </div>
@@ -282,29 +263,29 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
           ))}
         </div>
       ) : reports.length === 0 ? (
-        <div className="flex flex-col items-center py-12 text-center bg-white rounded-xl border border-slate-200 shadow-sm">
-          <div className="h-14 w-14 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 mb-4">
+        <div className="flex flex-col items-center py-12 text-center bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="h-14 w-14 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 dark:text-slate-500 mb-4">
             <CalendarClock size={26} />
           </div>
-          <p className="text-sm font-semibold text-slate-800">No scheduled reports yet</p>
-          <p className="text-xs text-slate-400 mt-1">Create a report to receive automatic pipeline health digests by email.</p>
+          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">No scheduled reports yet</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Create a report to receive automatic pipeline health digests by email.</p>
           <button
             onClick={openCreate}
-            className="mt-4 flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-sm font-semibold hover:bg-blue-100 transition-all"
+            className="mt-4 flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/50 text-blue-700 dark:text-blue-400 text-sm font-semibold hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-all"
           >
             <Plus size={13} /> Create First Report
           </button>
         </div>
       ) : filteredReports.length === 0 ? (
-        <div className="flex flex-col items-center py-12 text-center bg-white rounded-xl border border-slate-200 shadow-sm">
-          <div className="h-14 w-14 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 mb-4">
+        <div className="flex flex-col items-center py-12 text-center bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="h-14 w-14 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 dark:text-slate-500 mb-4">
             <Search size={26} />
           </div>
-          <p className="text-sm font-semibold text-slate-800">No matching reports found</p>
-          <p className="text-xs text-slate-400 mt-1">We couldn't find any configured reports matching "{searchTerm}".</p>
+          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">No matching reports found</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">We couldn't find any configured reports matching "{searchTerm}".</p>
           <button
             onClick={() => setSearchTerm('')}
-            className="mt-4 px-4 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition-all"
+            className="mt-4 px-4 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold transition-all"
           >
             Clear Search Filter
           </button>
@@ -314,12 +295,12 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
           {pagedReports.map(r => (
             <div
               key={r.id}
-              className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col sm:flex-row sm:items-center gap-4 hover:shadow-md transition-all"
+              className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 flex flex-col sm:flex-row sm:items-center gap-4 hover:shadow-md transition-all"
             >
               <div className="flex items-start gap-3 flex-1 min-w-0">
                 <span className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${r.is_active ? 'bg-emerald-500' : 'bg-slate-300'}`} />
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-800 truncate">{r.name}</p>
+                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{r.name}</p>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-1.5">
                     <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
                       r.frequency === 'daily'
@@ -333,14 +314,14 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                         Failed only
                       </span>
                     )}
-                    <span className="flex items-center gap-1 text-xs text-slate-500">
+                    <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
                       <Mail size={10} /> {r.recipients.length} recipient{r.recipients.length !== 1 ? 's' : ''}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400 mt-2">
-                    Last sent: <span className="text-slate-600">{fmtDate(r.last_sent_at)}</span>
+                  <p className="text-xs text-slate-400 dark:text-slate-500 mt-2">
+                    Last sent: <span className="text-slate-600 dark:text-slate-300">{fmtDate(r.last_sent_at)}</span>
                     {' · '}
-                    Next: <span className="text-slate-600">{fmtDate(r.next_send_at)}</span>
+                    Next: <span className="text-slate-600 dark:text-slate-300">{fmtDate(r.next_send_at)}</span>
                   </p>
                 </div>
               </div>
@@ -352,8 +333,8 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                   aria-label={r.is_active ? `Pause report "${r.name}"` : `Resume report "${r.name}"`}
                   className={`p-2 rounded-lg border transition-all ${
                     r.is_active
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100'
-                      : 'bg-white border-slate-200 text-slate-400 hover:text-slate-600 hover:bg-slate-50'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50 text-emerald-600 dark:text-emerald-450 hover:bg-emerald-100 dark:hover:bg-emerald-900/30'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
                 >
                   {r.is_active ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
@@ -362,7 +343,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                   onClick={() => openEdit(r)}
                   title="Edit report"
                   aria-label={`Edit report "${r.name}"`}
-                  className="p-2 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-all"
+                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
                 >
                   <Edit3 size={13} />
                 </button>
@@ -371,7 +352,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                   disabled={sendingId === r.id}
                   title="Send now"
                   aria-label={`Send report "${r.name}" now`}
-                  className="p-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 transition-all disabled:opacity-50"
+                  className="p-2 rounded-lg border border-blue-200 dark:border-blue-900/50 bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-all disabled:opacity-50"
                 >
                   {sendingId === r.id ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
                 </button>
@@ -380,7 +361,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                   disabled={deletingId === r.id}
                   title="Delete report"
                   aria-label={`Delete report "${r.name}"`}
-                  className="p-2 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 transition-all disabled:opacity-50"
+                  className="p-2 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 transition-all disabled:opacity-50"
                 >
                   {deletingId === r.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
                 </button>
@@ -389,92 +370,93 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
           ))}
 
           {totalReportPages > 1 && (
-            <div className="flex items-center justify-between pt-4 border-t border-slate-200 mt-2">
+            <div className="flex items-center justify-between pt-4 border-t border-slate-200 dark:border-slate-800 mt-2">
               <button type="button" onClick={() => setReportPage(p => Math.max(1, p - 1))} disabled={reportPage === 1}
-                className="px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold disabled:opacity-30 transition-all flex items-center gap-1.5">
+                className="px-3.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold disabled:opacity-30 transition-all flex items-center gap-1.5">
                 <ArrowLeft size={13} /> Prev
               </button>
-              <span className="text-xs text-slate-500">
-                Page <span className="font-semibold text-slate-800">{reportPage}</span> of <span className="font-semibold text-slate-800">{totalReportPages}</span>
-                <span className="ml-2 text-slate-400">({reports.length} total)</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Page <span className="font-semibold text-slate-800 dark:text-slate-200">{reportPage}</span> of <span className="font-semibold text-slate-800 dark:text-slate-200">{totalReportPages}</span>
+                <span className="ml-2 text-slate-400 dark:text-slate-500">({reports.length} total)</span>
               </span>
               <button type="button" onClick={() => setReportPage(p => Math.min(totalReportPages, p + 1))} disabled={reportPage === totalReportPages}
-                className="px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold disabled:opacity-30 transition-all flex items-center gap-1.5">
+                className="px-3.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold disabled:opacity-30 transition-all flex items-center gap-1.5">
                 Next <ArrowRight size={13} />
               </button>
             </div>
           )}
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wide bg-slate-50">
-                  <th className="px-5 py-3.5">Name</th>
-                  <th className="px-5 py-3.5">Frequency</th>
-                  <th className="px-5 py-3.5">Recipients</th>
-                  <th className="px-5 py-3.5">Last Sent</th>
-                  <th className="px-5 py-3.5">Next Send</th>
-                  <th className="px-5 py-3.5">Status</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
+                <tr className="border-b border-slate-200/80 dark:border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none bg-white dark:bg-slate-900">
+                  <th className="px-4 py-3">Name</th>
+                  <th className="px-4 py-3">Frequency</th>
+                  <th className="px-4 py-3">Recipients</th>
+                  <th className="px-4 py-3">Last Sent</th>
+                  <th className="px-4 py-3">Next Send</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
+              <tbody className="divide-y divide-slate-100/60 dark:divide-slate-800/60 text-xs">
                 {pagedReports.map(r => (
-                  <tr key={r.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-5 py-3.5 font-semibold text-slate-800">{r.name}</td>
-                    <td className="px-5 py-3.5">
-                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  <tr key={r.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 transition-colors duration-150">
+                    <td className="px-4 py-3.5 font-semibold text-slate-800 dark:text-slate-200 text-sm">{r.name}</td>
+                    <td className="px-4 py-3.5">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border ${
                         r.frequency === 'daily'
-                          ? 'bg-blue-100 text-blue-700 border border-blue-200'
-                          : 'bg-violet-100 text-violet-700 border border-violet-200'
+                          ? 'bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-900/40'
+                          : 'bg-violet-50 dark:bg-violet-950/20 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-900/40'
                       }`}>
                         {r.frequency}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 text-slate-600">
-                      <span className="flex items-center gap-1">
-                        <Mail size={11} className="text-slate-400" />
+                    <td className="px-4 py-3.5 text-slate-600 dark:text-slate-350 font-medium">
+                      <span className="flex items-center gap-1 text-xs">
+                        <Mail size={11} className="text-slate-400 dark:text-slate-500" />
                         {r.recipients.length} recipient{r.recipients.length !== 1 ? 's' : ''}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 font-mono text-xs text-slate-400">{fmtDate(r.last_sent_at)}</td>
-                    <td className="px-5 py-3.5 font-mono text-xs text-slate-400">{fmtDate(r.next_send_at)}</td>
-                    <td className="px-5 py-3.5">
-                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    <td className="px-4 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400">{fmtDate(r.last_sent_at)}</td>
+                    <td className="px-4 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400">{fmtDate(r.next_send_at)}</td>
+                    <td className="px-4 py-3.5">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border flex items-center gap-1 w-fit ${
                         r.is_active
-                          ? 'bg-emerald-100 text-emerald-700 border border-emerald-200'
-                          : 'bg-slate-100 text-slate-500 border border-slate-200'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-450 border-slate-200 dark:border-slate-700'
                       }`}>
+                        {r.is_active && <Check size={9} className="text-emerald-500 shrink-0" />}
                         {r.is_active ? 'Active' : 'Paused'}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5" onClick={e => e.stopPropagation()}>
                       <div className="flex items-center gap-1.5 justify-end">
                         <button onClick={() => handleToggleActive(r)} title={r.is_active ? 'Pause' : 'Resume'}
                           aria-label={r.is_active ? `Pause report "${r.name}"` : `Resume report "${r.name}"`}
-                          className={`p-1.5 rounded-lg border transition-all ${
+                          className={`h-7 w-7 rounded-full border flex items-center justify-center shadow-sm transition-colors shrink-0 ${
                             r.is_active
-                              ? 'bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100'
-                              : 'bg-white border-slate-200 text-slate-400 hover:bg-slate-50'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100/50 hover:border-emerald-300'
+                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                           }`}>
-                          {r.is_active ? <ToggleRight size={13} /> : <ToggleLeft size={13} />}
+                          {r.is_active ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
                         </button>
                         <button onClick={() => openEdit(r)} title="Edit"
                           aria-label={`Edit report "${r.name}"`}
-                          className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-all">
-                          <Edit3 size={11} />
+                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-blue-600 flex items-center justify-center shadow-sm transition-colors shrink-0">
+                          <Edit3 size={12} />
                         </button>
                         <button onClick={() => handleSendNow(r)} disabled={sendingId === r.id} title="Send now"
                           aria-label={`Send report "${r.name}" now`}
-                          className="p-1.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-600 hover:bg-blue-100 transition-all disabled:opacity-50">
-                          {sendingId === r.id ? <Loader2 size={11} className="animate-spin" /> : <Send size={11} />}
+                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-green-600 flex items-center justify-center shadow-sm transition-colors shrink-0 disabled:opacity-50">
+                          {sendingId === r.id ? <Loader2 size={12} className="animate-spin text-green-500" /> : <Send size={12} />}
                         </button>
                         <button onClick={() => handleDelete(r)} disabled={deletingId === r.id} title="Delete"
                           aria-label={`Delete report "${r.name}"`}
-                          className="p-1.5 rounded-lg bg-red-50 border border-red-200 text-red-600 hover:bg-red-100 transition-all disabled:opacity-50">
-                          {deletingId === r.id ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
+                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-red-500 hover:border-red-200 hover:bg-red-50/50 flex items-center justify-center shadow-sm transition-colors shrink-0 disabled:opacity-50">
+                          {deletingId === r.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
                         </button>
                       </div>
                     </td>
@@ -483,59 +465,105 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
               </tbody>
             </table>
           </div>
-          {totalReportPages > 1 && (
-            <div className="flex items-center justify-between px-5 py-3 border-t border-slate-200">
-              <button type="button" onClick={() => setReportPage(p => Math.max(1, p - 1))} disabled={reportPage === 1}
-                className="px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold disabled:opacity-30 transition-all flex items-center gap-1.5">
-                <ArrowLeft size={13} /> Prev
-              </button>
-              <span className="text-xs text-slate-500">
-                Page <span className="font-semibold text-slate-800">{reportPage}</span> of <span className="font-semibold text-slate-800">{totalReportPages}</span>
-              </span>
-              <button type="button" onClick={() => setReportPage(p => Math.min(totalReportPages, p + 1))} disabled={reportPage === totalReportPages}
-                className="px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold disabled:opacity-30 transition-all flex items-center gap-1.5">
-                Next <ArrowRight size={13} />
-              </button>
+          
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 select-none">
+            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
+              <span>Rows per page:</span>
+              <div className="relative">
+                <select
+                  value={reportsPerPage}
+                  onChange={e => {
+                    setReportsPerPage(Number(e.target.value));
+                    setReportPage(1);
+                  }}
+                  className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-350"
+                >
+                  <option value={5}>5</option>
+                  <option value={10}>10</option>
+                  <option value={20}>20</option>
+                  <option value={50}>50</option>
+                </select>
+                <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              </div>
+              <span className="mx-2 text-slate-200 dark:text-slate-700">|</span>
+              <span>{(reportPage - 1) * reportsPerPage + 1}–{Math.min(reportPage * reportsPerPage, filteredReports.length)} of {filteredReports.length} reports</span>
             </div>
-          )}
+
+            {totalReportPages > 1 && (
+              <div className="flex items-center gap-1 select-none">
+                <button
+                  type="button"
+                  onClick={() => setReportPage(p => Math.max(1, p - 1))}
+                  disabled={reportPage === 1}
+                  className="h-8 w-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+
+                {Array.from({ length: totalReportPages }, (_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setReportPage(i + 1)}
+                    className={`h-8 w-8 rounded-full text-xs font-semibold transition-colors border flex items-center justify-center ${
+                      reportPage === i + 1
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {i + 1}
+                  </button>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={() => setReportPage(p => Math.min(totalReportPages, p + 1))}
+                  disabled={reportPage === totalReportPages}
+                  className="h-8 w-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
       {/* Create / Edit modal */}
-      {showForm && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white rounded-xl border border-slate-200 shadow-xl p-6 relative">
+      {showForm && createPortal(
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl p-6 relative animate-in fade-in zoom-in-95 duration-205">
             <button
               onClick={() => setShowForm(false)}
-              className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-all"
+              className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
             >
               <X size={16} />
             </button>
 
-            <h3 className="text-base font-semibold text-slate-800 mb-5">
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 mb-5">
               {editingId !== null ? 'Edit Report' : 'New Scheduled Report'}
             </h3>
 
             <form onSubmit={handleSave} className="space-y-4">
               {/* Name */}
               <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">Report Name</label>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide mb-1.5">Report Name</label>
                 <input
                   type="text" required
                   value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                   placeholder="Weekly Pipeline Digest"
-                  className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-sm focus:border-blue-500 focus:outline-none transition-all placeholder:text-slate-400"
+                  className="w-full px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:border-blue-500 focus:outline-none transition-all placeholder:text-slate-400"
                 />
               </div>
 
               {/* Frequency */}
               <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">Frequency</label>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide mb-1.5">Frequency</label>
                 <div className="relative">
                   <select
                     value={form.frequency}
                     onChange={e => setForm(f => ({ ...f, frequency: e.target.value as 'daily' | 'weekly' }))}
-                    className="w-full appearance-none px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:border-blue-500 focus:outline-none transition-all pr-10"
+                    className="w-full appearance-none px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-850 dark:text-slate-200 focus:border-blue-500 focus:outline-none transition-all pr-10"
                   >
                     <option value="weekly">Weekly (every Monday at 08:00 UTC)</option>
                     <option value="daily">Daily (every day at 08:00 UTC)</option>
@@ -546,14 +574,14 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
 
               {/* Recipients */}
               <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">Recipients (comma-separated emails)</label>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide mb-1.5">Recipients (comma-separated emails)</label>
                 <textarea
                   required
                   value={form.recipientsRaw}
                   onChange={e => setForm(f => ({ ...f, recipientsRaw: e.target.value }))}
                   placeholder="admin@company.com, oncall@company.com"
                   rows={3}
-                  className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-sm focus:border-blue-500 focus:outline-none transition-all placeholder:text-slate-400 resize-none"
+                  className="w-full px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:border-blue-500 focus:outline-none transition-all placeholder:text-slate-400 resize-none"
                 />
               </div>
 
@@ -561,21 +589,21 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
               <label className="flex items-center gap-3 cursor-pointer select-none">
                 <div
                   onClick={() => setForm(f => ({ ...f, include_failed_only: !f.include_failed_only }))}
-                  className={`relative w-9 h-5 rounded-full transition-all ${form.include_failed_only ? 'bg-red-500' : 'bg-slate-200'}`}
+                  className={`relative w-9 h-5 rounded-full transition-all ${form.include_failed_only ? 'bg-red-500' : 'bg-slate-200 dark:bg-slate-700'}`}
                 >
                   <span className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${form.include_failed_only ? 'translate-x-4' : 'translate-x-0'}`} />
                 </div>
-                <span className="text-sm text-slate-700">Include failed pipelines only</span>
+                <span className="text-sm text-slate-700 dark:text-slate-300">Include failed pipelines only</span>
               </label>
 
               {error && (
                 <p className="text-sm text-red-600 font-semibold">{error}</p>
               )}
 
-              <div className="flex gap-3 pt-2 border-t border-slate-200">
+              <div className="flex gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button" onClick={() => setShowForm(false)}
-                  className="flex-1 h-10 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition-all"
+                  className="flex-1 h-10 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-305 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold transition-all"
                 >
                   Cancel
                 </button>
@@ -588,7 +616,8 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

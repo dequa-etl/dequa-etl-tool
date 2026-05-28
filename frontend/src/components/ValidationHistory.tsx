@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  FileCheck, Search, ArrowLeft, ArrowRight, LayoutGrid, List,
-  Download, RefreshCw, AlertTriangle, ArrowUpRight, Eye
+  Search, ArrowLeft, ArrowRight, LayoutGrid, List,
+  Download, RefreshCw, AlertTriangle, ArrowUpRight, Eye, ArrowUpDown,
+  Check, ChevronDown, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
@@ -43,6 +44,9 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
   const [timeRange, setTimeRange] = useState<'7d' | '30d' | '90d' | 'all'>('all');
   const [viewMode, setViewMode] = useState<'card' | 'table'>('table');
   const [currentPage, setCurrentPage] = useState(1);
+  const [sortField, setSortField] = useState<string>('id');
+  const [sortDirection, setSortDirection] = useState<'desc' | 'asc'>('desc');
+  const [jobsPerPage, setJobsPerPage] = useState(10);
 
   // Inspector Drawer State
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
@@ -54,7 +58,7 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
     try {
       const [pipesData, jobsData] = await Promise.all([
         apiService.getPipelines(tenantId),
-        apiService.getJobs()
+        apiService.getJobs(undefined, tenantId)
       ]);
       setPipelines(pipesData);
       setJobs(jobsData);
@@ -84,7 +88,7 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
     const matchesSearch = searchTerm.trim() === ''
       ? true
       : pipeName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        String(job.id).includes(searchTerm);
+      String(job.id).includes(searchTerm);
 
     const matchesStatus = filterStatus === 'all'
       ? true
@@ -99,10 +103,42 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
     return matchesSearch && matchesStatus && matchesTime;
   });
 
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
   // Pagination Slice
-  const JOBS_PER_PAGE = 10;
-  const totalPages = Math.ceil(filteredJobs.length / JOBS_PER_PAGE);
-  const pagedJobs = filteredJobs.slice((currentPage - 1) * JOBS_PER_PAGE, currentPage * JOBS_PER_PAGE);
+
+  const sortedJobs = [...filteredJobs].sort((a, b) => {
+    let valA: any = a[sortField as keyof Job];
+    let valB: any = b[sortField as keyof Job];
+    
+    if (sortField === 'pipeline') {
+      valA = getPipelineName(a.pipeline_id);
+      valB = getPipelineName(b.pipeline_id);
+    } else if (sortField === 'results') {
+      valA = a.results?.length || 0;
+      valB = b.results?.length || 0;
+    } else if (sortField === 'drift') {
+      valA = a.results?.filter(r => r.is_anomaly).length || 0;
+      valB = b.results?.filter(r => r.is_anomaly).length || 0;
+    }
+    
+    if (typeof valA === 'string') valA = valA.toLowerCase();
+    if (typeof valB === 'string') valB = valB.toLowerCase();
+    
+    if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
+    if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
+
+  const totalPages = Math.ceil(sortedJobs.length / jobsPerPage);
+  const pagedJobs = sortedJobs.slice((currentPage - 1) * jobsPerPage, currentPage * jobsPerPage);
 
   const handleInspectJob = (job: Job) => {
     setSelectedJob(job);
@@ -147,56 +183,20 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
   return (
     <div className="space-y-6">
 
-      {/* ── 1. Consolidated Control & Filter Panel ── */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-4">
-        {/* Top Row: Title, Run count & Action Buttons */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-slate-100">
-          <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
-              <FileCheck size={18} />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-800 tracking-tight">Audit Parity Catalog</h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {filteredJobs.length} validation run{filteredJobs.length !== 1 ? 's' : ''} in database
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 self-end md:self-auto">
-            {filteredJobs.length > 0 && (
-              <button
-                onClick={handleExportCSV}
-                className="flex items-center gap-2 px-3.5 py-2 text-xs rounded-lg bg-white border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 hover:border-slate-300 transition-all active:scale-[0.98] shadow-sm"
-              >
-                <Download size={13} />
-                Export CSV
-              </button>
-            )}
-            <button
-              onClick={loadData}
-              disabled={loading}
-              className="flex items-center gap-2 px-3.5 py-2 text-xs rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold border border-blue-600 transition-all disabled:opacity-50 shadow-sm"
-            >
-              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-              Refresh
-            </button>
-          </div>
-        </div>
-
-        {/* Bottom Row: Filter pills, Search & View toggle */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-3">
+      {/* ── Control Toolbar ── */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm px-4 py-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          {/* LEFT: filter pills */}
+          <div className="flex items-center gap-2 flex-wrap">
             {/* Status filter pills */}
-            <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
               {(['all', 'passed', 'failed'] as const).map(status => (
                 <button
                   key={status}
                   onClick={() => setFilterStatus(status)}
-                  className={`px-3.5 py-1.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider transition-all ${
-                    filterStatus === status
-                      ? 'bg-white text-blue-600 shadow-sm border border-slate-200'
-                      : 'text-slate-500 hover:text-slate-700'
+                  className={`px-3.5 py-1.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider transition-all ${filterStatus === status
+                    ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                   }`}
                 >
                   {status}
@@ -205,15 +205,14 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
             </div>
 
             {/* Time range filter pills */}
-            <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
               {(['7d', '30d', '90d', 'all'] as const).map(range => (
                 <button
                   key={range}
                   onClick={() => setTimeRange(range)}
-                  className={`px-3.5 py-1.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider transition-all ${
-                    timeRange === range
-                      ? 'bg-white text-blue-600 shadow-sm border border-slate-200'
-                      : 'text-slate-500 hover:text-slate-700'
+                  className={`px-3.5 py-1.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider transition-all ${timeRange === range
+                    ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                   }`}
                 >
                   {range === 'all' ? 'All Time' : range}
@@ -222,16 +221,17 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 w-full lg:w-auto">
+          {/* RIGHT: search + view toggle + export + refresh */}
+          <div className="flex items-center gap-2 ml-auto flex-wrap">
             {/* Search input */}
-            <div className="relative w-full lg:w-60">
+            <div className="relative w-56">
               <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
                 type="text"
                 placeholder="Search pipeline or Job ID..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-xs text-slate-700 placeholder-slate-400 bg-white focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 transition-all"
+                className="w-full pl-9 pr-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-xs text-slate-700 dark:text-slate-300 placeholder-slate-400 bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 transition-all"
               />
               {searchTerm && (
                 <button
@@ -244,17 +244,16 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
             </div>
 
             {/* View mode toggle */}
-            <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 border border-slate-200 shrink-0">
+            <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
               <button
                 type="button"
                 onClick={() => setViewMode('card')}
                 title="Card view"
                 aria-label="Switch to card view"
                 aria-pressed={viewMode === 'card'}
-                className={`p-1.5 rounded-md transition-all ${
-                  viewMode === 'card'
-                    ? 'bg-white text-blue-600 shadow-sm border border-slate-200'
-                    : 'text-slate-500 hover:text-slate-700'
+                className={`p-1.5 rounded-md transition-all ${viewMode === 'card'
+                  ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                 }`}
               >
                 <LayoutGrid size={13} />
@@ -265,15 +264,35 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                 title="Table view"
                 aria-label="Switch to table view"
                 aria-pressed={viewMode === 'table'}
-                className={`p-1.5 rounded-md transition-all ${
-                  viewMode === 'table'
-                    ? 'bg-white text-blue-600 shadow-sm border border-slate-200'
-                    : 'text-slate-500 hover:text-slate-700'
+                className={`p-1.5 rounded-md transition-all ${viewMode === 'table'
+                  ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                 }`}
               >
                 <List size={13} />
               </button>
             </div>
+
+            {/* Export CSV */}
+            {filteredJobs.length > 0 && (
+              <button
+                onClick={handleExportCSV}
+                className="flex items-center gap-2 px-3.5 py-2 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-350 font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 transition-all active:scale-[0.98] shadow-sm"
+              >
+                <Download size={13} />
+                Export CSV
+              </button>
+            )}
+
+            {/* Refresh */}
+            <button
+              onClick={loadData}
+              disabled={loading}
+              className="flex items-center gap-2 px-3.5 py-2 text-xs rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold border border-blue-600 transition-all disabled:opacity-50 shadow-sm"
+            >
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+              Refresh
+            </button>
           </div>
         </div>
       </div>
@@ -304,7 +323,7 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
             ))}
           </div>
           {/* Skeleton rows */}
-          {[0,1,2,3,4,5,6,7].map(i => (
+          {[0, 1, 2, 3, 4, 5, 6, 7].map(i => (
             <div key={i} className="flex items-center gap-4 px-5 py-3.5 border-b border-slate-100 dark:border-slate-800">
               <div className="skeleton h-3 w-10" />
               <div className="skeleton h-3.5 w-36" />
@@ -319,19 +338,19 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
         </div>
 
       ) : filteredJobs.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-4 text-center p-16 bg-white rounded-xl border border-slate-200 shadow-sm">
-          <div className="h-14 w-14 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400">
+        <div className="flex flex-col items-center justify-center gap-4 text-center p-16 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="h-14 w-14 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400">
             <Search size={24} />
           </div>
           <div>
-            <p className="text-sm font-semibold text-slate-700">No validation logs found</p>
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">No validation logs found</p>
             <p className="text-xs text-slate-500 mt-1">
               No data parity records match the selected search criteria.
             </p>
           </div>
           <button
             onClick={() => { setSearchTerm(''); setFilterStatus('all'); setTimeRange('all'); }}
-            className="px-4 py-2 rounded-lg bg-white border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 hover:border-slate-300 transition-all active:scale-[0.98] shadow-sm"
+            className="px-4 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-350 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 transition-all active:scale-[0.98] shadow-sm"
           >
             Reset Filters
           </button>
@@ -349,7 +368,7 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                 <div
                   key={job.id}
                   onClick={() => handleInspectJob(job)}
-                  className="bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md cursor-pointer transition-all duration-200 relative overflow-hidden group hover:border-blue-200"
+                  className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md cursor-pointer transition-all duration-200 relative overflow-hidden group hover:border-blue-200 dark:hover:border-blue-800"
                 >
                   {/* Status accent bar */}
                   <div className={`absolute top-0 bottom-0 left-0 w-1 ${isPassed ? 'bg-emerald-500' : 'bg-red-500'}`} />
@@ -359,17 +378,17 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                       <div className="space-y-1.5 min-w-0">
                         <div className="flex items-center gap-2">
                           <span className={`h-2 w-2 rounded-full shrink-0 ${isPassed ? 'bg-emerald-500' : 'bg-red-500'}`} />
-                          <h4 className="text-sm font-semibold text-slate-800 truncate">{pipeName}</h4>
+                          <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{pipeName}</h4>
                         </div>
                         <p className="text-[10px] text-slate-400 font-mono uppercase tracking-wide">
                           Run ID #{job.id} · {new Date(job.started_at).toLocaleString()}
                         </p>
                         <div className="flex flex-wrap items-center gap-2 pt-1">
-                          <span className="text-[10px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                          <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
                             {job.results?.length || 0} assertions
                           </span>
                           {anomalyCount > 0 && (
-                            <span className="text-[10px] font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded border border-red-200">
+                            <span className="text-[10px] font-semibold text-red-600 bg-red-50 dark:bg-red-950/20 px-2 py-0.5 rounded border border-red-200 dark:border-red-900/50">
                               {anomalyCount} anomalies
                             </span>
                           )}
@@ -394,12 +413,12 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
 
           {/* Card Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-4 border-t border-slate-100">
+            <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                 disabled={currentPage === 1}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
               >
                 <ArrowLeft size={13} /> Prev
               </button>
@@ -412,11 +431,10 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                       key={page}
                       type="button"
                       onClick={() => setCurrentPage(page as number)}
-                      className={`h-8 w-8 rounded-lg text-xs font-semibold transition-all ${
-                        currentPage === page
+                      className={`h-8 w-8 rounded-lg text-xs font-semibold transition-all ${currentPage === page
                           ? 'bg-blue-600 text-white shadow-sm'
-                          : 'text-slate-600 hover:bg-slate-100'
-                      }`}
+                          : 'text-slate-600 dark:text-slate-350 hover:bg-slate-150 dark:hover:bg-slate-800 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800'
+                        }`}
                     >
                       {page}
                     </button>
@@ -427,7 +445,7 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                 type="button"
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                 disabled={currentPage === totalPages}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
               >
                 Next <ArrowRight size={13} />
               </button>
@@ -437,19 +455,82 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
 
       ) : (
         /* ── Table View ── */
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200">
-                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">Run #</th>
-                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">Pipeline</th>
-                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">Status</th>
-                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">Assertions</th>
-                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">Drift Assertions</th>
-                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">Started At</th>
-                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">Completed At</th>
-                  <th className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide text-right whitespace-nowrap">Inspect</th>
+                <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
+                  <th className="px-4 py-3 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('id')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Run #</span>
+                      <ArrowUpDown size={11} className={sortField === 'id' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('pipeline')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Pipeline</span>
+                      <ArrowUpDown size={11} className={sortField === 'pipeline' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('status')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Status</span>
+                      <ArrowUpDown size={11} className={sortField === 'status' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('results')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Assertions</span>
+                      <ArrowUpDown size={11} className={sortField === 'results' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('drift')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Drift Assertions</span>
+                      <ArrowUpDown size={11} className={sortField === 'drift' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('started_at')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Started At</span>
+                      <ArrowUpDown size={11} className={sortField === 'started_at' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('completed_at')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Completed At</span>
+                      <ArrowUpDown size={11} className={sortField === 'completed_at' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 text-right text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider text-[10px] whitespace-nowrap">Inspect</th>
                 </tr>
               </thead>
               <tbody>
@@ -461,37 +542,37 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                     <tr
                       key={job.id}
                       onClick={() => handleInspectJob(job)}
-                      className="border-b border-slate-100 hover:bg-slate-50 transition-colors group cursor-pointer"
+                      className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors group cursor-pointer"
                     >
-                      <td className="px-5 py-3.5 text-xs font-mono text-slate-400 whitespace-nowrap">
+                      <td className="px-5 py-3.5 text-xs font-mono text-slate-400 dark:text-slate-500 whitespace-nowrap">
                         #{job.id}
                       </td>
-                      <td className="px-5 py-3.5 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                      <td className="px-5 py-3.5 text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
                         {pipeName}
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${
-                          isPassed
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${isPassed
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-red-50 text-red-700 border-red-200'
-                        }`}>
+                            : 'bg-red-50 text-red-750 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
+                          }`}>
+                          {isPassed ? <Check size={9} className="text-emerald-500 shrink-0 mr-0.5" /> : null}
                           {job.status}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5 text-xs font-mono text-slate-500 whitespace-nowrap">
+                      <td className="px-5 py-3.5 text-xs font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
                         {job.results?.length || 0} asserts
                       </td>
                       <td className="px-5 py-3.5 text-xs font-mono whitespace-nowrap">
                         {anomalyCount > 0 ? (
-                          <span className="font-semibold text-red-600">{anomalyCount} anomalies</span>
+                           <span className="font-semibold text-red-600 dark:text-red-400">{anomalyCount} anomalies</span>
                         ) : (
-                          <span className="text-slate-400 italic">none</span>
+                          <span className="text-slate-400 dark:text-slate-500 italic">none</span>
                         )}
                       </td>
-                      <td className="px-5 py-3.5 text-xs font-mono text-slate-500 whitespace-nowrap">
+                      <td className="px-5 py-3.5 text-xs font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
                         {new Date(job.started_at).toLocaleString()}
                       </td>
-                      <td className="px-5 py-3.5 text-xs font-mono text-slate-500 whitespace-nowrap">
+                      <td className="px-5 py-3.5 text-xs font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
                         {job.completed_at ? new Date(job.completed_at).toLocaleString() : '—'}
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
@@ -499,7 +580,7 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                           <button
                             type="button"
                             onClick={(e) => { e.stopPropagation(); handleInspectJob(job); }}
-                            className="h-7 w-7 flex items-center justify-center rounded-lg bg-slate-100 border border-slate-200 text-slate-500 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition-all"
+                            className="h-7 w-7 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-blue-600 dark:hover:text-blue-500 hover:border-blue-200 transition-all shadow-sm"
                             title="Inspect job"
                             aria-label={`Inspect job #${job.id}`}
                           >
@@ -516,19 +597,37 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
 
           {/* Table Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between px-5 py-3 border-t border-slate-100 bg-slate-50">
-              <span className="text-xs text-slate-500">
-                Showing <span className="font-semibold text-slate-700">{(currentPage - 1) * JOBS_PER_PAGE + 1}–{Math.min(currentPage * JOBS_PER_PAGE, filteredJobs.length)}</span> of <span className="font-semibold text-slate-700">{filteredJobs.length}</span> runs
-              </span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-b-2xl">
+              <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+                <span>Rows per page:</span>
+                <div className="relative">
+                  <select
+                    value={jobsPerPage}
+                    onChange={e => {
+                      setJobsPerPage(Number(e.target.value));
+                      setCurrentPage(1);
+                    }}
+                    className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-350"
+                  >
+                    <option value={5}>5</option>
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                  </select>
+                  <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                </div>
+                <span className="mx-2 text-slate-200">|</span>
+                <span>{(currentPage - 1) * jobsPerPage + 1}–{Math.min(currentPage * jobsPerPage, filteredJobs.length)} of {filteredJobs.length} executions</span>
+              </div>
 
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 select-none">
                 <button
                   type="button"
                   onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                   disabled={currentPage === 1}
-                  className="h-8 w-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+                  className="h-8 w-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
                 >
-                  <ArrowLeft size={13} />
+                  <ChevronLeft size={14} />
                 </button>
 
                 {getPageNumbers().map((page, idx) =>
@@ -539,11 +638,10 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                       key={page}
                       type="button"
                       onClick={() => setCurrentPage(page as number)}
-                      className={`h-8 w-8 rounded-lg text-xs font-semibold transition-all ${
-                        currentPage === page
-                          ? 'bg-blue-600 text-white shadow-sm'
-                          : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 shadow-sm'
-                      }`}
+                      className={`h-8 w-8 rounded-full text-xs font-semibold transition-all border flex items-center justify-center ${currentPage === page
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                          : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm'
+                        }`}
                     >
                       {page}
                     </button>
@@ -554,9 +652,9 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                   type="button"
                   onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                   disabled={currentPage === totalPages}
-                  className="h-8 w-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+                  className="h-8 w-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
                 >
-                  <ArrowRight size={13} />
+                  <ChevronRight size={14} />
                 </button>
               </div>
             </div>

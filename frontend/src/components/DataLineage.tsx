@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { GitBranch, Search, CheckCircle, XCircle, Clock, Database, ArrowRight, X, Layers, ArrowLeft, ZoomIn, ZoomOut, Maximize2, Download, AlertTriangle, LayoutGrid, List, Play, Loader2 } from 'lucide-react';
+import { GitBranch, Search, CheckCircle, XCircle, Clock, Database, ArrowRight, X, Layers, ArrowLeft, ZoomIn, ZoomOut, Maximize2, Download, AlertTriangle, LayoutGrid, List, Play, Loader2, ChevronLeft, ChevronRight, ChevronDown, Check } from 'lucide-react';
 import { apiService } from '../services/api';
 
 interface Connection {
@@ -192,32 +192,32 @@ function ConnectionDetailModal({ conn, onClose, lineageData }: { conn: Connectio
   return createPortal(
     <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[9999] flex items-center justify-center p-4 animate-fade-in">
       <div className="absolute inset-0" onClick={onClose} />
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden flex flex-col relative z-10">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-md overflow-hidden flex flex-col relative z-10">
         {/* Modal Header */}
-        <div className="flex items-center justify-between p-5 border-b border-slate-200">
+        <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-3">
             <div className="h-9 w-9 rounded-lg flex items-center justify-center border" style={{ backgroundColor: `${color}15`, borderColor: `${color}35` }}>
               <Database size={16} style={{ color }} />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-slate-800">{conn.name}</h3>
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">{conn.name}</h3>
               <p className="text-xs text-slate-500 mt-0.5">Connection Details &amp; Diagnostics</p>
             </div>
           </div>
           <button type="button" onClick={onClose} aria-label="Close"
-            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
+            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
             <X size={16} />
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 p-3 border-b border-slate-100 bg-slate-50">
+        <div className="flex gap-1 p-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
           <button
             type="button"
             onClick={() => setActiveTab('details')}
             className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               activeTab === 'details'
-                ? 'bg-white text-blue-600 border border-slate-200 shadow-sm'
+                ? 'bg-white dark:bg-slate-800 text-blue-600 border border-slate-200 dark:border-slate-700 shadow-sm'
                 : 'text-slate-500 hover:text-slate-700'
             }`}
           >
@@ -228,7 +228,7 @@ function ConnectionDetailModal({ conn, onClose, lineageData }: { conn: Connectio
             onClick={() => setActiveTab('impact')}
             className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
               activeTab === 'impact'
-                ? 'bg-white text-blue-600 border border-slate-200 shadow-sm'
+                ? 'bg-white dark:bg-slate-800 text-blue-600 border border-slate-200 dark:border-slate-700 shadow-sm'
                 : 'text-slate-500 hover:text-slate-700'
             }`}
           >
@@ -383,7 +383,7 @@ function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runni
   return createPortal(
     <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[9999] flex items-center justify-center p-4 animate-fade-in">
       <div className="absolute inset-0" onClick={onClose} />
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden relative z-10">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-xl overflow-hidden relative z-10">
         {/* Modal Header */}
         <div className="flex items-center justify-between p-5 border-b border-slate-200">
           <div>
@@ -512,12 +512,15 @@ function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runni
 }
 
 export const DataLineage: React.FC = () => {
+  const currentUser = apiService.getCurrentUser();
+  const tenantId = currentUser?.tenant_id ?? 1;
   const [lineageData, setLineageData] = useState<LineageNode[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [viewMode, setViewMode] = useState<'card' | 'table'>('table');
+  const [lineagesPerPage, setLineagesPerPage] = useState(10);
   const [selectedNode, setSelectedNode] = useState<LineageNode | null>(null);
   const [selectedConn, setSelectedConn] = useState<Connection | null>(null);
   const [viewport, setViewport] = useState({ zoom: 1, pan: { x: 0, y: 0 }, tick: 0 });
@@ -535,7 +538,7 @@ export const DataLineage: React.FC = () => {
       await apiService.runPipeline(pipelineId);
       setTimeout(async () => {
         try {
-          const data = await apiService.getPipelineLineage();
+          const data = await apiService.getPipelineLineage(tenantId);
           setLineageData(data || []);
           setSelectedNode(prev => {
             if (prev && prev.pipeline.id === pipelineId) {
@@ -554,7 +557,7 @@ export const DataLineage: React.FC = () => {
       console.error("Failed to run pipeline in lineage page:", err);
       setRunningPipelineId(null);
     }
-  }, []);
+  }, [tenantId]);
 
   const allColumns = React.useMemo(() => {
     const cols = new Set<string>();
@@ -620,7 +623,7 @@ export const DataLineage: React.FC = () => {
       setLoading(true);
       try {
         await apiService.initialize();
-        const data = await apiService.getPipelineLineage();
+        const data = await apiService.getPipelineLineage(tenantId);
         setLineageData(data || []);
       } catch {
         setLineageData([]);
@@ -629,7 +632,7 @@ export const DataLineage: React.FC = () => {
       }
     };
     load();
-  }, []);
+  }, [tenantId]);
 
   // Trigger edge recalculation after data loads
   useEffect(() => {
@@ -737,9 +740,8 @@ export const DataLineage: React.FC = () => {
     return matchSearch && matchStatus;
   });
 
-  const ITEMS_PER_PAGE = 5;
-  const totalPages = Math.ceil(filtered.length / ITEMS_PER_PAGE);
-  const paginated = filtered.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+  const totalPages = Math.ceil(filtered.length / lineagesPerPage);
+  const paginated = filtered.slice((currentPage - 1) * lineagesPerPage, currentPage * lineagesPerPage);
   paginatedRef.current = paginated;
 
   const statusFilterLabels: Record<string, string> = { all: 'All', passed: 'Passed', failed: 'Failed', no_runs: 'No Runs' };
@@ -748,145 +750,163 @@ export const DataLineage: React.FC = () => {
     <div className="space-y-5 overflow-y-auto flex-1 min-h-0 pr-1">
       <style>{`@keyframes dashflow { to { stroke-dashoffset: -20; } }`}</style>
 
-      {/* Header — Premium Banner */}
-      <div
-        className="rounded-xl p-5 border border-indigo-100 flex flex-col md:flex-row md:items-center justify-between gap-4 lineage-banner"
-      >
-        <div className="flex items-center gap-4">
-          <div
-            className="h-12 w-12 rounded-xl flex items-center justify-center shrink-0 lineage-banner-icon"
-          >
-            <GitBranch size={22} className="text-white" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">Data Lineage Graph</h1>
-            <p className="text-xs text-slate-500 mt-0.5">Scroll to zoom · drag to pan · click nodes to inspect connections and run pipelines</p>
-          </div>
-        </div>
+      {/* Control Toolbar — Lineage Banner */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {/* Search, Filter & Trace (Left aligned) */}
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Search */}
+            <div className="relative">
+              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Search pipelines..."
+                className="pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-500 dark:focus:border-blue-500 w-44 transition-all"
+              />
+            </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Search */}
-          <div className="relative">
-            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Search pipelines..."
-              className="pl-9 pr-3 py-2 text-xs rounded-lg bg-white border border-slate-200 text-slate-700 placeholder-slate-400 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 w-44 transition-all"
-            />
+            {/* Status filter */}
+            <div className="flex gap-0.5 p-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 shrink-0">
+              {['all', 'passed', 'failed', 'no_runs'].map(f => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setFilterStatus(f)}
+                  className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
+                    filterStatus === f
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-900'
+                  }`}
+                >
+                  {statusFilterLabels[f]}
+                </button>
+              ))}
+            </div>
+
+            {/* Column Trace Selector */}
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <Layers size={12} className={tracedColumn ? 'text-blue-500' : 'text-slate-400'} />
+              <select
+                id="column-trace-select"
+                title="Select a column to trace its lineage"
+                value={tracedColumn || ''}
+                onChange={e => setTracedColumn(e.target.value || null)}
+                className="bg-transparent text-xs text-slate-600 dark:text-slate-350 focus:outline-none cursor-pointer font-mono border-none outline-none pr-1"
+              >
+                <option value="" className="dark:bg-slate-950">Trace Column</option>
+                {allColumns.map(col => (
+                  <option key={col} value={col} className="dark:bg-slate-950">{col}</option>
+                ))}
+              </select>
+              {tracedColumn && (
+                <button
+                  type="button"
+                  onClick={() => setTracedColumn(null)}
+                  className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 transition-colors"
+                  title="Clear trace"
+                >
+                  <X size={11} />
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Status filter */}
-          <div className="flex gap-1 p-1 rounded-lg bg-white border border-slate-200">
-            {['all', 'passed', 'failed', 'no_runs'].map(f => (
+          {/* Zoom controls, SVG Export, View Toggle (Right aligned) */}
+          <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+            {/* Zoom controls */}
+            <div className="flex items-center gap-0.5 p-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
               <button
-                key={f}
                 type="button"
-                onClick={() => setFilterStatus(f)}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
-                  filterStatus === f
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700 hover:bg-slate-50'
+                onClick={() => setViewport(prev => ({ ...prev, zoom: Math.max(0.3, +(prev.zoom - 0.1).toFixed(2)), tick: prev.tick + 1 }))}
+                className="p-1.5 rounded-md hover:bg-white dark:hover:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                title="Zoom out"
+              >
+                <ZoomOut size={13} />
+              </button>
+              <span className="text-xs font-mono text-slate-500 dark:text-slate-400 w-9 text-center select-none">
+                {Math.round(viewport.zoom * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => setViewport(prev => ({ ...prev, zoom: Math.min(3, +(prev.zoom + 0.1).toFixed(2)), tick: prev.tick + 1 }))}
+                className="p-1.5 rounded-md hover:bg-white dark:hover:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                title="Zoom in"
+              >
+                <ZoomIn size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewport({ zoom: 1, pan: { x: 0, y: 0 }, tick: viewport.tick + 1 })}
+                className="p-1.5 rounded-md hover:bg-white dark:hover:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                title="Reset view"
+              >
+                <Maximize2 size={13} />
+              </button>
+            </div>
+
+            {/* Export SVG */}
+            <button
+              type="button"
+              onClick={handleExportSVG}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg px-3 py-2 text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-sm"
+            >
+              <Download size={13} /> Export SVG
+            </button>
+
+            {/* View toggle */}
+            <div className="flex items-center gap-0.5 p-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setViewMode('card')}
+                title="Graph view"
+                className={`p-1.5 rounded-md transition-all ${
+                  viewMode === 'card' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300'
                 }`}
               >
-                {statusFilterLabels[f]}
+                <LayoutGrid size={13} />
               </button>
-            ))}
-          </div>
-
-          {/* Column Trace Selector */}
-          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200">
-            <Layers size={12} className={tracedColumn ? 'text-blue-500' : 'text-slate-400'} />
-            <select
-              id="column-trace-select"
-              title="Select a column to trace its lineage"
-              value={tracedColumn || ''}
-              onChange={e => setTracedColumn(e.target.value || null)}
-              className="bg-transparent text-xs text-slate-600 focus:outline-none cursor-pointer font-mono"
-            >
-              <option value="">Trace Column</option>
-              {allColumns.map(col => (
-                <option key={col} value={col}>{col}</option>
-              ))}
-            </select>
-            {tracedColumn && (
               <button
                 type="button"
-                onClick={() => setTracedColumn(null)}
-                className="p-0.5 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
-                title="Clear trace"
+                onClick={() => setViewMode('table')}
+                title="Table view"
+                className={`p-1.5 rounded-md transition-all ${
+                  viewMode === 'table' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:text-slate-550 dark:hover:text-slate-300'
+                }`}
               >
-                <X size={11} />
+                <List size={13} />
               </button>
-            )}
-          </div>
-
-          {/* Zoom controls */}
-          <div className="flex items-center gap-0.5 p-1 rounded-lg bg-white border border-slate-200">
-            <button type="button"
-              onClick={() => setViewport(prev => ({ ...prev, zoom: Math.max(0.3, +(prev.zoom - 0.1).toFixed(2)), tick: prev.tick + 1 }))}
-              className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-colors" title="Zoom out">
-              <ZoomOut size={13} />
-            </button>
-            <span className="text-xs font-mono text-slate-500 w-9 text-center select-none">
-              {Math.round(viewport.zoom * 100)}%
-            </span>
-            <button type="button"
-              onClick={() => setViewport(prev => ({ ...prev, zoom: Math.min(3, +(prev.zoom + 0.1).toFixed(2)), tick: prev.tick + 1 }))}
-              className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-colors" title="Zoom in">
-              <ZoomIn size={13} />
-            </button>
-            <button type="button"
-              onClick={() => setViewport({ zoom: 1, pan: { x: 0, y: 0 }, tick: viewport.tick + 1 })}
-              className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-colors" title="Reset view">
-              <Maximize2 size={13} />
-            </button>
-          </div>
-
-          {/* Export SVG */}
-          <button type="button" onClick={handleExportSVG}
-            className="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg px-4 py-2 text-sm flex items-center gap-2 transition-colors">
-            <Download size={13} /> Export SVG
-          </button>
-
-          {/* View toggle */}
-          <div className="flex items-center gap-0.5 p-1 rounded-lg bg-white border border-slate-200">
-            <button type="button" onClick={() => setViewMode('card')} title="Graph view"
-              className={`p-1.5 rounded-md transition-all ${viewMode === 'card' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-600'}`}>
-              <LayoutGrid size={13} />
-            </button>
-            <button type="button" onClick={() => setViewMode('table')} title="Table view"
-              className={`p-1.5 rounded-md transition-all ${viewMode === 'table' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-600'}`}>
-              <List size={13} />
-            </button>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Legend */}
-      <div className="flex items-center gap-5 text-xs text-slate-400 px-1 flex-wrap">
-        <span className="flex items-center gap-2">
-          <span className="h-3 w-3 rounded-full bg-indigo-200 border border-indigo-400 inline-block" />
-          Source Node
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="h-3 w-3 rounded-full bg-green-200 border border-green-400 inline-block" />
-          Target Node
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="h-3 w-3 rounded-full bg-slate-200 border border-slate-400 inline-block" />
-          Pipeline Transform
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="inline-block w-8 border-t-2 border-dashed border-green-400" />
-          Passed Flow
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="inline-block w-8 border-t-2 border-dashed border-red-400" />
-          Failed Flow
-        </span>
-      </div>
+      {viewMode === 'card' && (
+        <div className="flex items-center gap-5 text-xs text-slate-400 dark:text-slate-500 px-1 flex-wrap">
+          <span className="flex items-center gap-2">
+            <span className="h-3 w-3 rounded-full bg-indigo-200 dark:bg-indigo-900/50 border border-indigo-400 dark:border-indigo-700 inline-block" />
+            Source Node
+          </span>
+          <span className="flex items-center gap-2">
+            <span className="h-3 w-3 rounded-full bg-green-200 dark:bg-green-900/50 border border-green-400 dark:border-green-700 inline-block" />
+            Target Node
+          </span>
+          <span className="flex items-center gap-2">
+            <span className="h-3 w-3 rounded-full bg-slate-200 dark:bg-slate-700 border border-slate-400 dark:border-slate-600 inline-block" />
+            Pipeline Transform
+          </span>
+          <span className="flex items-center gap-2">
+            <span className="inline-block w-8 border-t-2 border-dashed border-green-400 dark:border-green-600" />
+            Passed Flow
+          </span>
+          <span className="flex items-center gap-2">
+            <span className="inline-block w-8 border-t-2 border-dashed border-red-400 dark:border-red-600" />
+            Failed Flow
+          </span>
+        </div>
+      )}
 
       {/* Graph Area */}
       {loading ? (
@@ -956,7 +976,7 @@ export const DataLineage: React.FC = () => {
           </div>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col items-center py-16 text-center">
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col items-center py-16 text-center">
           <GitBranch size={32} className="text-slate-300 mb-3" />
           <p className="text-sm text-slate-400">No pipelines match your filter criteria.</p>
         </div>
@@ -1057,8 +1077,8 @@ export const DataLineage: React.FC = () => {
                         id={`src-node-${node.pipeline.id}`}
                         onClick={() => node.sourceConnection && setSelectedConn(node.sourceConnection)}
                         onMouseDown={e => e.stopPropagation()}
-                        className={`col-span-2 bg-white rounded-xl border p-4 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer ${
-                          isNodeHighlighted ? 'border-blue-400' : 'border-indigo-200 hover:border-indigo-400'
+                        className={`col-span-2 bg-white dark:bg-slate-800 rounded-xl border p-4 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer ${
+                          isNodeHighlighted ? 'border-blue-400' : 'border-indigo-200 hover:border-indigo-400 dark:border-slate-700'
                         }`}
                         style={nodeStyle}
                       >
@@ -1081,7 +1101,7 @@ export const DataLineage: React.FC = () => {
                         id={`pipe-node-${node.pipeline.id}`}
                         onClick={() => setSelectedNode(node)}
                         onMouseDown={e => e.stopPropagation()}
-                        className="col-span-1 bg-white rounded-xl border p-3 cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all text-center"
+                        className="col-span-1 bg-white dark:bg-slate-800 rounded-xl border p-3 cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all text-center dark:border-slate-700"
                         style={{
                           ...nodeStyle,
                           borderColor: isNodeHighlighted ? '#2563eb' : nodeBorderColor,
@@ -1130,8 +1150,8 @@ export const DataLineage: React.FC = () => {
                         id={`tgt-node-${node.pipeline.id}`}
                         onClick={() => node.targetConnection && setSelectedConn(node.targetConnection)}
                         onMouseDown={e => e.stopPropagation()}
-                        className={`col-span-2 bg-white rounded-xl border p-4 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer ${
-                          isNodeHighlighted ? 'border-blue-400' : 'border-green-200 hover:border-green-400'
+                        className={`col-span-2 bg-white dark:bg-slate-800 rounded-xl border p-4 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer ${
+                          isNodeHighlighted ? 'border-blue-400' : 'border-green-200 hover:border-green-400 dark:border-slate-700'
                         }`}
                         style={nodeStyle}
                       >
@@ -1152,19 +1172,19 @@ export const DataLineage: React.FC = () => {
             </div>
           ) : (
             /* Table view */
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200">
-                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Pipeline</th>
-                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Source DB</th>
-                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Source Table</th>
-                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Target DB</th>
-                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Target Table</th>
-                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Status</th>
-                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Last Run</th>
-                      <th className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3 text-right">Actions</th>
+                    <tr className="border-b border-slate-100 text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
+                      <th className="px-4 py-3">Pipeline</th>
+                      <th className="px-4 py-3">Source DB</th>
+                      <th className="px-4 py-3">Source Table</th>
+                      <th className="px-4 py-3">Target DB</th>
+                      <th className="px-4 py-3">Target Table</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Last Run</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1188,13 +1208,14 @@ export const DataLineage: React.FC = () => {
                             <span className="font-mono text-xs text-green-600">{node.pipeline.target_table}</span>
                           </td>
                           <td className="px-4 py-3.5">
-                            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${
                               jobStatus === 'passed'
-                                ? 'bg-green-50 text-green-700 border border-green-200'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                 : jobStatus === 'failed'
-                                ? 'bg-red-50 text-red-600 border border-red-200'
-                                : 'bg-slate-100 text-slate-500'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : 'bg-slate-100 text-slate-500 border-slate-200'
                             }`}>
+                              {jobStatus === 'passed' ? <Check size={9} className="text-emerald-500 shrink-0" /> : null}
                               {jobStatus === 'no_runs' ? 'No Runs' : jobStatus}
                             </span>
                           </td>
@@ -1204,29 +1225,29 @@ export const DataLineage: React.FC = () => {
                             </span>
                           </td>
                           <td className="px-4 py-3.5 text-right" onClick={e => e.stopPropagation()}>
-                            <div className="flex items-center justify-end gap-2">
+                            <div className="flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => { setViewMode('card'); setSelectedNode(node); }}
                                 title="View in Graph"
-                                className="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 hover:border-indigo-300 text-slate-400 hover:text-indigo-600 transition-all"
+                                className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 hover:text-indigo-600 hover:bg-slate-50 hover:border-indigo-300 flex items-center justify-center shrink-0 shadow-sm transition-colors"
                               >
-                                <GitBranch size={13} />
+                                <GitBranch size={12} />
                               </button>
                               <button
                                 type="button"
                                 disabled={runningPipelineId === node.pipeline.id}
                                 onClick={e => handleRunPipeline(node.pipeline.id, e)}
                                 title="Execute Pipeline"
-                                className={`p-1.5 rounded-lg border transition-all ${
+                                className={`h-7 w-7 rounded-full border transition-all flex items-center justify-center shrink-0 shadow-sm ${
                                   runningPipelineId === node.pipeline.id
-                                    ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
-                                    : 'bg-white border-slate-200 hover:bg-green-50 hover:border-green-300 text-slate-400 hover:text-green-600'
+                                    ? 'bg-slate-50 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 cursor-not-allowed'
+                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-green-50 hover:border-green-300 text-slate-400 hover:text-green-600'
                                 }`}
                               >
                                 {runningPipelineId === node.pipeline.id
-                                  ? <Loader2 size={13} className="animate-spin" />
-                                  : <Play size={13} fill="currentColor" />}
+                                  ? <Loader2 size={12} className="animate-spin text-green-500" />
+                                  : <Play size={10} className="fill-slate-800 text-slate-800" />}
                               </button>
                             </div>
                           </td>
@@ -1241,26 +1262,63 @@ export const DataLineage: React.FC = () => {
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-2">
-              <button
-                type="button"
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg px-4 py-2 text-sm flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              >
-                <ArrowLeft size={13} /> Prev
-              </button>
-              <span className="text-xs text-slate-500">
-                Page <span className="font-semibold text-slate-700">{currentPage}</span> of <span className="font-semibold text-slate-700">{totalPages}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                className="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg px-4 py-2 text-sm flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              >
-                Next <ArrowRight size={13} />
-              </button>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl shadow-sm mt-4 select-none">
+              <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+                <span>Rows per page:</span>
+                <div className="relative">
+                  <select
+                    value={lineagesPerPage}
+                    onChange={e => {
+                      setLineagesPerPage(Number(e.target.value));
+                      setCurrentPage(1);
+                    }}
+                    className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 dark:text-slate-300 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer"
+                  >
+                    <option value={5}>5</option>
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                  </select>
+                  <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                </div>
+                <span className="mx-2 text-slate-200">|</span>
+                <span>{(currentPage - 1) * lineagesPerPage + 1}–{Math.min(currentPage * lineagesPerPage, filtered.length)} of {filtered.length} connections</span>
+              </div>
+
+              <div className="flex items-center gap-1 select-none">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="h-8 w-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+
+                {Array.from({ length: totalPages }, (_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setCurrentPage(i + 1)}
+                    className={`h-8 w-8 rounded-full text-xs font-semibold transition-colors border flex items-center justify-center ${
+                      currentPage === i + 1
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {i + 1}
+                  </button>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="h-8 w-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
             </div>
           )}
         </>

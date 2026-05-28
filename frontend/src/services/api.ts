@@ -1,4 +1,4 @@
-const _apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000') as string;
+const _apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000') as string;
 const BASE_API_URL = `${_apiOrigin}/api/v1`;
 const BASE_WS_URL = `${_apiOrigin.replace(/^http/, 'ws')}/api/v1`;
 
@@ -209,7 +209,7 @@ let isSimulated = false;
 async function checkApiConnection(): Promise<boolean> {
   try {
     const rootUrl = BASE_API_URL.replace('/api/v1', '');
-    const res = await fetch(`${rootUrl}/health`, { signal: AbortSignal.timeout(1000) });
+    const res = await fetch(`${rootUrl}/health`, { signal: AbortSignal.timeout(5000) });
     isSimulated = !res.ok;
     return res.ok;
   } catch (e) {
@@ -1049,13 +1049,13 @@ export const apiService = {
     return res.json();
   },
 
-  getJobs: async (pipelineId?: number) => {
+  getJobs: async (pipelineId?: number, tenantId: number = 1) => {
     if (isSimulated) {
       return pipelineId ? mockJobs.filter(j => j.pipeline_id === pipelineId) : mockJobs;
     }
     
     try {
-      const res = await fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=1`, {
+      const res = await fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=${tenantId}`, {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -1185,7 +1185,7 @@ export const apiService = {
   },
 
   // --- Data Lineage ---
-  getPipelineLineage: async () => {
+  getPipelineLineage: async (tenantId: number = 1) => {
     if (isSimulated) {
       return mockPipelines.map(p => ({
         pipeline: p,
@@ -1196,9 +1196,9 @@ export const apiService = {
     }
     try {
       const [pipes, conns, jobs] = await Promise.all([
-        fetch(`${BASE_API_URL}/pipelines/?tenant_id=1`, { headers: getAuthHeaders() }).then(r => r.json()),
-        fetch(`${BASE_API_URL}/connections/tenant/1`, { headers: getAuthHeaders() }).then(r => r.json()),
-        fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=1`, { headers: getAuthHeaders() }).then(r => r.json()),
+        fetch(`${BASE_API_URL}/pipelines/?tenant_id=${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
+        fetch(`${BASE_API_URL}/connections/tenant/${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
+        fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
       ]);
       const pipesList = Array.isArray(pipes) ? pipes : (pipes?.items ?? []);
       const connsList = Array.isArray(conns) ? conns : (conns?.items ?? []);

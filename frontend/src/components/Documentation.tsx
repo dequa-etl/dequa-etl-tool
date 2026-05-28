@@ -1079,7 +1079,7 @@ export const Documentation: React.FC<DocumentationProps> = () => {
   };
 
   return (
-    <div className="flex h-full min-h-0 bg-white rounded-xl border border-slate-200 overflow-hidden">
+    <div className="flex h-full min-h-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
 
       {/* ── Mobile nav overlay ── */}
       {navOpen && (
@@ -1089,10 +1089,11 @@ export const Documentation: React.FC<DocumentationProps> = () => {
       {/* ── Left Nav ── */}
       <aside className={`
         fixed md:relative inset-y-0 left-0 z-50
-        w-64 flex flex-col border-r border-slate-200 shrink-0
+        w-64 flex flex-col border-r border-slate-200 dark:border-slate-800 shrink-0
+        bg-slate-50 dark:bg-slate-900
         transition-transform duration-300
         ${navOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
-      `} style={{ background: '#f8fafc' }}>
+      `}>
         {/* Sidebar Header */}
         <div
           className="p-4 border-b border-slate-200 shrink-0 docs-sidebar-header"
@@ -1107,7 +1108,7 @@ export const Documentation: React.FC<DocumentationProps> = () => {
               <span className="text-sm font-extrabold text-slate-800 block leading-tight">Documentation</span>
               <span className="text-[10px] text-slate-500">Guides &amp; references</span>
             </div>
-            <button className="md:hidden p-1 rounded-lg hover:bg-white text-slate-400 hover:text-slate-600 transition-colors" onClick={() => setNavOpen(false)}>
+            <button className="md:hidden p-1 rounded-lg hover:bg-white dark:hover:bg-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors" onClick={() => setNavOpen(false)}>
               <ChevronLeft size={16} />
             </button>
           </div>
@@ -1118,7 +1119,7 @@ export const Documentation: React.FC<DocumentationProps> = () => {
               placeholder="Search docs..."
               value={search}
               onChange={e => setSearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-200 text-sm bg-white text-slate-700 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition-colors"
+              className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
             />
           </div>
         </div>
@@ -1178,7 +1179,7 @@ export const Documentation: React.FC<DocumentationProps> = () => {
         <div
           className="h-12 flex items-center gap-3 px-4 md:px-6 border-b border-slate-200 shrink-0 docs-content-header"
         >
-          <button className="md:hidden p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-500 transition-all" onClick={() => setNavOpen(true)}>
+          <button className="md:hidden p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 transition-all" onClick={() => setNavOpen(true)}>
             <BookOpen size={14} />
           </button>
           {/* Breadcrumb */}
