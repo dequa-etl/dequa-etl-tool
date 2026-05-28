@@ -6,8 +6,8 @@ const BASE_WS_URL = `${_apiOrigin.replace(/^http/, 'ws')}/api/v1`;
 let mockPipelines = [
   {
     id: 1,
-    name: "Sales Bronze to Gold Reconciliation",
-    description: "Validates sales figures between Bronze landing and Gold aggregations",
+    name: "Sales Source to Destination Reconciliation",
+    description: "Validates sales figures between Source landing and Destination aggregations",
     source_conn_id: 1,
     target_conn_id: 2,
     source_table: "BRONZE_SALES",
@@ -37,8 +37,8 @@ let mockPipelines = [
 ];
 
 let mockConnections = [
-  { id: 1, name: "SQLite Bronze Source", db_type: "sqlite", connection_details: { host: "localhost" }, tenant_id: 1 },
-  { id: 2, name: "SQLite Gold Target", db_type: "sqlite", connection_details: { host: "localhost" }, tenant_id: 1 },
+  { id: 1, name: "SQLite Source", db_type: "sqlite", connection_details: { host: "localhost" }, tenant_id: 1 },
+  { id: 2, name: "SQLite Destination", db_type: "sqlite", connection_details: { host: "localhost" }, tenant_id: 1 },
   { id: 3, name: "Oracle Ingestion ERP", db_type: "oracle", connection_details: { host: "oracle-db.internal" }, tenant_id: 1 },
   { id: 4, name: "Snowflake Marketing Lake", db_type: "snowflake", connection_details: { host: "snowflake.com" }, tenant_id: 1 },
   { id: 5, name: "MySQL Customer Relational", db_type: "mysql", connection_details: { host: "mysql-prod.internal", username: "read_only" }, tenant_id: 1 },
@@ -131,7 +131,7 @@ let mockAlertFeeds = [
   {
     id: 1,
     tenant_id: 1,
-    pipeline_name: "Sales Bronze to Gold Reconciliation",
+    pipeline_name: "Sales Source to Destination Reconciliation",
     job_id: 101,
     severity: "error",
     status: "failed",
@@ -155,7 +155,7 @@ let mockAlertFeeds = [
   {
     id: 3,
     tenant_id: 1,
-    pipeline_name: "Sales Bronze to Gold Reconciliation",
+    pipeline_name: "Sales Source to Destination Reconciliation",
     job_id: 99,
     severity: "info",
     status: "success",
@@ -174,7 +174,7 @@ let mockAuditLogs: Record<number, any[]> = {
       tenant_id: 1,
       action: "create",
       changed_by: "engineer@aegis.com",
-      changes: { name: "Sales Bronze to Gold Reconciliation" },
+      changes: { name: "Sales Source to Destination Reconciliation" },
       created_at: "2026-05-20T12:00:00Z"
     },
     {
@@ -601,10 +601,23 @@ export const apiService = {
     if (isSimulated) {
       await new Promise(resolve => setTimeout(resolve, 1000));
       const conn = mockConnections.find(c => c.id === connectionId);
-      if (conn && conn.name.toLowerCase().includes("fail")) {
-        throw new Error(`Connection test failed: Unable to reach host ${conn.connection_details?.host || 'localhost'}`);
+      if (conn) {
+        const isFail = conn.name.toLowerCase().includes("fail");
+        const lastTest = {
+          at: new Date().toISOString(),
+          status: isFail ? 'error' as const : 'success' as const,
+          message: isFail ? `Connection test failed: Unable to reach host ${conn.connection_details?.host || 'localhost'}` : `Successfully connected to ${conn.name || 'database'}!`
+        };
+        conn.connection_details = {
+          ...conn.connection_details,
+          last_test: lastTest
+        };
+        if (isFail) {
+          throw new Error(lastTest.message);
+        }
+        return { status: "success", message: lastTest.message };
       }
-      return { status: "success", message: `Successfully connected to ${conn?.name || 'database'}!` };
+      throw new Error("Connection not found");
     }
     const res = await fetch(`${BASE_API_URL}/connections/test/${connectionId}`, {
       method: "POST",
@@ -613,6 +626,27 @@ export const apiService = {
     if (!res.ok) {
       const err = await res.json();
       throw new Error(err.detail || "Connection test failed");
+    }
+    return res.json();
+  },
+
+  uploadFileToConnection: async (connectionId: number, file: File) => {
+    if (isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 800));
+      return { status: "success", message: `Successfully uploaded '${file.name}' in simulated mode!` };
+    }
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/upload`, {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: formData,
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to upload file to connection.");
     }
     return res.json();
   },

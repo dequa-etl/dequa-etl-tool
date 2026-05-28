@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from sqlalchemy.orm import Session
 from typing import List
 import time
@@ -222,6 +222,19 @@ def test_saved_connection(
 
     from app.services.connection_tester import test_database_connection
     result = test_database_connection(conn.db_type, conn.connection_details)
+
+    # Save the test outcome to database
+    from datetime import datetime
+    details = dict(conn.connection_details) if conn.connection_details else {}
+    details["last_test"] = {
+        "status": result["status"],
+        "message": result["message"],
+        "at": datetime.utcnow().isoformat() + "Z"
+    }
+    conn.connection_details = details
+    db.add(conn)
+    db.commit()
+
     if result["status"] == "error":
         raise HTTPException(status_code=400, detail=result["message"])
     return result
@@ -475,3 +488,42 @@ def get_dbt_models(
         raise
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"dbt model discovery failed: {str(e)}")
+
+
+# ---------------------------------------------------------------------------
+# File connection upload support
+# ---------------------------------------------------------------------------
+
+@router.post("/{connection_id}/upload")
+def upload_file_to_connection(
+    connection_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    import os
+    import shutil
+    from fastapi import UploadFile, File
+
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+
+    if conn.db_type.lower() != "file":
+        raise HTTPException(
+            status_code=400,
+            detail="Only Local File Storage connections accept file uploads."
+        )
+
+    folder_path = conn.connection_details.get("folder_path", "test_files")
+    try:
+        os.makedirs(folder_path, exist_ok=True)
+        filename = os.path.basename(file.filename)
+        dest = os.path.join(folder_path, filename)
+        with open(dest, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        return {"status": "success", "message": f"Successfully uploaded '{filename}' to folder '{folder_path}'"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to save file: {str(e)}")
+

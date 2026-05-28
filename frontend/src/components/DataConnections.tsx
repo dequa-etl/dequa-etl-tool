@@ -16,6 +16,7 @@ interface Connection {
     password?: string;
     service_name?: string;
     driver?: string;
+    http_path?: string;
   };
   tenant_id: number;
 }
@@ -121,6 +122,20 @@ const renderDbBrandIcon = (dbType: string) => {
       </svg>
     );
   }
+  if (type === 'file') {
+    return (
+      <svg className="w-4 h-4 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" fill="#fef3c7" stroke="#d97706" />
+      </svg>
+    );
+  }
+  if (type === 'api') {
+    return (
+      <svg className="w-4 h-4 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M16 18l6-6-6-6M8 6L2 12l6 6" stroke="#4f46e5" />
+      </svg>
+    );
+  }
   return <Database size={16} className="text-slate-500" />;
 };
 
@@ -165,6 +180,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   const [formPassword, setFormPassword] = useState('');
   const [formServiceName, setFormServiceName] = useState('');
   const [formDriver, setFormDriver] = useState('ODBC Driver 17 for SQL Server');
+  const [formHttpPath, setFormHttpPath] = useState('');
 
   const [showPasswordMap, setShowPasswordMap] = useState<Record<number, boolean>>({});
   const [lastTestedMap, setLastTestedMap] = useState<Record<number, { at: string; status: 'success' | 'error' }>>({});
@@ -256,12 +272,35 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setCurrentPage(1);
   }, [searchTerm]);
 
+  useEffect(() => {
+    if (success) {
+      const timer = setTimeout(() => setSuccess(''), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [success]);
+
+  useEffect(() => {
+    if (error) {
+      const timer = setTimeout(() => setError(''), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [error]);
+
   const loadConnections = async () => {
     setLoading(true);
     setError('');
     try {
       const data = await apiService.getConnections(currentUser?.tenant_id ?? 1);
       setConnections(data);
+
+      // Parse and populate the initial lastTestedMap state from connection_details
+      const initialMap: Record<number, { at: string; status: 'success' | 'error' }> = {};
+      data.forEach((conn: any) => {
+        if (conn.connection_details?.last_test) {
+          initialMap[conn.id] = conn.connection_details.last_test;
+        }
+      });
+      setLastTestedMap(initialMap);
     } catch (err: any) {
       setError(err.message || 'Failed to retrieve database connections.');
     } finally {
@@ -391,6 +430,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setFormPassword('');
     setFormServiceName('');
     setFormDriver('ODBC Driver 17 for SQL Server');
+    setFormHttpPath('');
     setSshEnabled(false);
     setSshHost('');
     setSshPort('22');
@@ -415,6 +455,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setFormPassword(conn.connection_details?.password || '');
     setFormServiceName(conn.connection_details?.service_name || '');
     setFormDriver(conn.connection_details?.driver || 'ODBC Driver 17 for SQL Server');
+    setFormHttpPath(conn.connection_details?.http_path || '');
     setSshEnabled(conn.connection_details?.ssh_enabled || false);
     setSshHost(conn.connection_details?.ssh_host || '');
     setSshPort(conn.connection_details?.ssh_port?.toString() || '22');
@@ -439,6 +480,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setFormPassword(conn.connection_details?.password || '');
     setFormServiceName(conn.connection_details?.service_name || '');
     setFormDriver(conn.connection_details?.driver || 'ODBC Driver 17 for SQL Server');
+    setFormHttpPath(conn.connection_details?.http_path || '');
     setSshEnabled(conn.connection_details?.ssh_enabled || false);
     setSshHost(conn.connection_details?.ssh_host || '');
     setSshPort(conn.connection_details?.ssh_port?.toString() || '22');
@@ -454,7 +496,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
 
   const validateConnectionForm = (): string | null => {
     if (!formName.trim()) return 'Connection name is required.';
-    if (formType !== 'sqlite' && formType !== 'dbt' && formType !== 'snowflake' && formType !== 'bigquery') {
+    if (formType !== 'sqlite' && formType !== 'dbt' && formType !== 'snowflake' && formType !== 'bigquery' && formType !== 'file') {
       if (!formHost.trim()) return 'Hostname is required.';
       if (/\s/.test(formHost)) return 'Hostname must not contain spaces.';
       if (formPort) {
@@ -462,7 +504,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
         if (isNaN(portNum) || portNum < 1 || portNum > 65535) return 'Port must be a number between 1 and 65535.';
       }
     }
-    if (!formDatabase.trim() && formType !== 'sftp') return 'Database name is required.';
+    if (!formDatabase.trim() && formType !== 'sftp' && formType !== 'api') return 'Database name is required.';
+    if (formType === 'databricks' && !formHttpPath.trim()) return 'HTTP Path is required for Databricks connection.';
     return null;
   };
 
@@ -485,9 +528,20 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     } else if (newType === 'sftp') {
       setFormPort('22');
       if (formHost === '') setFormHost('localhost');
-    } else if (newType === 'sqlite' || newType === 'dbt' || newType === 'bigquery') {
+    } else if (newType === 'sqlite' || newType === 'dbt' || newType === 'bigquery' || newType === 'file') {
       setFormPort('');
       setFormHost('');
+      if (newType === 'file' && formDatabase === '') {
+        setFormDatabase('test_files');
+      }
+    } else if (newType === 'api') {
+      setFormPort('');
+      if (formHost === '' || formHost === 'localhost') setFormHost('https://jsonplaceholder.typicode.com');
+      if (formDatabase === '') setFormDatabase('users');
+    } else if (newType === 'databricks') {
+      setFormPort('443');
+      if (formHost === '' || formHost === 'localhost') setFormHost('');
+      if (formUsername === '') setFormUsername('token');
     } else {
       setFormPort('');
     }
@@ -507,9 +561,18 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
 
     // Construct connection details dynamically
     const connection_details: Record<string, any> = {};
-    if (formType === 'sqlite' || formType === 'dbt') {
+    if (formType === 'sqlite' || formType === 'dbt' || formType === 'file') {
       connection_details.host = 'localhost';
-      connection_details.database = formDatabase || (formType === 'sqlite' ? 'etl_saas.db' : 'dbt_project.db');
+      connection_details.database = formDatabase || (formType === 'sqlite' ? 'etl_saas.db' : formType === 'dbt' ? 'dbt_project.db' : 'test_files');
+      if (formType === 'file') {
+        connection_details.folder_path = formDatabase || 'test_files';
+      }
+    } else if (formType === 'api') {
+      connection_details.host = formHost;
+      connection_details.base_url = formHost;
+      connection_details.database = formDatabase || 'root';
+      connection_details.data_key = formDatabase;
+      if (formPassword) connection_details.token = formPassword;
     } else {
       if (formHost) connection_details.host = formHost;
       if (formPort) connection_details.port = parseInt(formPort);
@@ -518,6 +581,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
       if (formPassword) connection_details.password = formPassword;
       if (formType === 'oracle' && formServiceName) connection_details.service_name = formServiceName;
       if ((formType === 'mssql' || formType === 'azure_synapse') && formDriver) connection_details.driver = formDriver;
+      if (formType === 'databricks' && formHttpPath) connection_details.http_path = formHttpPath;
 
       // Handle SSH Tunnel configurations
       if (sshEnabled) {
@@ -561,6 +625,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
       setFormUsername('');
       setFormPassword('');
       setFormServiceName('');
+      setFormHttpPath('');
       setSshEnabled(false);
       setSshHost('');
       setSshPort('22');
@@ -605,6 +670,10 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
         return 'bg-orange-50 text-orange-700 border-orange-200';
       case 'sftp':
         return 'bg-teal-50 text-teal-700 border-teal-200';
+      case 'file':
+        return 'bg-amber-50 text-amber-700 border-amber-200';
+      case 'api':
+        return 'bg-indigo-50 text-indigo-700 border-indigo-200';
       default:
         return 'bg-slate-50 text-slate-600 border-slate-200';
     }
@@ -632,24 +701,47 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   return (
     <div className="space-y-6">
 
-      {/* Alert banners */}
-      {error && (
-        <div className="flex items-start gap-3 p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-medium">
-          <ShieldAlert size={15} className="shrink-0 mt-0.5 text-red-500" />
-          <span>{error}</span>
-          <button onClick={() => setError('')} className="ml-auto shrink-0 text-red-400 hover:text-red-600 transition-colors">
-            <X size={14} />
-          </button>
-        </div>
-      )}
-      {success && (
-        <div className="flex items-center gap-3 p-3.5 rounded-lg bg-green-50 border border-green-200 text-green-700 text-sm font-medium">
-          <Check size={15} className="shrink-0 text-green-500" />
-          <span>{success}</span>
-          <button onClick={() => setSuccess('')} className="ml-auto shrink-0 text-green-400 hover:text-green-600 transition-colors">
-            <X size={14} />
-          </button>
-        </div>
+      {/* Premium Floating Bottom-Right Toast Card Stack */}
+      {(error || success) && createPortal(
+        <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
+          {error && (
+            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-100 dark:border-red-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+              <div className="h-8 w-8 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/40 flex items-center justify-center shrink-0">
+                <ShieldAlert size={16} className="text-red-600 dark:text-red-400" />
+              </div>
+              <div className="flex-1 min-w-0 pt-0.5">
+                <span className="block font-bold text-slate-850 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Operational Error</span>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{error}</p>
+              </div>
+              <button 
+                onClick={() => setError('')} 
+                className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-805 transition-all active:scale-90"
+                title="Dismiss"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+          {success && (
+            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-green-100 dark:border-green-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-green-700 dark:text-green-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+              <div className="h-8 w-8 rounded-xl bg-green-50 dark:bg-green-950/40 border border-green-100 dark:border-green-900/40 flex items-center justify-center shrink-0">
+                <Check size={16} className="text-green-600 dark:text-green-400" />
+              </div>
+              <div className="flex-1 min-w-0 pt-0.5">
+                <span className="block font-bold text-slate-850 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Action Complete</span>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{success}</p>
+              </div>
+              <button 
+                onClick={() => setSuccess('')} 
+                className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-805 transition-all active:scale-90"
+                title="Dismiss"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+        </div>,
+        document.body
       )}
 
       {/* Control Toolbar */}
@@ -720,12 +812,12 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
             <Database size={24} className="text-slate-400 dark:text-slate-500" />
           </div>
           <h3 className="text-base font-semibold text-slate-800 dark:text-slate-200">
-            {searchTerm ? 'No results found' : 'No connections yet'}
+            {searchTerm ? 'No results found' : 'No connections registered yet'}
           </h3>
           <p className="text-sm text-slate-505 dark:text-slate-400 mt-1.5 max-w-sm">
             {searchTerm
               ? `No connections match "${searchTerm}". Try a different search term.`
-              : 'Register your first database connection to start running reconciliations.'}
+              : 'Register your first database connection or local storage folder to start running reconciliations.'}
           </p>
           {!searchTerm && canModify && (
             <button onClick={handleOpenCreateModal} className="btn-primary mt-5 flex items-center gap-2">
@@ -775,10 +867,18 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                         <div className="p-4 space-y-3 flex-1">
                           <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
                             <div>
-                              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wide block mb-0.5">Host</span>
-                              <span className="text-xs text-slate-700 font-mono truncate block">{conn.connection_details?.host || 'localhost'}</span>
+                              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wide block mb-0.5">
+                                {conn.db_type === 'api' ? 'Base URL' : 'Host'}
+                              </span>
+                              <span className="text-xs text-slate-700 font-mono truncate block">
+                                {conn.db_type === 'api'
+                                  ? conn.connection_details?.base_url
+                                  : conn.db_type === 'file'
+                                  ? 'Local Storage'
+                                  : conn.connection_details?.host || 'localhost'}
+                              </span>
                             </div>
-                            {conn.db_type !== 'sqlite' && (
+                            {conn.db_type !== 'sqlite' && conn.db_type !== 'file' && conn.db_type !== 'api' && (
                               <div>
                                 <span className="text-xs font-semibold text-slate-400 uppercase tracking-wide block mb-0.5">Port</span>
                                 <span className="text-xs text-slate-700 font-mono">{conn.connection_details?.port || '—'}</span>
@@ -786,13 +886,27 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                             )}
                             <div>
                               <span className="text-xs font-semibold text-slate-400 uppercase tracking-wide block mb-0.5">
-                                {conn.db_type === 'sqlite' ? 'Path' : conn.db_type === 'oracle' ? 'Service' : 'Database'}
+                                {conn.db_type === 'sqlite'
+                                  ? 'Path'
+                                  : conn.db_type === 'file'
+                                  ? 'Folder Path'
+                                  : conn.db_type === 'api'
+                                  ? 'Response Key'
+                                  : conn.db_type === 'oracle'
+                                  ? 'Service'
+                                  : 'Database'}
                               </span>
                               <span className="text-xs text-slate-700 font-mono truncate block">
-                                {conn.db_type === 'oracle' ? conn.connection_details?.service_name : conn.connection_details?.database || '—'}
+                                {conn.db_type === 'oracle'
+                                  ? conn.connection_details?.service_name
+                                  : conn.db_type === 'file'
+                                  ? conn.connection_details?.folder_path
+                                  : conn.db_type === 'api'
+                                  ? conn.connection_details?.data_key || '—'
+                                  : conn.connection_details?.database || '—'}
                               </span>
                             </div>
-                            {conn.db_type !== 'sqlite' && (
+                            {conn.db_type !== 'sqlite' && conn.db_type !== 'file' && conn.db_type !== 'api' && (
                               <div>
                                 <span className="text-xs font-semibold text-slate-400 uppercase tracking-wide block mb-0.5">User</span>
                                 <span className="text-xs text-slate-700 font-mono truncate block">{conn.connection_details?.username || '—'}</span>
@@ -800,13 +914,16 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                             )}
                           </div>
 
-                          {/* Password row */}
-                          {conn.db_type !== 'sqlite' && conn.connection_details?.password && (
-                            <div className="flex items-center justify-between pt-2.5 border-t border-slate-100">
+                          {/* Password/Token row */}
+                          {((conn.db_type !== 'sqlite' && conn.db_type !== 'file' && conn.db_type !== 'api' && conn.connection_details?.password) ||
+                            (conn.db_type === 'api' && conn.connection_details?.token)) && (
+                            <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800">
                               <div className="flex items-center gap-1.5 text-slate-600">
                                 <Key size={12} className="text-slate-400 shrink-0" />
-                                <span className="text-xs font-mono tracking-wider">
-                                  {showPass ? conn.connection_details.password : '••••••••••'}
+                                <span className="text-xs font-mono tracking-wider truncate max-w-[150px]">
+                                  {conn.db_type === 'api'
+                                    ? (showPass ? conn.connection_details.token : '••••••••••')
+                                    : (showPass ? conn.connection_details.password : '••••••••••')}
                                 </span>
                               </div>
                               <button
@@ -816,6 +933,35 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                               >
                                 {showPass ? 'Hide' : 'Reveal'}
                               </button>
+                            </div>
+                          )}
+
+                          {/* File upload block */}
+                          {conn.db_type === 'file' && (
+                            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                              <span className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Upload Dataset</span>
+                              <label className="text-xs text-blue-600 hover:text-blue-700 font-semibold cursor-pointer flex items-center gap-1">
+                                <Plus size={11} /> Select File
+                                <input
+                                  type="file"
+                                  accept=".csv,.json,.xlsx,.xls"
+                                  className="hidden"
+                                  onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    if (!file) return;
+                                    try {
+                                      setTestingId(conn.id);
+                                      const res = await apiService.uploadFileToConnection(conn.id, file);
+                                      setSuccess(res.message || "File uploaded successfully!");
+                                      setTimeout(() => setSuccess(''), 4000);
+                                    } catch (err: any) {
+                                      setError(err.message || "Failed to upload file.");
+                                    } finally {
+                                      setTestingId(null);
+                                    }
+                                  }}
+                                />
+                              </label>
                             </div>
                           )}
 
@@ -947,12 +1093,26 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                               </td>
                               <td className="px-4 py-3.5">
                                 <span className="text-sm text-slate-700 font-mono block">
-                                  {conn.connection_details?.host ? `${conn.connection_details.host}:${conn.connection_details.port || '—'}` : '—'}
+                                  {conn.db_type === 'file'
+                                    ? 'Local Storage'
+                                    : conn.db_type === 'api'
+                                    ? conn.connection_details?.base_url
+                                    : conn.connection_details?.host
+                                    ? `${conn.connection_details.host}:${conn.connection_details.port || '—'}`
+                                    : '—'}
                                 </span>
-                                <span className="text-xs text-slate-400 font-mono">{conn.connection_details?.database || conn.connection_details?.service_name || '—'}</span>
+                                <span className="text-xs text-slate-400 font-mono">
+                                  {conn.db_type === 'file'
+                                    ? `Folder: ${conn.connection_details?.folder_path || 'test_files'}`
+                                    : conn.db_type === 'api'
+                                    ? `Data Key: ${conn.connection_details?.data_key || '—'}`
+                                    : conn.connection_details?.database || conn.connection_details?.service_name || '—'}
+                                </span>
                               </td>
                               <td className="px-4 py-3.5 text-sm text-slate-600 font-mono">
-                                {conn.connection_details?.username || '—'}
+                                {conn.db_type === 'file' || conn.db_type === 'api'
+                                  ? '—'
+                                  : conn.connection_details?.username || '—'}
                               </td>
                               <td className="px-4 py-3.5">
                                 {lastTested ? (
@@ -978,6 +1138,30 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                                   >
                                     {isTesting ? <Loader2 size={12} className="animate-spin text-blue-500" /> : <Activity size={12} />}
                                   </button>
+                                  {conn.db_type === 'file' && canModify && (
+                                    <label className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-450 hover:text-amber-600 flex items-center justify-center shrink-0 shadow-sm transition-colors cursor-pointer" title="Upload file to local directory">
+                                      <Plus size={12} />
+                                      <input
+                                        type="file"
+                                        accept=".csv,.json,.xlsx,.xls"
+                                        className="hidden"
+                                        onChange={async (e) => {
+                                          const file = e.target.files?.[0];
+                                          if (!file) return;
+                                          try {
+                                            setTestingId(conn.id);
+                                            const res = await apiService.uploadFileToConnection(conn.id, file);
+                                            setSuccess(res.message || "File uploaded successfully!");
+                                            setTimeout(() => setSuccess(''), 4000);
+                                          } catch (err: any) {
+                                            setError(err.message || "Failed to upload file.");
+                                          } finally {
+                                            setTestingId(null);
+                                          }
+                                        }}
+                                      />
+                                    </label>
+                                  )}
                                   {canModify && (
                                     <>
                                       <button type="button" onClick={() => handleOpenQueryRunner(conn)} disabled={isTesting || isDeleting} title="Query runner"
@@ -1125,7 +1309,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className={labelCls}>Database Type <span className="text-red-500">*</span></label>
+                    <label className={labelCls}>Source Type <span className="text-red-500">*</span></label>
                     <select
                       value={formType}
                       onChange={(e) => handleTypeChange(e.target.value)}
@@ -1143,9 +1327,11 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                       <option value="azure_synapse">Azure Synapse</option>
                       <option value="dbt">dbt Core</option>
                       <option value="sftp">SFTP Endpoint</option>
+                      <option value="file">Local File Storage (CSV/JSON/Excel)</option>
+                      <option value="api">REST API Endpoint (JSON)</option>
                     </select>
                   </div>
-                  {formType !== 'sqlite' && (
+                  {formType !== 'sqlite' && formType !== 'file' && formType !== 'api' && (
                     <div>
                       <label className={labelCls}>Port</label>
                       <input
@@ -1159,14 +1345,16 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                   )}
                 </div>
 
-                {formType !== 'sqlite' && (
+                {formType !== 'sqlite' && formType !== 'file' && (
                   <div>
-                    <label className={labelCls}>Hostname / Address <span className="text-red-500">*</span></label>
+                    <label className={labelCls}>
+                      {formType === 'api' ? 'API Base URL' : 'Hostname / Address'} <span className="text-red-500">*</span>
+                    </label>
                     <input
                       type="text"
                       value={formHost}
                       onChange={(e) => setFormHost(e.target.value)}
-                      placeholder="e.g. db.internal.net or localhost"
+                      placeholder={formType === 'api' ? 'e.g. https://api.example.com' : 'e.g. db.internal.net or localhost'}
                       className={`${inputCls} font-mono`}
                       required
                     />
@@ -1175,38 +1363,60 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
 
                 <div>
                   <label className={labelCls}>
-                    {formType === 'sqlite' ? 'SQLite File Path' : formType === 'oracle' ? 'Service Name' : 'Database Name'}
-                    <span className="text-red-500"> *</span>
+                    {formType === 'sqlite'
+                      ? 'SQLite File Path'
+                      : formType === 'file'
+                      ? 'Local Folder Path'
+                      : formType === 'api'
+                      ? 'Response Data Key (Optional)'
+                      : formType === 'oracle'
+                      ? 'Service Name'
+                      : 'Database Name'}
+                    {formType !== 'api' && <span className="text-red-500"> *</span>}
                   </label>
                   <input
                     type="text"
                     value={formDatabase}
                     onChange={(e) => setFormDatabase(e.target.value)}
-                    placeholder={formType === 'sqlite' ? 'e.g. backend/etl_saas.db' : formType === 'oracle' ? 'e.g. ORCL' : 'e.g. production_db'}
+                    placeholder={
+                      formType === 'sqlite'
+                        ? 'e.g. backend/etl_saas.db'
+                        : formType === 'file'
+                        ? 'e.g. test_files'
+                        : formType === 'api'
+                        ? 'e.g. users (optional key in JSON response)'
+                        : formType === 'oracle'
+                        ? 'e.g. ORCL'
+                        : 'e.g. production_db'
+                    }
                     className={`${inputCls} font-mono`}
-                    required
+                    required={formType !== 'api'}
                   />
                 </div>
 
-                {formType !== 'sqlite' && (
+                {formType !== 'sqlite' && formType !== 'file' && (
                   <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className={labelCls}>Username</label>
+                    {formType !== 'api' && (
+                      <div>
+                        <label className={labelCls}>Username</label>
+                        <input
+                          type="text"
+                          value={formUsername}
+                          onChange={(e) => setFormUsername(e.target.value)}
+                          placeholder="e.g. postgres"
+                          className={`${inputCls} font-mono`}
+                        />
+                      </div>
+                    )}
+                    <div className={formType === 'api' ? 'col-span-2' : ''}>
+                      <label className={labelCls}>
+                        {formType === 'api' ? 'Bearer Auth Token (Optional)' : 'Password'}
+                      </label>
                       <input
-                        type="text"
-                        value={formUsername}
-                        onChange={(e) => setFormUsername(e.target.value)}
-                        placeholder="e.g. postgres"
-                        className={`${inputCls} font-mono`}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelCls}>Password</label>
-                      <input
-                        type="password"
+                        type={formType === 'api' ? 'text' : 'password'}
                         value={formPassword}
                         onChange={(e) => setFormPassword(e.target.value)}
-                        placeholder="••••••••"
+                        placeholder={formType === 'api' ? 'e.g. eyJhbGciOiJIUzI1Ni...' : '••••••••'}
                         className={`${inputCls} font-mono`}
                       />
                     </div>
@@ -1252,8 +1462,22 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                   </div>
                 )}
 
+                {formType === 'databricks' && (
+                  <div>
+                    <label className={labelCls}>HTTP Path <span className="text-red-500">*</span></label>
+                    <input
+                      type="text"
+                      value={formHttpPath}
+                      onChange={(e) => setFormHttpPath(e.target.value)}
+                      placeholder="e.g. /sql/1.0/warehouses/xxxxxx"
+                      className={`${inputCls} font-mono`}
+                      required
+                    />
+                  </div>
+                )}
+
                 {/* SSH Tunnel Accordion */}
-                {formType !== 'sqlite' && formType !== 'dbt' && (
+                {formType !== 'sqlite' && formType !== 'dbt' && formType !== 'file' && formType !== 'api' && (
                   <div className="border border-slate-200 rounded-xl overflow-hidden">
                     <button
                       type="button"

@@ -165,8 +165,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
 
   const [sourceSchemas, setSourceSchemas] = useState<string[]>([]);
   const [targetSchemas, setTargetSchemas] = useState<string[]>([]);
-  const [selectedSourceSchema, setSelectedSourceSchema] = useState<string>('public');
-  const [selectedTargetSchema, setSelectedTargetSchema] = useState<string>('public');
+  const [selectedSourceSchema, setSelectedSourceSchema] = useState<string>('');
+  const [selectedTargetSchema, setSelectedTargetSchema] = useState<string>('');
   const [sourceTables, setSourceTables] = useState<string[]>([]);
   const [targetTables, setTargetTables] = useState<string[]>([]);
   const [sourceColumns, setSourceColumns] = useState<string[]>([]);
@@ -188,15 +188,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     return conn?.db_type?.toLowerCase() === 'sqlite';
   };
 
-  const loadSourceTablesForSchema = async (schema: string) => {
+  const loadSourceTablesForSchema = async (schema: string, autoSelectTable?: string) => {
     if (!formData.source_conn_id) return;
     setLoadingSchemas(true);
     try {
       const srcIsSqlite = isConnectionSqlite(formData.source_conn_id);
       const srcTabs = await apiService.getConnectionTables(parseInt(formData.source_conn_id), srcIsSqlite ? undefined : schema);
       setSourceTables(srcTabs);
-      if (srcTabs.length > 0) {
-        setFormData(prev => ({ ...prev, source_table: srcTabs[0] }));
+      if (autoSelectTable && srcTabs.includes(autoSelectTable)) {
+        setFormData(prev => ({ ...prev, source_table: autoSelectTable }));
+      } else if (srcTabs.length > 0) {
+        setFormData(prev => ({ ...prev, source_table: prev.source_table || srcTabs[0] }));
       } else {
         setFormData(prev => ({ ...prev, source_table: '' }));
       }
@@ -207,15 +209,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     }
   };
 
-  const loadTargetTablesForSchema = async (schema: string) => {
+  const loadTargetTablesForSchema = async (schema: string, autoSelectTable?: string) => {
     if (!formData.target_conn_id) return;
     setLoadingSchemas(true);
     try {
       const tgtIsSqlite = isConnectionSqlite(formData.target_conn_id);
       const tgtTabs = await apiService.getConnectionTables(parseInt(formData.target_conn_id), tgtIsSqlite ? undefined : schema);
       setTargetTables(tgtTabs);
-      if (tgtTabs.length > 0) {
-        setFormData(prev => ({ ...prev, target_table: tgtTabs[0] }));
+      if (autoSelectTable && tgtTabs.includes(autoSelectTable)) {
+        setFormData(prev => ({ ...prev, target_table: autoSelectTable }));
+      } else if (tgtTabs.length > 0) {
+        setFormData(prev => ({ ...prev, target_table: prev.target_table || tgtTabs[0] }));
       } else {
         setFormData(prev => ({ ...prev, target_table: '' }));
       }
@@ -446,6 +450,74 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     }));
   };
 
+  const handleAutogenerateNameDesc = () => {
+    const srcTable = formData.source_table || 'Source Table';
+    const tgtTable = formData.target_table || 'Target Table';
+    const srcConn = connections.find(c => c.id === parseInt(formData.source_conn_id));
+    const tgtConn = connections.find(c => c.id === parseInt(formData.target_conn_id));
+
+    // Clean up names (remove schemas or extensions)
+    const cleanSrc = srcTable.split('.').pop()?.replace(/\.(csv|json|xlsx|xls)$/i, '') || srcTable;
+    const cleanTgt = tgtTable.split('.').pop()?.replace(/\.(csv|json|xlsx|xls)$/i, '') || tgtTable;
+
+    // Format table names to Title Case or nicely spaced
+    const formatName = (str: string) => {
+      return str
+        .replace(/[_-]+/g, ' ')
+        .replace(/\b\w/g, c => c.toUpperCase())
+        .trim();
+    };
+
+    const nameSrc = formatName(cleanSrc);
+    const nameTgt = formatName(cleanTgt);
+
+    const generatedName = `${nameSrc} to ${nameTgt} Reconciliation`;
+    const generatedDesc = `Automated data reconciliation pipeline verifying and checking column assertions between ${srcConn?.name || 'Source'} (${srcTable}) and ${tgtConn?.name || 'Target'} (${tgtTable}).`;
+
+    setFormData(prev => ({
+      ...prev,
+      name: generatedName,
+      description: generatedDesc
+    }));
+  };
+
+  const handleAutogenerateField = (field: 'name' | 'description') => {
+    const srcConn = connections.find(c => c.id === parseInt(formData.source_conn_id));
+    const tgtConn = connections.find(c => c.id === parseInt(formData.target_conn_id));
+
+    if (!srcConn || !tgtConn) {
+      setError("Please select both Source and Target connections first to generate name or description.");
+      return;
+    }
+
+    setError("");
+
+    const srcTable = formData.source_table || '';
+    const tgtTable = formData.target_table || '';
+
+    // Clean up names (remove schemas or extensions)
+    const cleanSrc = srcTable ? (srcTable.split('.').pop()?.replace(/\.(csv|json|xlsx|xls)$/i, '') || srcTable) : '';
+    const cleanTgt = tgtTable ? (tgtTable.split('.').pop()?.replace(/\.(csv|json|xlsx|xls)$/i, '') || tgtTable) : '';
+
+    const formatName = (str: string) => {
+      return str
+        .replace(/[_-]+/g, ' ')
+        .replace(/\b\w/g, c => c.toUpperCase())
+        .trim();
+    };
+
+    const nameSrc = cleanSrc ? formatName(cleanSrc) : formatName(srcConn.name);
+    const nameTgt = cleanTgt ? formatName(cleanTgt) : formatName(tgtConn.name);
+
+    if (field === 'name') {
+      const generatedName = `${nameSrc} to ${nameTgt} Reconciliation`;
+      setFormData(prev => ({ ...prev, name: generatedName }));
+    } else {
+      const generatedDesc = `Automated data reconciliation pipeline verifying and checking column assertions between ${srcConn.name}${srcTable ? ` (${srcTable})` : ''} and ${tgtConn.name}${tgtTable ? ` (${tgtTable})` : ''}.`;
+      setFormData(prev => ({ ...prev, description: generatedDesc }));
+    }
+  };
+
   const loadData = async () => {
     try {
       const tenantId = currentUser?.tenant_id ?? 1;
@@ -461,6 +533,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   };
 
   useEffect(() => { loadData(); }, []);
+
+  useEffect(() => {
+    if (error) {
+      const timer = setTimeout(() => setError(''), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [error]);
 
   useEffect(() => {
     if (mode !== 'list') return;
@@ -483,7 +562,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setFormData({ ...formData, [name]: value });
+    if (name === 'source_conn_id') {
+      setSelectedSourceSchema('');
+      setSourceSchemas([]);
+      setSourceTables([]);
+    }
+    if (name === 'target_conn_id') {
+      setSelectedTargetSchema('');
+      setTargetSchemas([]);
+      setTargetTables([]);
+    }
   };
 
   const handleNext = () => {
@@ -876,23 +966,41 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                     {paginatedPipelines.map((pipe) => {
                       const pipeJobs = jobs.filter(j => j.pipeline_id === pipe.id);
                       const lastJob = pipeJobs[0];
-                      const isPipeRunning = runningPipelineId === pipe.id || (lastJob && lastJob.status === 'pending');
+                      const isPipeRunning = runningPipelineId === pipe.id || (lastJob && (lastJob.status === 'pending' || lastJob.status === 'running'));
                       return (
                         <div key={pipe.id} className={`${cardCls} p-5 flex flex-col justify-between min-h-[240px]`}>
                           <div>
                             <div className="flex items-start justify-between gap-2 mb-2">
                               <h4 className="text-sm font-semibold text-slate-800 truncate" title={pipe.name}>{pipe.name}</h4>
                               <div className="flex items-center gap-1 shrink-0">
-                                <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${isPipeRunning
-                                    ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                {(() => {
+                                  const hasAnomalies = lastJob && Array.isArray(lastJob.results) && lastJob.results.some((r: any) => r.is_anomaly);
+                                  const badgeCls = isPipeRunning
+                                    ? 'bg-blue-50 text-blue-705 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse'
                                     : lastJob?.status === 'passed'
-                                      ? 'bg-green-50 text-green-700 border-green-200'
+                                      ? 'bg-emerald-50 text-emerald-705 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/50'
                                       : lastJob?.status === 'failed'
-                                        ? 'bg-red-50 text-red-700 border-red-200'
-                                        : 'bg-slate-50 text-slate-500 border-slate-200'
-                                  }`}>
-                                  {isPipeRunning ? 'Running' : lastJob ? lastJob.status : 'Idle'}
-                                </span>
+                                        ? hasAnomalies
+                                          ? 'bg-amber-50 text-amber-705 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
+                                          : 'bg-red-50 text-red-705 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
+                                        : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
+
+                                  const displayStatus = isPipeRunning
+                                    ? 'Running'
+                                    : lastJob
+                                      ? lastJob.status === 'passed'
+                                        ? 'Passed'
+                                        : hasAnomalies
+                                          ? 'Mismatch'
+                                          : 'Failed'
+                                      : 'Idle';
+
+                                  return (
+                                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeCls}`}>
+                                      {displayStatus}
+                                    </span>
+                                  );
+                                })()}
                               </div>
                             </div>
                             <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed mb-3">
@@ -917,7 +1025,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                 <span className="text-slate-700 font-mono truncate block" title={pipe.source_table}>{pipe.source_table}</span>
                               </div>
                               <div>
-                                <span className="block text-xs text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Target</span>
+                                <span className="block text-xs text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Destination</span>
                                 <span className="text-slate-700 font-mono truncate block" title={pipe.target_table}>{pipe.target_table}</span>
                               </div>
                             </div>
@@ -994,7 +1102,6 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                 <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
                               </div>
                             </th>
-                            <th className="px-4 py-3">Column Mappings</th>
                             <th className="px-4 py-3">
                               <div className="flex items-center gap-1.5 cursor-pointer">
                                 <span>Source Table</span>
@@ -1003,7 +1110,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                             </th>
                             <th className="px-4 py-3">
                               <div className="flex items-center gap-1.5 cursor-pointer">
-                                <span>Target Table</span>
+                                <span>Destination Table</span>
                                 <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
                               </div>
                             </th>
@@ -1026,8 +1133,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                           {paginatedPipelines.map((pipe) => {
                             const pipeJobs = jobs.filter(j => j.pipeline_id === pipe.id);
                             const lastJob = pipeJobs[0];
-                            const isPipeRunning = runningPipelineId === pipe.id || (lastJob && lastJob.status === 'pending');
-                            const mappingsCount = (pipe.key_columns?.length || 0) + (pipe.compare_columns?.length || 0);
+                            const isPipeRunning = runningPipelineId === pipe.id || (lastJob && (lastJob.status === 'pending' || lastJob.status === 'running'));
 
                             return (
                               <tr key={pipe.id} className="border-b border-slate-100 hover:bg-slate-50/50 transition-colors">
@@ -1035,17 +1141,6 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                 <td className="px-4 py-3.5">
                                   <div className="font-semibold text-slate-800 text-sm leading-snug">{pipe.name}</div>
                                   <div className="text-[10px] text-slate-400 mt-0.5 truncate max-w-xs font-medium">{pipe.description || '—'}</div>
-                                </td>
-
-                                {/* Column Mappings progress bar */}
-                                <td className="px-4 py-3.5">
-                                  <div className="flex items-center gap-1 text-[10px] font-bold text-slate-500 mb-1">
-                                    <Database size={10} className="text-slate-400 shrink-0" />
-                                    <span>{mappingsCount}/{mappingsCount}</span>
-                                  </div>
-                                  <div className="w-20 bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                                    <div className="bg-blue-600 h-1.5 rounded-full" style={{ width: '100%' }} />
-                                  </div>
                                 </td>
 
                                 {/* Source Table */}
@@ -1066,24 +1161,43 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
 
                                 {/* Status Badge */}
                                 <td className="px-4 py-3.5">
-                                  {isPipeRunning ? (
-                                    <span className="bg-blue-50 text-blue-700 border border-blue-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit animate-pulse">
-                                      <Loader2 size={10} className="animate-spin text-blue-500 shrink-0" /> Running
-                                    </span>
-                                  ) : lastJob?.status === 'passed' ? (
-                                    <span className="bg-green-50 text-green-700 border border-green-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
-                                      <Check size={9} className="text-green-500 shrink-0" /> Passed
-                                    </span>
-                                  ) : lastJob?.status === 'failed' ? (
-                                    <span className="bg-red-50 text-red-700 border border-red-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
-                                      <AlertTriangle size={10} className="text-red-500 shrink-0" /> Failed
-                                    </span>
-                                  ) : (
-                                    <span className="bg-slate-50 text-slate-500 border border-slate-200 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 w-fit">
-                                      Idle
-                                    </span>
-                                  )}
-                                </td>
+                                   {(() => {
+                                     const hasAnomalies = lastJob && Array.isArray(lastJob.results) && lastJob.results.some((r: any) => r.is_anomaly);
+                                     if (isPipeRunning) {
+                                       return (
+                                         <span className="bg-blue-50 text-blue-700 border border-blue-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit animate-pulse">
+                                           <Loader2 size={10} className="animate-spin text-blue-500 shrink-0" /> Running
+                                         </span>
+                                       );
+                                     }
+                                     if (lastJob?.status === 'passed') {
+                                       return (
+                                         <span className="bg-green-50 text-green-705 border border-green-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                                           <Check size={9} className="text-green-500 shrink-0" /> Passed
+                                         </span>
+                                       );
+                                     }
+                                     if (lastJob?.status === 'failed') {
+                                       if (hasAnomalies) {
+                                         return (
+                                           <span className="bg-amber-50 text-amber-705 border border-amber-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                                             <AlertTriangle size={10} className="text-amber-500 shrink-0" /> Mismatch
+                                           </span>
+                                         );
+                                       }
+                                       return (
+                                         <span className="bg-red-50 text-red-705 border border-red-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                                           <AlertTriangle size={10} className="text-red-500 shrink-0" /> Failed
+                                         </span>
+                                       );
+                                     }
+                                     return (
+                                       <span className="bg-slate-50 text-slate-500 border border-slate-200 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 w-fit">
+                                         Idle
+                                       </span>
+                                     );
+                                   })()}
+                                 </td>
 
                                 {/* Schedule Type */}
                                 <td className="px-4 py-3.5">
@@ -1215,8 +1329,26 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
         </div>
       )}
 
-      {error && mode !== 'list' && (
-        <div className="max-w-4xl mx-auto p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-medium mb-4">{error}</div>
+      {error && mode !== 'list' && createPortal(
+        <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
+          <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-100 dark:border-red-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+            <div className="h-8 w-8 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/40 flex items-center justify-center shrink-0">
+              <AlertTriangle size={16} className="text-red-600 dark:text-red-400" />
+            </div>
+            <div className="flex-1 min-w-0 pt-0.5">
+              <span className="block font-bold text-slate-850 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Wizard Alert</span>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{error}</p>
+            </div>
+            <button 
+              onClick={() => setError('')} 
+              className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-805 transition-all active:scale-90"
+              title="Dismiss"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>,
+        document.body
       )}
 
       {/* ── CREATE / EDIT WIZARD ── */}
@@ -1272,16 +1404,48 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <div className="md:col-span-2">
-                      <label className={labelCls}>Pipeline Name *</label>
-                      <input type="text" name="name" value={formData.name} onChange={handleChange}
-                        placeholder="e.g. Sales Bronze-Gold Reconciliation"
-                        className={inputCls} required />
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className={labelCls + " !mb-0"}>Pipeline Name *</label>
+                        {formData.source_conn_id && formData.target_conn_id && formData.source_table && formData.target_table && (
+                          <button
+                            type="button"
+                            onClick={handleAutogenerateNameDesc}
+                            className="text-xs text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-1"
+                            title="Autogenerate both fields simultaneously"
+                          >
+                            ✨ Sync Name & Desc
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex gap-2">
+                        <input type="text" name="name" value={formData.name} onChange={handleChange}
+                          placeholder="e.g. Sales Reconciliation"
+                          className={inputCls + " flex-1"} required />
+                        <button
+                          type="button"
+                          onClick={() => handleAutogenerateField('name')}
+                          className="px-3.5 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 rounded-lg border border-slate-200 dark:border-slate-700 transition-all shrink-0 flex items-center gap-1 shadow-sm active:scale-95 duration-75"
+                          title="Generate name dynamically"
+                        >
+                          ✨ Generate
+                        </button>
+                      </div>
                     </div>
                     <div className="md:col-span-2">
                       <label className={labelCls}>Description</label>
-                      <textarea name="description" value={formData.description} onChange={handleChange}
-                        placeholder="Describe pipeline verification context..."
-                        rows={2} className={inputCls + " resize-none"} />
+                      <div className="flex gap-2 items-start">
+                        <textarea name="description" value={formData.description} onChange={handleChange}
+                          placeholder="Describe pipeline verification context..."
+                          rows={2} className={inputCls + " flex-1 resize-none"} />
+                        <button
+                          type="button"
+                          onClick={() => handleAutogenerateField('description')}
+                          className="px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 rounded-lg border border-slate-200 dark:border-slate-700 transition-all shrink-0 flex items-center gap-1 shadow-sm active:scale-95 duration-75 self-stretch justify-center"
+                          title="Generate description dynamically"
+                        >
+                          ✨ Generate
+                        </button>
+                      </div>
                     </div>
                     <div className="md:col-span-2">
                       <label className={labelCls + " flex items-center gap-1.5"}>
@@ -1309,7 +1473,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                       </select>
                     </div>
                     <div>
-                      <label className={labelCls}>Target Connection *</label>
+                      <label className={labelCls}>Destination Connection *</label>
                       <select name="target_conn_id" value={formData.target_conn_id} onChange={handleChange}
                         className={selectCls} required>
                         <option value="">Select Connection</option>
@@ -1388,83 +1552,169 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
               )}
 
               {/* ── STEP 2 ── */}
-              {step === 2 && (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-xs text-slate-600 font-medium">
-                      {loadingSchemas ? (
-                        <><Loader2 size={13} className="animate-spin text-blue-500" /> Loading schemas and tables...</>
-                      ) : (
-                        <><Check size={13} className="text-green-500" /> Tables loaded from active connections</>
+              {step === 2 && (() => {
+                const srcConn = connections.find(c => c.id === parseInt(formData.source_conn_id));
+                const tgtConn = connections.find(c => c.id === parseInt(formData.target_conn_id));
+                const isSrcFile = srcConn?.db_type?.toLowerCase() === 'file';
+                const isTgtFile = tgtConn?.db_type?.toLowerCase() === 'file';
+
+                return (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-xs text-slate-600 font-medium">
+                        {loadingSchemas ? (
+                          <><Loader2 size={13} className="animate-spin text-blue-500" /> Loading schemas and tables...</>
+                        ) : (
+                          <><Check size={13} className="text-green-500" /> Tables loaded from active connections</>
+                        )}
+                      </div>
+                      <button type="button" onClick={() => setManualTableInput(!manualTableInput)}
+                        className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline transition-colors">
+                        {manualTableInput ? "Use connection dropdown" : "Enter table name manually"}
+                      </button>
+                    </div>
+
+                    {/* Source */}
+                    <div className={cardCls + " p-5 space-y-4"}>
+                      <div className="flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full bg-blue-500 shrink-0" />
+                        <h3 className="text-sm font-semibold text-slate-700">Source Data Endpoint</h3>
+                      </div>
+                      {!manualTableInput && sourceSchemas.length > 0 && (
+                        <div>
+                          <label className={labelCls}>Source Database Schema *</label>
+                          <select value={selectedSourceSchema}
+                            onChange={(e) => { const val = e.target.value; setSelectedSourceSchema(val); loadSourceTablesForSchema(val); }}
+                            className={selectCls} required>
+                            {sourceSchemas.map(s => <option key={s} value={s}>{s}</option>)}
+                          </select>
+                        </div>
+                      )}
+                      <div>
+                        <label className={labelCls}>Source Table Name *</label>
+                        {manualTableInput || sourceTables.length === 0 ? (
+                          <input type="text" name="source_table" value={formData.source_table} onChange={handleChange}
+                            placeholder="e.g. BRONZE_SALES" className={inputCls + " font-mono"} required />
+                        ) : (
+                          <select name="source_table" value={formData.source_table} onChange={handleChange} className={selectCls} required>
+                            <option value="">Select Source Table</option>
+                            {sourceTables.map(t => <option key={t} value={t}>{t}</option>)}
+                          </select>
+                        )}
+                      </div>
+
+                      {/* File Inline Upload for Source */}
+                      {isSrcFile && !manualTableInput && (
+                        <div className="mt-2.5 p-3 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">Upload New Dataset</span>
+                            <span className="text-[10px] text-slate-400 block mt-0.5">Upload a CSV, JSON, or Excel file directly to this storage connection</span>
+                          </div>
+                          <label className="shrink-0 bg-white dark:bg-slate-800 hover:bg-slate-50 border border-slate-200 text-slate-700 dark:text-slate-350 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer shadow-sm flex items-center gap-1.5 transition-all">
+                            <Plus size={12} /> Upload File
+                            <input
+                              type="file"
+                              accept=".csv,.json,.xlsx,.xls"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                try {
+                                  setLoadingSchemas(true);
+                                  await apiService.uploadFileToConnection(srcConn.id, file);
+                                  await loadSourceTablesForSchema(selectedSourceSchema, file.name);
+                                } catch (err: any) {
+                                  setError(err.message || "Failed to upload file.");
+                                } finally {
+                                  setLoadingSchemas(false);
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
                       )}
                     </div>
-                    <button type="button" onClick={() => setManualTableInput(!manualTableInput)}
-                      className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline transition-colors">
-                      {manualTableInput ? "Use connection dropdown" : "Enter table name manually"}
-                    </button>
-                  </div>
 
-                  {/* Source */}
-                  <div className={cardCls + " p-5 space-y-4"}>
-                    <div className="flex items-center gap-2">
-                      <span className="h-2 w-2 rounded-full bg-blue-500 shrink-0" />
-                      <h3 className="text-sm font-semibold text-slate-700">Source Data Endpoint</h3>
-                    </div>
-                    {!manualTableInput && sourceSchemas.length > 0 && (
+                    {/* Target */}
+                    <div className={cardCls + " p-5 space-y-4"}>
+                      <div className="flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full bg-green-500 shrink-0" />
+                        <h3 className="text-sm font-semibold text-slate-700">Destination Data Endpoint</h3>
+                      </div>
+                      {!manualTableInput && targetSchemas.length > 0 && (
+                        <div>
+                          <label className={labelCls}>Destination Database Schema *</label>
+                          <select value={selectedTargetSchema}
+                            onChange={(e) => { const val = e.target.value; setSelectedTargetSchema(val); loadTargetTablesForSchema(val); }}
+                            className={selectCls} required>
+                            {targetSchemas.map(s => <option key={s} value={s}>{s}</option>)}
+                          </select>
+                        </div>
+                      )}
                       <div>
-                        <label className={labelCls}>Source Database Schema *</label>
-                        <select value={selectedSourceSchema}
-                          onChange={(e) => { const val = e.target.value; setSelectedSourceSchema(val); loadSourceTablesForSchema(val); }}
-                          className={selectCls} required>
-                          {sourceSchemas.map(s => <option key={s} value={s}>{s}</option>)}
-                        </select>
+                        <label className={labelCls}>Destination Table Name *</label>
+                        {manualTableInput || targetTables.length === 0 ? (
+                          <input type="text" name="target_table" value={formData.target_table} onChange={handleChange}
+                            placeholder="e.g. GOLD_SALES_AGG" className={inputCls + " font-mono"} required />
+                        ) : (
+                          <select name="target_table" value={formData.target_table} onChange={handleChange} className={selectCls} required>
+                            <option value="">Select Destination Table</option>
+                            {targetTables.map(t => <option key={t} value={t}>{t}</option>)}
+                          </select>
+                        )}
+                      </div>
+
+                      {/* File Inline Upload for Target */}
+                      {isTgtFile && !manualTableInput && (
+                        <div className="mt-2.5 p-3 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">Upload New Dataset</span>
+                            <span className="text-[10px] text-slate-400 block mt-0.5">Upload a CSV, JSON, or Excel file directly to this storage connection</span>
+                          </div>
+                          <label className="shrink-0 bg-white dark:bg-slate-800 hover:bg-slate-50 border border-slate-200 text-slate-700 dark:text-slate-350 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer shadow-sm flex items-center gap-1.5 transition-all">
+                            <Plus size={12} /> Upload File
+                            <input
+                              type="file"
+                              accept=".csv,.json,.xlsx,.xls"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                try {
+                                  setLoadingSchemas(true);
+                                  await apiService.uploadFileToConnection(tgtConn.id, file);
+                                  await loadTargetTablesForSchema(selectedTargetSchema, file.name);
+                                } catch (err: any) {
+                                  setError(err.message || "Failed to upload file.");
+                                } finally {
+                                  setLoadingSchemas(false);
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Autogenerate Name & Description Tips / Actions Block */}
+                    {formData.source_table && formData.target_table && (
+                      <div className="bg-blue-50/60 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">✨ Dynamic Pipeline Discovery</span>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">Generate a smart Title and Description using selected sources automatically!</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleAutogenerateNameDesc}
+                          className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm"
+                        >
+                          Autogenerate Info
+                        </button>
                       </div>
                     )}
-                    <div>
-                      <label className={labelCls}>Source Table Name *</label>
-                      {manualTableInput || sourceTables.length === 0 ? (
-                        <input type="text" name="source_table" value={formData.source_table} onChange={handleChange}
-                          placeholder="e.g. BRONZE_SALES" className={inputCls + " font-mono"} required />
-                      ) : (
-                        <select name="source_table" value={formData.source_table} onChange={handleChange} className={selectCls} required>
-                          <option value="">Select Source Table</option>
-                          {sourceTables.map(t => <option key={t} value={t}>{t}</option>)}
-                        </select>
-                      )}
-                    </div>
                   </div>
-
-                  {/* Target */}
-                  <div className={cardCls + " p-5 space-y-4"}>
-                    <div className="flex items-center gap-2">
-                      <span className="h-2 w-2 rounded-full bg-green-500 shrink-0" />
-                      <h3 className="text-sm font-semibold text-slate-700">Target Data Endpoint</h3>
-                    </div>
-                    {!manualTableInput && targetSchemas.length > 0 && (
-                      <div>
-                        <label className={labelCls}>Target Database Schema *</label>
-                        <select value={selectedTargetSchema}
-                          onChange={(e) => { const val = e.target.value; setSelectedTargetSchema(val); loadTargetTablesForSchema(val); }}
-                          className={selectCls} required>
-                          {targetSchemas.map(s => <option key={s} value={s}>{s}</option>)}
-                        </select>
-                      </div>
-                    )}
-                    <div>
-                      <label className={labelCls}>Target Table Name *</label>
-                      {manualTableInput || targetTables.length === 0 ? (
-                        <input type="text" name="target_table" value={formData.target_table} onChange={handleChange}
-                          placeholder="e.g. GOLD_SALES_AGG" className={inputCls + " font-mono"} required />
-                      ) : (
-                        <select name="target_table" value={formData.target_table} onChange={handleChange} className={selectCls} required>
-                          <option value="">Select Target Table</option>
-                          {targetTables.map(t => <option key={t} value={t}>{t}</option>)}
-                        </select>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* ── STEP 3 ── */}
               {step === 3 && (
@@ -1509,7 +1759,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                         <table className="w-full text-left">
                           <thead className="bg-slate-50 border-b border-slate-200">
                             <tr>
-                              {['Match Type', 'Source Column', 'Role', 'Target Column', ''].map(h => (
+                              {['Match Type', 'Source Column', 'Role', 'Destination Column', ''].map(h => (
                                 <th key={h} className="px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">{h}</th>
                               ))}
                             </tr>
@@ -1603,7 +1853,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                             </div>
                           </div>
                           <div className="space-y-2">
-                            <span className="text-xs text-slate-400 font-semibold block">Target: {formData.target_table}</span>
+                            <span className="text-xs text-slate-400 font-semibold block">Destination: {formData.target_table}</span>
                             <div className="flex flex-wrap gap-1.5">
                               {(targetColumns || []).map(col => {
                                 const isKey = (mappings || []).some(m => m && m.target === col && m.isKey);
@@ -1947,7 +2197,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
               <div className="overflow-y-auto flex-1 p-5">
                 {historyTab === 'runs' ? (
                   <>
-                    <table className="w-full text-left">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left">
                       <thead className="bg-slate-50 border-b border-slate-200">
                         <tr>
                           {['Run ID', 'Status', 'Started', 'Duration', 'AI Analysis'].map(h => (
@@ -1964,10 +2215,22 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                             <tr key={job.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
                               <td className="px-3 py-3 font-mono text-xs text-slate-500">#{job.id}</td>
                               <td className="px-3 py-3">
-                                <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${job.status === 'passed' ? 'bg-green-50 text-green-700 border-green-200'
-                                    : job.status === 'failed' ? 'bg-red-50 text-red-700 border-red-200'
-                                      : 'bg-slate-50 text-slate-500 border-slate-200'
-                                  }`}>{job.status}</span>
+                                {(() => {
+                                  const isPassed = job.status === 'passed';
+                                  const hasAnomalies = job.status === 'failed' && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly);
+                                  const labelCls = isPassed
+                                    ? 'bg-green-50 text-green-705 border-green-200 dark:bg-green-950/20 dark:text-green-400 dark:border-green-900/50'
+                                    : job.status === 'failed'
+                                      ? hasAnomalies
+                                        ? 'bg-amber-50 text-amber-750 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
+                                        : 'bg-red-50 text-red-750 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
+                                      : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
+                                  return (
+                                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border capitalize ${labelCls}`}>
+                                      {isPassed ? 'Passed' : hasAnomalies ? 'Mismatch' : job.status}
+                                    </span>
+                                  );
+                                })()}
                               </td>
                               <td className="px-3 py-3 text-slate-500 font-mono text-xs">
                                 {new Date(job.started_at).toLocaleString()}
@@ -1988,6 +2251,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                         })}
                       </tbody>
                     </table>
+                    </div>
                     {histJobs.length === 0 && (
                       <div className="py-10 text-center text-slate-400 text-sm italic">No runs recorded yet.</div>
                     )}

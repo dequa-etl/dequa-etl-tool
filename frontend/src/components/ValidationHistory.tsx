@@ -2,8 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Search, ArrowLeft, ArrowRight, LayoutGrid, List,
   Download, RefreshCw, AlertTriangle, ArrowUpRight, Eye, ArrowUpDown,
-  Check, ChevronDown, ChevronLeft, ChevronRight
+  Check, ChevronDown, ChevronLeft, ChevronRight, X
 } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { apiService } from '../services/api';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
 
@@ -37,6 +38,13 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (error) {
+      const timer = setTimeout(() => setError(null), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [error]);
 
   // Dynamic Filters State
   const [searchTerm, setSearchTerm] = useState('');
@@ -298,19 +306,32 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
       </div>
 
       {/* ── Error Banner ── */}
-      {error && (
-        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center justify-between gap-3 animate-fade-in">
-          <div className="flex items-center gap-2">
-            <AlertTriangle size={14} className="shrink-0 text-red-500" />
-            <span>{error}</span>
+      {error && createPortal(
+        <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
+          <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-100 dark:border-red-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+            <div className="h-8 w-8 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/40 flex items-center justify-center shrink-0">
+              <AlertTriangle size={16} className="text-red-600 dark:text-red-400" />
+            </div>
+            <div className="flex-1 min-w-0 pt-0.5">
+              <span className="block font-bold text-slate-850 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Operational Error</span>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold mb-2">{error}</p>
+              <button
+                onClick={() => { loadData(); setError(null); }}
+                className="text-blue-600 dark:text-blue-400 hover:underline text-[10px] font-bold uppercase tracking-wider block"
+              >
+                🔄 Retry Connection
+              </button>
+            </div>
+            <button 
+              onClick={() => setError(null)} 
+              className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-805 transition-all active:scale-90"
+              title="Dismiss"
+            >
+              <X size={14} />
+            </button>
           </div>
-          <button
-            onClick={loadData}
-            className="text-blue-600 hover:text-blue-700 underline text-[10px] font-bold uppercase tracking-widest whitespace-nowrap"
-          >
-            Retry
-          </button>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ── 3. Job List Viewport ── */}
@@ -364,6 +385,10 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
               const pipeName = getPipelineName(job.pipeline_id);
               const anomalyCount = job.results?.filter(r => r.is_anomaly).length || 0;
               const isPassed = job.status === 'passed';
+              const hasAnomalies = job.status === 'failed' && anomalyCount > 0;
+              const statusColor = isPassed ? 'emerald' : hasAnomalies ? 'amber' : 'red';
+              const statusLabel = isPassed ? 'Passed' : hasAnomalies ? 'Mismatch' : 'Failed';
+              
               return (
                 <div
                   key={job.id}
@@ -371,13 +396,13 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                   className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md cursor-pointer transition-all duration-200 relative overflow-hidden group hover:border-blue-200 dark:hover:border-blue-800"
                 >
                   {/* Status accent bar */}
-                  <div className={`absolute top-0 bottom-0 left-0 w-1 ${isPassed ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                  <div className={`absolute top-0 bottom-0 left-0 w-1 bg-${statusColor}-500`} />
 
                   <div className="p-5 pl-5">
                     <div className="flex items-start justify-between gap-4">
                       <div className="space-y-1.5 min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className={`h-2 w-2 rounded-full shrink-0 ${isPassed ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                          <span className={`h-2 w-2 rounded-full shrink-0 bg-${statusColor}-500`} />
                           <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{pipeName}</h4>
                         </div>
                         <p className="text-[10px] text-slate-400 font-mono uppercase tracking-wide">
@@ -388,7 +413,7 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                             {job.results?.length || 0} assertions
                           </span>
                           {anomalyCount > 0 && (
-                            <span className="text-[10px] font-semibold text-red-600 bg-red-50 dark:bg-red-950/20 px-2 py-0.5 rounded border border-red-200 dark:border-red-900/50">
+                            <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 dark:bg-amber-950/20 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-900/50">
                               {anomalyCount} anomalies
                             </span>
                           )}
@@ -396,8 +421,8 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        <span className={`text-[10px] font-bold uppercase tracking-wide ${isPassed ? 'text-emerald-600' : 'text-red-600'}`}>
-                          {job.status}
+                        <span className={`text-[10px] font-bold uppercase tracking-wide text-${statusColor}-605`}>
+                          {statusLabel}
                         </span>
                         <ArrowUpRight
                           size={13}
@@ -551,13 +576,24 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                         {pipeName}
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${isPassed
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-red-50 text-red-750 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
-                          }`}>
-                          {isPassed ? <Check size={9} className="text-emerald-500 shrink-0 mr-0.5" /> : null}
-                          {job.status}
-                        </span>
+                        {(() => {
+                          const hasAnomalies = job.status === 'failed' && anomalyCount > 0;
+                          return (
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${isPassed
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : hasAnomalies
+                                  ? 'bg-amber-50 text-amber-705 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
+                                  : 'bg-red-50 text-red-705 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
+                              }`}>
+                              {isPassed ? (
+                                <Check size={9} className="text-emerald-500 shrink-0 mr-0.5" />
+                              ) : (
+                                <AlertTriangle size={9} className={`${hasAnomalies ? 'text-amber-500' : 'text-red-500'} shrink-0 mr-0.5`} />
+                              )}
+                              {isPassed ? 'Passed' : hasAnomalies ? 'Mismatch' : 'Failed'}
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="px-5 py-3.5 text-xs font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
                         {job.results?.length || 0} asserts

@@ -196,7 +196,16 @@ def get_sqlalchemy_url(db_type: str, details: dict, local_port: int = None) -> s
     elif db_type_lower == "bigquery":
         return f"bigquery://{details_copy.get('database')}"
     elif db_type_lower == "databricks":
-        return f"databricks://{details_copy.get('host')}:{details_copy.get('port', 443)}/{details_copy.get('database')}"
+        access_token = details_copy.get('password', '')
+        host = details_copy.get('host', '')
+        port = details_copy.get('port', 443)
+        database = details_copy.get('database', '')
+        http_path = details_copy.get('http_path', '')
+
+        url = f"databricks+connector://token:{access_token}@{host}:{port}/{database}"
+        if http_path:
+            url += f"?http_path={http_path}"
+        return url
     elif db_type_lower == "sqlite":
         db_file = details_copy.get('database', 'etl_saas.db')
         return f"sqlite:///{db_file}"
@@ -205,10 +214,83 @@ def get_sqlalchemy_url(db_type: str, details: dict, local_port: int = None) -> s
         return f"sqlite:///{db_file}"
     return None
 
+# ---------------------------------------------------------------------------
+# Databricks-native helpers (use SHOW SQL, not SQLAlchemy reflection)
+# ---------------------------------------------------------------------------
+
+def _databricks_connect(details: dict):
+    try:
+        from databricks import sql as dbsql
+    except ImportError:
+        raise ImportError("databricks-sql-connector is not installed. Run: pip install databricks-sql-connector")
+    return dbsql.connect(
+        server_hostname=details.get('host', ''),
+        http_path=details.get('http_path', ''),
+        access_token=details.get('password', ''),
+    )
+
+
+def _databricks_fetch_schemas(details: dict) -> list:
+    catalog = details.get('database', '').strip()
+    with _databricks_connect(details) as conn:
+        with conn.cursor() as cur:
+            sql_cmd = f"SHOW SCHEMAS IN `{catalog}`" if catalog else "SHOW SCHEMAS"
+            cur.execute(sql_cmd)
+            # SHOW SCHEMAS returns one column: databaseName / namespace
+            return [row[0] for row in cur.fetchall()]
+
+
+def _databricks_fetch_tables(details: dict, schema: str) -> list:
+    catalog = details.get('database', '').strip()
+    with _databricks_connect(details) as conn:
+        with conn.cursor() as cur:
+            if catalog and schema:
+                cur.execute(f"SHOW TABLES IN `{catalog}`.`{schema}`")
+            elif schema:
+                cur.execute(f"SHOW TABLES IN `{schema}`")
+            else:
+                cur.execute("SHOW TABLES")
+            # SHOW TABLES returns: (namespace, tableName, isTemporary)
+            return [row[1] for row in cur.fetchall()]
+
+
+def _databricks_fetch_columns(details: dict, table_name: str) -> list:
+    # table_name may be schema.table or catalog.schema.table
+    with _databricks_connect(details) as conn:
+        with conn.cursor() as cur:
+            # Quote each part to handle names with special chars
+            parts = [f"`{p}`" for p in table_name.split(".")]
+            qualified = ".".join(parts)
+            cur.execute(f"DESCRIBE {qualified}")
+            rows = cur.fetchall()
+            # DESCRIBE returns (col_name, data_type, comment)
+            # Rows after '# Partition Information' or blank col_name are metadata — skip them
+            columns = []
+            for row in rows:
+                col_name = row[0] if row[0] else ""
+                if col_name.startswith("#") or col_name == "":
+                    break
+                columns.append(col_name)
+            return columns
+
+
+# ---------------------------------------------------------------------------
+# Public fetch functions
+# ---------------------------------------------------------------------------
+
 def fetch_schemas(db_type: str, details: dict):
     cached = get_cached_item("schemas", db_type, details)
     if cached is not None:
         return cached
+
+    if db_type.lower() == "databricks":
+        try:
+            res = _databricks_fetch_schemas(details)
+            set_cached_item("schemas", db_type, details, res)
+            return res
+        except Exception as e:
+            print(f"[Databricks] Failed to fetch schemas: {e}")
+            return []
 
     with ssh_tunnel_context(db_type, details) as local_port:
         url = get_sqlalchemy_url(db_type, details, local_port)
@@ -222,9 +304,48 @@ def fetch_schemas(db_type: str, details: dict):
             return res
         except Exception as e:
             print(f"Failed to fetch schemas: {e}")
-            return ["public"]
+            return []
 
 def fetch_tables(db_type: str, details: dict, schema: str = None):
+    db_type_lower = db_type.lower()
+    
+    if db_type_lower == "file":
+        folder = details.get("folder_path", "test_files")
+        try:
+            os.makedirs(folder, exist_ok=True)
+            # Create sample files if empty so it works immediately
+            if not os.listdir(folder):
+                import pandas as pd
+                df_sample = pd.DataFrame([
+                    {"id": 1, "name": "Admin User", "email": "admin@aegis.com", "role": "tenant_admin", "status": "ACTIVE"},
+                    {"id": 2, "name": "Data Engineer", "email": "engineer@aegis.com", "role": "data_engineer", "status": "ACTIVE"},
+                    {"id": 3, "name": "Super Admin", "email": "super@aegis.com", "role": "superadmin", "status": "ACTIVE"},
+                    {"id": 4, "name": "Test User", "email": "test@aegis.com", "role": "viewer", "status": "ACTIVE"},
+                ])
+                df_sample.to_csv(os.path.join(folder, "customers.csv"), index=False)
+                df_sample.to_json(os.path.join(folder, "orders.json"), orient="records", indent=2)
+            
+            return [f for f in os.listdir(folder) if f.endswith(('.csv', '.json', '.xlsx', '.xls'))]
+        except Exception as e:
+            print(f"Failed to fetch tables for file connection: {e}")
+            return ["customers.csv", "orders.json"]
+            
+    if db_type_lower == "api":
+        # Predefined endpoints for test runs
+        return ["users", "posts", "todos", "comments"]
+
+    if db_type_lower == "databricks":
+        cached = get_cached_item("tables", db_type, details, schema)
+        if cached is not None:
+            return cached
+        try:
+            res = _databricks_fetch_tables(details, schema or "")
+            set_cached_item("tables", db_type, details, res, schema)
+            return res
+        except Exception as e:
+            print(f"[Databricks] Failed to fetch tables for schema '{schema}': {e}")
+            return []
+
     cached = get_cached_item("tables", db_type, details, schema)
     if cached is not None:
         return cached
@@ -244,6 +365,54 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
             return []
 
 def fetch_columns(db_type: str, details: dict, table_name: str):
+    db_type_lower = db_type.lower()
+    
+    if db_type_lower == "file":
+        folder = details.get("folder_path", "test_files")
+        filepath = os.path.join(folder, table_name)
+        try:
+            import pandas as pd
+            if table_name.endswith(".csv"):
+                df = pd.read_csv(filepath, nrows=1)
+                return list(df.columns)
+            elif table_name.endswith(".json"):
+                df = pd.read_json(filepath, nrows=1)
+                return list(df.columns)
+            elif table_name.endswith((".xlsx", ".xls")):
+                df = pd.read_excel(filepath, nrows=1)
+                return list(df.columns)
+        except Exception as e:
+            print(f"Failed to read file headers for columns: {e}")
+        return ["id", "name", "email", "role", "status"]
+        
+    if db_type_lower == "api":
+        base_url = details.get("base_url", "https://jsonplaceholder.typicode.com").rstrip("/")
+        url = f"{base_url}/{table_name.lstrip('/')}"
+        try:
+            import requests
+            resp = requests.get(url, timeout=3.0)
+            if resp.status_code == 200:
+                data = resp.json()
+                if isinstance(data, list) and len(data) > 0:
+                    return list(data[0].keys())
+                elif isinstance(data, dict):
+                    return list(data.keys())
+        except Exception as e:
+            print(f"Failed to fetch columns from API {url}: {e}")
+        return ["id", "name", "email", "role", "status"]
+
+    if db_type_lower == "databricks":
+        cached = get_cached_item("columns", db_type, details, table_name)
+        if cached is not None:
+            return cached
+        try:
+            res = _databricks_fetch_columns(details, table_name)
+            set_cached_item("columns", db_type, details, res, table_name)
+            return res
+        except Exception as e:
+            print(f"[Databricks] Failed to fetch columns for '{table_name}': {e}")
+            return []
+
     cached = get_cached_item("columns", db_type, details, table_name)
     if cached is not None:
         return cached

@@ -72,7 +72,7 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   dashboard: { title: 'Reconciliation Dashboard', subtitle: 'Real-time insights and execution history' },
   history: { title: 'Validation Runs', subtitle: 'Assertion logs and execution history' },
   playground: { title: 'AI Studio', subtitle: 'Generate test scripts with AI assistance' },
-  connections: { title: 'Data Connections', subtitle: 'Manage source and target database connections' },
+  connections: { title: 'Connections', subtitle: 'Manage database connections and local datasets' },
   pipelines: { title: 'Validation Pipelines', subtitle: 'Configure and schedule validation workflows' },
   management: { title: 'User Management', subtitle: 'Manage team members and access control' },
   alerts: { title: 'Alerts & Webhooks', subtitle: 'Configure notifications and alert channels' },
@@ -425,7 +425,7 @@ const App: React.FC = () => {
             >
               <Search size={14} />
               <span className="hidden md:block">Search</span>
-              <kbd className="hidden md:block px-1.5 py-0.5 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded text-[10px] font-mono text-slate-400 dark:text-slate-400">⌘K</kbd>
+              <kbd className="hidden md:block px-1.5 py-0.5 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded text-[10px] font-mono text-slate-400 dark:text-slate-400">ctrl+K</kbd>
             </button>
 
             {/* Onboarding */}

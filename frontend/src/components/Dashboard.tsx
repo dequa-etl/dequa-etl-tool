@@ -90,17 +90,46 @@ const KpiCard: React.FC<{
 
 
 /* ── Status Badge ────────────────────────────────────────────────────────── */
-const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
-  const map: Record<string, string> = {
-    passed: 'badge-success',
-    failed: 'badge-danger',
-    running: 'badge-info',
-    pending: 'badge-warning',
-  };
+const StatusBadge: React.FC<{ status: string; results?: any[] }> = ({ status, results }) => {
+  const isPassed = status === 'passed';
+  const anomalyCount = results?.filter(r => r.is_anomaly).length || 0;
+  const hasAnomalies = status === 'failed' && anomalyCount > 0;
+
+  if (status === 'running') {
+    return (
+      <span className="bg-blue-50 text-blue-700 border border-blue-100 dark:bg-blue-950/20 dark:text-blue-450 dark:border-blue-900/50 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit animate-pulse">
+        <RefreshCw size={10} className="text-blue-500 dark:text-blue-400 shrink-0 animate-spin" /> Running
+      </span>
+    );
+  }
+
+  if (status === 'pending') {
+    return (
+      <span className="bg-amber-50 text-amber-700 border border-amber-100 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit animate-pulse">
+        <RefreshCw size={10} className="text-amber-500 dark:text-amber-400 shrink-0 animate-spin" /> Pending
+      </span>
+    );
+  }
+
+  if (isPassed) {
+    return (
+      <span className="bg-green-50 text-green-700 border border-green-100 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/50 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+        <CheckCircle size={10} className="text-green-500 dark:text-emerald-400 shrink-0" /> Passed
+      </span>
+    );
+  }
+
+  if (hasAnomalies) {
+    return (
+      <span className="bg-amber-50 text-amber-700 border border-amber-100 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+        <AlertTriangle size={10} className="text-amber-500 dark:text-amber-400 shrink-0" /> Mismatch
+      </span>
+    );
+  }
+
   return (
-    <span className={map[status] || 'badge-neutral'}>
-      <span className={`h-1.5 w-1.5 rounded-full ${status === 'passed' ? 'bg-green-500' : status === 'failed' ? 'bg-red-500' : status === 'running' ? 'bg-blue-500' : 'bg-amber-400'}`} />
-      {status.charAt(0).toUpperCase() + status.slice(1)}
+    <span className="bg-red-50 text-red-700 border border-red-100 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+      <AlertTriangle size={10} className="text-red-500 dark:text-red-400 shrink-0" /> Failed
     </span>
   );
 };
@@ -249,7 +278,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   /* ── CSV export ── */
   const handleExport = () => {
     const rows = [
-      ['Job ID', 'Pipeline', 'Status', 'Source Rows', 'Target Rows', 'Match %', 'Started At', 'Duration'],
+      ['Job ID', 'Pipeline', 'Status', 'Source Rows', 'Destination Rows', 'Match %', 'Started At', 'Duration'],
       ...sortedJobs.map(j => {
         const m = getJobMetrics(j);
         return [j.id, getPipelineName(j.pipeline_id), j.status, m.sourceRows, m.targetRows, m.matchPct + '%', fmtDate(j.started_at), fmtDuration(j.started_at, j.completed_at)];
@@ -826,12 +855,17 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     };
 
     const WEEKS = Math.ceil(days / 7);
-    const oldestDay = new Date();
-    oldestDay.setDate(oldestDay.getDate() - (WEEKS * 7 - 1));
-    const startDay = new Date(oldestDay);
-    const dayIndex = startDay.getDay();
-    const diffToMon = dayIndex === 0 ? 6 : dayIndex - 1;
-    startDay.setDate(startDay.getDate() - diffToMon);
+    const today = new Date();
+    
+    // Anchor grid to end on the current week so that today's week is fully visible
+    const todayDay = today.getDay();
+    const diffToMonCurrent = todayDay === 0 ? 6 : todayDay - 1;
+    const currentMonday = new Date(today);
+    currentMonday.setDate(currentMonday.getDate() - diffToMonCurrent);
+    currentMonday.setHours(0, 0, 0, 0);
+
+    const startDay = new Date(currentMonday);
+    startDay.setDate(startDay.getDate() - (WEEKS - 1) * 7);
 
     const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -845,11 +879,18 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 const cellDate = new Date(startDay);
                 cellDate.setDate(cellDate.getDate() + wIdx * 7 + dIdx);
 
-                const isFuture = cellDate.getTime() > new Date().getTime();
+                const todayMidnight = new Date();
+                todayMidnight.setHours(0, 0, 0, 0);
+                const cellMidnight = new Date(cellDate);
+                cellMidnight.setHours(0, 0, 0, 0);
+
+                const isFuture = cellMidnight.getTime() > todayMidnight.getTime();
                 const passRate = isFuture ? null : getDayPassRate(cellDate);
 
                 let cellColor = "bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700";
-                let tooltipText = `${cellDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}: No Runs`;
+                let tooltipText = isFuture 
+                  ? `${cellDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}: Future Date`
+                  : `${cellDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}: No Runs`;
 
                 if (passRate !== null) {
                   if (passRate === 100) {
@@ -1470,19 +1511,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
                         {/* Status */}
                         <td className="px-4 py-3.5">
-                          {job.status === 'passed' ? (
-                            <span className="bg-green-50 text-green-700 border border-green-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
-                              <CheckCircle size={10} className="text-green-500 shrink-0" /> Passed
-                            </span>
-                          ) : job.status === 'failed' ? (
-                            <span className="bg-red-50 text-red-700 border border-red-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
-                              <AlertTriangle size={10} className="text-red-500 shrink-0" /> Failed
-                            </span>
-                          ) : (
-                            <span className="bg-amber-50 text-amber-700 border border-amber-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit animate-pulse">
-                              <RefreshCw size={10} className="text-amber-500 shrink-0 animate-spin" /> Pending
-                            </span>
-                          )}
+                          <StatusBadge status={job.status} results={job.results} />
                         </td>
 
                         {/* Actions */}
