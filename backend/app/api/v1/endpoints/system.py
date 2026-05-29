@@ -6,6 +6,7 @@ Also exposes:
   POST /system/digest/trigger  — trigger a weekly pipeline health email digest
   POST /slack/events           — Slack slash-command receiver (/aegis status|run)
 """
+import asyncio
 import time
 import threading
 import logging
@@ -87,15 +88,60 @@ def _ping_database(db: Session) -> dict:
     try:
         db.execute(text("SELECT 1"))
         latency_ms = round((time.monotonic() - start) * 1000)
-        return {
-            "status": "healthy",
-            "latency_ms": latency_ms
-        }
+        return {"status": "healthy", "latency_ms": latency_ms}
     except Exception as e:
+        return {"status": "unreachable", "latency_ms": None, "error": str(e)}
+
+
+async def _ping_airflow() -> dict:
+    """
+    Probe the Airflow webserver health endpoint.
+    GET /health returns metadatabase + scheduler + triggerer statuses.
+    """
+    url = f"{settings.AIRFLOW_BASE_URL}/health"
+    start = time.monotonic()
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(url)
+        latency_ms = round((time.monotonic() - start) * 1000)
+
+        if resp.status_code != 200:
+            return {
+                "status": "degraded",
+                "latency_ms": latency_ms,
+                "error": f"HTTP {resp.status_code}",
+                "metadata": {},
+            }
+
+        data = resp.json()
+        db_status        = data.get("metadatabase", {}).get("status", "unknown")
+        scheduler_status = data.get("scheduler",    {}).get("status", "unknown")
+        heartbeat        = data.get("scheduler",    {}).get("latest_scheduler_heartbeat")
+
+        if db_status == "healthy" and scheduler_status == "healthy":
+            overall = "healthy"
+        elif db_status == "unhealthy" or scheduler_status == "unhealthy":
+            overall = "degraded"
+        else:
+            overall = "degraded"
+
+        return {
+            "status": overall,
+            "latency_ms": latency_ms,
+            "error": None,
+            "metadata": {
+                "metadatabase": db_status,
+                "scheduler": scheduler_status,
+                "last_heartbeat": heartbeat,
+                "webserver_url": settings.AIRFLOW_BASE_URL,
+            },
+        }
+    except Exception as exc:
         return {
             "status": "unreachable",
             "latency_ms": None,
-            "error": str(e)
+            "error": str(exc),
+            "metadata": {"webserver_url": settings.AIRFLOW_BASE_URL},
         }
 
 
@@ -110,8 +156,11 @@ async def system_health(db: Session = Depends(get_db)):
     - LLM Inference Provider (Ollama/OpenAI/Gemini)
     """
     api_start = time.monotonic()
-    db_status = _ping_database(db)
-    ai_status = await _ping_ai_provider()
+    db_status, ai_status, airflow_status = await asyncio.gather(
+        asyncio.to_thread(_ping_database, db),
+        _ping_ai_provider(),
+        _ping_airflow(),
+    )
     api_latency_ms = round((time.monotonic() - api_start) * 1000)
 
     services = [
@@ -121,7 +170,7 @@ async def system_health(db: Session = Depends(get_db)):
             "status": "healthy",
             "latency_ms": api_latency_ms,
             "description": "Core REST API & WebSocket server",
-            "version": "1.0.0"
+            "version": "1.0.0",
         },
         {
             "name": "PostgreSQL Database",
@@ -129,20 +178,28 @@ async def system_health(db: Session = Depends(get_db)):
             "status": db_status["status"],
             "latency_ms": db_status.get("latency_ms"),
             "description": "Primary relational data store",
-            "error": db_status.get("error")
+            "error": db_status.get("error"),
         },
         {
             "name": f"AI Inference ({settings.LLM_PROVIDER.upper()})",
-            "key": "ollama", # Retaining 'ollama' key so the React SPA frontend immediately renders the Bot icon
+            "key": "ollama",
             "status": ai_status["status"],
             "latency_ms": ai_status.get("latency_ms"),
             "description": f"AI Engine running on {settings.LLM_PROVIDER.upper()}",
-            "error": ai_status.get("error")
-        }
+            "error": ai_status.get("error"),
+        },
+        {
+            "name": "Apache Airflow",
+            "key": "airflow",
+            "status": airflow_status["status"],
+            "latency_ms": airflow_status.get("latency_ms"),
+            "description": "DAG Scheduler & Pipeline Orchestrator",
+            "error": airflow_status.get("error"),
+            "metadata": airflow_status.get("metadata", {}),
+        },
     ]
 
-
-    # Overall system status: healthy only if all critical services are up
+    # Overall status: healthy only if all critical services are up
     critical_statuses = [s["status"] for s in services if s["key"] in ("backend", "postgres")]
     overall = "healthy" if all(s == "healthy" for s in critical_statuses) else "degraded"
 

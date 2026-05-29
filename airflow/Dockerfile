@@ -1,4 +1,4 @@
-FROM apache/airflow:2.8.1-python3.11
+FROM apache/airflow:3.2.1-python3.11
 
 # Switch to root to install any system compile libraries if needed
 USER root

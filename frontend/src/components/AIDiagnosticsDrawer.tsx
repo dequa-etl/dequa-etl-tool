@@ -394,18 +394,18 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                         <Database size={12} className="text-slate-400" />
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Structure</span>
                       </div>
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-2 gap-1.5">
                         {structureMs.map((m, i) => (
-                          <div key={i} className={`rounded-xl border p-3.5 flex items-start justify-between gap-3 ${
+                          <div key={i} className={`rounded-lg border px-3 py-2 flex items-center justify-between gap-2 ${
                             m.is_anomaly
                               ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/40'
                               : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
                           }`}>
                             <div>
-                              <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500 block mb-1">{metricLabel(m.metric_name)}</span>
-                              <div className="flex items-center gap-1.5 font-mono text-sm font-bold text-slate-800 dark:text-slate-100">
+                              <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500 block mb-0.5">{metricLabel(m.metric_name)}</span>
+                              <div className="flex items-center gap-1 font-mono text-xs font-bold text-slate-800 dark:text-slate-100">
                                 <span>{fmtNum(m.source_value)}</span>
-                                <span className="text-slate-300 dark:text-slate-600 text-xs">↔</span>
+                                <span className="text-slate-300 dark:text-slate-600 text-[10px]">↔</span>
                                 <span className={m.is_anomaly ? 'text-red-600' : ''}>{fmtNum(m.target_value)}</span>
                                 {m.is_anomaly && <DeltaBadge d={delta(m.source_value, m.target_value)} />}
                               </div>

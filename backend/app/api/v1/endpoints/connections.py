@@ -498,6 +498,7 @@ def get_dbt_models(
 def upload_file_to_connection(
     connection_id: int,
     file: UploadFile = File(...),
+    overwrite: bool = False,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user),
 ):
@@ -521,9 +522,14 @@ def upload_file_to_connection(
         os.makedirs(folder_path, exist_ok=True)
         filename = os.path.basename(file.filename)
         dest = os.path.join(folder_path, filename)
+        
+        # Avoid redundant downloads/writes by checking if file already exists
+        if os.path.exists(dest) and not overwrite:
+            return {"status": "skipped", "message": f"File '{filename}' already exists on the server. Skipping upload.", "filename": filename}
+
         with open(dest, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
-        return {"status": "success", "message": f"Successfully uploaded '{filename}' to folder '{folder_path}'"}
+        return {"status": "success", "message": f"Successfully uploaded '{filename}' to folder '{folder_path}'", "filename": filename}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to save file: {str(e)}")
 

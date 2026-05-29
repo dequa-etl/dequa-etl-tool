@@ -278,6 +278,19 @@ def cancel_validation_job(
     return {"message": f"Cancellation requested for job {job_id}", "job_id": job_id}
 
 
+@router.get("/jobs/{job_id}", response_model=schemas.ValidationJobResponse)
+def get_validation_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    job = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    deps.require_tenant_access(job.tenant_id, current_user)
+    return job
+
+
 @router.get("/jobs/", response_model=schemas.PaginatedResponse[schemas.ValidationJobResponse])
 def get_validation_jobs(
     tenant_id: int = 1,

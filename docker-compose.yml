@@ -69,10 +69,28 @@ services:
       - "11434:11434"
     environment:
       OLLAMA_HOST: ${OLLAMA_HOST:-0.0.0.0}
+      OLLAMA_MODEL_NAME: ${OLLAMA_MODEL_NAME:-mistral}
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
     volumes:
       - ollama_data:/root/.ollama
+    entrypoint: >
+      sh -c "
+        ollama serve &
+        sleep 5
+        if [ \"$${LLM_PROVIDER}\" = \"ollama\" ]; then
+          if ollama list | grep -q \"$${OLLAMA_MODEL_NAME:-mistral}\"; then
+            echo \"Model $${OLLAMA_MODEL_NAME:-mistral} is already downloaded. Skipping pull.\"
+          else
+            echo \"Model $${OLLAMA_MODEL_NAME:-mistral} not found. Pulling model...\"
+            ollama pull $${OLLAMA_MODEL_NAME:-mistral}
+          fi
+        else
+          echo \"Active LLM Provider is $${LLM_PROVIDER}. Skipping local model pull to save resources.\"
+        fi
+        wait
+      "
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:11434/ || exit 1"]
+      test: ["CMD", "ollama", "list"]
       interval: 15s
       timeout: 10s
       retries: 3
@@ -114,11 +132,19 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL}
       OLLAMA_API_URL: ${OLLAMA_API_URL}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
       PROJECT_NAME: ${PROJECT_NAME}
       API_V1_STR: ${API_V1_STR}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       REDIS_URL: ${REDIS_URL:-redis://aegis-redis:6379/0}
+      # DAG files written here are picked up by the Airflow scheduler via the shared volume
+      AIRFLOW_DAGS_DIR: /opt/airflow/dags
+      AIRFLOW_VAR_API_URL: ${AIRFLOW_VAR_API_URL}
+      # Re-route home folder to a writeable directory to prevent CrewAI permission errors
+      HOME: /app
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags:rw
     depends_on:
       postgres:
         condition: service_healthy
@@ -194,21 +220,15 @@ services:
       AIRFLOW__CORE__EXECUTOR: ${AIRFLOW__CORE__EXECUTOR:-LocalExecutor}
       AIRFLOW__CORE__LOAD_EXAMPLES: ${AIRFLOW__CORE__LOAD_EXAMPLES:-False}
       AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW__CORE__FERNET_KEY}
+      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER:-admin}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-admin}
+      AIRFLOW_ADMIN_EMAIL: ${AIRFLOW_ADMIN_EMAIL:-admin@aegis-etl.com}
       _AIRFLOW_DB_UPGRADE: "true"
     depends_on:
       postgres:
         condition: service_healthy
     command: >
-      bash -c "
-        airflow db migrate &&
-        airflow users create
-          --username ${AIRFLOW_ADMIN_USER:-admin}
-          --password ${AIRFLOW_ADMIN_PASSWORD:-admin}
-          --firstname Admin
-          --lastname Admin
-          --role Admin
-          --email ${AIRFLOW_ADMIN_EMAIL:-admin@aegis-etl.com} || true
-      "
+      bash -c "airflow db migrate && airflow users create --username $${AIRFLOW_ADMIN_USER} --password $${AIRFLOW_ADMIN_PASSWORD} --firstname Admin --lastname Admin --role Admin --email $${AIRFLOW_ADMIN_EMAIL} || true"
     logging:
       driver: json-file
       options:
@@ -222,10 +242,11 @@ services:
       dockerfile: Dockerfile
     container_name: aegis-airflow-webserver
     restart: unless-stopped
+    command: webserver
     networks:
       - aegis-net
     ports:
-      - "8080:8080"
+      - "8085:8080"
     environment:
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: ${AIRFLOW__DATABASE__SQL_ALCHEMY_CONN}
       AIRFLOW__CORE__EXECUTOR: ${AIRFLOW__CORE__EXECUTOR:-LocalExecutor}
@@ -267,6 +288,7 @@ services:
       dockerfile: Dockerfile
     container_name: aegis-airflow-scheduler
     restart: unless-stopped
+    command: scheduler
     networks:
       - aegis-net
     environment:

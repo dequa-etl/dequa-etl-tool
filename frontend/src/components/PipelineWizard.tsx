@@ -173,8 +173,20 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
         setConnections(prev => [...prev, directConn!]);
       }
 
-      console.log(`Uploading file ${file.name} to Direct Connection ID: ${directConn.id}...`);
-      await apiService.uploadFileToConnection(directConn.id, file);
+      // Check if file already exists to avoid redundant upload bandwidth
+      let existingFiles: string[] = [];
+      try {
+        existingFiles = await apiService.getConnectionTables(directConn!.id);
+      } catch (err) {
+        console.warn("Failed to check existing files:", err);
+      }
+
+      if (existingFiles.includes(file.name)) {
+        console.log(`File '${file.name}' already exists on the server. Skipping upload!`);
+      } else {
+        console.log(`Uploading file ${file.name} to Direct Connection ID: ${directConn!.id}...`);
+        await apiService.uploadFileToConnection(directConn!.id, file);
+      }
 
       if (targetSide === 'source') {
         setFormData(prev => ({
@@ -647,18 +659,26 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     const { name, value } = e.target;
     setFormData({ ...formData, [name]: value });
     if (name === 'source_conn_id') {
-      setIsSourceDirectUpload(value === 'direct_upload');
-      if (value !== 'direct_upload') setSrcUploadFile(null);
       setSelectedSourceSchema('');
       setSourceSchemas([]);
       setSourceTables([]);
+      if (value === 'direct_upload') {
+        setIsSourceDirectUpload(true);
+      } else {
+        setIsSourceDirectUpload(false);
+        setSrcUploadFile(null);
+      }
     }
     if (name === 'target_conn_id') {
-      setIsTargetDirectUpload(value === 'direct_upload');
-      if (value !== 'direct_upload') setTgtUploadFile(null);
       setSelectedTargetSchema('');
       setTargetSchemas([]);
       setTargetTables([]);
+      if (value === 'direct_upload') {
+        setIsTargetDirectUpload(true);
+      } else {
+        setIsTargetDirectUpload(false);
+        setTgtUploadFile(null);
+      }
     }
   };
 
@@ -1839,7 +1859,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                 if (!file) return;
                                 try {
                                   setLoadingSchemas(true);
-                                  await apiService.uploadFileToConnection(srcConn.id, file);
+                                  // Skip upload if file already exists
+                                  let existing: string[] = [];
+                                  try {
+                                    existing = await apiService.getConnectionTables(srcConn!.id);
+                                  } catch (err) {}
+                                  
+                                  if (!existing.includes(file.name)) {
+                                    await apiService.uploadFileToConnection(srcConn!.id, file);
+                                  } else {
+                                    console.log(`File '${file.name}' already exists. Skipping upload.`);
+                                  }
                                   await loadSourceTablesForSchema(selectedSourceSchema, file.name);
                                 } catch (err: any) {
                                   setError(err.message || "Failed to upload file.");
@@ -1900,7 +1930,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                 if (!file) return;
                                 try {
                                   setLoadingSchemas(true);
-                                  await apiService.uploadFileToConnection(tgtConn.id, file);
+                                  // Skip upload if file already exists
+                                  let existing: string[] = [];
+                                  try {
+                                    existing = await apiService.getConnectionTables(tgtConn!.id);
+                                  } catch (err) {}
+                                  
+                                  if (!existing.includes(file.name)) {
+                                    await apiService.uploadFileToConnection(tgtConn!.id, file);
+                                  } else {
+                                    console.log(`File '${file.name}' already exists. Skipping upload.`);
+                                  }
                                   await loadTargetTablesForSchema(selectedTargetSchema, file.name);
                                 } catch (err: any) {
                                   setError(err.message || "Failed to upload file.");

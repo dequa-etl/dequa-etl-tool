@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   Activity, CheckCircle, AlertTriangle, XCircle, RefreshCw,
   Cpu, HardDrive, MemoryStick, Zap, Server, Database, Bot,
-  Settings, X, Table2,
+  Settings, X, Table2, Workflow, ExternalLink,
 } from 'lucide-react';
 import { apiService } from '../services/api';
 
@@ -17,6 +17,7 @@ interface ServiceStatus {
   description: string;
   version?: string;
   error?: string;
+  metadata?: Record<string, string | null>;
 }
 
 interface HealthData {
@@ -82,9 +83,10 @@ const DEFAULT_THRESHOLDS: Thresholds = {
 };
 
 const SERVICE_ICONS: Record<string, React.ReactNode> = {
-  backend: <Server size={16} />,
+  backend:  <Server   size={16} />,
   postgres: <Database size={16} />,
-  ollama: <Bot size={16} />,
+  ollama:   <Bot      size={16} />,
+  airflow:  <Workflow size={16} />,
 };
 
 // Hex colours used in SVG elements (must be literals, not Tailwind dynamic)
@@ -538,46 +540,91 @@ export const SystemHealth: React.FC = () => {
               {(health?.services ?? []).map(svc => (
                 <div
                   key={svc.key}
-                  className={`bg-white dark:bg-slate-800 rounded-lg border border-slate-100 dark:border-slate-700 hover:border-slate-200 dark:hover:border-slate-600 shadow-sm p-3.5 ${svcBorderLeft[svc.status] ?? 'border-l-4 border-l-slate-300'} flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all`}
+                  className={`bg-white dark:bg-slate-800 rounded-lg border border-slate-100 dark:border-slate-700 hover:border-slate-200 dark:hover:border-slate-600 shadow-sm p-3.5 ${svcBorderLeft[svc.status] ?? 'border-l-4 border-l-slate-300'} transition-all`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 bg-slate-50 border border-slate-150"
-                      style={{ color: STATUS_HEX[svc.status] ?? '#64748b' }}
-                    >
-                      {SERVICE_ICONS[svc.key] ? React.cloneElement(SERVICE_ICONS[svc.key] as React.ReactElement, { size: 14 }) : <Server size={14} />}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">{svc.name}</span>
-                        {svc.version && (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 font-mono border border-slate-200">
-                            v{svc.version}
-                          </span>
+                  {/* Main row */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 bg-slate-50 border border-slate-150"
+                        style={{ color: STATUS_HEX[svc.status] ?? '#64748b' }}
+                      >
+                        {SERVICE_ICONS[svc.key] ? React.cloneElement(SERVICE_ICONS[svc.key] as React.ReactElement, { size: 14 }) : <Server size={14} />}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">{svc.name}</span>
+                          {svc.version && (
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-mono border border-slate-200">
+                              v{svc.version}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[10px] text-slate-500 truncate">{svc.description}</p>
+                        {svc.error && (
+                          <p className="text-[10px] text-red-500 mt-0.5 truncate">{svc.error}</p>
                         )}
                       </div>
-                      <p className="text-[10px] text-slate-500 truncate">{svc.description}</p>
-                      {svc.error && (
-                        <p className="text-[10px] text-red-500 mt-0.5 truncate">{svc.error}</p>
-                      )}
+                    </div>
+
+                    <div className="flex items-center gap-4 shrink-0 justify-between sm:justify-end">
+                      <div className="w-20 hidden sm:block">
+                        <SparklineChart
+                          values={latencyHistory[svc.key] ?? []}
+                          color={STATUS_HEX[svc.status] ?? '#64748b'}
+                        />
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[9px] text-slate-400 uppercase tracking-wide">Latency</p>
+                        <p className="text-xs font-bold font-mono text-slate-700 dark:text-slate-300">
+                          {svc.latency_ms !== null ? `${svc.latency_ms}ms` : '—'}
+                        </p>
+                      </div>
+                      <StatusBadge status={svc.status} />
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4 shrink-0 justify-between sm:justify-end">
-                    <div className="w-20 hidden sm:block">
-                      <SparklineChart
-                        values={latencyHistory[svc.key] ?? []}
-                        color={STATUS_HEX[svc.status] ?? '#64748b'}
-                      />
+                  {/* Airflow metadata strip */}
+                  {svc.key === 'airflow' && svc.metadata && (
+                    <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-700 flex flex-wrap items-center gap-x-4 gap-y-1">
+                      {/* Metadatabase */}
+                      <div className="flex items-center gap-1.5">
+                        <Database size={10} className="text-slate-400" />
+                        <span className="text-[10px] text-slate-500">Metadb:</span>
+                        <span className={`text-[10px] font-semibold ${svc.metadata.metadatabase === 'healthy' ? 'text-green-600' : 'text-amber-500'}`}>
+                          {svc.metadata.metadatabase ?? '—'}
+                        </span>
+                      </div>
+                      {/* Scheduler */}
+                      <div className="flex items-center gap-1.5">
+                        <Workflow size={10} className="text-slate-400" />
+                        <span className="text-[10px] text-slate-500">Scheduler:</span>
+                        <span className={`text-[10px] font-semibold ${svc.metadata.scheduler === 'healthy' ? 'text-green-600' : 'text-amber-500'}`}>
+                          {svc.metadata.scheduler ?? '—'}
+                        </span>
+                      </div>
+                      {/* Last heartbeat */}
+                      {svc.metadata.last_heartbeat && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] text-slate-500">Last heartbeat:</span>
+                          <span className="text-[10px] font-mono text-slate-600 dark:text-slate-400">
+                            {new Date(svc.metadata.last_heartbeat).toLocaleTimeString()}
+                          </span>
+                        </div>
+                      )}
+                      {/* Open Airflow UI */}
+                      {svc.metadata.webserver_url && (
+                        <a
+                          href="http://localhost:8080"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="ml-auto flex items-center gap-1 text-[10px] font-semibold text-blue-500 hover:text-blue-600"
+                        >
+                          Open UI <ExternalLink size={9} />
+                        </a>
+                      )}
                     </div>
-                    <div className="text-right">
-                      <p className="text-[9px] text-slate-400 uppercase tracking-wide">Latency</p>
-                      <p className="text-xs font-bold font-mono text-slate-700 dark:text-slate-300">
-                        {svc.latency_ms !== null ? `${svc.latency_ms}ms` : '—'}
-                      </p>
-                    </div>
-                    <StatusBadge status={svc.status} />
-                  </div>
+                  )}
                 </div>
               ))}
 
@@ -665,7 +712,7 @@ export const SystemHealth: React.FC = () => {
         </div>
 
         {/* Right column: Unified Stream & Tools Hub */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 flex flex-col h-full xl:min-h-0 xl:h-auto">
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 flex flex-col">
 
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-700 mb-4 shrink-0">
             <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
@@ -702,13 +749,13 @@ export const SystemHealth: React.FC = () => {
           </div>
 
           {/* Tab Content Area */}
-          <div className="flex-1 min-h-0">
+          <div className="flex-1">
 
             {/* Events tab — intentional dark log stream */}
             {rightPanelTab === 'events' && (
               <div
                 ref={logRef}
-                className="bg-slate-950 text-slate-200 rounded-xl p-4 font-mono text-[11px] h-full overflow-y-auto space-y-1"
+                className="bg-slate-950 text-slate-200 rounded-xl p-4 font-mono text-[11px] max-h-[440px] overflow-y-auto space-y-1"
               >
                 {eventLog.length === 0 && (
                   <div className="flex items-center justify-center h-full text-slate-500 italic">
@@ -736,7 +783,7 @@ export const SystemHealth: React.FC = () => {
 
             {/* Backend Logs tab — intentional dark log stream */}
             {rightPanelTab === 'logs' && (
-              <div className="flex flex-col h-full space-y-2">
+              <div className="flex flex-col space-y-2">
                 <div className="flex gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200 shrink-0">
                   {(['all', 'WARN', 'ERROR'] as const).map(f => (
                     <button
@@ -753,7 +800,7 @@ export const SystemHealth: React.FC = () => {
                     </button>
                   ))}
                 </div>
-                <div className="flex-1 bg-slate-950 text-slate-200 rounded-xl p-4 font-mono text-[11px] overflow-y-auto space-y-1">
+                <div className="max-h-[400px] bg-slate-950 text-slate-200 rounded-xl p-4 font-mono text-[11px] overflow-y-auto space-y-1">
                   {filteredLogs.length === 0 ? (
                     <div className="flex items-center justify-center h-full text-slate-500 italic">
                       No log lines to display
@@ -776,7 +823,7 @@ export const SystemHealth: React.FC = () => {
 
             {/* DB Tables tab */}
             {rightPanelTab === 'tables' && (
-              <div className="border border-slate-100 rounded-xl h-full overflow-hidden flex flex-col">
+              <div className="border border-slate-100 rounded-xl max-h-[440px] overflow-hidden flex flex-col">
                 <div className="bg-slate-50 border-b border-slate-100 px-4 py-2 flex items-center gap-2 shrink-0">
                   <Table2 size={13} className="text-blue-500" />
                   <span className="text-xs font-semibold text-slate-700">Database Table Stats</span>
@@ -816,7 +863,7 @@ export const SystemHealth: React.FC = () => {
 
             {/* Weekly Digest Tab */}
             {rightPanelTab === 'digest' && (
-              <div className="h-full overflow-y-auto space-y-4 pr-1">
+              <div className="max-h-[440px] overflow-y-auto space-y-4 pr-1">
                 <div className="flex items-center gap-3">
                   <div className="h-9 w-9 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-base shrink-0">
                     📧
@@ -890,7 +937,7 @@ export const SystemHealth: React.FC = () => {
 
             {/* Slack Bot Tab */}
             {rightPanelTab === 'slack' && (
-              <div className="h-full overflow-y-auto space-y-4 pr-1">
+              <div className="max-h-[440px] overflow-y-auto space-y-4 pr-1">
                 <div className="flex items-center gap-3">
                   <div className="h-9 w-9 rounded-lg bg-green-50 border border-green-100 flex items-center justify-center text-base shrink-0">
                     💬
