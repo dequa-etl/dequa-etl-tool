@@ -98,7 +98,7 @@ async def _ping_airflow() -> dict:
     Probe the Airflow webserver health endpoint.
     GET /health returns metadatabase + scheduler + triggerer statuses.
     """
-    url = f"{settings.AIRFLOW_BASE_URL}/health"
+    url = f"{settings.AIRFLOW_BASE_URL}/api/v2/monitor/health"
     start = time.monotonic()
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
