@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square } from 'lucide-react';
 import { apiService } from '../services/api';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
 import { ConfirmModal } from './ConfirmModal';
@@ -138,6 +138,73 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
 
   const [step, setStep] = useState(1);
   const [connections, setConnections] = useState<Connection[]>([]);
+  const [srcUploadFile, setSrcUploadFile] = useState<File | null>(null);
+  const [tgtUploadFile, setTgtUploadFile] = useState<File | null>(null);
+  const [uploadingSrc, setUploadingSrc] = useState(false);
+  const [uploadingTgt, setUploadingTgt] = useState(false);
+  const [isSourceDirectUpload, setIsSourceDirectUpload] = useState(false);
+  const [isTargetDirectUpload, setIsTargetDirectUpload] = useState(false);
+  const [isDragOverSrc, setIsDragOverSrc] = useState(false);
+  const [isDragOverTgt, setIsDragOverTgt] = useState(false);
+
+  const handleDirectFileUpload = async (file: File, targetSide: 'source' | 'target') => {
+    setError('');
+    if (targetSide === 'source') {
+      setUploadingSrc(true);
+      setSrcUploadFile(file);
+    } else {
+      setUploadingTgt(true);
+      setTgtUploadFile(file);
+    }
+
+    try {
+      // Find default 'Direct Uploads' connection of type 'file'
+      let directConn = connections.find(c => c.name === 'Direct Uploads' && c.db_type?.toLowerCase() === 'file');
+      
+      if (!directConn) {
+        console.log("Staging default 'Direct Uploads' storage connection...");
+        const payload = {
+          name: 'Direct Uploads',
+          db_type: 'file',
+          connection_details: { folder_path: 'test_files' },
+          tenant_id: currentUser?.tenant_id ?? 1
+        };
+        directConn = await apiService.createConnection(payload);
+        setConnections(prev => [...prev, directConn!]);
+      }
+
+      console.log(`Uploading file ${file.name} to Direct Connection ID: ${directConn.id}...`);
+      await apiService.uploadFileToConnection(directConn.id, file);
+
+      if (targetSide === 'source') {
+        setFormData(prev => ({
+          ...prev,
+          source_conn_id: directConn!.id.toString(),
+          source_table: file.name
+        }));
+      } else {
+        setFormData(prev => ({
+          ...prev,
+          target_conn_id: directConn!.id.toString(),
+          target_table: file.name
+        }));
+      }
+    } catch (err: any) {
+      console.error("Direct file upload failed:", err);
+      setError(`Failed to stage direct file upload: ${err.message || err}`);
+      if (targetSide === 'source') {
+        setSrcUploadFile(null);
+      } else {
+        setTgtUploadFile(null);
+      }
+    } finally {
+      if (targetSide === 'source') {
+        setUploadingSrc(false);
+      } else {
+        setUploadingTgt(false);
+      }
+    }
+  };
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -188,12 +255,20 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     return conn?.db_type?.toLowerCase() === 'sqlite';
   };
 
+  const isConnectionFile = (connIdStr: string) => {
+    const connId = parseInt(connIdStr);
+    if (isNaN(connId)) return false;
+    const conn = connections.find(c => c.id === connId);
+    return conn?.db_type?.toLowerCase() === 'file';
+  };
+
   const loadSourceTablesForSchema = async (schema: string, autoSelectTable?: string) => {
     if (!formData.source_conn_id) return;
     setLoadingSchemas(true);
     try {
       const srcIsSqlite = isConnectionSqlite(formData.source_conn_id);
-      const srcTabs = await apiService.getConnectionTables(parseInt(formData.source_conn_id), srcIsSqlite ? undefined : schema);
+      const srcIsFile = isConnectionFile(formData.source_conn_id);
+      const srcTabs = await apiService.getConnectionTables(parseInt(formData.source_conn_id), (srcIsSqlite || srcIsFile) ? undefined : schema);
       setSourceTables(srcTabs);
       if (autoSelectTable && srcTabs.includes(autoSelectTable)) {
         setFormData(prev => ({ ...prev, source_table: autoSelectTable }));
@@ -214,7 +289,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     setLoadingSchemas(true);
     try {
       const tgtIsSqlite = isConnectionSqlite(formData.target_conn_id);
-      const tgtTabs = await apiService.getConnectionTables(parseInt(formData.target_conn_id), tgtIsSqlite ? undefined : schema);
+      const tgtIsFile = isConnectionFile(formData.target_conn_id);
+      const tgtTabs = await apiService.getConnectionTables(parseInt(formData.target_conn_id), (tgtIsSqlite || tgtIsFile) ? undefined : schema);
       setTargetTables(tgtTabs);
       if (autoSelectTable && tgtTabs.includes(autoSelectTable)) {
         setFormData(prev => ({ ...prev, target_table: autoSelectTable }));
@@ -237,11 +313,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     try {
       const srcIsSqlite = isConnectionSqlite(formData.source_conn_id);
       const tgtIsSqlite = isConnectionSqlite(formData.target_conn_id);
+      const srcIsFile = isConnectionFile(formData.source_conn_id);
+      const tgtIsFile = isConnectionFile(formData.target_conn_id);
 
       let srcSchemas: string[] = [];
       if (srcIsSqlite) {
         srcSchemas = ['main'];
-      } else {
+      } else if (!srcIsFile) {
         try {
           const res = await apiService.getConnectionSchemas(parseInt(formData.source_conn_id));
           srcSchemas = Array.isArray(res) ? res : [];
@@ -250,11 +328,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
         }
         if (srcSchemas.length === 0) srcSchemas = ['public'];
       }
+      // File connections have no schemas — leave srcSchemas as []
 
       let tgtSchemas: string[] = [];
       if (tgtIsSqlite) {
         tgtSchemas = ['main'];
-      } else {
+      } else if (!tgtIsFile) {
         try {
           const res = await apiService.getConnectionSchemas(parseInt(formData.target_conn_id));
           tgtSchemas = Array.isArray(res) ? res : [];
@@ -263,23 +342,24 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
         }
         if (tgtSchemas.length === 0) tgtSchemas = ['public'];
       }
+      // File connections have no schemas — leave tgtSchemas as []
 
       if (token !== schemaLoadCancelRef.current) return;
 
       setSourceSchemas(srcSchemas);
       setTargetSchemas(tgtSchemas);
 
-      const defaultSrcSchema = srcSchemas.includes('public') ? 'public' : (srcSchemas[0] || 'public');
-      const defaultTgtSchema = tgtSchemas.includes('public') ? 'public' : (tgtSchemas[0] || 'public');
+      const defaultSrcSchema = srcSchemas.includes('public') ? 'public' : (srcSchemas[0] || '');
+      const defaultTgtSchema = tgtSchemas.includes('public') ? 'public' : (tgtSchemas[0] || '');
 
       const activeSrcSchema = selectedSourceSchema || defaultSrcSchema;
       const activeTgtSchema = selectedTargetSchema || defaultTgtSchema;
 
-      setSelectedSourceSchema(activeSrcSchema);
-      setSelectedTargetSchema(activeTgtSchema);
+      if (!srcIsFile) setSelectedSourceSchema(activeSrcSchema);
+      if (!tgtIsFile) setSelectedTargetSchema(activeTgtSchema);
 
-      const srcTabs = await apiService.getConnectionTables(parseInt(formData.source_conn_id), srcIsSqlite ? undefined : activeSrcSchema);
-      const tgtTabs = await apiService.getConnectionTables(parseInt(formData.target_conn_id), tgtIsSqlite ? undefined : activeTgtSchema);
+      const srcTabs = await apiService.getConnectionTables(parseInt(formData.source_conn_id), (srcIsSqlite || srcIsFile) ? undefined : activeSrcSchema);
+      const tgtTabs = await apiService.getConnectionTables(parseInt(formData.target_conn_id), (tgtIsSqlite || tgtIsFile) ? undefined : activeTgtSchema);
 
       if (token !== schemaLoadCancelRef.current) return;
 
@@ -307,12 +387,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     try {
       const srcIsSqlite = isConnectionSqlite(formData.source_conn_id);
       const tgtIsSqlite = isConnectionSqlite(formData.target_conn_id);
+      const srcIsFile = isConnectionFile(formData.source_conn_id);
+      const tgtIsFile = isConnectionFile(formData.target_conn_id);
 
-      const fullSrcTable = (manualTableInput || srcIsSqlite)
+      const fullSrcTable = (manualTableInput || srcIsSqlite || srcIsFile)
         ? formData.source_table
         : `${selectedSourceSchema || 'public'}.${formData.source_table}`;
 
-      const fullTgtTable = (manualTableInput || tgtIsSqlite)
+      const fullTgtTable = (manualTableInput || tgtIsSqlite || tgtIsFile)
         ? formData.target_table
         : `${selectedTargetSchema || 'public'}.${formData.target_table}`;
 
@@ -565,11 +647,15 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     const { name, value } = e.target;
     setFormData({ ...formData, [name]: value });
     if (name === 'source_conn_id') {
+      setIsSourceDirectUpload(value === 'direct_upload');
+      if (value !== 'direct_upload') setSrcUploadFile(null);
       setSelectedSourceSchema('');
       setSourceSchemas([]);
       setSourceTables([]);
     }
     if (name === 'target_conn_id') {
+      setIsTargetDirectUpload(value === 'direct_upload');
+      if (value !== 'direct_upload') setTgtUploadFile(null);
       setSelectedTargetSchema('');
       setTargetSchemas([]);
       setTargetTables([]);
@@ -579,6 +665,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   const handleNext = () => {
     if (step === 1 && (!formData.name || !formData.source_conn_id || !formData.target_conn_id)) {
       setError('Please fill in pipeline name and select connection endpoints.');
+      return;
+    }
+    if (step === 1 && (formData.source_conn_id === 'direct_upload' || formData.target_conn_id === 'direct_upload')) {
+      setError('Please upload a file before continuing — drop a file in the upload zone below.');
       return;
     }
     if (step === 2 && (!formData.source_table || !formData.target_table)) {
@@ -608,6 +698,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     setSelectedTargetSchema('public');
     setSourceSchemas([]); setTargetSchemas([]);
     setSourceTables([]); setTargetTables([]);
+    setSrcUploadFile(null);
+    setTgtUploadFile(null);
+    setUploadingSrc(false);
+    setUploadingTgt(false);
+    setIsSourceDirectUpload(false);
+    setIsTargetDirectUpload(false);
     setFormTagInput('');
     setMode('create'); setStep(1); setError('');
   };
@@ -626,13 +722,25 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
       }).join(', ')
       : (typeof pipe.compare_columns === 'string' ? pipe.compare_columns : '');
 
+    // File connections use filenames like "data.csv" — never split on '.' for them
+    const srcConnEdit = connections.find(c => c.id === pipe.source_conn_id);
+    const tgtConnEdit = connections.find(c => c.id === pipe.target_conn_id);
+    const srcIsFileEdit = srcConnEdit?.db_type?.toLowerCase() === 'file';
+    const tgtIsFileEdit = tgtConnEdit?.db_type?.toLowerCase() === 'file';
+
     let srcSchema = 'public', srcTable = pipe.source_table || '';
-    if (srcTable.includes('.')) { const p = srcTable.split('.', 2); srcSchema = p[0]; srcTable = p[1]; }
+    if (!srcIsFileEdit && srcTable.includes('.')) { const p = srcTable.split('.', 2); srcSchema = p[0]; srcTable = p[1]; }
     let tgtSchema = 'public', tgtTable = pipe.target_table || '';
-    if (tgtTable.includes('.')) { const p = tgtTable.split('.', 2); tgtSchema = p[0]; tgtTable = p[1]; }
+    if (!tgtIsFileEdit && tgtTable.includes('.')) { const p = tgtTable.split('.', 2); tgtSchema = p[0]; tgtTable = p[1]; }
 
     setSelectedSourceSchema(srcSchema);
     setSelectedTargetSchema(tgtSchema);
+    setSrcUploadFile(null);
+    setTgtUploadFile(null);
+    setUploadingSrc(false);
+    setUploadingTgt(false);
+    setIsSourceDirectUpload(false);
+    setIsTargetDirectUpload(false);
     setFormData({
       name: pipe.name, description: pipe.description || '',
       source_conn_id: pipe.source_conn_id ? pipe.source_conn_id.toString() : '',
@@ -694,9 +802,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     }).filter(Boolean);
     const srcIsSqlite = isConnectionSqlite(formData.source_conn_id);
     const tgtIsSqlite = isConnectionSqlite(formData.target_conn_id);
-    const sourceTableSaved = manualTableInput || srcIsSqlite || !selectedSourceSchema
+    const srcIsFile = isConnectionFile(formData.source_conn_id);
+    const tgtIsFile = isConnectionFile(formData.target_conn_id);
+    const sourceTableSaved = manualTableInput || srcIsSqlite || srcIsFile || !selectedSourceSchema
       ? formData.source_table : `${selectedSourceSchema}.${formData.source_table}`;
-    const targetTableSaved = manualTableInput || tgtIsSqlite || !selectedTargetSchema
+    const targetTableSaved = manualTableInput || tgtIsSqlite || tgtIsFile || !selectedTargetSchema
       ? formData.target_table : `${selectedTargetSchema}.${formData.target_table}`;
     const payload = {
       name: formData.name, description: formData.description,
@@ -755,6 +865,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     } catch (e) {
       console.error(e);
       setRunningPipelineId(null);
+    }
+  };
+
+  const handleCancelPipeline = async (jobId: number | undefined, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!jobId || isViewer) return;
+    try {
+      await apiService.cancelJob(jobId);
+      setRunningPipelineId(null);
+      setTimeout(() => loadData(), 800);
+    } catch (err) {
+      console.error('Failed to cancel job:', err);
     }
   };
 
@@ -979,20 +1101,24 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                     ? 'bg-blue-50 text-blue-705 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse'
                                     : lastJob?.status === 'passed'
                                       ? 'bg-emerald-50 text-emerald-705 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/50'
-                                      : lastJob?.status === 'failed'
-                                        ? hasAnomalies
-                                          ? 'bg-amber-50 text-amber-705 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
-                                          : 'bg-red-50 text-red-705 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
-                                        : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
+                                      : lastJob?.status === 'cancelled'
+                                        ? 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+                                        : lastJob?.status === 'failed'
+                                          ? hasAnomalies
+                                            ? 'bg-amber-50 text-amber-705 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
+                                            : 'bg-red-50 text-red-705 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
+                                          : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
 
                                   const displayStatus = isPipeRunning
                                     ? 'Running'
                                     : lastJob
                                       ? lastJob.status === 'passed'
                                         ? 'Passed'
-                                        : hasAnomalies
-                                          ? 'Mismatch'
-                                          : 'Failed'
+                                        : lastJob.status === 'cancelled'
+                                          ? 'Cancelled'
+                                          : hasAnomalies
+                                            ? 'Mismatch'
+                                            : 'Failed'
                                       : 'Idle';
 
                                   return (
@@ -1068,14 +1194,21 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                               </>)}
                               {isViewer ? (
                                 <span className="text-xs text-slate-400 bg-slate-50 border border-slate-200 px-2 py-1 rounded-lg">Read Only</span>
+                              ) : isPipeRunning ? (
+                                <button
+                                  onClick={(e) => handleCancelPipeline(lastJob?.id, e)}
+                                  title="Click to stop this job"
+                                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-red-500 hover:bg-red-600 text-white"
+                                >
+                                  <Loader2 size={11} className="animate-spin" />
+                                  Running
+                                  <Square size={9} className="ml-0.5 fill-current opacity-80" />
+                                </button>
                               ) : (
-                                <button onClick={(e) => handleRunPipeline(pipe.id, e)} disabled={isPipeRunning}
-                                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${isPipeRunning
-                                      ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                                      : 'bg-blue-600 hover:bg-blue-700 text-white'
-                                    }`}>
-                                  {isPipeRunning ? <Loader2 size={11} className="animate-spin" /> : <Play size={11} fill="currentColor" />}
-                                  {isPipeRunning ? 'Running' : 'Run'}
+                                <button onClick={(e) => handleRunPipeline(pipe.id, e)}
+                                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-blue-600 hover:bg-blue-700 text-white">
+                                  <Play size={11} fill="currentColor" />
+                                  Run
                                 </button>
                               )}
                             </div>
@@ -1177,6 +1310,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                          </span>
                                        );
                                      }
+                                     if (lastJob?.status === 'cancelled') {
+                                       return (
+                                         <span className="bg-slate-100 text-slate-500 border border-slate-200 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                                           <X size={9} className="text-slate-400 shrink-0" /> Cancelled
+                                         </span>
+                                       );
+                                     }
                                      if (lastJob?.status === 'failed') {
                                        if (hasAnomalies) {
                                          return (
@@ -1221,20 +1361,28 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                 {/* Actions circular buttons */}
                                 <td className="px-4 py-3.5 text-right">
                                   <div className="flex items-center justify-end gap-1.5">
-                                    {/* Run Now outline button */}
+                                    {/* Run Now / Stop button */}
                                     {!isViewer && (
-                                      <button
-                                        onClick={(e) => handleRunPipeline(pipe.id, e)}
-                                        disabled={isPipeRunning}
-                                        title="Run Now"
-                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-[10px] font-bold uppercase transition-colors shadow-sm focus:outline-none shrink-0 ${isPipeRunning
-                                            ? 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
-                                            : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'
-                                          }`}
-                                      >
-                                        {isPipeRunning ? <Loader2 size={8} className="animate-spin shrink-0" /> : <Play size={8} className="fill-slate-800 text-slate-800 shrink-0" />}
-                                        <span>Run Now</span>
-                                      </button>
+                                      isPipeRunning ? (
+                                        <button
+                                          onClick={(e) => handleCancelPipeline(lastJob?.id, e)}
+                                          title="Click to stop this job"
+                                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-red-400 rounded-lg text-[10px] font-bold uppercase transition-colors shadow-sm focus:outline-none shrink-0 bg-red-500 text-white hover:bg-red-600"
+                                        >
+                                          <Loader2 size={8} className="animate-spin shrink-0" />
+                                          <span>Running</span>
+                                          <Square size={7} className="ml-0.5 fill-current opacity-80 shrink-0" />
+                                        </button>
+                                      ) : (
+                                        <button
+                                          onClick={(e) => handleRunPipeline(pipe.id, e)}
+                                          title="Run Now"
+                                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-[10px] font-bold uppercase transition-colors shadow-sm focus:outline-none shrink-0 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                                        >
+                                          <Play size={8} className="fill-slate-800 text-slate-800 shrink-0" />
+                                          <span>Run Now</span>
+                                        </button>
+                                      )
                                     )}
 
                                     {/* Circular Diagnostics detail */}
@@ -1467,20 +1615,90 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                       <select name="source_conn_id" value={formData.source_conn_id} onChange={handleChange}
                         className={selectCls} required>
                         <option value="">Select Connection</option>
+                        <option value="direct_upload">— Direct File Upload —</option>
                         {connections.map(c => (
                           <option key={c.id} value={c.id}>{c.name} ({c.db_type.toUpperCase()})</option>
                         ))}
                       </select>
+                      {isSourceDirectUpload && (
+                        <div
+                          onDragOver={(e) => { e.preventDefault(); setIsDragOverSrc(true); }}
+                          onDragLeave={() => setIsDragOverSrc(false)}
+                          onDrop={(e) => { e.preventDefault(); setIsDragOverSrc(false); const f = e.dataTransfer.files[0]; if (f) handleDirectFileUpload(f, 'source'); }}
+                          className={`mt-2.5 rounded-xl border-2 border-dashed transition-colors cursor-pointer ${isDragOverSrc ? 'border-blue-400 bg-blue-50/80 dark:bg-blue-950/30' : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30'} p-5 flex flex-col items-center gap-2 text-center`}
+                        >
+                          {uploadingSrc ? (
+                            <>
+                              <Loader2 size={22} className="animate-spin text-blue-500" />
+                              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Uploading {srcUploadFile?.name}…</span>
+                            </>
+                          ) : srcUploadFile ? (
+                            <>
+                              <div className="h-9 w-9 rounded-full bg-green-100 dark:bg-green-950/40 flex items-center justify-center border border-green-200 dark:border-green-800">
+                                <Check size={16} className="text-green-600 dark:text-green-400" />
+                              </div>
+                              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 font-mono">{srcUploadFile.name}</span>
+                              <span className="text-[11px] text-green-600 dark:text-green-400 font-medium">Staged for source — ready to continue</span>
+                            </>
+                          ) : (
+                            <>
+                              <Upload size={22} className="text-slate-400 dark:text-slate-500" />
+                              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Drag & drop your file here</span>
+                              <span className="text-[11px] text-slate-400 dark:text-slate-500">.csv · .json · .xlsx supported</span>
+                              <label className="mt-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer shadow-sm transition-colors flex items-center gap-1.5">
+                                <Plus size={12} /> Browse File
+                                <input type="file" accept=".csv,.json,.xlsx,.xls" className="hidden"
+                                  onChange={(e) => { const f = e.target.files?.[0]; if (f) handleDirectFileUpload(f, 'source'); }} />
+                              </label>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div>
                       <label className={labelCls}>Destination Connection *</label>
                       <select name="target_conn_id" value={formData.target_conn_id} onChange={handleChange}
                         className={selectCls} required>
                         <option value="">Select Connection</option>
+                        <option value="direct_upload">— Direct File Upload —</option>
                         {connections.map(c => (
                           <option key={c.id} value={c.id}>{c.name} ({c.db_type.toUpperCase()})</option>
                         ))}
                       </select>
+                      {isTargetDirectUpload && (
+                        <div
+                          onDragOver={(e) => { e.preventDefault(); setIsDragOverTgt(true); }}
+                          onDragLeave={() => setIsDragOverTgt(false)}
+                          onDrop={(e) => { e.preventDefault(); setIsDragOverTgt(false); const f = e.dataTransfer.files[0]; if (f) handleDirectFileUpload(f, 'target'); }}
+                          className={`mt-2.5 rounded-xl border-2 border-dashed transition-colors cursor-pointer ${isDragOverTgt ? 'border-green-400 bg-green-50/80 dark:bg-green-950/30' : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30'} p-5 flex flex-col items-center gap-2 text-center`}
+                        >
+                          {uploadingTgt ? (
+                            <>
+                              <Loader2 size={22} className="animate-spin text-green-500" />
+                              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Uploading {tgtUploadFile?.name}…</span>
+                            </>
+                          ) : tgtUploadFile ? (
+                            <>
+                              <div className="h-9 w-9 rounded-full bg-green-100 dark:bg-green-950/40 flex items-center justify-center border border-green-200 dark:border-green-800">
+                                <Check size={16} className="text-green-600 dark:text-green-400" />
+                              </div>
+                              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 font-mono">{tgtUploadFile.name}</span>
+                              <span className="text-[11px] text-green-600 dark:text-green-400 font-medium">Staged for destination — ready to continue</span>
+                            </>
+                          ) : (
+                            <>
+                              <Upload size={22} className="text-slate-400 dark:text-slate-500" />
+                              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Drag & drop your file here</span>
+                              <span className="text-[11px] text-slate-400 dark:text-slate-500">.csv · .json · .xlsx supported</span>
+                              <label className="mt-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer shadow-sm transition-colors flex items-center gap-1.5">
+                                <Plus size={12} /> Browse File
+                                <input type="file" accept=".csv,.json,.xlsx,.xls" className="hidden"
+                                  onChange={(e) => { const f = e.target.files?.[0]; if (f) handleDirectFileUpload(f, 'target'); }} />
+                              </label>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div>
                       <label className={labelCls + " flex items-center gap-1.5"}>
@@ -1603,8 +1821,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                         )}
                       </div>
 
-                      {/* File Inline Upload for Source */}
-                      {isSrcFile && !manualTableInput && (
+                      {/* File Inline Upload for Source — hidden when a file is already staged or selected */}
+                      {isSrcFile && !manualTableInput && !isSourceDirectUpload && !formData.source_table && (
                         <div className="mt-2.5 p-3 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20 flex items-center justify-between gap-3">
                           <div className="min-w-0">
                             <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">Upload New Dataset</span>
@@ -1664,8 +1882,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                         )}
                       </div>
 
-                      {/* File Inline Upload for Target */}
-                      {isTgtFile && !manualTableInput && (
+                      {/* File Inline Upload for Target — hidden when a file is already staged or selected */}
+                      {isTgtFile && !manualTableInput && !isTargetDirectUpload && !formData.target_table && (
                         <div className="mt-2.5 p-3 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20 flex items-center justify-between gap-3">
                           <div className="min-w-0">
                             <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">Upload New Dataset</span>

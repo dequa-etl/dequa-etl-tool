@@ -1083,6 +1083,23 @@ export const apiService = {
     return res.json();
   },
 
+  cancelJob: async (jobId: number) => {
+    if (isSimulated) {
+      const job = mockJobs.find((j: any) => j.id === jobId);
+      if (job && (job.status === 'pending' || job.status === 'running')) {
+        job.status = 'cancelled';
+        job.completed_at = new Date().toISOString();
+      }
+      return { message: `Cancellation requested for job ${jobId}`, job_id: jobId };
+    }
+    const res = await fetch(`${BASE_API_URL}/pipelines/jobs/${jobId}/cancel`, {
+      method: "POST",
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.detail || `Failed to cancel job ${jobId}`); }
+    return res.json();
+  },
+
   getJobs: async (pipelineId?: number, tenantId: number = 1) => {
     if (isSimulated) {
       return pipelineId ? mockJobs.filter(j => j.pipeline_id === pipelineId) : mockJobs;

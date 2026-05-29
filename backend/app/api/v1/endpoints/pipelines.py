@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional
 from app.database.session import get_db, SessionLocal
 from app.database import models
 from app.schemas import core as schemas
-from app.services.validation_engine import execute_validation_job
+from app.services.validation_engine import execute_validation_job, request_cancel
 from app.services.airflow_service import AirflowService
 from app.api import deps
 from app.core.task_queue import submit_job
@@ -250,6 +250,32 @@ def run_validation_job(
 
     submit_job(_run_job, job.id)
     return job
+
+
+@router.post("/jobs/{job_id}/cancel")
+def cancel_validation_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    job = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    deps.require_tenant_access(job.tenant_id, current_user)
+    if job.status not in ("pending", "running"):
+        raise HTTPException(status_code=400, detail=f"Cannot cancel job with status '{job.status}'")
+
+    # Signal the running thread to stop at the next checkpoint
+    request_cancel(job_id)
+
+    # If still pending (thread hasn't started yet), mark cancelled immediately
+    if job.status == "pending":
+        from datetime import datetime
+        job.status = "cancelled"
+        job.completed_at = datetime.utcnow()
+        db.commit()
+
+    return {"message": f"Cancellation requested for job {job_id}", "job_id": job_id}
 
 
 @router.get("/jobs/", response_model=schemas.PaginatedResponse[schemas.ValidationJobResponse])

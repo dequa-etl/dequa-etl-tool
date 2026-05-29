@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Database, Plus, Trash2, ShieldAlert, Key, Loader2, Search, X, Check, Activity, Edit3, ArrowLeft, ArrowRight, Copy, Clock, Terminal, Play, LayoutGrid, List, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
+import { Database, Plus, Trash2, ShieldAlert, Key, Loader2, Search, X, Check, Activity, Edit3, ArrowLeft, ArrowRight, Copy, Clock, Terminal, Play, LayoutGrid, List, ChevronLeft, ChevronRight, ChevronDown, Upload, FileText } from 'lucide-react';
 import { apiService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 
@@ -185,6 +185,11 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   const [showPasswordMap, setShowPasswordMap] = useState<Record<number, boolean>>({});
   const [lastTestedMap, setLastTestedMap] = useState<Record<number, { at: string; status: 'success' | 'error' }>>({});
 
+  // File upload state (for file-type connections in the modal)
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [isDragOverFileZone, setIsDragOverFileZone] = useState(false);
+  const [uploadingFiles, setUploadingFiles] = useState(false);
+
   // SSH Tunnel State Variables
   const [sshEnabled, setSshEnabled] = useState(false);
   const [sshHost, setSshHost] = useState('');
@@ -306,6 +311,19 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleModalFileSelect = (fileList: FileList | null) => {
+    if (!fileList) return;
+    const valid = Array.from(fileList).filter(f => /\.(csv|json|xlsx|xls)$/i.test(f.name));
+    if (valid.length === 0) {
+      setError('Only .csv, .json, .xlsx, and .xls files are supported.');
+      return;
+    }
+    setPendingFiles(prev => {
+      const existing = new Set(prev.map(f => f.name));
+      return [...prev, ...valid.filter(f => !existing.has(f.name))];
+    });
   };
 
   const handleImportConfigJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -439,6 +457,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setSshPassword('');
     setSshPkey('');
     setSshAccordionOpen(false);
+    setPendingFiles([]);
+    setIsDragOverFileZone(false);
     setError('');
     setSuccess('');
     setModalOpen(true);
@@ -464,6 +484,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setSshPassword(conn.connection_details?.ssh_password || '');
     setSshPkey(conn.connection_details?.ssh_pkey || '');
     setSshAccordionOpen(conn.connection_details?.ssh_enabled || false);
+    setPendingFiles([]);
+    setIsDragOverFileZone(false);
     setError('');
     setSuccess('');
     setModalOpen(true);
@@ -489,6 +511,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setSshPassword(conn.connection_details?.ssh_password || '');
     setSshPkey(conn.connection_details?.ssh_pkey || '');
     setSshAccordionOpen(conn.connection_details?.ssh_enabled || false);
+    setPendingFiles([]);
+    setIsDragOverFileZone(false);
     setError('');
     setSuccess('');
     setModalOpen(true);
@@ -598,22 +622,45 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     }
 
     try {
+      let targetConnId: number | null = isEditingId;
+
       if (isEditingId !== null) {
         await apiService.updateConnection(isEditingId, {
           name: formName,
           db_type: formType,
           connection_details
         });
-        setSuccess(`Database connection '${formName}' updated successfully!`);
       } else {
-        await apiService.createConnection({
+        const created: any = await apiService.createConnection({
           name: formName,
           db_type: formType,
           connection_details,
           tenant_id: currentUser.tenant_id || 1
         });
-        setSuccess(`Database connection '${formName}' created successfully!`);
+        targetConnId = created?.id ?? null;
       }
+
+      // Upload any staged files to the connection
+      if (formType === 'file' && pendingFiles.length > 0 && targetConnId !== null) {
+        setUploadingFiles(true);
+        const failedUploads: string[] = [];
+        for (const file of pendingFiles) {
+          try {
+            await apiService.uploadFileToConnection(targetConnId, file);
+          } catch {
+            failedUploads.push(file.name);
+          }
+        }
+        setUploadingFiles(false);
+        if (failedUploads.length > 0) {
+          setError(`Connection saved but failed to upload: ${failedUploads.join(', ')}`);
+        }
+      }
+
+      const uploadNote = formType === 'file' && pendingFiles.length > 0
+        ? ` and ${pendingFiles.length} file(s) uploaded`
+        : '';
+      setSuccess(`Database connection '${formName}' ${isEditingId !== null ? 'updated' : 'created'}${uploadNote} successfully!`);
       setTimeout(() => setSuccess(''), 4000);
 
       // Reset form fields
@@ -634,6 +681,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
       setSshPassword('');
       setSshPkey('');
       setSshAccordionOpen(false);
+      setPendingFiles([]);
       setModalOpen(false);
       setIsEditingId(null);
 
@@ -1394,6 +1442,70 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                   />
                 </div>
 
+                {/* File upload zone — only visible when type is "file" */}
+                {formType === 'file' && (
+                  <div>
+                    <label className={labelCls}>
+                      Upload Datasets
+                      <span className="ml-1.5 text-slate-400 font-normal normal-case">
+                        (optional — staged until saved)
+                      </span>
+                    </label>
+                    <div
+                      onDragOver={(e) => { e.preventDefault(); setIsDragOverFileZone(true); }}
+                      onDragLeave={() => setIsDragOverFileZone(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDragOverFileZone(false);
+                        handleModalFileSelect(e.dataTransfer.files);
+                      }}
+                      className={`rounded-xl border-2 border-dashed p-5 flex flex-col items-center gap-2 text-center transition-colors ${
+                        isDragOverFileZone
+                          ? 'border-amber-400 bg-amber-50/70 dark:bg-amber-950/20'
+                          : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30'
+                      }`}
+                    >
+                      <Upload size={20} className={isDragOverFileZone ? 'text-amber-500' : 'text-slate-400 dark:text-slate-500'} />
+                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        {isDragOverFileZone ? 'Release to stage files' : 'Drag & drop files here'}
+                      </span>
+                      <span className="text-[11px] text-slate-400 dark:text-slate-500">.csv · .json · .xlsx supported</span>
+                      <label className="mt-1 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer shadow-sm transition-colors flex items-center gap-1.5">
+                        <Plus size={12} /> Browse Files
+                        <input
+                          type="file"
+                          accept=".csv,.json,.xlsx,.xls"
+                          multiple
+                          className="hidden"
+                          onChange={(e) => { handleModalFileSelect(e.target.files); e.target.value = ''; }}
+                        />
+                      </label>
+                    </div>
+
+                    {pendingFiles.length > 0 && (
+                      <div className="mt-2.5 space-y-1.5">
+                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide block">
+                          Staged for upload ({pendingFiles.length} file{pendingFiles.length > 1 ? 's' : ''})
+                        </span>
+                        {pendingFiles.map((f, i) => (
+                          <div key={i} className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/40">
+                            <FileText size={12} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                            <span className="text-xs font-mono text-slate-700 dark:text-slate-200 flex-1 truncate">{f.name}</span>
+                            <span className="text-[10px] text-slate-400 shrink-0 font-mono">{(f.size / 1024).toFixed(0)} KB</span>
+                            <button
+                              type="button"
+                              onClick={() => setPendingFiles(prev => prev.filter((_, idx) => idx !== i))}
+                              className="shrink-0 p-0.5 rounded text-slate-400 hover:text-red-500 transition-colors"
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {formType !== 'sqlite' && formType !== 'file' && (
                   <div className="grid grid-cols-2 gap-4">
                     {formType !== 'api' && (
@@ -1630,13 +1742,23 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                 </button>
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || uploadingFiles}
                   className="btn-primary flex items-center gap-2 disabled:opacity-60"
                 >
-                  {loading ? (
+                  {uploadingFiles ? (
+                    <><Loader2 size={14} className="animate-spin" />Uploading files...</>
+                  ) : loading ? (
                     <><Loader2 size={14} className="animate-spin" />{isEditingId !== null ? 'Saving...' : 'Registering...'}</>
                   ) : (
-                    <><Check size={14} />{isEditingId !== null ? 'Save Changes' : 'Register Connection'}</>
+                    <>
+                      <Check size={14} />
+                      {isEditingId !== null ? 'Save Changes' : 'Register Connection'}
+                      {pendingFiles.length > 0 && (
+                        <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">
+                          +{pendingFiles.length} file{pendingFiles.length > 1 ? 's' : ''}
+                        </span>
+                      )}
+                    </>
                   )}
                 </button>
               </div>

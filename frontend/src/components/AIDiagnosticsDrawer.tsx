@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { X, AlertTriangle, CheckCircle, Clock, Copy, Check } from 'lucide-react';
+import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter } from 'lucide-react';
 
 interface Metric {
   metric_name: string;
@@ -161,6 +161,72 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
     return `${(duration / 1000).toFixed(1)}s`;
   };
 
+  // ── Metrics helpers ──────────────────────────────────────────────────────
+
+  const fmtNum = (v: string | number | null | undefined): string => {
+    if (v === null || v === undefined || v === '' || v === 'N/A') return '—';
+    const n = typeof v === 'string' ? parseFloat(v) : v;
+    if (isNaN(n)) return String(v);
+    return n.toLocaleString();
+  };
+
+  const parseAgg = (val: string): { cnt?: string; dist?: string; sum?: string } => {
+    if (!val) return {};
+    return {
+      cnt:  val.match(/cnt=(-?[\d.]+)/)?.[1],
+      dist: val.match(/dist=(-?[\d.]+)/)?.[1],
+      sum:  val.match(/sum=(-?[\d.]+)/)?.[1],
+    };
+  };
+
+  const aggColLabel = (rawName: string): string => {
+    const noPrefix = rawName.startsWith('agg_') ? rawName.slice(4) : rawName;
+    const idx = noPrefix.indexOf('_vs_');
+    if (idx === -1) {
+      const spaceIdx = noPrefix.indexOf(' vs ');
+      return spaceIdx === -1 ? noPrefix.replace(/_/g, ' ') : noPrefix.slice(0, spaceIdx);
+    }
+    const src = noPrefix.slice(0, idx).replace(/_/g, ' ');
+    const tgt = noPrefix.slice(idx + 4).replace(/_/g, ' ');
+    return src === tgt ? src : `${src} → ${tgt}`;
+  };
+
+  const metricLabel = (name: string): string => {
+    const fixed: Record<string, string> = {
+      schema_columns_count:         'Schema Columns',
+      row_count:                    'Row Count',
+      missing_key_columns:          'Missing Key Columns',
+      missing_in_target_row_count:  'Rows Missing in Target',
+      orphan_in_target_row_count:   'Orphan Rows in Target',
+    };
+    if (fixed[name]) return fixed[name];
+    return name
+      .replace(/^source_key_/, 'Source — key col: ')
+      .replace(/^target_key_/, 'Target — key col: ')
+      .replace(/^source_col_/, 'Source — col: ')
+      .replace(/^target_col_/, 'Target — col: ')
+      .replace(/_nulls$/, ' nulls')
+      .replace(/_duplicates$/, ' duplicates')
+      .replace(/_/g, ' ');
+  };
+
+  type MetCat = 'structure' | 'key' | 'agg' | 'orphan' | 'rule';
+  const categorise = (name: string): MetCat => {
+    if (['schema_columns_count', 'row_count'].includes(name)) return 'structure';
+    if (/^(source|target)_key_/.test(name)) return 'key';
+    if (name.startsWith('agg_')) return 'agg';
+    if (/missing|orphan/.test(name)) return 'orphan';
+    return 'rule';
+  };
+
+  const delta = (a?: string, b?: string): string | null => {
+    if (!a || !b) return null;
+    const na = parseFloat(a), nb = parseFloat(b);
+    if (isNaN(na) || isNaN(nb) || na === nb) return null;
+    const d = nb - na;
+    return (d > 0 ? '+' : '') + d.toLocaleString();
+  };
+
   if (typeof document === 'undefined') return null;
 
   return createPortal(
@@ -277,45 +343,286 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                 {showMetrics ? 'Minimize' : 'Expand'}
               </span>
             </button>
-            
-            {showMetrics && (
-              <div className="mt-3 bg-white dark:bg-slate-800 rounded-xl overflow-x-auto border border-slate-200 dark:border-slate-700 shadow-card animate-in fade-in slide-in-from-top-2 duration-200">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400" style={{boxShadow:'0 1px 3px rgba(15,23,42,0.04)'}}>
-                    <th className="p-3">Metric Name</th>
-                    <th className="p-3 text-center">Source</th>
-                    <th className="p-3 text-center">Destination</th>
-                    <th className="p-3 text-center">Result</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {job.results.map((metric, i) => (
-                    <tr key={i} className="text-xs hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
-                      <td className="p-3 font-semibold text-slate-700 dark:text-slate-300">{metric.metric_name.replace(/_/g, ' ')}</td>
-                      <td className="p-3 text-center font-mono text-slate-500 dark:text-slate-400">{metric.source_value || 'N/A'}</td>
-                      <td className="p-3 text-center font-mono text-slate-500 dark:text-slate-400">{metric.target_value || 'N/A'}</td>
-                      <td className="p-3 text-center">
-                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
-                          metric.is_anomaly
-                            ? 'bg-red-50 text-red-600 border border-red-200'
-                            : 'bg-emerald-50 text-emerald-600 border border-emerald-200'
-                        }`}>
-                          {metric.is_anomaly ? 'Anomaly' : 'OK'}
+
+            {showMetrics && (() => {
+              const results = job.results || [];
+              const structureMs = results.filter(m => categorise(m.metric_name) === 'structure');
+              const orphanMs    = results.filter(m => categorise(m.metric_name) === 'orphan');
+              const keyMs       = results.filter(m => categorise(m.metric_name) === 'key');
+              const aggMs       = results.filter(m => categorise(m.metric_name) === 'agg');
+              const ruleMs      = results.filter(m => categorise(m.metric_name) === 'rule');
+              const totalChecks = results.length;
+              const anomalyCount = results.filter(m => m.is_anomaly).length;
+              const passedCount  = totalChecks - anomalyCount;
+
+              const StatusBadge = ({ ok }: { ok: boolean }) => (
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider border ${
+                  ok ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-600 border-red-200'
+                }`}>
+                  {ok ? <Check size={8} /> : <AlertTriangle size={8} />}
+                  {ok ? 'OK' : 'Anomaly'}
+                </span>
+              );
+
+              const DeltaBadge = ({ d }: { d: string | null }) =>
+                d ? <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold font-mono">{d}</span> : null;
+
+              return (
+                <div className="mt-3 space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+
+                  {/* ── Summary strip ─────────────────────────────────── */}
+                  <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{totalChecks} checks</span>
+                    <span className="text-slate-200 dark:text-slate-600">|</span>
+                    <span className="flex items-center gap-1 text-xs font-semibold text-emerald-600">
+                      <Check size={11} /> {passedCount} passed
+                    </span>
+                    {anomalyCount > 0 && (
+                      <>
+                        <span className="text-slate-200 dark:text-slate-600">|</span>
+                        <span className="flex items-center gap-1 text-xs font-semibold text-red-600">
+                          <AlertTriangle size={11} /> {anomalyCount} {anomalyCount === 1 ? 'anomaly' : 'anomalies'}
                         </span>
-                      </td>
-                    </tr>
-                  ))}
-                  {job.results.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="p-4 text-center text-xs text-slate-500 dark:text-slate-400 italic">No metrics captured for this run.</td>
-                    </tr>
+                      </>
+                    )}
+                  </div>
+
+                  {/* ── Structure checks (schema + row count) ─────────── */}
+                  {structureMs.length > 0 && (
+                    <div>
+                      <div className="flex items-center gap-2 mb-2">
+                        <Database size={12} className="text-slate-400" />
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Structure</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {structureMs.map((m, i) => (
+                          <div key={i} className={`rounded-xl border p-3.5 flex items-start justify-between gap-3 ${
+                            m.is_anomaly
+                              ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/40'
+                              : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+                          }`}>
+                            <div>
+                              <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500 block mb-1">{metricLabel(m.metric_name)}</span>
+                              <div className="flex items-center gap-1.5 font-mono text-sm font-bold text-slate-800 dark:text-slate-100">
+                                <span>{fmtNum(m.source_value)}</span>
+                                <span className="text-slate-300 dark:text-slate-600 text-xs">↔</span>
+                                <span className={m.is_anomaly ? 'text-red-600' : ''}>{fmtNum(m.target_value)}</span>
+                                {m.is_anomaly && <DeltaBadge d={delta(m.source_value, m.target_value)} />}
+                              </div>
+                            </div>
+                            <StatusBadge ok={!m.is_anomaly} />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+
+                  {/* ── Orphan / missing rows ──────────────────────────── */}
+                  {orphanMs.length > 0 && (
+                    <div>
+                      <div className="flex items-center gap-2 mb-2">
+                        <GitCompare size={12} className="text-slate-400" />
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Orphan Row Detection</span>
+                      </div>
+                      <div className="space-y-1.5">
+                        {orphanMs.map((m, i) => {
+                          const count = m.source_value !== '0' ? m.source_value : m.target_value;
+                          const isMissing = m.metric_name.includes('missing_in_target');
+                          return (
+                            <div key={i} className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-xs font-semibold ${
+                              m.is_anomaly
+                                ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/40 text-amber-800 dark:text-amber-300'
+                                : 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/40 text-emerald-700 dark:text-emerald-400'
+                            }`}>
+                              <span>{isMissing ? '↗ Source rows not found in Target' : '↙ Target rows not found in Source'}</span>
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono font-bold text-sm">{fmtNum(count)}</span>
+                                <StatusBadge ok={!m.is_anomaly} />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ── Key column quality ────────────────────────────── */}
+                  {keyMs.length > 0 && (
+                    <div>
+                      <div className="flex items-center gap-2 mb-2">
+                        <Hash size={12} className="text-slate-400" />
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Key Column Quality</span>
+                      </div>
+                      <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[9px] uppercase font-bold tracking-wider text-slate-400">
+                              <th className="px-3 py-2">Check</th>
+                              <th className="px-3 py-2 text-center">Source</th>
+                              <th className="px-3 py-2 text-center">Target</th>
+                              <th className="px-3 py-2 text-center">Result</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                            {keyMs.map((m, i) => {
+                              const label = metricLabel(m.metric_name);
+                              return (
+                                <tr key={i} className={`text-xs ${m.is_anomaly ? 'bg-red-50/60 dark:bg-red-950/10' : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'} transition-colors`}>
+                                  <td className="px-3 py-2.5 font-medium text-slate-700 dark:text-slate-300 capitalize">{label}</td>
+                                  <td className="px-3 py-2.5 text-center font-mono font-semibold text-slate-600 dark:text-slate-400">{fmtNum(m.source_value)}</td>
+                                  <td className="px-3 py-2.5 text-center font-mono font-semibold text-slate-600 dark:text-slate-400">{fmtNum(m.target_value)}</td>
+                                  <td className="px-3 py-2.5 text-center"><StatusBadge ok={!m.is_anomaly} /></td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ── Column aggregate reconciliation ───────────────── */}
+                  {aggMs.length > 0 && (
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <Filter size={12} className="text-slate-400" />
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Column Aggregates
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-[9px] font-bold text-slate-500">{aggMs.length}</span>
+                        </div>
+                        {aggMs.some(m => m.is_anomaly) && (
+                          <span className="text-[9px] font-semibold text-amber-600 flex items-center gap-1">
+                            <AlertTriangle size={9} /> {aggMs.filter(m => m.is_anomaly).length} column{aggMs.filter(m => m.is_anomaly).length > 1 ? 's' : ''} drifted
+                          </span>
+                        )}
+                      </div>
+                      <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse min-w-[520px]">
+                            <thead>
+                              <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[9px] uppercase font-bold tracking-wider text-slate-400">
+                                <th className="px-3 py-2.5">Column</th>
+                                <th className="px-3 py-2.5 text-right">Count</th>
+                                <th className="px-3 py-2.5 text-right">Distinct Values</th>
+                                <th className="px-3 py-2.5 text-right">Sum</th>
+                                <th className="px-3 py-2.5 text-center">Status</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                              {/* Anomalies first */}
+                              {[...aggMs].sort((a, b) => (b.is_anomaly ? 1 : 0) - (a.is_anomaly ? 1 : 0)).map((m, i) => {
+                                const src = parseAgg(m.source_value);
+                                const tgt = parseAgg(m.target_value);
+                                const cntSame  = src.cnt  === tgt.cnt;
+                                const distSame = src.dist === tgt.dist;
+                                const sumSame  = !src.sum || !tgt.sum || src.sum === tgt.sum;
+                                const hasSumAnomaly = src.sum && tgt.sum && src.sum !== tgt.sum;
+                                return (
+                                  <tr key={i} className={`text-xs transition-colors ${
+                                    m.is_anomaly
+                                      ? 'bg-amber-50/70 dark:bg-amber-950/10 hover:bg-amber-50 dark:hover:bg-amber-950/20'
+                                      : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'
+                                  }`}>
+                                    <td className={`px-3 py-2.5 font-semibold max-w-[180px] truncate ${m.is_anomaly ? 'text-slate-800 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400'}`}
+                                        title={aggColLabel(m.metric_name)}>
+                                      {aggColLabel(m.metric_name)}
+                                    </td>
+                                    {/* Count */}
+                                    <td className="px-3 py-2.5 text-right font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                                      {cntSame ? (
+                                        <span>{fmtNum(src.cnt)}</span>
+                                      ) : (
+                                        <span>
+                                          <span className="text-slate-500">{fmtNum(src.cnt)}</span>
+                                          <span className="text-slate-300 dark:text-slate-600 mx-0.5">↔</span>
+                                          <span className="text-red-600 font-bold">{fmtNum(tgt.cnt)}</span>
+                                          <DeltaBadge d={delta(src.cnt, tgt.cnt)} />
+                                        </span>
+                                      )}
+                                    </td>
+                                    {/* Distinct */}
+                                    <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">
+                                      {distSame ? (
+                                        <span className="text-slate-600 dark:text-slate-400">{fmtNum(src.dist)}</span>
+                                      ) : (
+                                        <span>
+                                          <span className="text-slate-500">{fmtNum(src.dist)}</span>
+                                          <span className="text-slate-300 dark:text-slate-600 mx-0.5">↔</span>
+                                          <span className="text-red-600 font-bold">{fmtNum(tgt.dist)}</span>
+                                          <DeltaBadge d={delta(src.dist, tgt.dist)} />
+                                        </span>
+                                      )}
+                                    </td>
+                                    {/* Sum */}
+                                    <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">
+                                      {src.sum || tgt.sum ? (
+                                        sumSame ? (
+                                          <span className="text-slate-600 dark:text-slate-400">{fmtNum(src.sum)}</span>
+                                        ) : (
+                                          <span>
+                                            <span className="text-slate-500">{fmtNum(src.sum)}</span>
+                                            <span className="text-slate-300 mx-0.5">↔</span>
+                                            <span className="text-red-600 font-bold">{fmtNum(tgt.sum)}</span>
+                                            {hasSumAnomaly && <DeltaBadge d={delta(src.sum, tgt.sum)} />}
+                                          </span>
+                                        )
+                                      ) : (
+                                        <span className="text-slate-300 dark:text-slate-600">—</span>
+                                      )}
+                                    </td>
+                                    <td className="px-3 py-2.5 text-center"><StatusBadge ok={!m.is_anomaly} /></td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ── Quality rules ─────────────────────────────────── */}
+                  {ruleMs.length > 0 && (
+                    <div>
+                      <div className="flex items-center gap-2 mb-2">
+                        <ShieldAlert size={12} className="text-slate-400" />
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Column Quality Rules</span>
+                      </div>
+                      <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[9px] uppercase font-bold tracking-wider text-slate-400">
+                              <th className="px-3 py-2">Rule</th>
+                              <th className="px-3 py-2 text-center">Source</th>
+                              <th className="px-3 py-2 text-center">Target</th>
+                              <th className="px-3 py-2 text-center">Result</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                            {ruleMs.map((m, i) => (
+                              <tr key={i} className={`text-xs ${m.is_anomaly ? 'bg-red-50/60 dark:bg-red-950/10' : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'} transition-colors`}>
+                                <td className="px-3 py-2.5 font-medium text-slate-700 dark:text-slate-300 capitalize">{metricLabel(m.metric_name)}</td>
+                                <td className="px-3 py-2.5 text-center font-mono text-slate-500 dark:text-slate-400">{m.source_value || '—'}</td>
+                                <td className="px-3 py-2.5 text-center font-mono text-slate-500 dark:text-slate-400">{m.target_value || '—'}</td>
+                                <td className="px-3 py-2.5 text-center"><StatusBadge ok={!m.is_anomaly} /></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {results.length === 0 && (
+                    <p className="text-xs text-slate-400 italic text-center py-6">No metrics captured for this run.</p>
+                  )}
+
+                </div>
+              );
+            })()}
+          </div>
 
           {/* Side-by-Side Mismatched Data Samples Preview (#38) */}
           {job.mismatch_samples && job.mismatch_samples.length > 0 && (

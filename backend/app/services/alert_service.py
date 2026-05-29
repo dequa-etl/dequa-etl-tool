@@ -192,22 +192,121 @@ class AlertService:
                 print(f"[AlertService] Dispatching alert to '{channel.name}' via {channel.channel_type}...")
 
                 if channel.channel_type == "email":
-                    html_body = f"""
-                    <html><body style="font-family:sans-serif;background:#0f172a;color:#e2e8f0;padding:32px;">
-                    <h2 style="color:#f87171;">&#128680; Aegis Reconciliation Failure Alert</h2>
-                    <p><strong>Pipeline:</strong> {pipeline.name}<br>
-                    <strong>Job ID:</strong> {job_id}<br>
-                    <strong>Tenant:</strong> {tenant_name}<br>
-                    <strong>Source Table:</strong> {pipeline.source_table}<br>
-                    <strong>Target Table:</strong> {pipeline.target_table}<br>
-                    <strong>Status:</strong> &#10060; Failed<br>
-                    <strong>Time:</strong> {job.completed_at.strftime('%Y-%m-%d %H:%M:%S UTC') if job.completed_at else datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')}</p>
-                    <h3 style="color:#fbbf24;">Discovered Anomalies</h3>
-                    <pre style="background:#1e293b;padding:12px;border-radius:8px;">{anomalies_summary}</pre>
-                    <h3 style="color:#818cf8;">AI Root Cause Diagnostics</h3>
-                    <pre style="background:#1e293b;padding:12px;border-radius:8px;white-space:pre-wrap;">{diagnostics}</pre>
-                    </body></html>
-                    """
+                    # Build anomaly table rows
+                    if anomalous_metrics:
+                        anomaly_rows = "".join(
+                            f"""<tr style="background:{'#fef2f2' if i % 2 == 0 else '#fff5f5'};">
+                              <td style="padding:9px 14px;font-size:12px;color:#374151;font-weight:600;border-bottom:1px solid #fecaca;">
+                                {m.metric_name.replace('_', ' ').replace('agg ', '').title()}
+                              </td>
+                              <td style="padding:9px 14px;font-size:12px;font-family:monospace;color:#6b7280;border-bottom:1px solid #fecaca;">{m.source_value or '—'}</td>
+                              <td style="padding:9px 14px;font-size:12px;font-family:monospace;color:#6b7280;border-bottom:1px solid #fecaca;">{m.target_value or '—'}</td>
+                            </tr>"""
+                            for i, m in enumerate(anomalous_metrics)
+                        )
+                        anomaly_section = f"""
+                        <table width="100%" cellpadding="0" cellspacing="0"
+                               style="border-collapse:collapse;border:1px solid #fecaca;border-radius:8px;overflow:hidden;margin-bottom:4px;">
+                          <thead>
+                            <tr style="background:#dc2626;">
+                              <th style="padding:9px 14px;font-size:11px;font-weight:700;color:#fff;text-align:left;text-transform:uppercase;letter-spacing:.5px;">Metric</th>
+                              <th style="padding:9px 14px;font-size:11px;font-weight:700;color:#fff;text-align:left;text-transform:uppercase;letter-spacing:.5px;">Source Value</th>
+                              <th style="padding:9px 14px;font-size:11px;font-weight:700;color:#fff;text-align:left;text-transform:uppercase;letter-spacing:.5px;">Target Value</th>
+                            </tr>
+                          </thead>
+                          <tbody>{anomaly_rows}</tbody>
+                        </table>"""
+                    else:
+                        anomaly_section = """<div style="padding:12px 16px;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;font-size:13px;color:#92400e;">
+                          A general execution error occurred — no specific data anomaly was recorded. Check the diagnostics below for details.
+                        </div>"""
+
+                    # Clean up AI diagnostics — strip markdown symbols for plain HTML
+                    diag_html = (diagnostics
+                        .replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+                        .replace('\n', '<br>')
+                        .replace('**', '').replace('`', '').replace('*', ''))
+
+                    run_time = (job.completed_at.strftime('%B %d, %Y at %H:%M UTC')
+                                if job.completed_at else datetime.utcnow().strftime('%B %d, %Y at %H:%M UTC'))
+
+                    info_rows = "".join(
+                        f"""<tr style="background:{'#f8fafc' if i%2==0 else '#ffffff'};">
+                          <td style="padding:10px 16px;font-size:12px;font-weight:600;color:#6b7280;width:38%;border-bottom:1px solid #f1f5f9;">{label}</td>
+                          <td style="padding:10px 16px;font-size:13px;font-weight:600;color:#111827;border-bottom:1px solid #f1f5f9;">{value}</td>
+                        </tr>"""
+                        for i, (label, value) in enumerate([
+                            ("Pipeline",         pipeline.name),
+                            ("Job ID",           f"#{job_id}"),
+                            ("Source",           pipeline.source_table),
+                            ("Destination",      pipeline.target_table),
+                            ("Status",           "&#10060; Failed"),
+                            ("Anomalies Found",  str(len(anomalous_metrics))),
+                            ("Completed",        run_time),
+                            ("Workspace",        tenant_name),
+                        ])
+                    )
+
+                    html_body = f"""<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:32px 16px;">
+    <tr><td align="center">
+      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
+
+        <!-- Header -->
+        <tr><td style="background:linear-gradient(135deg,#dc2626 0%,#b91c1c 100%);padding:28px 32px;">
+          <div style="display:inline-block;background:rgba(255,255,255,0.15);border-radius:8px;padding:6px 12px;font-size:11px;font-weight:700;color:rgba(255,255,255,0.9);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;">
+            &#128680; Aegis ETL &mdash; Validation Alert
+          </div>
+          <div style="font-size:24px;font-weight:800;color:#ffffff;margin-bottom:4px;">Reconciliation Failed</div>
+          <div style="font-size:14px;color:rgba(255,255,255,0.8);font-weight:500;">{pipeline.name}</div>
+        </td></tr>
+
+        <!-- Body -->
+        <tr><td style="padding:28px 32px;">
+
+          <!-- Pipeline Details -->
+          <div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px;">Pipeline Details</div>
+          <table width="100%" cellpadding="0" cellspacing="0"
+                 style="border-collapse:collapse;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin-bottom:24px;">
+            {info_rows}
+          </table>
+
+          <!-- Anomalies -->
+          <div style="font-size:11px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px;">
+            &#9888; Detected Anomalies ({len(anomalous_metrics)})
+          </div>
+          <div style="margin-bottom:24px;">{anomaly_section}</div>
+
+          <!-- AI Diagnostics -->
+          <div style="font-size:11px;font-weight:700;color:#6366f1;text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px;">&#129302; AI Root Cause Analysis</div>
+          <div style="background:#f8fafc;border:1px solid #e5e7eb;border-left:4px solid #6366f1;padding:16px 18px;border-radius:0 8px 8px 0;font-size:13px;color:#374151;line-height:1.7;margin-bottom:28px;">
+            {diag_html}
+          </div>
+
+          <!-- CTA Button -->
+          <div style="text-align:center;">
+            <a href="http://localhost:5173"
+               style="display:inline-block;background:#2563eb;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:13px 28px;border-radius:8px;letter-spacing:.3px;">
+              View Full Diagnostics in Aegis &rarr;
+            </a>
+          </div>
+
+        </td></tr>
+
+        <!-- Footer -->
+        <tr><td style="background:#f8fafc;border-top:1px solid #e5e7eb;padding:16px 32px;text-align:center;">
+          <span style="font-size:11px;color:#9ca3af;">Aegis ETL &middot; Automated Reconciliation Platform &middot; {datetime.utcnow().year}</span><br>
+          <span style="font-size:11px;color:#d1d5db;">This alert was dispatched because a validation anomaly exceeded your configured threshold.</span>
+        </td></tr>
+
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>"""
                     # Parse comma-separated TO addresses
                     to_addresses = [addr.strip() for addr in channel.destination.split(",") if addr.strip()]
 
@@ -236,7 +335,7 @@ class AlertService:
 
                     _send_smtp_email(
                         to_addresses=to_addresses,
-                        subject=f"\U0001f6a8 Aegis Alert: {pipeline.name} Reconciliation FAILED",
+                        subject=f"\U0001f6a8 Aegis Alert: {pipeline.name} — Validation Failed",
                         html_body=html_body,
                         cc_addresses=channel.cc_addresses or None,
                         bcc_addresses=channel.bcc_addresses or None,
@@ -525,30 +624,75 @@ class AlertService:
                 </tr>
                 """
 
-            html_body = f"""
-            <html><body style="font-family:sans-serif;background:#0f172a;color:#e2e8f0;padding:32px;">
-            <h2 style="color:#818cf8;border-bottom: 2px solid #818cf8;padding-bottom: 8px;">
-                &#128225; Aegis {channel.digest_mode.capitalize()} Alert Digest Report
-            </h2>
-            <p>This is a consolidated digest containing <strong>{len(buffer)}</strong> pipeline failures captured during the last cycle.</p>
-            <table style="width: 100%; border-collapse: collapse; text-align: left; margin-top: 16px;">
-                <thead>
-                    <tr style="background: #1e293b; color: #94a3b8; font-size: 11px; text-transform: uppercase;">
-                        <th style="padding: 12px;">Pipeline / Job</th>
-                        <th style="padding: 12px;">Time</th>
-                        <th style="padding: 12px;">Anomalies</th>
-                        <th style="padding: 12px;">Diagnostics</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {alerts_html}
-                </tbody>
-            </table>
-            <p style="font-size: 11px; color: #64748b; margin-top: 24px; text-align: center; border-top: 1px solid #1e293b; padding-top: 16px;">
-                Aegis ETL Automation Platform &copy; {now.year}
-            </p>
-            </body></html>
-            """
+            digest_rows = "".join(
+                f"""<tr style="background:{'#f8fafc' if idx%2==0 else '#ffffff'};">
+                  <td style="padding:12px 14px;font-size:13px;font-weight:700;color:#111827;border-bottom:1px solid #f1f5f9;">
+                    {item.get('pipeline_name','—')}<br>
+                    <span style="font-size:11px;font-weight:400;color:#6b7280;">Job #{item.get('job_id','?')}</span>
+                  </td>
+                  <td style="padding:12px 14px;font-size:12px;color:#6b7280;font-family:monospace;border-bottom:1px solid #f1f5f9;white-space:nowrap;">{item.get('timestamp','')[:19].replace('T',' ')}</td>
+                  <td style="padding:12px 14px;font-size:12px;color:#dc2626;border-bottom:1px solid #f1f5f9;">{item.get('anomalies','—').replace(chr(10),'<br>').replace('*','').replace('`','')}</td>
+                </tr>"""
+                for idx, item in enumerate(buffer)
+            )
+            html_body = f"""<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:32px 16px;">
+    <tr><td align="center">
+      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
+
+        <!-- Header -->
+        <tr><td style="background:linear-gradient(135deg,#7c3aed 0%,#6d28d9 100%);padding:28px 32px;">
+          <div style="display:inline-block;background:rgba(255,255,255,0.15);border-radius:8px;padding:6px 12px;font-size:11px;font-weight:700;color:rgba(255,255,255,0.9);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;">
+            &#128225; Aegis ETL &mdash; {channel.digest_mode.capitalize()} Digest
+          </div>
+          <div style="font-size:24px;font-weight:800;color:#ffffff;margin-bottom:4px;">{len(buffer)} Pipeline Failure{'' if len(buffer)==1 else 's'}</div>
+          <div style="font-size:14px;color:rgba(255,255,255,0.8);">Consolidated report for the last {channel.digest_mode} window</div>
+        </td></tr>
+
+        <!-- Body -->
+        <tr><td style="padding:28px 32px;">
+
+          <p style="margin:0 0 20px;font-size:14px;color:#374151;line-height:1.6;">
+            Your Aegis workspace detected <strong>{len(buffer)} reconciliation failure{'' if len(buffer)==1 else 's'}</strong> during the last {channel.digest_mode} cycle.
+            Review the summary below and open the dashboard to investigate.
+          </p>
+
+          <!-- Digest table -->
+          <table width="100%" cellpadding="0" cellspacing="0"
+                 style="border-collapse:collapse;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin-bottom:28px;">
+            <thead>
+              <tr style="background:#7c3aed;">
+                <th style="padding:10px 14px;font-size:11px;font-weight:700;color:#fff;text-align:left;text-transform:uppercase;letter-spacing:.5px;">Pipeline</th>
+                <th style="padding:10px 14px;font-size:11px;font-weight:700;color:#fff;text-align:left;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;">Completed At</th>
+                <th style="padding:10px 14px;font-size:11px;font-weight:700;color:#fff;text-align:left;text-transform:uppercase;letter-spacing:.5px;">Anomalies</th>
+              </tr>
+            </thead>
+            <tbody>{digest_rows}</tbody>
+          </table>
+
+          <!-- CTA -->
+          <div style="text-align:center;">
+            <a href="http://localhost:5173"
+               style="display:inline-block;background:#2563eb;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:13px 28px;border-radius:8px;letter-spacing:.3px;">
+              Open Aegis Dashboard &rarr;
+            </a>
+          </div>
+
+        </td></tr>
+
+        <!-- Footer -->
+        <tr><td style="background:#f8fafc;border-top:1px solid #e5e7eb;padding:16px 32px;text-align:center;">
+          <span style="font-size:11px;color:#9ca3af;">Aegis ETL &middot; {channel.digest_mode.capitalize()} Digest &middot; {now.year}</span>
+        </td></tr>
+
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>"""
 
             try:
                 # Parse destinations
@@ -682,16 +826,49 @@ class AlertService:
                 }
 
             else:  # Email channel
-                html_body = f"""
-                <html><body style="font-family:sans-serif;background:#0f172a;color:#e2e8f0;padding:32px;">
-                <h2 style="color:#818cf8;">&#128276; Aegis Notification Channel Connected!</h2>
-                <p>This is a verification test from your Aegis ETL workspace.</p>
-                <p><strong>Channel Name:</strong> {channel.name}<br>
-                <strong>Destination:</strong> {channel.destination}<br>
-                <strong>Status:</strong> &#128994; Connected</p>
-                <p>You will receive pipeline failure alerts at this address.</p>
-                </body></html>
-                """
+                html_body = f"""<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:32px 16px;">
+    <tr><td align="center">
+      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
+        <tr><td style="background:linear-gradient(135deg,#16a34a 0%,#15803d 100%);padding:28px 32px;text-align:center;">
+          <div style="font-size:40px;margin-bottom:10px;">&#9989;</div>
+          <div style="font-size:22px;font-weight:800;color:#ffffff;margin-bottom:4px;">Alert Channel Connected</div>
+          <div style="font-size:14px;color:rgba(255,255,255,0.85);">Your notification channel is verified and active</div>
+        </td></tr>
+        <tr><td style="padding:28px 32px;">
+          <p style="margin:0 0 20px;font-size:14px;color:#374151;line-height:1.6;">
+            This is a verification ping from your <strong>Aegis ETL</strong> workspace confirming your alert channel is correctly configured.
+            Pipeline failure alerts will be delivered to this address automatically.
+          </p>
+          <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin-bottom:24px;">
+            <tr style="background:#f8fafc;">
+              <td style="padding:10px 16px;font-size:12px;font-weight:600;color:#6b7280;width:38%;border-bottom:1px solid #f1f5f9;">Channel Name</td>
+              <td style="padding:10px 16px;font-size:13px;font-weight:600;color:#111827;border-bottom:1px solid #f1f5f9;">{channel.name}</td>
+            </tr>
+            <tr style="background:#ffffff;">
+              <td style="padding:10px 16px;font-size:12px;font-weight:600;color:#6b7280;border-bottom:1px solid #f1f5f9;">Destination</td>
+              <td style="padding:10px 16px;font-size:13px;font-weight:600;color:#111827;border-bottom:1px solid #f1f5f9;">{channel.destination}</td>
+            </tr>
+            <tr style="background:#f8fafc;">
+              <td style="padding:10px 16px;font-size:12px;font-weight:600;color:#6b7280;">Status</td>
+              <td style="padding:10px 16px;font-size:13px;font-weight:700;color:#16a34a;">&#128994; Active &amp; Verified</td>
+            </tr>
+          </table>
+          <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:14px 16px;font-size:13px;color:#166534;">
+            You will receive real-time failure alerts whenever a validation pipeline detects anomalies or crashes.
+          </div>
+        </td></tr>
+        <tr><td style="background:#f8fafc;border-top:1px solid #e5e7eb;padding:16px 32px;text-align:center;">
+          <span style="font-size:11px;color:#9ca3af;">Aegis ETL &middot; Automated Reconciliation Platform &middot; {datetime.utcnow().year}</span>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>"""
                 # Parse comma-separated TO addresses
                 to_addresses = [addr.strip() for addr in channel.destination.split(",") if addr.strip()]
 
