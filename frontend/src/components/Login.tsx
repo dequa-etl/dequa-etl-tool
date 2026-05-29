@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ShieldCheck, Mail, Lock, Loader2, KeyRound, RotateCcw, Smartphone, Eye, EyeOff } from 'lucide-react';
+import { Mail, Lock, Loader2, KeyRound, RotateCcw, Smartphone, Eye, EyeOff } from 'lucide-react';
 import { apiService } from '../services/api';
+import AegisLogo from './AegisLogo';
 
 interface LoginProps {
   onLoginSuccess: (user: any) => void;
@@ -107,10 +108,14 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
         {/* Header */}
         <div className="text-center mb-8">
-          <div className="inline-flex h-16 w-16 rounded-2xl items-center justify-center mb-4 relative bg-gradient-to-br from-indigo-500/20 to-purple-500/15 border border-indigo-500/30 shadow-[0_0_24px_rgba(99,102,241,0.2)]">
+          <div className="inline-flex h-16 w-16 rounded-2xl items-center justify-center mb-4 relative">
             {step === '2fa'
-              ? <Smartphone size={28} className="text-indigo-300" />
-              : <ShieldCheck size={28} className="text-indigo-300" />
+              ? (
+                <div className="bg-gradient-to-br from-indigo-500/20 to-purple-500/15 border border-indigo-500/30 shadow-[0_0_24px_rgba(99,102,241,0.2)] h-16 w-16 rounded-2xl flex items-center justify-center">
+                  <Smartphone size={28} className="text-indigo-300" />
+                </div>
+              )
+              : <AegisLogo size={64} />
             }
           </div>
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-50 -tracking-[0.02em]">

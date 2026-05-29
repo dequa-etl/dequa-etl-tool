@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  LayoutDashboard, MessageSquare, ShieldCheck, Database, RefreshCw, Users,
+  LayoutDashboard, MessageSquare, Database, RefreshCw, Users,
   LogOut, Layers, Bell, Activity, GitBranch, Search, Menu, X,
   CalendarClock, FileCheck, ChevronDown, HelpCircle, BookOpen,
   ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info
@@ -10,6 +10,7 @@ import { AIChatPlayground } from './components/AIChatPlayground';
 import { PipelineWizard } from './components/PipelineWizard';
 import { UserManagement } from './components/UserManagement';
 import { Login } from './components/Login';
+import AegisLogo from './components/AegisLogo';
 import { apiService } from './services/api';
 import { DataConnections } from './components/DataConnections';
 import { AlertSettings } from './components/AlertSettings';
@@ -240,8 +241,8 @@ const App: React.FC = () => {
 
         {/* Logo */}
         <div className={`flex items-center border-b border-slate-100 dark:border-slate-800 h-14 shrink-0 ${sidebarCollapsed ? 'px-3 justify-center' : 'px-5 gap-3'}`}>
-          <div className="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center shrink-0 icon-glow-blue">
-            <ShieldCheck size={20} className="text-white" />
+          <div className="shrink-0">
+            <AegisLogo size={36} />
           </div>
           {!sidebarCollapsed && (
             <div className="animate-fade-in">
