@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { GitBranch, Search, CheckCircle, XCircle, Clock, Database, ArrowRight, X, Layers, ArrowLeft, ZoomIn, ZoomOut, Maximize2, Download, AlertTriangle, LayoutGrid, List, Play, Loader2, ChevronLeft, ChevronRight, ChevronDown, Check } from 'lucide-react';
+import { GitBranch, Search, CheckCircle, XCircle, Clock, Database, ArrowRight, X, Layers, ZoomIn, ZoomOut, Maximize2, Download, AlertTriangle, LayoutGrid, List, Play, Loader2, ChevronLeft, ChevronRight, ChevronDown, Check } from 'lucide-react';
 import { apiService } from '../services/api';
 
 interface Connection {
@@ -109,9 +109,7 @@ const AnimatedEdge = React.memo(function AnimatedEdge({ svgRef, fromId, toId, st
 
   useLayoutEffect(() => {
     cancelAnimationFrame(rafRef.current);
-    rafRef.current = requestAnimationFrame(() => {
-      rafRef.current = requestAnimationFrame(calcPath);
-    });
+    rafRef.current = requestAnimationFrame(calcPath);
     return () => cancelAnimationFrame(rafRef.current);
   }, [calcPath, tick]);
 
@@ -542,7 +540,7 @@ export const DataLineage: React.FC = () => {
           setLineageData(data || []);
           setSelectedNode(prev => {
             if (prev && prev.pipeline.id === pipelineId) {
-              const updatedNode = (data || []).find(n => n.pipeline.id === pipelineId);
+              const updatedNode = (data || []).find((n: LineageNode) => n.pipeline.id === pipelineId);
               return updatedNode || prev;
             }
             return prev;
