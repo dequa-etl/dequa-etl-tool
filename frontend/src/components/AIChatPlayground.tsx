@@ -1034,6 +1034,37 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     await Promise.all([loadSourceSide(true), loadTargetSide(true)]);
   };
 
+  const getAutoMapFields = (colsSrc: string[], colsTgt: string[]) => {
+    if (colsSrc.length === 0 || colsTgt.length === 0) return null;
+    const joinKeyTerms = ['id', 'key', 'code', 'email', 'uuid', '_id'];
+    let selectedKeys: string[] = [];
+    for (const key of joinKeyTerms) {
+      const srcKey = colsSrc.find(c => c.toLowerCase() === key);
+      const tgtKey = colsTgt.find(c => c.toLowerCase() === key);
+      if (srcKey && tgtKey) { selectedKeys.push(srcKey); break; }
+    }
+    if (selectedKeys.length === 0) {
+      const firstSrc = colsSrc[0];
+      const firstTgt = colsTgt.find(c => c.toLowerCase() === firstSrc.toLowerCase());
+      if (firstTgt) selectedKeys.push(firstSrc);
+    }
+    let compares: string[] = [];
+    colsSrc.forEach(srcCol => {
+      if (selectedKeys.includes(srcCol)) return;
+      const exactMatch = colsTgt.find(c => c.toLowerCase() === srcCol.toLowerCase());
+      if (exactMatch) {
+        compares.push(srcCol);
+      } else if (srcCol.toLowerCase() === 'amount') {
+        const variant = colsTgt.find(c => ['total_amount', 'sum_amount', 'amount_tgt', 'target_amount'].includes(c.toLowerCase()));
+        if (variant) compares.push(`amount -> ${variant}`);
+      }
+    });
+    return {
+      key_column_input: selectedKeys.length > 0 ? selectedKeys.join(', ') : 'id',
+      compare_column_input: compares.length > 0 ? compares.join(', ') : 'amount, total_amount, date'
+    };
+  };
+
   const loadColumns = async () => {
     if (!selectedSourceId || !selectedTargetId || !sourceTable || !targetTable) return;
     setLoadingSchemas(true);
@@ -1053,8 +1084,18 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
       const srcCols = await apiService.getTableColumns(parseInt(selectedSourceId), fullSrcTable);
       const tgtCols = await apiService.getTableColumns(parseInt(selectedTargetId), fullTgtTable);
-      setSourceColumns(srcCols);
-      setTargetColumns(tgtCols);
+      
+      const validSrcCols = Array.isArray(srcCols) ? srcCols : [];
+      const validTgtCols = Array.isArray(tgtCols) ? tgtCols : [];
+      
+      setSourceColumns(validSrcCols);
+      setTargetColumns(validTgtCols);
+
+      const mapping = getAutoMapFields(validSrcCols, validTgtCols);
+      if (mapping) {
+        setKeyColumns(mapping.key_column_input);
+        setCompareColumns(mapping.compare_column_input);
+      }
     } catch (err) {
       console.error('Failed to load columns inside playground: ', err);
     } finally {
@@ -1285,34 +1326,13 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   };
 
   const handleAutoMap = () => {
-    if (sourceColumns.length === 0 || targetColumns.length === 0) return;
-    const joinKeyTerms = ['id', 'key', 'code', 'email', 'uuid', '_id'];
-    let selectedKeys: string[] = [];
-    for (const key of joinKeyTerms) {
-      const srcKey = sourceColumns.find((c) => c.toLowerCase() === key);
-      const tgtKey = targetColumns.find((c) => c.toLowerCase() === key);
-      if (srcKey && tgtKey) { selectedKeys.push(srcKey); break; }
+    const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
+    const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
+    const mapping = getAutoMapFields(colsSrc, colsTgt);
+    if (mapping) {
+      setKeyColumns(mapping.key_column_input);
+      setCompareColumns(mapping.compare_column_input);
     }
-    if (selectedKeys.length === 0) {
-      const firstSrc = sourceColumns[0];
-      const firstTgt = targetColumns.find((c) => c.toLowerCase() === firstSrc.toLowerCase());
-      if (firstTgt) selectedKeys.push(firstSrc);
-    }
-    let compares: string[] = [];
-    sourceColumns.forEach((srcCol) => {
-      if (selectedKeys.includes(srcCol)) return;
-      const exactMatch = targetColumns.find((c) => c.toLowerCase() === srcCol.toLowerCase());
-      if (exactMatch) {
-        compares.push(srcCol);
-      } else if (srcCol.toLowerCase() === 'amount') {
-        const variant = targetColumns.find((c) =>
-          ['total_amount', 'sum_amount', 'amount_tgt', 'target_amount'].includes(c.toLowerCase())
-        );
-        if (variant) compares.push(`amount -> ${variant}`);
-      }
-    });
-    setKeyColumns(selectedKeys.length > 0 ? selectedKeys.join(', ') : 'id');
-    setCompareColumns(compares.length > 0 ? compares.join(', ') : 'amount, total_amount, date');
   };
 
   // ---------------------------------------------------------------------------

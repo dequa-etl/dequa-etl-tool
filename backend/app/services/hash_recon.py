@@ -552,6 +552,12 @@ def run_tiered_hash_recon(
         )
         add_result(metric_name="orphan_in_target_row_count",
                    source_value="0", target_value=str(len(orphan_tgt)), is_anomaly=True)
+        for k in orphan_tgt[:5]:
+            mismatch_samples.append({
+                "key": str(k), "column": "Row Existence",
+                "source_value": "Missing", "target_value": "Present",
+                "type": "Orphan In Target",
+            })
 
     # Record value mismatches + fetch sample rows
     if value_diff:

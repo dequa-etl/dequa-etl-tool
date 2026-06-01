@@ -369,6 +369,16 @@ def _duckdb_full_recon(
                 total_failed += missing_in_src
                 add_result(metric_name="orphan_in_target_row_count",
                            source_value="0", target_value=str(missing_in_src), is_anomaly=True)
+                rows = duck.execute(
+                    f'SELECT t."{pk}" FROM tgt_full t LEFT JOIN src_full s ON {join_cond} '
+                    f'WHERE s."{pk}" IS NULL LIMIT {_MAX_MISMATCH_SAMPLES}'
+                ).fetchall()
+                for r in rows[:5]:
+                    mismatch_samples.append({
+                        "key": str(r[0]), "column": "Row Existence",
+                        "source_value": "Missing", "target_value": "Present",
+                        "type": "Orphan In Target",
+                    })
 
             log(f"  Orphan check: {missing_in_tgt:,} missing in target, {missing_in_src:,} extra in target.")
 
@@ -505,6 +515,14 @@ def _spark_full_recon(
                 total_failed += missing_src
                 add_result(metric_name="orphan_in_target_row_count",
                            source_value="0", target_value=str(missing_src), is_anomaly=True)
+                samples = df_tgt.select(*key_cols).subtract(df_src.select(*key_cols)).limit(5).collect()
+                for row in samples:
+                    if len(mismatch_samples) < _MAX_MISMATCH_SAMPLES:
+                        mismatch_samples.append({
+                            "key": str(row[pk]), "column": "Row Existence",
+                            "source_value": "Missing", "target_value": "Present",
+                            "type": "Orphan In Target",
+                        })
 
             log(f"  Orphan check: {missing_tgt:,} missing in target, {missing_src:,} extra in target.")
 
@@ -938,9 +956,17 @@ def execute_validation_job(job_id: int, db: Session):
                     if valid_pairs:
                         src_agg_parts = []
                         tgt_agg_parts = []
+                        # Skip COUNT(DISTINCT) for large tables (>= 50,000 rows) or when there are many compare columns (>= 5)
+                        # to prevent severe performance degradation on large string/text aggregations.
+                        use_distinct = max(src_count, tgt_count) < 50000 and len(valid_pairs) < 5
+                        
                         for sc, tc in valid_pairs:
-                            src_agg_parts += [f"COUNT({qs(sc)})", f"COUNT(DISTINCT {qs(sc)})", f"MIN({qs(sc)})", f"MAX({qs(sc)})"]
-                            tgt_agg_parts += [f"COUNT({qt(tc)})", f"COUNT(DISTINCT {qt(tc)})", f"MIN({qt(tc)})", f"MAX({qt(tc)})"]
+                            if use_distinct:
+                                src_agg_parts += [f"COUNT({qs(sc)})", f"COUNT(DISTINCT {qs(sc)})", f"MIN({qs(sc)})", f"MAX({qs(sc)})"]
+                                tgt_agg_parts += [f"COUNT({qt(tc)})", f"COUNT(DISTINCT {qt(tc)})", f"MIN({qt(tc)})", f"MAX({qt(tc)})"]
+                            else:
+                                src_agg_parts += [f"COUNT({qs(sc)})", "NULL", "NULL", "NULL"]
+                                tgt_agg_parts += [f"COUNT({qt(tc)})", "NULL", "NULL", "NULL"]
 
                         try:
                             src_agg_row = _fetchmany(src_eng, f"SELECT {', '.join(src_agg_parts)} FROM {qts(src_table)}", n=1)
@@ -954,19 +980,20 @@ def execute_validation_job(job_id: int, db: Session):
                         # Batched SUM (fails silently for non-numeric columns)
                         src_sums: dict = {}
                         tgt_sums: dict = {}
-                        try:
-                            s_sum_row = _fetchmany(src_eng,
-                                f"SELECT {', '.join(f'SUM({qs(sc)})' for sc, _ in valid_pairs)} FROM {qts(src_table)}", n=1)
-                            t_sum_row = _fetchmany(tgt_eng,
-                                f"SELECT {', '.join(f'SUM({qt(tc)})' for _, tc in valid_pairs)} FROM {qtt(tgt_table)}", n=1)
-                            if s_sum_row and t_sum_row:
-                                for i, (sc, tc) in enumerate(valid_pairs):
-                                    if s_sum_row[0][i] is not None:
-                                        src_sums[sc] = float(s_sum_row[0][i])
-                                    if t_sum_row[0][i] is not None:
-                                        tgt_sums[tc] = float(t_sum_row[0][i])
-                        except Exception:
-                            pass
+                        if use_distinct:
+                            try:
+                                s_sum_row = _fetchmany(src_eng,
+                                    f"SELECT {', '.join(f'SUM({qs(sc)})' for sc, _ in valid_pairs)} FROM {qts(src_table)}", n=1)
+                                t_sum_row = _fetchmany(tgt_eng,
+                                    f"SELECT {', '.join(f'SUM({qt(tc)})' for _, tc in valid_pairs)} FROM {qtt(tgt_table)}", n=1)
+                                if s_sum_row and t_sum_row:
+                                    for i, (sc, tc) in enumerate(valid_pairs):
+                                        if s_sum_row[0][i] is not None:
+                                            src_sums[sc] = float(s_sum_row[0][i])
+                                        if t_sum_row[0][i] is not None:
+                                            tgt_sums[tc] = float(t_sum_row[0][i])
+                            except Exception:
+                                pass
 
                         if src_agg and tgt_agg:
                             for i, (sc, tc) in enumerate(valid_pairs):
@@ -1048,6 +1075,18 @@ def execute_validation_job(job_id: int, db: Session):
                                     metric_name="orphan_in_target_row_count",
                                     source_value="0", target_value=str(missing_in_src), is_anomaly=True,
                                 )
+                                try:
+                                    samples = _fetchmany(tgt_eng,
+                                        f"SELECT t.{qt(pk)} FROM {qtt(tgt_table)} t LEFT JOIN {qts(src_table)} s ON {join_cond} WHERE s.{qs(pk)} IS NULL LIMIT 5")
+                                    for r in samples[:3]:
+                                        if len(mismatch_samples) < 10:
+                                            mismatch_samples.append({
+                                                "key": str(r[0]), "column": "Row Ingestion",
+                                                "source_value": "Missing", "target_value": "Present",
+                                                "type": "Orphan In Target",
+                                            })
+                                except Exception:
+                                    pass
                         except Exception as e:
                             log(f"Orphan detection query failed: {e}")
 
@@ -1164,6 +1203,17 @@ def execute_validation_job(job_id: int, db: Session):
                                     total_failed_rows += missing_src
                                     add_result(metric_name="orphan_in_target_row_count",
                                                source_value="0", target_value=str(missing_src), is_anomaly=True)
+                                    try:
+                                        samps = shared.execute(
+                                            f'SELECT t."{pk}" FROM tgt_file t LEFT JOIN src_file s ON {jcond} WHERE s."{pk}" IS NULL LIMIT 5'
+                                        ).fetchall()
+                                        for r in samps[:3]:
+                                            if len(mismatch_samples) < 10:
+                                                mismatch_samples.append({"key": str(r[0]), "column": "Row Ingestion",
+                                                                          "source_value": "Missing", "target_value": "Present",
+                                                                          "type": "Orphan In Target"})
+                                    except Exception:
+                                        pass
                             except Exception as e:
                                 log(f"Cross-file orphan detection failed: {e}")
                         else:
@@ -1683,10 +1733,17 @@ def _run_mixed_checks(
 
         if valid_pairs:
             # DB: single batched COUNT/DISTINCT/MIN/MAX query
+            # Skip COUNT(DISTINCT) for large tables (>= 50,000 rows) or when there are many compare columns (>= 5)
+            # to prevent severe performance degradation on large string/text aggregations.
+            use_distinct = db_count < 50000 and len(valid_pairs) < 5
+            
             db_agg_parts = []
             for _, _, _, dbc in valid_pairs:
-                db_agg_parts += [f"COUNT({qfn(dbc)})", f"COUNT(DISTINCT {qfn(dbc)})",
-                                 f"MIN({qfn(dbc)})", f"MAX({qfn(dbc)})"]
+                if use_distinct:
+                    db_agg_parts += [f"COUNT({qfn(dbc)})", f"COUNT(DISTINCT {qfn(dbc)})",
+                                     f"MIN({qfn(dbc)})", f"MAX({qfn(dbc)})"]
+                else:
+                    db_agg_parts += [f"COUNT({qfn(dbc)})", "NULL", "NULL", "NULL"]
             try:
                 db_agg_row = _fetchmany(db_eng, f"SELECT {', '.join(db_agg_parts)} FROM {qtfn(db_table)}", n=1)
                 db_agg = db_agg_row[0] if db_agg_row else None
@@ -1696,26 +1753,27 @@ def _run_mixed_checks(
 
             # DB: batched SUM (silent failure for non-numeric columns)
             db_sums: dict = {}
-            try:
-                sum_parts = [f"SUM({qfn(dbc)})" for _, _, _, dbc in valid_pairs]
-                sum_row   = _fetchmany(db_eng, f"SELECT {', '.join(sum_parts)} FROM {qtfn(db_table)}", n=1)
-                if sum_row:
-                    for i, (_, _, _, dbc) in enumerate(valid_pairs):
-                        if sum_row[0][i] is not None:
-                            db_sums[dbc] = float(sum_row[0][i])
-            except Exception:
-                pass
+            if use_distinct:
+                try:
+                    sum_parts = [f"SUM({qfn(dbc)})" for _, _, _, dbc in valid_pairs]
+                    sum_row   = _fetchmany(db_eng, f"SELECT {', '.join(sum_parts)} FROM {qtfn(db_table)}", n=1)
+                    if sum_row:
+                        for i, (_, _, _, dbc) in enumerate(valid_pairs):
+                            if sum_row[0][i] is not None:
+                                db_sums[dbc] = float(sum_row[0][i])
+                except Exception:
+                    pass
 
             for i, (sc, tc, file_col, db_col) in enumerate(valid_pairs):
                 # File aggregates from pandas (no extra I/O — already loaded)
                 col_s  = df_file[file_col]
                 f_cnt  = int(col_s.count())
-                f_dist = int(col_s.nunique())
-                f_min  = col_s.min()
-                f_max  = col_s.max()
+                f_dist = int(col_s.nunique()) if use_distinct else None
+                f_min  = col_s.min() if use_distinct else None
+                f_max  = col_s.max() if use_distinct else None
                 try:
                     num_s = pd.to_numeric(col_s, errors="coerce")
-                    f_sum = float(num_s.sum()) if num_s.notna().any() else None
+                    f_sum = float(num_s.sum()) if use_distinct and num_s.notna().any() else None
                 except Exception:
                     f_sum = None
 

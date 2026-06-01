@@ -474,6 +474,39 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     }
   };
 
+  const getAutoMapFields = (colsSrc: string[], colsTgt: string[]) => {
+    if (colsSrc.length === 0 || colsTgt.length === 0) return null;
+    const joinKeyTerms = ['id', 'key', 'code', 'email', 'uuid', '_id'];
+    let selectedKeys: string[] = [];
+    for (const key of joinKeyTerms) {
+      const srcKey = colsSrc.find(c => c.toLowerCase() === key);
+      const tgtKey = colsTgt.find(c => c.toLowerCase() === key);
+      if (srcKey && tgtKey) { selectedKeys.push(srcKey); break; }
+    }
+    if (selectedKeys.length === 0) {
+      const firstSrc = colsSrc[0];
+      if (firstSrc) {
+        const firstTgt = colsTgt.find(c => c.toLowerCase() === firstSrc.toLowerCase());
+        if (firstTgt) selectedKeys.push(firstSrc);
+      }
+    }
+    let compares: string[] = [];
+    colsSrc.forEach(srcCol => {
+      if (selectedKeys.includes(srcCol)) return;
+      const exactMatch = colsTgt.find(c => c.toLowerCase() === srcCol.toLowerCase());
+      if (exactMatch) {
+        compares.push(srcCol);
+      } else if (srcCol.toLowerCase() === 'amount') {
+        const variant = colsTgt.find(c => ['total_amount', 'sum_amount', 'amount_tgt', 'target_amount'].includes(c.toLowerCase()));
+        if (variant) compares.push(`amount -> ${variant}`);
+      }
+    });
+    return {
+      key_column_input: selectedKeys.length > 0 ? selectedKeys.join(', ') : 'id',
+      compare_column_input: compares.length > 0 ? compares.join(', ') : 'amount, total_amount, date'
+    };
+  };
+
   const loadColumns = async () => {
     if (!formData.source_conn_id || !formData.target_conn_id || !formData.source_table || !formData.target_table) return;
     const token = ++columnLoadCancelRef.current;
@@ -499,8 +532,22 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
 
       if (token !== columnLoadCancelRef.current) return;
 
-      setSourceColumns(Array.isArray(srcCols) ? srcCols : []);
-      setTargetColumns(Array.isArray(tgtCols) ? tgtCols : []);
+      const validSrcCols = Array.isArray(srcCols) ? srcCols : [];
+      const validTgtCols = Array.isArray(tgtCols) ? tgtCols : [];
+
+      setSourceColumns(validSrcCols);
+      setTargetColumns(validTgtCols);
+
+      if (mode === 'create') {
+        const mapping = getAutoMapFields(validSrcCols, validTgtCols);
+        if (mapping) {
+          setFormData(prev => ({
+            ...prev,
+            key_column_input: mapping.key_column_input,
+            compare_column_input: mapping.compare_column_input
+          }));
+        }
+      }
     } catch (err: any) {
       console.error('[Step3] Failed to load columns:', err);
       if (token === columnLoadCancelRef.current) {
@@ -593,37 +640,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   const handleAutoMap = () => {
     const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
     const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
-    if (colsSrc.length === 0 || colsTgt.length === 0) return;
-    const joinKeyTerms = ['id', 'key', 'code', 'email', 'uuid', '_id'];
-    let selectedKeys: string[] = [];
-    for (const key of joinKeyTerms) {
-      const srcKey = colsSrc.find(c => c.toLowerCase() === key);
-      const tgtKey = colsTgt.find(c => c.toLowerCase() === key);
-      if (srcKey && tgtKey) { selectedKeys.push(srcKey); break; }
+    const mapping = getAutoMapFields(colsSrc, colsTgt);
+    if (mapping) {
+      setFormData(prev => ({
+        ...prev,
+        key_column_input: mapping.key_column_input,
+        compare_column_input: mapping.compare_column_input
+      }));
     }
-    if (selectedKeys.length === 0) {
-      const firstSrc = colsSrc[0];
-      if (firstSrc) {
-        const firstTgt = colsTgt.find(c => c.toLowerCase() === firstSrc.toLowerCase());
-        if (firstTgt) selectedKeys.push(firstSrc);
-      }
-    }
-    let compares: string[] = [];
-    colsSrc.forEach(srcCol => {
-      if (selectedKeys.includes(srcCol)) return;
-      const exactMatch = colsTgt.find(c => c.toLowerCase() === srcCol.toLowerCase());
-      if (exactMatch) {
-        compares.push(srcCol);
-      } else if (srcCol.toLowerCase() === 'amount') {
-        const variant = colsTgt.find(c => ['total_amount', 'sum_amount', 'amount_tgt', 'target_amount'].includes(c.toLowerCase()));
-        if (variant) compares.push(`amount -> ${variant}`);
-      }
-    });
-    setFormData(prev => ({
-      ...prev,
-      key_column_input: selectedKeys.length > 0 ? selectedKeys.join(', ') : 'id',
-      compare_column_input: compares.length > 0 ? compares.join(', ') : 'amount, total_amount, date'
-    }));
   };
 
   const handleAutogenerateNameDesc = () => {
@@ -3125,7 +3149,16 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                               <td className="px-3 py-3">
                                 {(() => {
                                   const isPassed = job.status === 'passed';
+                                  const isRunning = job.status === 'running' || job.status === 'pending';
                                   const hasAnomalies = job.status === 'failed' && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly);
+                                  if (isRunning) {
+                                    return (
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse">
+                                        <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0 animate-ping" />
+                                        Running
+                                      </span>
+                                    );
+                                  }
                                   const labelCls = isPassed
                                     ? 'bg-green-50 text-green-705 border-green-200 dark:bg-green-950/20 dark:text-green-400 dark:border-green-900/50'
                                     : job.status === 'failed'

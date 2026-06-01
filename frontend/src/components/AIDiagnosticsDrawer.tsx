@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter } from 'lucide-react';
+import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter, Power } from 'lucide-react';
 
 interface Metric {
   metric_name: string;
@@ -246,12 +246,18 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
             <div className="flex items-center gap-2">
               {(() => {
                 const isPassed = job.status === 'passed';
-                const hasAnomalies = job.status === 'failed' && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly);
+                const isRunning = job.status === 'running' || job.status === 'pending';
+                const isInterrupted = job.status === 'failed' && !!job.ai_root_cause_analysis?.includes('interrupted');
+                const hasAnomalies = job.status === 'failed' && !isInterrupted && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly);
                 const dotCls = isPassed
                   ? 'bg-brand-emerald glow-emerald'
-                  : hasAnomalies
-                    ? 'bg-amber-500 shadow-[0_0_8px_#f59e0b]'
-                    : 'bg-brand-rose glow-rose';
+                  : isRunning
+                    ? 'bg-blue-500 shadow-[0_0_8px_#3b82f6] animate-pulse'
+                    : isInterrupted
+                      ? 'bg-orange-500 shadow-[0_0_8px_#f97316]'
+                      : hasAnomalies
+                        ? 'bg-amber-500 shadow-[0_0_8px_#f59e0b]'
+                        : 'bg-brand-rose glow-rose';
                 return <span className={`h-2.5 w-2.5 rounded-full ${dotCls}`} />;
               })()}
               <span className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">Validation Diagnostics</span>
@@ -283,28 +289,49 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
             <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3.5 rounded-xl flex items-center gap-3 shadow-card hover:shadow-elevated transition-shadow duration-200">
               {(() => {
                 const isPassed = job.status === 'passed';
-                const hasAnomalies = job.status === 'failed' && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly);
+                const isRunning = job.status === 'running' || job.status === 'pending';
+                const isInterrupted = job.status === 'failed' && !!job.ai_root_cause_analysis?.includes('interrupted');
+                const hasAnomalies = job.status === 'failed' && !isInterrupted && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly);
                 const iconBoxCls = isPassed
                   ? 'bg-emerald-50 icon-glow-green'
-                  : hasAnomalies
-                    ? 'bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50'
-                    : 'bg-rose-50 icon-glow-red';
+                  : isRunning
+                    ? 'bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/50'
+                    : isInterrupted
+                      ? 'bg-orange-50 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-900/50'
+                      : hasAnomalies
+                        ? 'bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50'
+                        : 'bg-rose-50 icon-glow-red';
                 const labelCls = isPassed
                   ? 'text-emerald-600'
-                  : hasAnomalies
-                    ? 'text-amber-600'
-                    : 'text-rose-600';
+                  : isRunning
+                    ? 'text-blue-600'
+                    : isInterrupted
+                      ? 'text-orange-600'
+                      : hasAnomalies
+                        ? 'text-amber-600'
+                        : 'text-rose-600';
                 const labelText = isPassed
                   ? 'Passed'
-                  : hasAnomalies
-                    ? 'Mismatch'
-                    : 'Failed';
+                  : isRunning
+                    ? 'Running'
+                    : isInterrupted
+                      ? 'Interrupted'
+                      : hasAnomalies
+                        ? 'Mismatch'
+                        : 'Failed';
 
                 return (
                   <>
                     <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${iconBoxCls}`}>
                       {isPassed ? (
                         <CheckCircle className="text-emerald-600" size={16} />
+                      ) : isRunning ? (
+                        <svg className="animate-spin text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" width={16} height={16}>
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
+                        </svg>
+                      ) : isInterrupted ? (
+                        <Power className="text-orange-500" size={16} />
                       ) : (
                         <AlertTriangle className={`${hasAnomalies ? 'text-amber-500' : 'text-rose-600'} animate-pulse`} size={16} />
                       )}

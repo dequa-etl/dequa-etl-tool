@@ -48,7 +48,7 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
 
   // Dynamic Filters State
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterStatus, setFilterStatus] = useState<'all' | 'passed' | 'failed'>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'passed' | 'failed' | 'running'>('all');
   const [timeRange, setTimeRange] = useState<'7d' | '30d' | '90d' | 'all'>('all');
   const [viewMode, setViewMode] = useState<'card' | 'table'>('table');
   const [currentPage, setCurrentPage] = useState(1);
@@ -100,7 +100,9 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
 
     const matchesStatus = filterStatus === 'all'
       ? true
-      : job.status === filterStatus;
+      : filterStatus === 'running'
+        ? (job.status === 'running' || job.status === 'pending')
+        : job.status === filterStatus;
 
     let matchesTime = true;
     if (timeRange !== 'all') {
@@ -198,16 +200,18 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
           <div className="flex items-center gap-2 flex-wrap">
             {/* Status filter pills */}
             <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
-              {(['all', 'passed', 'failed'] as const).map(status => (
+              {(['all', 'passed', 'failed', 'running'] as const).map(status => (
                 <button
                   key={status}
                   onClick={() => setFilterStatus(status)}
                   className={`px-3.5 py-1.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider transition-all ${filterStatus === status
-                    ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
+                    ? status === 'running'
+                      ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
+                      : 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                   }`}
                 >
-                  {status}
+                  {status === 'running' ? '⏳ Running' : status}
                 </button>
               ))}
             </div>
@@ -385,9 +389,11 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
               const pipeName = getPipelineName(job.pipeline_id);
               const anomalyCount = job.results?.filter(r => r.is_anomaly).length || 0;
               const isPassed = job.status === 'passed';
-              const hasAnomalies = job.status === 'failed' && anomalyCount > 0;
-              const statusColor = isPassed ? 'emerald' : hasAnomalies ? 'amber' : 'red';
-              const statusLabel = isPassed ? 'Passed' : hasAnomalies ? 'Mismatch' : 'Failed';
+              const isRunning = job.status === 'running' || job.status === 'pending';
+              const isInterrupted = job.status === 'failed' && !!job.ai_root_cause_analysis?.includes('interrupted');
+              const hasAnomalies = job.status === 'failed' && !isInterrupted && anomalyCount > 0;
+              const statusColor = isPassed ? 'emerald' : isRunning ? 'blue' : isInterrupted ? 'orange' : hasAnomalies ? 'amber' : 'red';
+              const statusLabel = isPassed ? 'Passed' : isRunning ? 'Running' : isInterrupted ? 'Interrupted' : hasAnomalies ? 'Mismatch' : 'Failed';
               
               return (
                 <div
@@ -563,6 +569,7 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                   const pipeName = getPipelineName(job.pipeline_id);
                   const anomalyCount = job.results?.filter(r => r.is_anomaly).length || 0;
                   const isPassed = job.status === 'passed';
+                  const isRunning = job.status === 'running' || job.status === 'pending';
                   return (
                     <tr
                       key={job.id}
@@ -578,6 +585,23 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                       <td className="px-5 py-3.5 whitespace-nowrap">
                         {(() => {
                           const hasAnomalies = job.status === 'failed' && anomalyCount > 0;
+                          const isInterrupted = job.status === 'failed' && !!job.ai_root_cause_analysis?.includes('interrupted');
+                          if (isRunning) {
+                            return (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse">
+                                <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0 animate-ping" />
+                                Running
+                              </span>
+                            );
+                          }
+                          if (isInterrupted) {
+                            return (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/20 dark:text-orange-400 dark:border-orange-900/50">
+                                <AlertTriangle size={9} className="text-orange-500 shrink-0 mr-0.5" />
+                                Interrupted
+                              </span>
+                            );
+                          }
                           return (
                             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${isPassed
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'

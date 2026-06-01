@@ -223,6 +223,33 @@ def on_startup():
     finally:
         db.close()
 
+    # ── Mark stale running/pending jobs as failed ───────────────────────────
+    # If the server was restarted (or crashed) while jobs were running, those
+    # jobs are stuck forever in 'running' or 'pending' state because their
+    # worker threads died without updating the DB. Clean them up on startup.
+    from datetime import datetime as _dt
+    db = SessionLocal()
+    try:
+        stale_jobs = db.query(models.ValidationJob).filter(
+            models.ValidationJob.status.in_(["running", "pending"])
+        ).all()
+        if stale_jobs:
+            print(f"[Startup] Found {len(stale_jobs)} stale job(s) stuck in running/pending — marking as interrupted.")
+            for stale in stale_jobs:
+                stale.status = "failed"
+                stale.completed_at = stale.completed_at or _dt.utcnow()
+                stale.ai_root_cause_analysis = (
+                    "Job was interrupted: the server restarted or crashed while this job "
+                    "was executing. The validation did not complete. Please re-run the pipeline."
+                )
+            db.commit()
+            print(f"[Startup] Cleaned up {len(stale_jobs)} stale job(s).")
+    except Exception as exc:
+        print(f"[Startup] Failed to clean up stale jobs: {exc}")
+        db.rollback()
+    finally:
+        db.close()
+
 
 @app.on_event("shutdown")
 def on_shutdown():
