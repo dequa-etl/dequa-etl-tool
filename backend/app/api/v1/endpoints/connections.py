@@ -240,6 +240,46 @@ def test_saved_connection(
     return result
 
 
+def _run_file_query(conn_details: dict, sql: str):
+    """Execute SQL against CSV/JSON/Excel files using DuckDB in-memory."""
+    try:
+        import duckdb
+    except ImportError:
+        raise HTTPException(status_code=500, detail="DuckDB is not installed. Add 'duckdb' to requirements.txt and rebuild.")
+
+    import pandas as pd
+    import os
+    from datetime import datetime
+
+    folder_path = conn_details.get('folder_path') or conn_details.get('database') or 'test_files'
+    db = duckdb.connect(':memory:')
+
+    if os.path.exists(folder_path):
+        for fname in os.listdir(folder_path):
+            fpath = os.path.join(folder_path, fname)
+            try:
+                if fname.lower().endswith('.csv'):
+                    df = pd.read_csv(fpath)
+                elif fname.lower().endswith('.json'):
+                    df = pd.read_json(fpath)
+                elif fname.lower().endswith(('.xlsx', '.xls')):
+                    df = pd.read_excel(fpath)
+                else:
+                    continue
+                db.register(fname, df)
+            except Exception as e:
+                print(f"[FileQuery] Could not load {fname}: {e}")
+
+    result = db.execute(sql)
+    columns = [d[0] for d in result.description] if result.description else []
+    rows = [
+        {col: (str(val) if isinstance(val, (datetime, bytes)) else val)
+         for col, val in zip(columns, row)}
+        for row in result.fetchmany(200)
+    ]
+    return columns, rows
+
+
 @router.post("/test/{connection_id}/query")
 def run_connection_test_query(
     connection_id: int,
@@ -253,33 +293,69 @@ def run_connection_test_query(
     deps.require_resource_tenant(conn.tenant_id, current_user)
 
     sql = req.query.strip()
-    tokens = [t for t in sql.lower().split() if t]
-    if not tokens or tokens[0] not in ("select", "with"):
-        raise HTTPException(status_code=400, detail="Only read-only SELECT or WITH queries are permitted.")
+    if not sql:
+        raise HTTPException(status_code=400, detail="Query cannot be empty.")
 
-    from app.services.schema_extractor import ssh_tunnel_context, get_sqlalchemy_url
-    from sqlalchemy import create_engine, text
     from datetime import datetime
 
     start = time.time()
+
+    # File connections are queried with DuckDB — no SQLAlchemy needed
+    if conn.db_type.lower() == 'file':
+        try:
+            columns, rows = _run_file_query(conn.connection_details, sql)
+            return {
+                "status": "success",
+                "columns": columns,
+                "rows": rows,
+                "execution_time_ms": int((time.time() - start) * 1000),
+                "rows_affected": None,
+            }
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"File query failed: {str(e)}")
+
+    from app.services.schema_extractor import ssh_tunnel_context, get_sqlalchemy_url
+    from sqlalchemy import create_engine, text
+
+    tokens = [t for t in sql.lower().split() if t]
+    is_read = bool(tokens) and tokens[0] in ("select", "with")
+
     try:
         with ssh_tunnel_context(conn.db_type, conn.connection_details) as local_port:
             url = get_sqlalchemy_url(conn.db_type, conn.connection_details, local_port)
             if not url:
                 raise HTTPException(status_code=400, detail=f"Unsupported db type: {conn.db_type}")
             engine = create_engine(url)
-            with engine.connect() as connection:
+            with engine.begin() as connection:
                 result = connection.execute(text(sql))
-                columns = list(result.keys())
-                rows = []
-                for row in result:
-                    if len(rows) >= 10:
-                        break
-                    rows.append({
-                        col: str(val) if isinstance(val, (datetime, bytes)) else val
-                        for col, val in zip(columns, row)
-                    })
-        return {"status": "success", "columns": columns, "rows": rows, "execution_time_ms": int((time.time() - start) * 1000)}
+                if is_read:
+                    columns = list(result.keys())
+                    rows = []
+                    for row in result:
+                        if len(rows) >= 200:
+                            break
+                        rows.append({
+                            col: str(val) if isinstance(val, (datetime, bytes)) else val
+                            for col, val in zip(columns, row)
+                        })
+                    return {
+                        "status": "success",
+                        "columns": columns,
+                        "rows": rows,
+                        "execution_time_ms": int((time.time() - start) * 1000),
+                        "rows_affected": None,
+                    }
+                else:
+                    rows_affected = result.rowcount if result.rowcount is not None and result.rowcount >= 0 else 0
+                    return {
+                        "status": "success",
+                        "columns": ["rows_affected"],
+                        "rows": [{"rows_affected": rows_affected}],
+                        "execution_time_ms": int((time.time() - start) * 1000),
+                        "rows_affected": rows_affected,
+                    }
     except HTTPException:
         raise
     except Exception as e:
@@ -532,4 +608,65 @@ def upload_file_to_connection(
         return {"status": "success", "message": f"Successfully uploaded '{filename}' to folder '{folder_path}'", "filename": filename}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to save file: {str(e)}")
+
+
+@router.get("/{connection_id}/files", response_model=List[str])
+def list_connection_files(
+    connection_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    import os
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+
+    if conn.db_type.lower() != "file":
+        raise HTTPException(
+            status_code=400,
+            detail="Only Local File Storage connections support listing files."
+        )
+
+    folder_path = conn.connection_details.get("folder_path", "test_files")
+    if not os.path.exists(folder_path):
+        return []
+    try:
+        # List files matching supported formats (csv, json, xlsx, xls)
+        return [f for f in os.listdir(folder_path) if f.endswith(('.csv', '.json', '.xlsx', '.xls'))]
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to list files: {str(e)}")
+
+
+@router.delete("/{connection_id}/files/{filename}")
+def delete_connection_file(
+    connection_id: int,
+    filename: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    import os
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+
+    if conn.db_type.lower() != "file":
+        raise HTTPException(
+            status_code=400,
+            detail="Only Local File Storage connections support file deletion."
+        )
+
+    folder_path = conn.connection_details.get("folder_path", "test_files")
+    filename = os.path.basename(filename) # Sanitize path traversal
+    filepath = os.path.join(folder_path, filename)
+
+    if not os.path.exists(filepath):
+        raise HTTPException(status_code=404, detail=f"File '{filename}' not found on server.")
+
+    try:
+        os.remove(filepath)
+        return {"status": "success", "message": f"Successfully deleted '{filename}'"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to delete file: {str(e)}")
 

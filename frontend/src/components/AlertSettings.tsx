@@ -74,6 +74,8 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
   const [smtpConfigSaving, setSmtpConfigSaving] = useState(false);
 
   const [showModalSmtpPassword, setShowModalSmtpPassword] = useState(false);
+  const [pipelineSearch, setPipelineSearch] = useState('');
+  const [pipelineDropdownOpen, setPipelineDropdownOpen] = useState(false);
 
   const [newChannel, setNewChannel] = useState({
     name: '',
@@ -88,7 +90,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     smtp_username: '',
     smtp_password: '',
     smtp_use_tls: true,
-    notify_on_severities: ['error', 'warning', 'info'] as string[],
+    notify_on_severities: ['failed', 'passed'] as string[],
     all_pipelines: true,
     pipeline_filter: [] as number[],
     max_retries: 3,
@@ -164,6 +166,8 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     setIsModalOpen(false);
     setEditingChannel(null);
     setShowModalSmtpPassword(false);
+    setPipelineSearch('');
+    setPipelineDropdownOpen(false);
     setNewChannel({
       name: '',
       channel_type: 'slack',
@@ -249,7 +253,9 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
 
   const getRelativeTimeString = (dateStr: string) => {
     const now = new Date();
-    const date = new Date(dateStr);
+    // Backend returns naive UTC datetimes without 'Z' — append it so JS treats them as UTC
+    const utcStr = /[Z+]/.test(dateStr.slice(-6)) ? dateStr : dateStr + 'Z';
+    const date = new Date(utcStr);
     const diffMs = now.getTime() - date.getTime();
     if (isNaN(diffMs)) return "Recent";
     const diffSecs = Math.floor(diffMs / 1000);
@@ -297,14 +303,21 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     setActionLoadingId(channelId);
     setError('');
     setSuccessMsg('');
+    const testTime = new Date().toISOString();
     try {
       const res = await apiService.testNotificationChannel(channelId);
+      // Optimistically stamp the card immediately — no round-trip needed
+      setChannels(prev => prev.map(c =>
+        c.id === channelId ? { ...c, last_ping_at: testTime, last_ping_status: 'success' } : c
+      ));
       setSuccessMsg(res.message || "Verification webhook ping completed successfully!");
-      await loadChannels();
-      await loadFeeds();
+      loadFeeds();
     } catch (e: any) {
+      // Still stamp even on failure so the card shows when it last tried
+      setChannels(prev => prev.map(c =>
+        c.id === channelId ? { ...c, last_ping_at: testTime, last_ping_status: 'error' } : c
+      ));
       setError(e.message || "Test alert delivery failed.");
-      await loadChannels();
     } finally {
       setActionLoadingId(null);
     }
@@ -763,67 +776,211 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                 <p className="text-xs text-slate-400 mt-1">Limits dispatch count to prevent high-volume alert fatigue during pipeline failures. Leave blank to disable limit.</p>
               </div>
 
-              {/* Routing Rules */}
-              <div className="space-y-3 p-4 rounded-lg bg-slate-50 border border-slate-200">
-                <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide block">Routing Rules</span>
+              {/* Delivery Configuration */}
+              <div className="space-y-4 p-4 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide block">Delivery Configuration</span>
 
+                {/* Delivery Cadence — multi-select chips */}
                 <div>
-                  <span className={`${labelCls} mb-1.5 block`}>Notify On Severity</span>
-                  <div className="flex items-center gap-3">
-                    {['error', 'warning', 'info'].map(sev => (
-                      <label key={sev} className="flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={newChannel.notify_on_severities.includes(sev)}
-                          onChange={e => {
-                            const updated = e.target.checked
-                              ? [...newChannel.notify_on_severities, sev]
-                              : newChannel.notify_on_severities.filter(s => s !== sev);
+                  <span className={`${labelCls} mb-2 block`}>
+                    Deliver When <span className="text-red-500">*</span>
+                    <span className="font-normal normal-case text-slate-400 ml-1">(select all that apply)</span>
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {([
+                      { value: 'failed',    label: '❌ On Pipeline Failure',   desc: 'Anomalies detected or execution error' },
+                      { value: 'passed',    label: '✅ On Pipeline Success',   desc: 'All validation checks passed' },
+                      { value: 'cancelled', label: '⏹ On Cancellation',       desc: 'Run was manually stopped' },
+                      { value: 'every_run', label: '🔄 Every Run',             desc: 'Regardless of outcome (verbose)' },
+                    ] as const).map(({ value, label, desc }) => {
+                      const active = newChannel.notify_on_severities.includes(value);
+                      return (
+                        <button key={value} type="button"
+                          onClick={() => {
+                            const updated = active
+                              ? newChannel.notify_on_severities.filter(s => s !== value)
+                              : [...newChannel.notify_on_severities, value];
                             setNewChannel(prev => ({ ...prev, notify_on_severities: updated }));
                           }}
-                          className="rounded border-slate-300"
-                        />
-                        <span className={`text-xs font-semibold uppercase ${sev === 'error' ? 'text-red-600' : sev === 'warning' ? 'text-amber-600' : 'text-blue-600'
-                          }`}>{sev}</span>
-                      </label>
-                    ))}
+                          title={desc}
+                          className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-all text-left ${
+                            active
+                              ? 'bg-blue-50 text-blue-700 border-blue-400 shadow-sm'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300 hover:text-blue-600'
+                          }`}>
+                          {label}
+                          {active && <span className="ml-1.5 inline-block w-1.5 h-1.5 rounded-full bg-blue-500 align-middle" />}
+                        </button>
+                      );
+                    })}
                   </div>
+                  {newChannel.notify_on_severities.length === 0 && (
+                    <p className="text-[11px] text-amber-600 mt-1.5 flex items-center gap-1">
+                      <span>⚠</span> Select at least one delivery trigger.
+                    </p>
+                  )}
                 </div>
 
+                {/* Pipeline Scope */}
                 <div>
-                  <span className={`${labelCls} mb-1.5 block`}>Monitor Pipelines</span>
-                  <div className="flex items-center gap-2 mb-2">
-                    <input
-                      id="modal-all-pipelines"
-                      type="checkbox"
-                      checked={newChannel.all_pipelines}
-                      onChange={e => setNewChannel(prev => ({ ...prev, all_pipelines: e.target.checked, pipeline_filter: [] }))}
-                      className="rounded border-slate-300"
-                    />
-                    <label htmlFor="modal-all-pipelines" className="text-sm text-slate-700">All pipelines</label>
+                  <span className={`${labelCls} mb-2 block`}>Pipeline Scope</span>
+                  <div className="flex gap-2 mb-2.5">
+                    {[
+                      { key: true,  label: 'All Pipelines' },
+                      { key: false, label: 'Specific Pipelines' },
+                    ].map(opt => (
+                      <button key={String(opt.key)} type="button"
+                        onClick={() => setNewChannel(prev => ({ ...prev, all_pipelines: opt.key, pipeline_filter: [] }))}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                          newChannel.all_pipelines === opt.key
+                            ? 'bg-blue-50 text-blue-700 border-blue-400'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
+                        }`}>
+                        {opt.label}
+                      </button>
+                    ))}
                   </div>
                   {!newChannel.all_pipelines && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {pipelines.map(p => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => {
-                            const updated = newChannel.pipeline_filter.includes(p.id)
-                              ? newChannel.pipeline_filter.filter(id => id !== p.id)
-                              : [...newChannel.pipeline_filter, p.id];
-                            setNewChannel(prev => ({ ...prev, pipeline_filter: updated }));
-                          }}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all border ${newChannel.pipeline_filter.includes(p.id)
-                            ? 'bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border-blue-300 dark:border-blue-900/50'
-                            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                            }`}
-                        >
-                          {p.name}
-                        </button>
-                      ))}
+                    <div className="relative mt-1">
+                      {/* Trigger button */}
+                      <button
+                        type="button"
+                        onClick={() => { setPipelineDropdownOpen(v => !v); setPipelineSearch(''); }}
+                        className="w-full flex items-center justify-between px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:border-blue-400 transition-colors focus:outline-none focus:border-blue-400"
+                      >
+                        <span className="truncate">
+                          {newChannel.pipeline_filter.length === 0
+                            ? 'Select pipelines…'
+                            : newChannel.pipeline_filter.length === 1
+                              ? pipelines.find(p => p.id === newChannel.pipeline_filter[0])?.name ?? '1 pipeline'
+                              : `${newChannel.pipeline_filter.length} pipelines selected`}
+                        </span>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+                          className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${pipelineDropdownOpen ? 'rotate-180' : ''}`}>
+                          <polyline points="6 9 12 15 18 9"/>
+                        </svg>
+                      </button>
+
+                      {/* Dropdown panel */}
+                      {pipelineDropdownOpen && (
+                        <div className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+                          {/* Search */}
+                          <div className="flex items-center gap-2 px-3 py-2.5 border-b border-slate-100">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5 text-slate-400 shrink-0">
+                              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                            </svg>
+                            <input
+                              type="text"
+                              autoFocus
+                              value={pipelineSearch}
+                              onChange={e => setPipelineSearch(e.target.value)}
+                              placeholder="Search pipelines…"
+                              className="flex-1 bg-transparent text-sm text-slate-700 placeholder-slate-400 focus:outline-none"
+                            />
+                            {pipelineSearch && (
+                              <button type="button" onClick={() => setPipelineSearch('')} className="text-slate-400 hover:text-slate-600">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5">
+                                  <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                                </svg>
+                              </button>
+                            )}
+                          </div>
+
+                          {/* Quick actions */}
+                          <div className="flex items-center justify-between px-3 py-1.5 bg-slate-50 border-b border-slate-100">
+                            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+                              {newChannel.pipeline_filter.length} / {pipelines.length} selected
+                            </span>
+                            <div className="flex gap-2">
+                              <button type="button" onClick={() => setNewChannel(prev => ({ ...prev, pipeline_filter: pipelines.map(p => p.id) }))}
+                                className="text-[10px] font-semibold text-blue-600 hover:text-blue-700 transition-colors">
+                                Select All
+                              </button>
+                              <span className="text-slate-300">|</span>
+                              <button type="button" onClick={() => setNewChannel(prev => ({ ...prev, pipeline_filter: [] }))}
+                                className="text-[10px] font-semibold text-slate-500 hover:text-slate-700 transition-colors">
+                                Clear
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Pipeline list */}
+                          <div className="max-h-48 overflow-y-auto divide-y divide-slate-50">
+                            {pipelines.filter(p => p.name.toLowerCase().includes(pipelineSearch.toLowerCase())).length === 0 ? (
+                              <div className="px-3 py-4 text-xs text-slate-400 italic text-center">
+                                No pipelines match "{pipelineSearch}"
+                              </div>
+                            ) : (
+                              pipelines
+                                .filter(p => p.name.toLowerCase().includes(pipelineSearch.toLowerCase()))
+                                .map(p => {
+                                  const selected = newChannel.pipeline_filter.includes(p.id);
+                                  return (
+                                    <label key={p.id}
+                                      className={`flex items-center gap-3 px-3 py-2.5 cursor-pointer transition-colors hover:bg-slate-50 ${selected ? 'bg-blue-50/50' : ''}`}>
+                                      <input
+                                        type="checkbox"
+                                        checked={selected}
+                                        onChange={e => {
+                                          const updated = e.target.checked
+                                            ? [...newChannel.pipeline_filter, p.id]
+                                            : newChannel.pipeline_filter.filter(id => id !== p.id);
+                                          setNewChannel(prev => ({ ...prev, pipeline_filter: updated }));
+                                        }}
+                                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0"
+                                      />
+                                      <span className={`text-xs font-medium truncate ${selected ? 'text-blue-700' : 'text-slate-700'}`}>
+                                        {p.name}
+                                      </span>
+                                      {selected && (
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+                                          className="w-3 h-3 text-blue-500 shrink-0 ml-auto">
+                                          <polyline points="20 6 9 17 4 12"/>
+                                        </svg>
+                                      )}
+                                    </label>
+                                  );
+                                })
+                            )}
+                          </div>
+
+                          {/* Done button */}
+                          <div className="px-3 py-2 border-t border-slate-100 bg-slate-50">
+                            <button type="button" onClick={() => setPipelineDropdownOpen(false)}
+                              className="w-full py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors">
+                              Done — {newChannel.pipeline_filter.length} pipeline{newChannel.pipeline_filter.length !== 1 ? 's' : ''} selected
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Selected pills below dropdown */}
+                      {newChannel.pipeline_filter.length > 0 && !pipelineDropdownOpen && (
+                        <div className="flex flex-wrap gap-1.5 mt-2">
+                          {newChannel.pipeline_filter.slice(0, 5).map(id => {
+                            const p = pipelines.find(pl => pl.id === id);
+                            return p ? (
+                              <span key={id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-semibold">
+                                {p.name}
+                                <button type="button" onClick={() => setNewChannel(prev => ({ ...prev, pipeline_filter: prev.pipeline_filter.filter(i => i !== id) }))}
+                                  className="hover:text-blue-900 transition-colors">
+                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="w-2.5 h-2.5">
+                                    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                                  </svg>
+                                </button>
+                              </span>
+                            ) : null;
+                          })}
+                          {newChannel.pipeline_filter.length > 5 && (
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-500 text-[10px] font-semibold">
+                              +{newChannel.pipeline_filter.length - 5} more
+                            </span>
+                          )}
+                        </div>
+                      )}
+
                       {pipelines.length === 0 && (
-                        <span className="text-xs text-slate-400 italic">No pipelines configured yet.</span>
+                        <p className="text-xs text-slate-400 italic mt-1.5">No pipelines configured yet.</p>
                       )}
                     </div>
                   )}
@@ -997,136 +1154,156 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-200/80 dark:border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-550 select-none bg-white dark:bg-slate-900">
-                      <th className="px-5 py-3">Channel / Name</th>
-                      <th className="px-5 py-3">Destination</th>
-                      <th className="px-5 py-3">Status</th>
-                      <th className="px-5 py-3">Last Test</th>
-                      <th className="px-5 py-3">Properties</th>
-                      <th className="px-5 py-3 text-right">Actions</th>
+                    <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      <th className="px-5 py-3 font-semibold">Integration</th>
+                      <th className="px-5 py-3 font-semibold">Destination</th>
+                      <th className="px-5 py-3 font-semibold">Notify On</th>
+                      <th className="px-5 py-3 font-semibold">Last Tested</th>
+                      <th className="px-5 py-3 font-semibold text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100/60 dark:divide-slate-800/40 text-xs">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                     {channels.map(channel => {
                       const isActive = channel.is_active;
+
+                      // Map raw severity values → friendly labels + colours
+                      const triggerMap: Record<string, { label: string; cls: string }> = {
+                        failed:    { label: 'Failure',   cls: 'bg-red-50 text-red-600 border-red-100' },
+                        error:     { label: 'Failure',   cls: 'bg-red-50 text-red-600 border-red-100' },
+                        passed:    { label: 'Success',   cls: 'bg-emerald-50 text-emerald-600 border-emerald-100' },
+                        info:      { label: 'Success',   cls: 'bg-emerald-50 text-emerald-600 border-emerald-100' },
+                        cancelled: { label: 'Cancelled', cls: 'bg-slate-100 text-slate-500 border-slate-200' },
+                        every_run: { label: 'Every Run', cls: 'bg-purple-50 text-purple-600 border-purple-100' },
+                        warning:   { label: 'Warning',   cls: 'bg-amber-50 text-amber-600 border-amber-100' },
+                      };
+
+                      // Deduplicate (error+failed both map to Failure)
+                      const triggers = Array.from(
+                        new Map(
+                          (channel.notify_on_severities || []).map(s => [
+                            triggerMap[s]?.label ?? s,
+                            triggerMap[s] ?? { label: s, cls: 'bg-slate-50 text-slate-500 border-slate-200' }
+                          ])
+                        ).values()
+                      );
+
                       return (
-                        <tr key={channel.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                          <td className="px-5 py-3.5">
+                        <tr key={channel.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors group">
+
+                          {/* Integration: icon + name + type + status dot */}
+                          <td className="px-5 py-4">
                             <div className="flex items-center gap-3">
-                              <div className={`p-1.5 rounded-lg border shrink-0 ${
-                                channel.channel_type === 'slack' ? 'bg-rose-50 dark:bg-rose-950/20 border-rose-100 dark:border-rose-900/50 text-rose-600' :
-                                channel.channel_type === 'teams' ? 'bg-indigo-50 dark:bg-indigo-950/20 border-indigo-100 dark:border-indigo-900/50 text-indigo-600' :
-                                channel.channel_type === 'email' ? 'bg-blue-50 dark:bg-blue-950/20 border-blue-100 dark:border-blue-900/50 text-blue-600' :
-                                channel.channel_type === 'pagerduty' ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-100 dark:border-emerald-900/50 text-emerald-600' :
-                                'bg-sky-50 dark:bg-sky-950/20 border-sky-100 dark:border-sky-900/50 text-sky-600'
+                              <div className={`relative p-2 rounded-xl border shrink-0 ${
+                                channel.channel_type === 'slack'     ? 'bg-rose-50 border-rose-100' :
+                                channel.channel_type === 'teams'     ? 'bg-indigo-50 border-indigo-100' :
+                                channel.channel_type === 'email'     ? 'bg-blue-50 border-blue-100' :
+                                channel.channel_type === 'pagerduty' ? 'bg-emerald-50 border-emerald-100' :
+                                                                       'bg-sky-50 border-sky-100'
                               }`}>
-                                {channel.channel_type === 'slack' && <SlackLogo className="w-5 h-5" />}
-                                {channel.channel_type === 'teams' && <TeamsLogo className="w-5 h-5" />}
-                                {channel.channel_type === 'email' && <EmailLogo className="w-5 h-5" />}
-                                {channel.channel_type === 'pagerduty' && <PagerDutyLogo className="w-5 h-5" />}
-                                {channel.channel_type === 'opsgenie' && <OpsGenieLogo className="w-5 h-5" />}
+                                {channel.channel_type === 'slack'     && <SlackLogo className="w-6 h-6" />}
+                                {channel.channel_type === 'teams'     && <TeamsLogo className="w-6 h-6" />}
+                                {channel.channel_type === 'email'     && <EmailLogo className="w-6 h-6" />}
+                                {channel.channel_type === 'pagerduty' && <PagerDutyLogo className="w-6 h-6" />}
+                                {channel.channel_type === 'opsgenie'  && <OpsGenieLogo className="w-6 h-6" />}
+                                {/* Active/inactive dot overlay */}
+                                <span className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${isActive ? 'bg-emerald-400' : 'bg-slate-300'}`} />
                               </div>
-                              <div>
-                                <span className="font-semibold text-slate-800 dark:text-slate-200 block text-sm">{channel.name}</span>
-                                <span className="text-[10px] text-slate-400 capitalize block">{channel.channel_type}</span>
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{channel.name}</p>
+                                <p className="text-[11px] text-slate-400 capitalize mt-0.5">
+                                  {channel.channel_type} · {isActive ? <span className="text-emerald-500 font-medium">Active</span> : <span className="text-slate-400">Suspended</span>}
+                                </p>
                               </div>
                             </div>
                           </td>
-                          <td className="px-5 py-3.5">
-                            <div className="flex items-center gap-1.5 max-w-[220px]">
-                              <span className="font-mono text-xs text-slate-600 dark:text-slate-350 truncate" title={channel.destination}>
+
+                          {/* Destination */}
+                          <td className="px-5 py-4">
+                            <div className="flex items-center gap-1.5 max-w-[200px]">
+                              <span className="font-mono text-xs text-slate-600 dark:text-slate-300 truncate" title={channel.destination}>
                                 {channel.destination}
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => handleCopy(channel.id, channel.destination)}
-                                className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
-                                title="Copy"
-                              >
-                                {copiedId === channel.id ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                              <button type="button" onClick={() => handleCopy(channel.id, channel.destination)}
+                                className="p-1 rounded text-slate-300 hover:text-slate-600 hover:bg-slate-100 transition-colors shrink-0 opacity-0 group-hover:opacity-100"
+                                title="Copy">
+                                {copiedId === channel.id ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
                               </button>
                             </div>
                           </td>
-                          <td className="px-5 py-3.5">
-                            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${
-                              isActive
-                                ? 'bg-emerald-100 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
-                            }`}>
-                              {isActive ? 'Active' : 'Suspended'}
-                            </span>
-                          </td>
-                          <td className="px-5 py-3.5">
-                            {channel.last_ping_at ? (
-                              <span className={`text-[10px] font-mono font-medium inline-flex items-center gap-1.5 ${
-                                channel.last_ping_status === 'success' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-455'
-                              }`}>
-                                <span className={`w-1.5 h-1.5 rounded-full ${channel.last_ping_status === 'success' ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`} />
-                                {getRelativeTimeString(channel.last_ping_at)}
-                              </span>
-                            ) : (
-                              <span className="text-[10px] text-slate-400 dark:text-slate-600 italic">Never tested</span>
-                            )}
-                          </td>
-                          <td className="px-5 py-3.5">
+
+                          {/* Notify On — horizontal deduped chips */}
+                          <td className="px-5 py-4">
                             <div className="flex flex-wrap gap-1">
-                              {channel.notify_on_severities && channel.notify_on_severities.map(s => (
-                                <span key={s} className={`text-[9px] font-bold uppercase tracking-wider rounded-md px-1.5 py-0.5 border ${
-                                  s === 'error' ? 'bg-rose-50 dark:bg-rose-950/20 border-rose-100 dark:border-rose-900/50 text-rose-600 dark:text-rose-400' :
-                                  s === 'warning' ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-100 dark:border-amber-900/50 text-amber-600 dark:text-amber-400' :
-                                  'bg-blue-50 dark:bg-blue-950/20 border-blue-100 dark:border-blue-900/50 text-blue-600 dark:text-blue-400'
-                                }`}>
-                                  {s}
+                              {triggers.map(t => (
+                                <span key={t.label} className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${t.cls}`}>
+                                  {t.label}
                                 </span>
                               ))}
+                              {triggers.length === 0 && (
+                                <span className="text-[10px] text-slate-400 italic">None</span>
+                              )}
                             </div>
                           </td>
-                          <td className="px-5 py-3.5 text-right" onClick={e => e.stopPropagation()}>
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleTestChannel(channel.id)}
+
+                          {/* Last Tested */}
+                          <td className="px-5 py-4">
+                            {channel.last_ping_at ? (
+                              <div className="flex items-center gap-2">
+                                <span className={`w-2 h-2 rounded-full shrink-0 ${
+                                  channel.last_ping_status === 'success' ? 'bg-emerald-400 animate-pulse' : 'bg-red-400'
+                                }`} />
+                                <div>
+                                  <p className={`text-xs font-semibold ${channel.last_ping_status === 'success' ? 'text-emerald-600' : 'text-red-500'}`}>
+                                    {channel.last_ping_status === 'success' ? 'Passed' : 'Failed'}
+                                  </p>
+                                  <p className="text-[10px] text-slate-400 mt-0.5">{getRelativeTimeString(channel.last_ping_at)}</p>
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-slate-400 italic">Never tested</span>
+                            )}
+                          </td>
+
+                          {/* Actions */}
+                          <td className="px-5 py-4" onClick={e => e.stopPropagation()}>
+                            <div className="flex items-center justify-end gap-1">
+                              {/* Send Test Ping */}
+                              <button type="button" onClick={() => handleTestChannel(channel.id)}
                                 disabled={actionLoadingId === channel.id || !channel.is_active}
-                                title="Send Test Ping"
-                                className={`h-8 w-8 rounded-lg border transition-all flex items-center justify-center shrink-0 shadow-sm ${
+                                title={channel.is_active ? 'Send Test Ping' : 'Channel is suspended'}
+                                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
                                   !channel.is_active
-                                    ? 'bg-slate-50 dark:bg-slate-900 text-slate-300 dark:text-slate-700 border-transparent cursor-not-allowed'
-                                    : 'bg-white dark:bg-slate-850 border-slate-200 dark:border-slate-700 hover:bg-blue-50 dark:hover:bg-blue-950/20 hover:border-blue-300 dark:hover:bg-blue-900 text-slate-400 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400'
-                                }`}
-                              >
-                                {actionLoadingId === channel.id ? (
-                                  <Loader2 size={12} className="animate-spin text-blue-500" />
-                                ) : (
-                                  <Play size={10} className="fill-current" />
-                                )}
+                                    ? 'text-slate-300 border-transparent cursor-not-allowed'
+                                    : 'bg-white text-slate-600 border-slate-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200'
+                                }`}>
+                                {actionLoadingId === channel.id
+                                  ? <Loader2 size={11} className="animate-spin" />
+                                  : <Play size={9} className="fill-current" />}
+                                Test
                               </button>
-                              
+
                               {!isViewer && (
                                 <>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleToggleActive(channel)}
-                                    title={channel.is_active ? "Suspend Channel" : "Activate Channel"}
-                                    className="h-8 w-8 rounded-lg bg-white dark:bg-slate-850 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-450 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:border-slate-300 dark:hover:border-slate-650 flex items-center justify-center shrink-0 shadow-sm transition-all"
-                                  >
-                                    {channel.is_active ? <ToggleRight size={15} className="text-emerald-500" /> : <ToggleLeft size={15} />}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleEditClick(channel)}
-                                    title="Edit Channel"
-                                    className="h-8 w-8 rounded-lg bg-white dark:bg-slate-850 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-450 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:border-slate-300 dark:hover:border-slate-650 flex items-center justify-center shrink-0 shadow-sm transition-all"
+                                  {/* Edit */}
+                                  <button type="button" onClick={() => handleEditClick(channel)} title="Edit"
                                     disabled={actionLoadingId === channel.id}
-                                  >
+                                    className="h-7 w-7 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-slate-700 hover:bg-slate-50 flex items-center justify-center transition-all">
                                     <Edit3 size={11} />
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setDeletingId(channel.id)}
-                                    title="Disconnect Integration"
-                                    className="h-8 w-8 rounded-lg bg-white dark:bg-slate-850 hover:bg-red-50 dark:hover:bg-red-955 hover:border-red-200 dark:hover:border-red-900 border border-slate-200 dark:border-slate-700 text-slate-450 dark:text-slate-400 hover:text-red-600 flex items-center justify-center shrink-0 shadow-sm transition-all"
+
+                                  {/* Toggle active */}
+                                  <button type="button" onClick={() => handleToggleActive(channel)}
+                                    title={isActive ? 'Suspend' : 'Activate'}
+                                    className="h-7 w-7 rounded-lg border border-slate-200 bg-white text-slate-400 hover:bg-slate-50 flex items-center justify-center transition-all">
+                                    {isActive
+                                      ? <ToggleRight size={14} className="text-emerald-500" />
+                                      : <ToggleLeft size={14} className="text-slate-400" />}
+                                  </button>
+
+                                  {/* Delete */}
+                                  <button type="button" onClick={() => setDeletingId(channel.id)} title="Delete"
                                     disabled={actionLoadingId === channel.id}
-                                  >
+                                    className="h-7 w-7 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-red-500 hover:bg-red-50 hover:border-red-200 flex items-center justify-center transition-all">
                                     <Trash2 size={11} />
                                   </button>
                                 </>
@@ -1246,12 +1423,22 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                         </span>
                       )}
 
-                      {channel.notify_on_severities && channel.notify_on_severities.length < 3 && (
-                        <div className="flex gap-1 ml-auto">
-                          {channel.notify_on_severities.map(s => (
-                            <span key={s} className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${s === 'error' ? 'bg-red-100 text-red-700' : s === 'warning' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'
-                              }`}>{s}</span>
-                          ))}
+                      {channel.notify_on_severities && channel.notify_on_severities.length > 0 && (
+                        <div className="flex flex-wrap gap-1 ml-auto">
+                          {channel.notify_on_severities.map(s => {
+                            const label = s === 'failed' || s === 'error' ? '❌ Failure'
+                              : s === 'passed' || s === 'info' ? '✅ Success'
+                              : s === 'cancelled' ? '⏹ Cancelled'
+                              : s === 'every_run' ? '🔄 Every Run'
+                              : s;
+                            const cls = s === 'failed' || s === 'error' ? 'bg-red-50 text-red-700'
+                              : s === 'passed' || s === 'info' ? 'bg-green-50 text-green-700'
+                              : s === 'every_run' ? 'bg-purple-50 text-purple-700'
+                              : 'bg-slate-100 text-slate-600';
+                            return (
+                              <span key={s} className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${cls}`}>{label}</span>
+                            );
+                          })}
                         </div>
                       )}
                     </div>

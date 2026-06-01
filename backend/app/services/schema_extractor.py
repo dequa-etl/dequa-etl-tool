@@ -308,6 +308,8 @@ def fetch_schemas(db_type: str, details: dict):
 
 def fetch_tables(db_type: str, details: dict, schema: str = None):
     db_type_lower = db_type.lower()
+    if db_type_lower in ("sqlite", "dbt"):
+        schema = None
     
     if db_type_lower == "file":
         folder = details.get("folder_path", "test_files")

@@ -140,6 +140,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isVisible, setIsVisible] = useState(false);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [selectedPipelineName, setSelectedPipelineName] = useState('');
   const [timeRange, setTimeRange] = useState<'7d' | '30d' | '90d'>('7d');
@@ -179,6 +180,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       setError(e?.message || 'Failed to load dashboard data.');
     } finally {
       setLoading(false);
+      // Trigger staggered entrance after data is ready
+      setTimeout(() => setIsVisible(true), 60);
     }
   }, [currentUser]);
 
@@ -596,7 +599,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   /* ── Smooth Bézier Line Chart — dynamic Y floor, null = no-data day ── */
   const LineChart: React.FC<{ data: (number | null)[]; avgRate: number }> = ({ data, avgRate }) => {
     const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-    const H = 240, W = 1000;
+    const H = 320, W = 1000;
     const padding = { top: 28, right: 42, bottom: 22, left: 32 };
     const chartW = W - padding.left - padding.right;
     const chartH = H - padding.top - padding.bottom;
@@ -606,7 +609,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       .filter((p): p is { x: number; v: number; origIdx: number } => p !== null);
 
     if (activePts.length === 0) return (
-      <div className="h-[240px] flex flex-col items-center justify-center text-xs text-slate-400 gap-2">
+      <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-xs text-slate-400 gap-2">
         <TrendingUp size={28} className="text-slate-200" />
         No accuracy data yet
       </div>
@@ -635,7 +638,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     }
 
     return (
-      <div className="relative w-full">
+      <div className="relative w-full h-full" style={{ minHeight: 240 }}>
         {/* Floating Tooltip */}
         {hoveredIdx !== null && pts[hoveredIdx] && (
           <div 
@@ -659,7 +662,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           </div>
         )}
 
-        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" preserveAspectRatio="xMidYMid meet" style={{ height: 240 }}>
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: '100%', minHeight: 240, display: 'block' }}>
           <defs>
             <linearGradient id="accuracy-area-grad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#10b981" stopOpacity="0.25" />
@@ -1230,6 +1233,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     </div>
   );
 
+  // Reusable animation style helper — each section gets a staggered delay
+  const fadeIn = (delayMs: number) => ({
+    transition: 'opacity 0.55s ease, transform 0.55s ease',
+    opacity: isVisible ? 1 : 0,
+    transform: isVisible ? 'translateY(0px)' : 'translateY(18px)',
+    transitionDelay: `${delayMs}ms`,
+  });
+
   return (
     <div className="space-y-6">
 
@@ -1245,7 +1256,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       )}
 
       {/* ── Actions row ── */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+      <div className="flex items-center justify-between gap-3 flex-wrap" style={fadeIn(0)}>
         <div className="flex items-center gap-2 text-xs text-slate-500">
           {apiService.isSimulatedMode() && (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 border border-amber-200 font-semibold">
@@ -1280,7 +1291,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       </div>
 
       {/* ── KPI Cards ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4" style={fadeIn(80)}>
         <KpiCard
           label="Total Executions"
           value={String(totalRuns)}
@@ -1322,7 +1333,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       </div>
 
       {/* ── Recent Executions Table ── */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 transition-all duration-200">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 transition-all duration-200" style={fadeIn(150)}>
         
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
@@ -1611,7 +1622,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       </div>
 
       {/* ── Charts ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch" style={fadeIn(220)}>
 
         {/* Execution Trends — Stacked Bar */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm flex flex-col">
@@ -1685,7 +1696,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
               </div>
             </div>
           </div>
-          <div className="flex-1">
+          <div className="flex-1 min-h-[200px]">
             <LineChart data={accuracyData} avgRate={parseFloat(avgMatchRate)} />
           </div>
         </div>
@@ -1693,7 +1704,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
       {/* ── Pipeline Health — Horizontal Stacked Progress Bars ── */}
       {heatmapData.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm" style={fadeIn(380)}>
           {/* Header */}
           <div className="flex items-center justify-between mb-5 flex-wrap gap-2">
             <div className="flex items-center gap-2.5">

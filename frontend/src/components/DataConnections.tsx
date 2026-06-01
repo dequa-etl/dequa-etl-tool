@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Database, Plus, Trash2, ShieldAlert, Key, Loader2, Search, X, Check, Activity, Edit3, ArrowLeft, ArrowRight, Copy, Clock, Terminal, Play, LayoutGrid, List, ChevronLeft, ChevronRight, ChevronDown, Upload, FileText } from 'lucide-react';
+import { Database, Plus, Trash2, ShieldAlert, Key, Loader2, Search, X, Check, Activity, Edit3, Copy, Clock, Terminal, Play, LayoutGrid, List, ChevronLeft, ChevronRight, ChevronDown, Upload, FileText } from 'lucide-react';
 import { apiService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 
@@ -17,6 +17,18 @@ interface Connection {
     service_name?: string;
     driver?: string;
     http_path?: string;
+    folder_path?: string;
+    base_url?: string;
+    data_key?: string;
+    token?: string;
+    ssh_enabled?: boolean;
+    ssh_host?: string;
+    ssh_port?: number;
+    ssh_username?: string;
+    ssh_password?: string;
+    ssh_pkey?: string;
+    last_test?: { status: 'success' | 'error'; at: string };
+    [key: string]: any;
   };
   tenant_id: number;
 }
@@ -207,31 +219,50 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   const [queryLoading, setQueryLoading] = useState(false);
   const [queryError, setQueryError] = useState('');
   const [querySuccess, setQuerySuccess] = useState('');
-  const [queryResult, setQueryResult] = useState<{ columns: string[]; rows: any[]; execution_time_ms: number } | null>(null);
+  const [queryResult, setQueryResult] = useState<{ columns: string[]; rows: any[]; execution_time_ms: number; rows_affected: number | null } | null>(null);
   const [connectionTables, setConnectionTables] = useState<string[]>([]);
+  const [connectionFiles, setConnectionFiles] = useState<string[]>([]);
   const [tablesLoading, setTablesLoading] = useState(false);
 
   const handleOpenQueryRunner = async (conn: Connection) => {
     setQueryConnection(conn);
     setSqlQuery(conn.db_type === 'sqlite'
       ? 'SELECT * FROM sqlite_master LIMIT 5;'
+      : conn.db_type === 'file'
+      ? ''
       : 'SELECT * FROM BRONZE_SALES LIMIT 5;'
     );
     setQueryError('');
     setQuerySuccess('');
     setQueryResult(null);
+    setConnectionTables([]);
+    setConnectionFiles([]);
     setQueryRunnerOpen(true);
 
-    // Fetch tables for query insertion helpers
     setTablesLoading(true);
     try {
-      const tables = await apiService.getConnectionTables(conn.id);
-      setConnectionTables(tables);
+      if (conn.db_type === 'file') {
+        const files = await apiService.getConnectionFiles(conn.id);
+        setConnectionFiles(files);
+      } else {
+        const tables = await apiService.getConnectionTables(conn.id);
+        setConnectionTables(tables);
+      }
     } catch (e: any) {
-      console.warn("Failed to load tables for helper pills: ", e);
-      setConnectionTables([]);
+      console.warn("Failed to load resource list: ", e);
     } finally {
       setTablesLoading(false);
+    }
+  };
+
+  const handleDeleteConnectionFile = async (filename: string) => {
+    if (!queryConnection) return;
+    try {
+      await apiService.deleteConnectionFile(queryConnection.id, filename);
+      setConnectionFiles(prev => prev.filter(f => f !== filename));
+      setSuccess(`File '${filename}' deleted successfully.`);
+    } catch (err: any) {
+      setQueryError(err.message || 'Failed to delete file.');
     }
   };
 
@@ -251,7 +282,10 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     try {
       const res = await apiService.runConnectionQuery(queryConnection.id, sqlQuery);
       setQueryResult(res);
-      setQuerySuccess(`Query executed successfully in ${res.execution_time_ms}ms.`);
+      const msg = res.rows_affected !== null && res.rows_affected !== undefined
+        ? `Query executed in ${res.execution_time_ms}ms — ${res.rows_affected} row(s) affected.`
+        : `Query executed successfully in ${res.execution_time_ms}ms — ${res.rows.length} row(s) returned.`;
+      setQuerySuccess(msg);
     } catch (err: any) {
       setQueryError(err.message || "Failed to execute query.");
     } finally {
@@ -260,13 +294,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   };
 
   const handlePillClick = (tableName: string) => {
-    if (sqlQuery.includes("BRONZE_SALES")) {
-      setSqlQuery(sqlQuery.replace("BRONZE_SALES", tableName));
-    } else if (sqlQuery.includes("sqlite_master")) {
-      setSqlQuery(sqlQuery.replace("sqlite_master", tableName));
-    } else {
-      setSqlQuery(prev => prev + `\n-- Table referenced: ${tableName}`);
-    }
+    setSqlQuery(`SELECT * FROM ${tableName} LIMIT 50;`);
   };
 
   useEffect(() => {
@@ -470,7 +498,11 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setFormType(conn.db_type);
     setFormHost(conn.connection_details?.host || '');
     setFormPort(conn.connection_details?.port?.toString() || '');
-    setFormDatabase(conn.connection_details?.database || '');
+    setFormDatabase(
+      conn.db_type === 'file'
+        ? (conn.connection_details?.folder_path || conn.connection_details?.database || 'test_files')
+        : (conn.connection_details?.database || '')
+    );
     setFormUsername(conn.connection_details?.username || '');
     setFormPassword(conn.connection_details?.password || '');
     setFormServiceName(conn.connection_details?.service_name || '');
@@ -518,7 +550,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setModalOpen(true);
   };
 
-  const validateConnectionForm = (): string | null => {
+   const validateConnectionForm = (): string | null => {
     if (!formName.trim()) return 'Connection name is required.';
     if (formType !== 'sqlite' && formType !== 'dbt' && formType !== 'snowflake' && formType !== 'bigquery' && formType !== 'file') {
       if (!formHost.trim()) return 'Hostname is required.';
@@ -528,7 +560,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
         if (isNaN(portNum) || portNum < 1 || portNum > 65535) return 'Port must be a number between 1 and 65535.';
       }
     }
-    if (!formDatabase.trim() && formType !== 'sftp' && formType !== 'api') return 'Database name is required.';
+    if (!formDatabase.trim() && formType !== 'sftp' && formType !== 'api') return formType === 'file' ? 'Local folder path is required.' : 'Database name is required.';
     if (formType === 'databricks' && !formHttpPath.trim()) return 'HTTP Path is required for Databricks connection.';
     return null;
   };
@@ -555,9 +587,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     } else if (newType === 'sqlite' || newType === 'dbt' || newType === 'bigquery' || newType === 'file') {
       setFormPort('');
       setFormHost('');
-      if (newType === 'file' && formDatabase === '') {
-        setFormDatabase('test_files');
-      }
+      if (newType === 'file') setFormDatabase('test_files');
     } else if (newType === 'api') {
       setFormPort('');
       if (formHost === '' || formHost === 'localhost') setFormHost('https://jsonplaceholder.typicode.com');
@@ -573,6 +603,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
 
   const handleCreateConnectionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
     const validationError = validateConnectionForm();
     if (validationError) {
       setError(validationError);
@@ -587,9 +618,9 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     const connection_details: Record<string, any> = {};
     if (formType === 'sqlite' || formType === 'dbt' || formType === 'file') {
       connection_details.host = 'localhost';
-      connection_details.database = formDatabase || (formType === 'sqlite' ? 'etl_saas.db' : formType === 'dbt' ? 'dbt_project.db' : 'test_files');
+      connection_details.database = formDatabase || (formType === 'sqlite' ? 'etl_saas.db' : formType === 'dbt' ? 'dbt_project.db' : '');
       if (formType === 'file') {
-        connection_details.folder_path = formDatabase || 'test_files';
+        connection_details.folder_path = formDatabase;
       }
     } else if (formType === 'api') {
       connection_details.host = formHost;
@@ -1357,27 +1388,48 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className={labelCls}>Source Type <span className="text-red-500">*</span></label>
-                    <select
-                      value={formType}
-                      onChange={(e) => handleTypeChange(e.target.value)}
-                      className={inputCls}
-                      required
-                    >
-                      <option value="postgresql">PostgreSQL</option>
-                      <option value="mysql">MySQL</option>
-                      <option value="sqlite">SQLite</option>
-                      <option value="snowflake">Snowflake</option>
-                      <option value="oracle">Oracle Database</option>
-                      <option value="bigquery">Google BigQuery</option>
-                      <option value="databricks">Databricks</option>
-                      <option value="mssql">MS SQL Server</option>
-                      <option value="azure_synapse">Azure Synapse</option>
-                      <option value="dbt">dbt Core</option>
-                      <option value="sftp">SFTP Endpoint</option>
-                      <option value="file">Local File Storage (CSV/JSON/Excel)</option>
-                      <option value="api">REST API Endpoint (JSON)</option>
-                    </select>
+                    {formType === 'file' ? (
+                      <>
+                        <label className={labelCls}>Source Type</label>
+                        <div className="flex items-center justify-between px-3 py-2.5 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 rounded-lg">
+                          <div className="flex items-center gap-2">
+                            {renderDbBrandIcon('file')}
+                            <span className="text-sm font-semibold text-amber-800 dark:text-amber-200">Direct File Upload</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleTypeChange('postgresql')}
+                            className="text-xs text-slate-400 hover:text-blue-600 transition-colors"
+                          >
+                            Change
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <label className={labelCls}>Source Type <span className="text-red-500">*</span></label>
+                        <select
+                          value={formType}
+                          onChange={(e) => handleTypeChange(e.target.value)}
+                          className={inputCls}
+                          required
+                        >
+                          <option value="postgresql">PostgreSQL</option>
+                          <option value="mysql">MySQL</option>
+                          <option value="sqlite">SQLite</option>
+                          <option value="snowflake">Snowflake</option>
+                          <option value="oracle">Oracle Database</option>
+                          <option value="bigquery">Google BigQuery</option>
+                          <option value="databricks">Databricks</option>
+                          <option value="mssql">MS SQL Server</option>
+                          <option value="azure_synapse">Azure Synapse</option>
+                          <option value="dbt">dbt Core</option>
+                          <option value="sftp">SFTP Endpoint</option>
+                          <option value="file">Local File Storage (CSV/JSON/Excel)</option>
+                          <option value="api">REST API Endpoint (JSON)</option>
+                        </select>
+                      </>
+                    )}
                   </div>
                   {formType !== 'sqlite' && formType !== 'file' && formType !== 'api' && (
                     <div>
@@ -1430,7 +1482,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                       formType === 'sqlite'
                         ? 'e.g. backend/etl_saas.db'
                         : formType === 'file'
-                        ? 'e.g. test_files'
+                        ? 'e.g. /data/uploads or my_folder'
                         : formType === 'api'
                         ? 'e.g. users (optional key in JSON response)'
                         : formType === 'oracle'
@@ -1800,38 +1852,134 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
             {/* Panel Body */}
             <div className="flex-1 overflow-y-auto flex flex-col min-h-0 px-6 py-5 space-y-5">
 
-              {/* Table Pills */}
-              <div>
-                <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2 flex items-center gap-1.5">
-                  <Database size={12} className="text-slate-400" />
-                  Available Tables
-                </h4>
-                {tablesLoading ? (
-                  <div className="flex items-center gap-2 text-sm text-slate-500">
-                    <Loader2 size={13} className="animate-spin" />
-                    Introspecting schema...
+              {/* Available Tables / Uploaded Files */}
+              {queryConnection.db_type === 'file' ? (
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
+                      <FileText size={12} className="text-slate-400" />
+                      Uploaded Files
+                      {connectionFiles.length > 0 && (
+                        <span className="ml-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold border border-amber-200">
+                          {connectionFiles.length}
+                        </span>
+                      )}
+                    </h4>
+                    <label className="flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer transition-colors">
+                      <Plus size={11} />
+                      Upload File
+                      <input
+                        type="file"
+                        accept=".csv,.json,.xlsx,.xls"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file || !queryConnection) return;
+                          try {
+                            setTablesLoading(true);
+                            await apiService.uploadFileToConnection(queryConnection.id, file);
+                            const files = await apiService.getConnectionFiles(queryConnection.id);
+                            setConnectionFiles(files);
+                            setSuccess(`'${file.name}' uploaded successfully.`);
+                          } catch (err: any) {
+                            setQueryError(err.message || 'Upload failed.');
+                          } finally {
+                            setTablesLoading(false);
+                            e.target.value = '';
+                          }
+                        }}
+                      />
+                    </label>
                   </div>
-                ) : connectionTables.length === 0 ? (
-                  <p className="text-xs text-slate-400 italic">No tables found. Run a connection test first.</p>
-                ) : (
-                  <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
-                    {connectionTables.map(t => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => handlePillClick(t)}
-                        title="Click to insert into query"
-                        className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-xs font-mono font-medium text-slate-700 border border-slate-200 hover:border-blue-300 transition-all"
-                      >
-                        {t}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+                  {tablesLoading ? (
+                    <div className="flex items-center gap-2 text-xs text-slate-500 py-2">
+                      <Loader2 size={12} className="animate-spin" />
+                      Loading files...
+                    </div>
+                  ) : connectionFiles.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic py-1">No files uploaded yet. Use the Upload button above.</p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
+                      {connectionFiles.map(f => (
+                        <div key={f} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/40 group">
+                          <FileText size={12} className="text-amber-600 shrink-0" />
+                          <button
+                            type="button"
+                            onClick={() => setSqlQuery(`SELECT * FROM "${f}" LIMIT 50;`)}
+                            title="Click to query this file"
+                            className="flex-1 text-left text-xs font-mono text-slate-700 dark:text-slate-200 hover:text-blue-600 truncate transition-colors"
+                          >
+                            {f}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteConnectionFile(f)}
+                            title="Delete file"
+                            className="shrink-0 p-0.5 rounded text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+                    <Database size={12} className="text-slate-400" />
+                    Available Tables
+                  </h4>
+                  {tablesLoading ? (
+                    <div className="flex items-center gap-2 text-sm text-slate-500">
+                      <Loader2 size={13} className="animate-spin" />
+                      Introspecting schema...
+                    </div>
+                  ) : connectionTables.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic">No tables found. Run a connection test first.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
+                      {connectionTables.map(t => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => handlePillClick(t)}
+                          title="Click to insert into query"
+                          className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-xs font-mono font-medium text-slate-700 border border-slate-200 hover:border-blue-300 transition-all"
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* SQL Editor */}
               <form onSubmit={handleRunQuery} className="space-y-3">
+                {/* CRUD template chips */}
+                <div>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">Quick Templates</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { label: 'SELECT', sql: 'SELECT * FROM table_name LIMIT 50;' },
+                      { label: 'INSERT', sql: 'INSERT INTO table_name (col1, col2)\nVALUES (\'value1\', \'value2\');' },
+                      { label: 'UPDATE', sql: 'UPDATE table_name\nSET col1 = \'new_value\'\nWHERE id = 1;' },
+                      { label: 'DELETE', sql: 'DELETE FROM table_name\nWHERE id = 1;' },
+                      { label: 'CREATE TABLE', sql: 'CREATE TABLE new_table (\n  id SERIAL PRIMARY KEY,\n  name TEXT NOT NULL\n);' },
+                    ].map(tpl => (
+                      <button
+                        key={tpl.label}
+                        type="button"
+                        onClick={() => setSqlQuery(tpl.sql)}
+                        className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-xs font-mono font-semibold text-slate-600 border border-slate-200 hover:border-emerald-300 transition-all"
+                      >
+                        {tpl.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="relative rounded-xl border border-slate-200 bg-slate-950 overflow-hidden focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-400/10 transition-all">
                   <div className="absolute right-3 top-3 text-xs font-semibold text-slate-600 uppercase tracking-wider pointer-events-none select-none font-mono">
                     SQL
@@ -1839,16 +1987,16 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                   <textarea
                     value={sqlQuery}
                     onChange={(e) => setSqlQuery(e.target.value)}
-                    rows={5}
-                    placeholder="SELECT * FROM table_name LIMIT 5;"
+                    rows={6}
+                    placeholder="SELECT * FROM table_name LIMIT 50;"
                     className="w-full bg-transparent border-0 resize-none text-sm text-emerald-400 font-mono focus:outline-none focus:ring-0 leading-relaxed placeholder-slate-600 px-4 py-3"
                   />
                 </div>
 
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-slate-500 flex items-center gap-1.5">
-                    <ShieldAlert size={12} className="text-amber-500 shrink-0" />
-                    Read-only SELECT / WITH queries only
+                    <Terminal size={12} className="text-emerald-500 shrink-0" />
+                    SELECT · INSERT · UPDATE · DELETE · DDL supported
                   </span>
                   <button
                     type="submit"
@@ -1884,7 +2032,9 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                   <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Results</h4>
                   {queryResult && (
                     <span className="text-xs text-slate-400 font-mono">
-                      {queryResult.rows.length} rows · {queryResult.execution_time_ms}ms
+                      {queryResult.rows_affected !== null && queryResult.rows_affected !== undefined
+                        ? `${queryResult.rows_affected} rows affected`
+                        : `${queryResult.rows.length} rows`} · {queryResult.execution_time_ms}ms
                     </span>
                   )}
                 </div>
@@ -1902,7 +2052,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                     </div>
                   ) : (
                     <div className="flex-1 overflow-auto">
-                      <table className="w-full text-left border-collapse text-xs">
+                      <table className="min-w-max text-left border-collapse text-xs">
                         <thead className="bg-slate-50 dark:bg-slate-900 sticky top-0 z-10 border-b border-slate-200 dark:border-slate-800">
                           <tr>
                             {queryResult.columns.map(col => (
@@ -1916,7 +2066,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                           {queryResult.rows.map((row, index) => (
                             <tr key={index} className="hover:bg-slate-50 dark:hover:bg-slate-850 border-b border-slate-100 dark:border-slate-800 transition-colors">
                               {queryResult.columns.map(col => (
-                                <td key={col} className="px-3 py-2.5 text-slate-700 dark:text-slate-300 font-mono border-r border-slate-100 dark:border-slate-850 last:border-0 truncate max-w-[180px]" title={String(row[col] ?? '')}>
+                                <td key={col} className="px-3 py-2.5 text-slate-700 dark:text-slate-300 font-mono border-r border-slate-100 dark:border-slate-850 last:border-0 whitespace-nowrap max-w-[260px] overflow-hidden text-ellipsis" title={String(row[col] ?? '')}>
                                   {row[col] === null || row[col] === undefined
                                     ? <span className="text-slate-400 italic">NULL</span>
                                     : String(row[col])}

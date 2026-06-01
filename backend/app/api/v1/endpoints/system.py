@@ -7,6 +7,7 @@ Also exposes:
   POST /slack/events           — Slack slash-command receiver (/aegis status|run)
 """
 import asyncio
+import os
 import time
 import threading
 import logging
@@ -21,6 +22,8 @@ from app.core.config import settings
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+_USE_AIRFLOW = os.getenv("USE_AIRFLOW", "false").lower() == "true"
 
 
 async def _ping_ai_provider() -> dict:
@@ -147,6 +150,40 @@ async def _ping_airflow() -> dict:
 
 
 
+def _probe_apscheduler() -> dict:
+    """Probe the in-process APScheduler instance."""
+    start = time.monotonic()
+    try:
+        from app.services.scheduler_service import SchedulerService
+        running = SchedulerService.is_running()
+        jobs = SchedulerService.get_all_jobs() if running else []
+        latency_ms = round((time.monotonic() - start) * 1000)
+        next_run = None
+        for j in jobs:
+            if j.get("next_run_time"):
+                if next_run is None or j["next_run_time"] < next_run:
+                    next_run = j["next_run_time"]
+        return {
+            "status": "healthy" if running else "degraded",
+            "latency_ms": latency_ms,
+            "error": None if running else "Scheduler not running — restart the backend.",
+            "metadata": {
+                "engine": "APScheduler 3.x",
+                "running": "yes" if running else "no",
+                "job_count": str(len(jobs)),
+                "next_run": next_run,
+                "jobstore": "PostgreSQL (persistent)",
+            },
+        }
+    except Exception as exc:
+        return {
+            "status": "unreachable",
+            "latency_ms": None,
+            "error": str(exc),
+            "metadata": {"engine": "APScheduler 3.x"},
+        }
+
+
 @router.get("/health", summary="Aggregate health status of all services")
 async def system_health(db: Session = Depends(get_db)):
     """
@@ -156,11 +193,22 @@ async def system_health(db: Session = Depends(get_db)):
     - LLM Inference Provider (Ollama/OpenAI/Gemini)
     """
     api_start = time.monotonic()
-    db_status, ai_status, airflow_status = await asyncio.gather(
-        asyncio.to_thread(_ping_database, db),
-        _ping_ai_provider(),
-        _ping_airflow(),
-    )
+
+    if _USE_AIRFLOW:
+        db_status, ai_status, airflow_status = await asyncio.gather(
+            asyncio.to_thread(_ping_database, db),
+            _ping_ai_provider(),
+            _ping_airflow(),
+        )
+        scheduler_status = None
+    else:
+        db_status, ai_status, scheduler_status = await asyncio.gather(
+            asyncio.to_thread(_ping_database, db),
+            _ping_ai_provider(),
+            asyncio.to_thread(_probe_apscheduler),
+        )
+        airflow_status = None
+
     api_latency_ms = round((time.monotonic() - api_start) * 1000)
 
     services = [
@@ -188,16 +236,28 @@ async def system_health(db: Session = Depends(get_db)):
             "description": f"AI Engine running on {settings.LLM_PROVIDER.upper()}",
             "error": ai_status.get("error"),
         },
-        {
+    ]
+
+    if _USE_AIRFLOW and airflow_status:
+        services.append({
             "name": "Apache Airflow",
             "key": "airflow",
             "status": airflow_status["status"],
             "latency_ms": airflow_status.get("latency_ms"),
-            "description": "DAG Scheduler & Pipeline Orchestrator",
+            "description": "DAG Scheduler & Pipeline Orchestrator (optional)",
             "error": airflow_status.get("error"),
             "metadata": airflow_status.get("metadata", {}),
-        },
-    ]
+        })
+    elif scheduler_status:
+        services.append({
+            "name": "APScheduler",
+            "key": "apscheduler",
+            "status": scheduler_status["status"],
+            "latency_ms": scheduler_status.get("latency_ms"),
+            "description": "Built-in pipeline scheduler — no extra container needed",
+            "error": scheduler_status.get("error"),
+            "metadata": scheduler_status.get("metadata", {}),
+        })
 
     # Overall status: healthy only if all critical services are up
     critical_statuses = [s["status"] for s in services if s["key"] in ("backend", "postgres")]
@@ -206,7 +266,8 @@ async def system_health(db: Session = Depends(get_db)):
     return {
         "overall_status": overall,
         "checked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "services": services
+        "services": services,
+        "scheduler_engine": "airflow" if _USE_AIRFLOW else "apscheduler",
     }
 
 

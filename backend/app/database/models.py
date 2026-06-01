@@ -148,6 +148,8 @@ class Pipeline(TenantAwareBase):
     alert_threshold_percent = Column(Float, default=0.0, nullable=False)
     parent_pipeline_id = Column(Integer, ForeignKey("pipelines.id", ondelete="SET NULL"), nullable=True)
     is_deleted = Column(Boolean, default=False, nullable=False)
+    # Persisted pause state — survives container restarts
+    is_paused = Column(Boolean, default=False, nullable=False)
     
     tenant = relationship("Tenant", back_populates="pipelines")
     jobs = relationship("ValidationJob", back_populates="pipeline")

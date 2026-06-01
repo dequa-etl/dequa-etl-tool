@@ -611,7 +611,7 @@ export const apiService = {
         conn.connection_details = {
           ...conn.connection_details,
           last_test: lastTest
-        };
+        } as any;
         if (isFail) {
           throw new Error(lastTest.message);
         }
@@ -745,6 +745,35 @@ export const apiService = {
     if (!res.ok) {
       const err = await res.json();
       throw new Error(err.detail || "Failed to fetch tables");
+    }
+    return res.json();
+  },
+
+  getConnectionFiles: async (connectionId: number) => {
+    if (isSimulated) {
+      return ["customers.csv", "orders.json"];
+    }
+    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/files`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to fetch files");
+    }
+    return res.json();
+  },
+
+  deleteConnectionFile: async (connectionId: number, filename: string) => {
+    if (isSimulated) {
+      return { status: "success", message: `Successfully deleted '${filename}' (simulated)` };
+    }
+    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/files/${encodeURIComponent(filename)}`, {
+      method: "DELETE",
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to delete file");
     }
     return res.json();
   },
@@ -1454,6 +1483,60 @@ export const apiService = {
     );
 
     return { pipelines, connections, jobs, alerts };
+  },
+
+  // ── Scheduler (APScheduler) ──────────────────────────────────────────────
+  getSchedulerStatus: async () => {
+    if (isSimulated) return { running: true, job_count: 2, engine: 'apscheduler' };
+    const res = await fetch(`${BASE_API_URL}/scheduler/status`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch scheduler status');
+    return res.json();
+  },
+
+  getSchedulerJobs: async () => {
+    if (isSimulated) {
+      return {
+        jobs: [
+          { pipeline_id: 1, job_id: 'pipeline_1', name: 'Aegis | Bronze Sales Reconciliation', next_run_time: new Date(Date.now() + 3600000).toISOString(), paused: false, trigger: 'cron[hour=\'0\', minute=\'0\']' },
+          { pipeline_id: 2, job_id: 'pipeline_2', name: 'Aegis | Gold Aggregation Check', next_run_time: new Date(Date.now() + 7200000).toISOString(), paused: false, trigger: 'cron[hour=\'12\', minute=\'0\']' },
+        ]
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/scheduler/jobs`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch scheduled jobs');
+    return res.json();
+  },
+
+  getPipelineNextRun: async (pipelineId: number) => {
+    if (isSimulated) return { pipeline_id: pipelineId, next_run_time: new Date(Date.now() + 3600000).toISOString(), paused: false };
+    try {
+      const res = await fetch(`${BASE_API_URL}/scheduler/jobs/${pipelineId}`, { headers: getAuthHeaders() });
+      if (res.status === 404) return null;
+      if (!res.ok) return null;
+      return res.json();
+    } catch { return null; }
+  },
+
+  pausePipelineSchedule: async (pipelineId: number) => {
+    const res = await fetch(`${BASE_API_URL}/scheduler/jobs/${pipelineId}/pause`, {
+      method: 'POST', headers: getAuthHeaders()
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to pause schedule'); }
+    return res.json();
+  },
+
+  resumePipelineSchedule: async (pipelineId: number) => {
+    const res = await fetch(`${BASE_API_URL}/scheduler/jobs/${pipelineId}/resume`, {
+      method: 'POST', headers: getAuthHeaders()
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to resume schedule'); }
+    return res.json();
+  },
+
+  syncSchedules: async () => {
+    const res = await fetch(`${BASE_API_URL}/scheduler/sync`, { method: 'POST', headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to sync schedules');
+    return res.json();
   },
 
   chat: async (query: string, context: any, provider = 'ollama') => {

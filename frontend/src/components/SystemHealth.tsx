@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   Activity, CheckCircle, AlertTriangle, XCircle, RefreshCw,
   Cpu, HardDrive, MemoryStick, Zap, Server, Database, Bot,
-  Settings, X, Table2, Workflow, ExternalLink,
+  Settings, X, Table2, Workflow, ExternalLink, Clock, CalendarClock,
 } from 'lucide-react';
 import { apiService } from '../services/api';
 
@@ -24,6 +24,7 @@ interface HealthData {
   overall_status: string;
   checked_at: string;
   services: ServiceStatus[];
+  scheduler_engine?: 'airflow' | 'apscheduler';
 }
 
 interface MetricsData {
@@ -83,10 +84,11 @@ const DEFAULT_THRESHOLDS: Thresholds = {
 };
 
 const SERVICE_ICONS: Record<string, React.ReactNode> = {
-  backend:  <Server   size={16} />,
-  postgres: <Database size={16} />,
-  ollama:   <Bot      size={16} />,
-  airflow:  <Workflow size={16} />,
+  backend:     <Server       size={16} />,
+  postgres:    <Database     size={16} />,
+  ollama:      <Bot          size={16} />,
+  airflow:     <Workflow     size={16} />,
+  apscheduler: <CalendarClock size={16} />,
 };
 
 // Hex colours used in SVG elements (must be literals, not Tailwind dynamic)
@@ -584,10 +586,9 @@ export const SystemHealth: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Airflow metadata strip */}
+                  {/* ── Airflow metadata strip (USE_AIRFLOW=true) ── */}
                   {svc.key === 'airflow' && svc.metadata && (
                     <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-700 flex flex-wrap items-center gap-x-4 gap-y-1">
-                      {/* Metadatabase */}
                       <div className="flex items-center gap-1.5">
                         <Database size={10} className="text-slate-400" />
                         <span className="text-[10px] text-slate-500">Metadb:</span>
@@ -595,7 +596,6 @@ export const SystemHealth: React.FC = () => {
                           {svc.metadata.metadatabase ?? '—'}
                         </span>
                       </div>
-                      {/* Scheduler */}
                       <div className="flex items-center gap-1.5">
                         <Workflow size={10} className="text-slate-400" />
                         <span className="text-[10px] text-slate-500">Scheduler:</span>
@@ -603,7 +603,6 @@ export const SystemHealth: React.FC = () => {
                           {svc.metadata.scheduler ?? '—'}
                         </span>
                       </div>
-                      {/* Last heartbeat */}
                       {svc.metadata.last_heartbeat && (
                         <div className="flex items-center gap-1.5">
                           <span className="text-[10px] text-slate-500">Last heartbeat:</span>
@@ -612,17 +611,58 @@ export const SystemHealth: React.FC = () => {
                           </span>
                         </div>
                       )}
-                      {/* Open Airflow UI */}
                       {svc.metadata.webserver_url && (
-                        <a
-                          href="http://localhost:8080"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="ml-auto flex items-center gap-1 text-[10px] font-semibold text-blue-500 hover:text-blue-600"
-                        >
+                        <a href={svc.metadata.webserver_url} target="_blank" rel="noopener noreferrer"
+                          className="ml-auto flex items-center gap-1 text-[10px] font-semibold text-blue-500 hover:text-blue-600">
                           Open UI <ExternalLink size={9} />
                         </a>
                       )}
+                    </div>
+                  )}
+
+                  {/* ── APScheduler metadata strip (USE_AIRFLOW=false) ── */}
+                  {svc.key === 'apscheduler' && svc.metadata && (
+                    <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-700 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                      {/* Running pill */}
+                      <div className="flex items-center gap-1.5">
+                        <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${svc.metadata.running === 'yes' ? 'bg-green-500' : 'bg-red-500'}`} />
+                        <span className={`text-[10px] font-semibold ${svc.metadata.running === 'yes' ? 'text-green-600' : 'text-red-500'}`}>
+                          {svc.metadata.running === 'yes' ? 'Running' : 'Stopped'}
+                        </span>
+                      </div>
+                      {/* Engine */}
+                      <div className="flex items-center gap-1.5">
+                        <CalendarClock size={10} className="text-slate-400" />
+                        <span className="text-[10px] text-slate-500">Engine:</span>
+                        <span className="text-[10px] font-mono font-semibold text-indigo-600">{svc.metadata.engine ?? 'APScheduler'}</span>
+                      </div>
+                      {/* Job count */}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] text-slate-500">Scheduled jobs:</span>
+                        <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded-full">
+                          {svc.metadata.job_count ?? '0'}
+                        </span>
+                      </div>
+                      {/* Jobstore */}
+                      <div className="flex items-center gap-1.5">
+                        <Database size={10} className="text-slate-400" />
+                        <span className="text-[10px] text-slate-500">Jobstore:</span>
+                        <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-400">{svc.metadata.jobstore ?? 'PostgreSQL'}</span>
+                      </div>
+                      {/* Next run */}
+                      {svc.metadata.next_run && (
+                        <div className="flex items-center gap-1.5">
+                          <Clock size={10} className="text-emerald-500" />
+                          <span className="text-[10px] text-slate-500">Next run:</span>
+                          <span className="text-[10px] font-semibold text-emerald-600">
+                            {new Date(svc.metadata.next_run).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                      )}
+                      {/* "No Airflow needed" badge */}
+                      <div className="ml-auto flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-50 border border-green-200 text-green-700 text-[9px] font-bold uppercase tracking-wide">
+                        <CheckCircle size={8} /> No extra container
+                      </div>
                     </div>
                   )}
                 </div>

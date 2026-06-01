@@ -91,6 +91,7 @@ class PipelineResponse(PipelineBase):
     tenant_id: int
     status: str
     is_deleted: Optional[bool] = False
+    is_paused: Optional[bool] = False   # persisted pause state
     class Config:
         from_attributes = True
 

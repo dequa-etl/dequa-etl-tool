@@ -1,6 +1,7 @@
 import os
 import logging
 from datetime import datetime
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +22,7 @@ _API_URL = _raw_url.rstrip("/").removesuffix("/api/v1")
 
 class AirflowService:
     @staticmethod
-    def generate_dag_file(pipeline_id: int, pipeline_name: str, schedule_interval: str, tenant_id: int = 1) -> bool:
+    def generate_dag_file(pipeline_id: int, pipeline_name: str, schedule_interval: str | None, tenant_id: int = 1) -> bool:
         """
         Generates a self-contained Airflow DAG file that:
           1. Triggers the validation job via POST /pipelines/{id}/run
@@ -36,6 +37,9 @@ class AirflowService:
 
         file_path = os.path.join(DAGS_DIR, f"dag_pipeline_{pipeline_id}.py")
 
+        # None → no automatic schedule (manual trigger only); otherwise quoted string
+        schedule_expr = "None" if not schedule_interval else f'"{schedule_interval}"'
+
         dag_content = f'''"""
 Auto-generated validation DAG for pipeline: {pipeline_name} (id={pipeline_id})
 Generated: {datetime.utcnow().isoformat()}Z  — do not edit by hand.
@@ -47,7 +51,7 @@ from datetime import datetime, timedelta
 
 import requests
 from airflow import DAG
-from airflow.operators.python import PythonOperator
+from airflow.providers.standard.operators.python import PythonOperator
 
 _API_HOSTS = [
     "{_API_URL}",
@@ -56,6 +60,7 @@ _API_HOSTS = [
 ]
 _PIPELINE_ID = {pipeline_id}
 _TENANT_ID   = {tenant_id}
+_SECRET_KEY  = "{settings.SECRET_KEY}"
 
 
 def _post_run():
@@ -64,7 +69,11 @@ def _post_run():
     for host in _API_HOSTS:
         url = f"{{host}}/api/v1/pipelines/{{_PIPELINE_ID}}/run?tenant_id={{_TENANT_ID}}"
         try:
-            resp = requests.post(url, headers={{"Content-Type": "application/json"}}, timeout=15)
+            resp = requests.post(
+                url,
+                headers={{"Content-Type": "application/json", "X-API-Key": _SECRET_KEY}},
+                timeout=15
+            )
             resp.raise_for_status()
             job = resp.json()
             print(f"Job triggered — id={{job.get('id')}}, status={{job.get('status')}}")
@@ -96,7 +105,7 @@ def _poll_job(ti, **_):
         for host in _API_HOSTS:
             url = f"{{host}}/api/v1/pipelines/jobs/{{job_id}}"
             try:
-                resp = requests.get(url, timeout=10)
+                resp = requests.get(url, headers={{"X-API-Key": _SECRET_KEY}}, timeout=10)
                 resp.raise_for_status()
                 data   = resp.json()
                 status = data.get("status", "pending")
@@ -142,8 +151,9 @@ with DAG(
         "retry_delay": timedelta(minutes=2),
     }},
     description="AI reconciliation pipeline for {pipeline_name}",
-    schedule_interval="{schedule_interval}",
+    schedule={schedule_expr},
     catchup=False,
+    is_paused_upon_creation=False,
     tags=["aegis", "scheduled", "pipeline_{pipeline_id}"],
 ) as dag:
 

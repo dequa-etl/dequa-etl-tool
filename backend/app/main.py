@@ -44,7 +44,8 @@ try:
                 ("validation_rules", "JSON"),
                 ("alert_threshold_percent", "FLOAT DEFAULT 0.0"),
                 ("parent_pipeline_id", "INTEGER"),
-                ("is_deleted", "BOOLEAN DEFAULT 0"),
+                ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+                ("is_paused", "BOOLEAN DEFAULT FALSE"),
             ]),
             ("validation_jobs", [
                 ("mismatch_samples", "JSON"),
@@ -71,7 +72,11 @@ try:
                     conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_type}"))
                     conn.commit()
                 except Exception:
-                    pass
+                    # Roll back the failed statement so the connection stays usable
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
 except Exception:
     pass
 
@@ -156,7 +161,20 @@ def seed_db():
 
 @app.on_event("startup")
 def on_startup():
+    # Guaranteed migration for is_paused — runs every startup, idempotent
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE pipelines ADD COLUMN is_paused BOOLEAN DEFAULT FALSE"))
+            conn.commit()
+    except Exception:
+        try:
+            with engine.connect() as conn:
+                conn.rollback()
+        except Exception:
+            pass
+
     seed_db()
+
     db = SessionLocal()
     try:
         users = db.query(models.User).all()
@@ -168,10 +186,50 @@ def on_startup():
     finally:
         db.close()
 
+    # ── Start APScheduler and re-sync all scheduled pipelines ──────────────
+    from app.services.scheduler_service import SchedulerService
+
+    SchedulerService.start()
+
+    db = SessionLocal()
+    try:
+        scheduled = db.query(models.Pipeline).filter(
+            models.Pipeline.is_scheduled == True,
+            models.Pipeline.is_deleted == False,
+            models.Pipeline.schedule_interval != None,
+        ).all()
+
+        synced = 0
+        paused_count = 0
+        for p in scheduled:
+            ok = SchedulerService.schedule_pipeline(
+                pipeline_id=p.id,
+                pipeline_name=p.name,
+                schedule_interval=p.schedule_interval,
+                tenant_id=p.tenant_id,
+            )
+            if ok:
+                synced += 1
+                # Restore persisted pause state — pipeline was paused before restart
+                try:
+                    if getattr(p, "is_paused", False):
+                        SchedulerService.pause_pipeline(p.id)
+                        paused_count += 1
+                except Exception:
+                    pass
+        print(f"[Scheduler] Re-synced {synced}/{len(scheduled)} pipeline schedule(s), {paused_count} restored as paused")
+    except Exception as exc:
+        print(f"[Scheduler] Failed to sync pipeline schedules: {exc}")
+    finally:
+        db.close()
+
 
 @app.on_event("shutdown")
 def on_shutdown():
     from app.core.task_queue import shutdown as drain_jobs
+    from app.services.scheduler_service import SchedulerService
+
+    SchedulerService.shutdown()
     drain_jobs(wait=True)
 
 

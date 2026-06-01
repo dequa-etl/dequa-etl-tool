@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square, Settings } from 'lucide-react';
 import { apiService } from '../services/api';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
 import { ConfirmModal } from './ConfirmModal';
@@ -24,6 +24,7 @@ interface Pipeline {
   status: string;
   is_scheduled?: boolean;
   schedule_interval?: string | null;
+  is_paused?: boolean;
 }
 
 interface Job {
@@ -96,7 +97,22 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   const [editingPipelineId, setEditingPipelineId] = useState<number | null>(null);
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [nextRunMap, setNextRunMap] = useState<Record<number, string | null>>({});
   const [runningPipelineId, setRunningPipelineId] = useState<number | null>(null);
+  // Maps pipeline_id → the active job_id so cancel always hits the right job
+  const [runningJobMap, setRunningJobMap] = useState<Record<number, number>>({});
+  // Jobs we've requested cancellation for — prevents loadData() from reverting back to 'running'
+  const cancelledJobIdsRef = useRef<Set<number>>(new Set());
+
+  // Quick-schedule inline edit state
+  const [quickScheduleId, setQuickScheduleId] = useState<number | null>(null);
+  const [quickSchedulePreset, setQuickSchedulePreset] = useState<'hourly'|'daily'|'weekly'|'monthly'|'custom'>('daily');
+  const [quickScheduleHour, setQuickScheduleHour] = useState(0);
+  const [quickScheduleMinute, setQuickScheduleMinute] = useState(0);
+  const [quickScheduleDow, setQuickScheduleDow] = useState(1);
+  const [quickScheduleDay, setQuickScheduleDay] = useState(1);
+  const [quickScheduleEnabled, setQuickScheduleEnabled] = useState(true);
+  const [quickScheduleSaving, setQuickScheduleSaving] = useState(false);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [selectedPipelineName, setSelectedPipelineName] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState('');
@@ -110,6 +126,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   const [formTagInput, setFormTagInput] = useState('');
   const [historyPipelineId, setHistoryPipelineId] = useState<number | null>(null);
   const [historyTab, setHistoryTab] = useState<'runs' | 'audit'>('runs');
+
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loadingAuditLogs, setLoadingAuditLogs] = useState(false);
   const [validationRules, setValidationRules] = useState<any[]>([]);
@@ -259,6 +276,71 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
 
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
   const [showAdvancedText, setShowAdvancedText] = useState(false);
+
+  // Schedule builder state
+  const [schedulePreset, setSchedulePreset] = useState<'hourly' | 'daily' | 'weekly' | 'monthly' | 'custom'>('daily');
+  const [scheduleHour, setScheduleHour] = useState(0);
+  const [scheduleMinute, setScheduleMinute] = useState(0);
+  const [scheduleDow, setScheduleDow] = useState(1); // 1 = Monday
+  const [scheduleDay, setScheduleDay] = useState(1); // 1st of month
+
+  const buildCron = (preset: string, h: number, m: number, dow: number, day: number): string => {
+    switch (preset) {
+      case 'hourly':  return `${m} * * * *`;
+      case 'daily':   return `${m} ${h} * * *`;
+      case 'weekly':  return `${m} ${h} * * ${dow}`;
+      case 'monthly': return `${m} ${h} ${day} * *`;
+      default:        return formData.schedule_interval || '0 0 * * *';
+    }
+  };
+
+  const detectPreset = (cron: string): 'hourly' | 'daily' | 'weekly' | 'monthly' | 'custom' => {
+    if (!cron) return 'daily';
+    const parts = cron.trim().split(/\s+/);
+    if (parts.length !== 5) return 'custom';
+    const [, hour, dom, , dow] = parts;
+    if (hour === '*') return 'hourly';
+    if (dow !== '*') return 'weekly';
+    if (dom !== '*') return 'monthly';
+    return 'daily';
+  };
+
+  const cronToHuman = (cron: string): string => {
+    if (!cron) return '';
+    const parts = cron.trim().split(/\s+/);
+    if (parts.length !== 5) return cron;
+    const [min, hour, dom, , dow] = parts;
+    const fmt = (h: string, m: string) => {
+      const hNum = parseInt(h); const mStr = String(parseInt(m) || 0).padStart(2, '0');
+      const ampm = hNum >= 12 ? 'PM' : 'AM'; const h12 = hNum % 12 || 12;
+      return `${h12}:${mStr} ${ampm}`;
+    };
+    // Short labels for the table pill
+    const minStr = String(parseInt(min) || 0).padStart(2, '0');
+    if (hour === '*') return minStr === '00' ? 'Hourly' : `Hourly :${minStr}`;
+    const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    if (dow !== '*') return `${days[parseInt(dow)] || '?'} ${fmt(hour, min)}`;
+    if (dom !== '*') return `Day ${dom} ${fmt(hour, min)}`;
+    return `Daily ${fmt(hour, min)}`;
+  };
+
+  const handleSchedulePresetChange = (preset: 'hourly' | 'daily' | 'weekly' | 'monthly' | 'custom') => {
+    setSchedulePreset(preset);
+    if (preset !== 'custom') {
+      setFormData(prev => ({ ...prev, schedule_interval: buildCron(preset, scheduleHour, scheduleMinute, scheduleDow, scheduleDay) }));
+    }
+  };
+
+  const handleScheduleTimeChange = (field: 'hour' | 'minute' | 'dow' | 'day', val: number) => {
+    let h = scheduleHour, m = scheduleMinute, d = scheduleDow, dom = scheduleDay;
+    if (field === 'hour')   { h = val; setScheduleHour(val); }
+    if (field === 'minute') { m = val; setScheduleMinute(val); }
+    if (field === 'dow')    { d = val; setScheduleDow(val); }
+    if (field === 'day')    { dom = val; setScheduleDay(val); }
+    if (schedulePreset !== 'custom') {
+      setFormData(prev => ({ ...prev, schedule_interval: buildCron(schedulePreset, h, m, d, dom) }));
+    }
+  };
 
   const isConnectionSqlite = (connIdStr: string) => {
     const connId = parseInt(connIdStr);
@@ -438,7 +520,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   }, [step, formData.source_conn_id, formData.target_conn_id, mode]);
 
   useEffect(() => {
-    if ((mode === 'create' || mode === 'edit') && step === 3) {
+    if ((mode === 'create' || mode === 'edit') && step === 4) {
       loadColumns();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -575,6 +657,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     }));
   };
 
+  useEffect(() => {
+    if (mode === 'create' && step === 3 && formData.source_table && formData.target_table && formData.source_conn_id && formData.target_conn_id) {
+      if (!formData.name) {
+        handleAutogenerateNameDesc();
+      }
+    }
+  }, [formData.source_table, formData.target_table, step, mode, formData.source_conn_id, formData.target_conn_id]);
+
   const handleAutogenerateField = (field: 'name' | 'description') => {
     const srcConn = connections.find(c => c.id === parseInt(formData.source_conn_id));
     const tgtConn = connections.find(c => c.id === parseInt(formData.target_conn_id));
@@ -620,13 +710,83 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
         apiService.getJobs(undefined, tenantId)
       ]);
       setPipelines(pipesData);
-      setJobs(jobsData);
+      // Keep locally-cancelled jobs as 'cancelled' even if the backend still says 'running'
+      // (cancellation is async — the thread needs to hit a checkpoint before DB updates)
+      const cancelledIds = cancelledJobIdsRef.current;
+      const guardedJobs = (jobsData as Job[]).map(j =>
+        cancelledIds.has(j.id) && j.status !== 'cancelled'
+          ? { ...j, status: 'cancelled' }
+          : j
+      );
+      // Once the API confirms cancelled, remove from the protection set
+      (jobsData as Job[]).forEach(j => {
+        if (j.status === 'cancelled') cancelledIds.delete(j.id);
+      });
+      setJobs(guardedJobs);
+
+      // Seed nextRunMap from persisted is_paused IMMEDIATELY (before scheduler API responds)
+      // This prevents paused pipelines from flickering to "Syncing…" on page load
+      const seedMap: Record<number, string | null> = {};
+      (pipesData as Pipeline[]).forEach(p => {
+        if (p.is_scheduled && p.is_paused) {
+          seedMap[p.id] = null; // null = paused in nextRunMap convention
+        }
+      });
+      if (Object.keys(seedMap).length > 0) setNextRunMap(seedMap);
+
+      // Load next-run times from APScheduler (overrides seed with live data)
+      try {
+        const { jobs: scheduledJobs } = await apiService.getSchedulerJobs();
+        const map: Record<number, string | null> = {};
+        (scheduledJobs || []).forEach((j: any) => {
+          if (j.pipeline_id != null) map[j.pipeline_id] = j.next_run_time;
+        });
+        setNextRunMap(map);
+      } catch {
+        // Scheduler might not be reachable — silently ignore
+      }
     } catch (e) {
       console.error("Failed to load pipelines data: ", e);
     }
   };
 
   useEffect(() => { loadData(); }, []);
+
+  const handleQuickScheduleOpen = (pipe: Pipeline) => {
+    const cron = pipe.schedule_interval || '0 0 * * *';
+    const preset = detectPreset(cron);
+    const parts = cron.trim().split(/\s+/);
+    setQuickSchedulePreset(preset);
+    setQuickScheduleMinute(parseInt(parts[0]) || 0);
+    setQuickScheduleHour(preset !== 'hourly' ? (parseInt(parts[1]) || 0) : 0);
+    setQuickScheduleDow(preset === 'weekly' ? (parseInt(parts[4]) || 1) : 1);
+    setQuickScheduleDay(preset === 'monthly' ? (parseInt(parts[2]) || 1) : 1);
+    setQuickScheduleEnabled(pipe.is_scheduled ?? false);
+    setQuickScheduleId(pipe.id);
+  };
+
+  const handleQuickScheduleSave = async () => {
+    if (!quickScheduleId) return;
+    setQuickScheduleSaving(true);
+    const cronStr = buildCron(quickSchedulePreset, quickScheduleHour, quickScheduleMinute, quickScheduleDow, quickScheduleDay);
+    try {
+      await apiService.updatePipeline(quickScheduleId, {
+        is_scheduled: quickScheduleEnabled,
+        schedule_interval: quickScheduleEnabled ? cronStr : null
+      });
+      setPipelines(prev => prev.map(p =>
+        p.id === quickScheduleId
+          ? { ...p, is_scheduled: quickScheduleEnabled, schedule_interval: quickScheduleEnabled ? cronStr : null }
+          : p
+      ));
+      setQuickScheduleId(null);
+      loadData();
+    } catch (e: any) {
+      setError(e.message || 'Failed to update schedule');
+    } finally {
+      setQuickScheduleSaving(false);
+    }
+  };
 
   useEffect(() => {
     if (error) {
@@ -683,17 +843,25 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   };
 
   const handleNext = () => {
-    if (step === 1 && (!formData.name || !formData.source_conn_id || !formData.target_conn_id)) {
-      setError('Please fill in pipeline name and select connection endpoints.');
+    if (step === 1 && (!formData.source_conn_id || !formData.target_conn_id)) {
+      setError('Please select both Source and Destination connection endpoints.');
       return;
     }
     if (step === 1 && (formData.source_conn_id === 'direct_upload' || formData.target_conn_id === 'direct_upload')) {
       setError('Please upload a file before continuing — drop a file in the upload zone below.');
       return;
     }
-    if (step === 2 && (!formData.source_table || !formData.target_table)) {
-      setError('Please enter source and target table names.');
-      return;
+    if (step === 2) {
+      if (!formData.source_table || !formData.target_table) {
+        setError('Please enter source and target table names.');
+        return;
+      }
+    }
+    if (step === 3) {
+      if (!formData.name) {
+        setError('Please enter a pipeline name (you can use the autogenerate button below).');
+        return;
+      }
     }
     setError('');
     setStepReady(false);
@@ -880,8 +1048,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     if (isViewer) return;
     setRunningPipelineId(pipelineId);
     try {
-      await apiService.runPipeline(pipelineId);
-      setTimeout(() => { loadData(); setRunningPipelineId(null); }, 3000);
+      const newJob = await apiService.runPipeline(pipelineId);
+      // Store the new job ID so the cancel button always targets the right job
+      if (newJob?.id) {
+        setRunningJobMap(prev => ({ ...prev, [pipelineId]: newJob.id }));
+        // Inject the new pending job into state immediately so the UI reflects it
+        setJobs(prev => [{ ...newJob, status: 'running' }, ...prev.filter(j => j.id !== newJob.id)]);
+      }
+      setTimeout(() => {
+        loadData();
+        setRunningPipelineId(null);
+        setRunningJobMap(prev => { const next = { ...prev }; delete next[pipelineId]; return next; });
+      }, 3000);
     } catch (e) {
       console.error(e);
       setRunningPipelineId(null);
@@ -892,10 +1070,23 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     e.stopPropagation();
     if (!jobId || isViewer) return;
     try {
+      // Guard the job BEFORE the API call so any concurrent loadData() won't flip it back
+      cancelledJobIdsRef.current.add(jobId);
+
       await apiService.cancelJob(jobId);
+
+      // Immediately reflect in local state
+      setJobs(prev => prev.map(j => j.id === jobId ? { ...j, status: 'cancelled' } : j));
       setRunningPipelineId(null);
-      setTimeout(() => loadData(), 800);
-    } catch (err) {
+      setRunningJobMap(prev => {
+        const next = { ...prev };
+        Object.keys(next).forEach(k => { if (next[Number(k)] === jobId) delete next[Number(k)]; });
+        return next;
+      });
+      // Let the existing auto-refresh interval pick up the confirmed state — no extra loadData() here
+    } catch (err: any) {
+      // Remove guard if the API call itself failed
+      cancelledJobIdsRef.current.delete(jobId);
       console.error('Failed to cancel job:', err);
     }
   };
@@ -904,6 +1095,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     setSelectedJob(job);
     setSelectedPipelineName(pipelineName);
   };
+
 
   const handleClonePipeline = (pipe: Pipeline) => {
     if (isViewer) return;
@@ -994,7 +1186,160 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   return (
     <div className="space-y-6">
 
+      {/* ── Quick Schedule Edit Modal ── */}
+      {quickScheduleId !== null && createPortal(
+        <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-md p-6 space-y-5">
+            {/* Header */}
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-blue-600">
+                <Clock size={18} />
+                <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">
+                  Edit Schedule
+                </h3>
+              </div>
+              <button type="button" onClick={() => setQuickScheduleId(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-all">
+                <X size={15} />
+              </button>
+            </div>
 
+            <p className="text-xs text-slate-500 -mt-1">
+              {pipelines.find(p => p.id === quickScheduleId)?.name}
+            </p>
+
+            {/* Enable toggle */}
+            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <div>
+                <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">Schedule Enabled</span>
+                <p className="text-xs text-slate-400 mt-0.5">Pipeline runs automatically on the configured interval</p>
+              </div>
+              <button type="button" onClick={() => setQuickScheduleEnabled(v => !v)}
+                className={`relative inline-flex h-5 w-9 rounded-full border-2 border-transparent transition-colors ${quickScheduleEnabled ? 'bg-blue-600' : 'bg-slate-200'}`}>
+                <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${quickScheduleEnabled ? 'translate-x-4' : 'translate-x-0'}`} />
+              </button>
+            </div>
+
+            {quickScheduleEnabled && (<>
+              {/* Frequency pills */}
+              <div>
+                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide block mb-2">Frequency</span>
+                <div className="flex gap-1.5 flex-wrap">
+                  {(['hourly','daily','weekly','monthly'] as const).map(p => (
+                    <button key={p} type="button"
+                      onClick={() => setQuickSchedulePreset(p)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border capitalize transition-all ${
+                        quickSchedulePreset === p
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 border-slate-200 hover:border-blue-300 hover:text-blue-600'
+                      }`}>
+                      {p}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Time pickers */}
+              {quickSchedulePreset !== 'hourly' && (
+                <div>
+                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide block mb-2">Time (UTC)</span>
+                  <div className="flex items-center gap-2">
+                    <select value={quickScheduleHour}
+                      onChange={e => setQuickScheduleHour(Number(e.target.value))}
+                      className="flex-1 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400">
+                      {Array.from({length:24},(_,i)=>(
+                        <option key={i} value={i}>{String(i%12||12).padStart(2,'0')} {i<12?'AM':'PM'}</option>
+                      ))}
+                    </select>
+                    <span className="text-slate-400 font-bold">:</span>
+                    <select value={quickScheduleMinute}
+                      onChange={e => setQuickScheduleMinute(Number(e.target.value))}
+                      className="flex-1 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400">
+                      {[0,5,10,15,20,25,30,35,40,45,50,55].map(m=>(
+                        <option key={m} value={m}>{String(m).padStart(2,'0')}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {quickSchedulePreset === 'hourly' && (
+                <div>
+                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide block mb-2">At minute</span>
+                  <select value={quickScheduleMinute}
+                    onChange={e => setQuickScheduleMinute(Number(e.target.value))}
+                    className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400">
+                    {[0,5,10,15,20,25,30,35,40,45,50,55].map(m=>(
+                      <option key={m} value={m}>:{String(m).padStart(2,'0')} past each hour</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {quickSchedulePreset === 'weekly' && (
+                <div>
+                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide block mb-2">Day of week</span>
+                  <div className="flex gap-1.5">
+                    {['S','M','T','W','T','F','S'].map((d,i)=>(
+                      <button key={i} type="button"
+                        onClick={() => setQuickScheduleDow(i)}
+                        className={`flex-1 h-9 rounded-lg text-xs font-bold border transition-all ${
+                          quickScheduleDow === i
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
+                        }`}>
+                        {d}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {quickSchedulePreset === 'monthly' && (
+                <div>
+                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide block mb-2">Day of month</span>
+                  <div className="grid grid-cols-7 gap-1">
+                    {Array.from({length:28},(_,i)=>i+1).map(d=>(
+                      <button key={d} type="button"
+                        onClick={() => setQuickScheduleDay(d)}
+                        className={`h-8 rounded-lg text-xs font-bold border transition-all ${
+                          quickScheduleDay === d
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
+                        }`}>
+                        {d}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Live preview */}
+              <div className="px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/40 text-xs text-blue-700 dark:text-blue-400 font-semibold flex items-center gap-2">
+                <Clock size={11} />
+                {cronToHuman(buildCron(quickSchedulePreset, quickScheduleHour, quickScheduleMinute, quickScheduleDow, quickScheduleDay))}
+                <span className="ml-auto font-mono text-[10px] text-blue-500 opacity-70">
+                  {buildCron(quickSchedulePreset, quickScheduleHour, quickScheduleMinute, quickScheduleDow, quickScheduleDay)}
+                </span>
+              </div>
+            </>)}
+
+            {/* Footer */}
+            <div className="flex gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onClick={() => setQuickScheduleId(null)}
+                className="flex-1 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 transition-all">
+                Cancel
+              </button>
+              <button type="button" onClick={handleQuickScheduleSave} disabled={quickScheduleSaving}
+                className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-all flex items-center justify-center gap-1.5 disabled:opacity-60">
+                {quickScheduleSaving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+                Save Schedule
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* ── LIST MODE ── */}
       {mode === 'list' && (
@@ -1159,12 +1504,42 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                 ))}
                               </div>
                             )}
-                            {pipe.is_scheduled && (
-                              <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-2">
-                                <Clock size={12} className="text-blue-500 shrink-0" />
-                                <span className="font-mono">{pipe.schedule_interval || '@daily'}</span>
-                              </div>
-                            )}
+                            {(() => {
+                              const inScheduler = pipe.id in nextRunMap;
+                              const nextRun = nextRunMap[pipe.id];
+                              const isPaused = inScheduler && nextRun === null;
+                              return (
+                                <div className="flex flex-col gap-1 mb-2">
+                                  <div className="flex items-center gap-1.5">
+                                    <button type="button" title="Edit schedule"
+                                      onClick={() => handleQuickScheduleOpen(pipe)}
+                                      className={`flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border transition-colors ${
+                                        pipe.is_scheduled
+                                          ? 'bg-blue-50 border-blue-100 text-blue-700 hover:bg-blue-100 hover:border-blue-300'
+                                          : 'bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200'
+                                      }`}>
+                                      <Clock size={9} />
+                                      {pipe.is_scheduled ? (pipe.schedule_interval || '@daily') : 'Manual'}
+                                    </button>
+                                    {isPaused && (
+                                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border bg-amber-50 border-amber-200 text-amber-700">Paused</span>
+                                    )}
+                                  </div>
+                                  {pipe.is_scheduled && inScheduler && typeof nextRun === 'string' && (
+                                    <div className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1 pl-0.5">
+                                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
+                                      Next: {new Date(nextRun.endsWith('Z')||nextRun.includes('+') ? nextRun : nextRun+'Z').toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                    </div>
+                                  )}
+                                  {pipe.is_scheduled && inScheduler && isPaused && (
+                                    <div className="text-[10px] text-amber-600 pl-0.5">Schedule paused</div>
+                                  )}
+                                  {pipe.is_scheduled && !inScheduler && (
+                                    <div className="text-[10px] text-slate-400 pl-0.5">Syncing with scheduler…</div>
+                                  )}
+                                </div>
+                              );
+                            })()}
                             <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 text-xs">
                               <div>
                                 <span className="block text-xs text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Source</span>
@@ -1203,7 +1578,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                   className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
                                   <Copy size={13} />
                                 </button>
-                                <button type="button" onClick={() => handleEditClick(pipe)} title="Edit"
+                                <button type="button" onClick={() => handleQuickScheduleOpen(pipe)} title="Edit schedule"
+                                  className="p-1.5 rounded-lg hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-colors">
+                                  <Clock size={13} />
+                                </button>
+                                <button type="button" onClick={() => handleEditClick(pipe)} title="Edit pipeline"
                                   className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
                                   <Edit3 size={13} />
                                 </button>
@@ -1216,7 +1595,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                 <span className="text-xs text-slate-400 bg-slate-50 border border-slate-200 px-2 py-1 rounded-lg">Read Only</span>
                               ) : isPipeRunning ? (
                                 <button
-                                  onClick={(e) => handleCancelPipeline(lastJob?.id, e)}
+                                  onClick={(e) => handleCancelPipeline(runningJobMap[pipe.id] ?? lastJob?.id, e)}
                                   title="Click to stop this job"
                                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-red-500 hover:bg-red-600 text-white"
                                 >
@@ -1273,7 +1652,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                 <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
                               </div>
                             </th>
-                            <th className="px-4 py-3">
+                            <th className="px-4 py-3 w-[200px]">
                               <div className="flex items-center gap-1.5 cursor-pointer">
                                 <span>Schedule</span>
                                 <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
@@ -1359,23 +1738,97 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                    })()}
                                  </td>
 
-                                {/* Schedule Type */}
-                                <td className="px-4 py-3.5">
-                                  {pipe.is_scheduled ? (
-                                    <div className="space-y-1">
-                                      <span className="bg-blue-50 border border-blue-100 text-blue-700 px-2 py-0.5 rounded-md text-[10px] font-bold">
-                                        Cron Expression
-                                      </span>
-                                      <div className="text-[9px] text-slate-400 font-mono flex items-center gap-1">
-                                        <Clock size={8} />
-                                        <span>{pipe.schedule_interval || '@daily'}</span>
+                                {/* Schedule */}
+                                <td className="px-4 py-3.5 w-[200px]">
+                                  {(() => {
+                                    const inScheduler = pipe.id in nextRunMap;
+                                    const nextRun = nextRunMap[pipe.id];
+                                    const isPaused = inScheduler && nextRun === null;
+                                    const isActive = inScheduler && typeof nextRun === 'string';
+                                    const humanLabel = pipe.schedule_interval
+                                      ? cronToHuman(pipe.schedule_interval)
+                                      : 'Scheduled';
+
+                                    const handlePauseResume = async () => {
+                                      try {
+                                        if (isPaused) { await apiService.resumePipelineSchedule(pipe.id); loadData(); }
+                                        else { await apiService.pausePipelineSchedule(pipe.id); setNextRunMap(prev => ({ ...prev, [pipe.id]: null })); }
+                                      } catch (e: any) { console.error(e); }
+                                    };
+
+                                    if (!pipe.is_scheduled) {
+                                      return (
+                                        <div className="flex items-center gap-2">
+                                          <span className="text-[11px] text-slate-400">Manual</span>
+                                          {!isViewer && (
+                                            <button type="button" onClick={() => handleQuickScheduleOpen(pipe)}
+                                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-full transition-colors">
+                                              <Clock size={9} /> Set
+                                            </button>
+                                          )}
+                                        </div>
+                                      );
+                                    }
+
+                                    return (
+                                      <div className="flex flex-col gap-1">
+                                        {/* Pill row */}
+                                        <div className="flex items-center gap-1.5">
+                                          {/* Schedule label pill — click to edit */}
+                                          <button type="button" onClick={() => handleQuickScheduleOpen(pipe)}
+                                            title="Edit schedule"
+                                            className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border transition-colors whitespace-nowrap ${
+                                              isPaused
+                                                ? 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
+                                                : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
+                                            }`}>
+                                            <Clock size={9} className="shrink-0" />
+                                            {humanLabel}
+                                          </button>
+
+                                          {/* Pause / Resume button */}
+                                          {inScheduler && !isViewer && (
+                                            <button type="button" onClick={handlePauseResume}
+                                              title={isPaused ? 'Resume' : 'Pause'}
+                                              className={`h-5 w-5 rounded-full border flex items-center justify-center shrink-0 transition-all ${
+                                                isPaused
+                                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100'
+                                                  : 'bg-white border-slate-200 text-slate-400 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-600'
+                                              }`}>
+                                              {isPaused
+                                                ? <svg viewBox="0 0 10 10" fill="currentColor" className="w-2 h-2"><polygon points="2,1 9,5 2,9"/></svg>
+                                                : <svg viewBox="0 0 10 10" fill="currentColor" className="w-2 h-2"><rect x="1.5" y="1" width="2.5" height="8"/><rect x="6" y="1" width="2.5" height="8"/></svg>
+                                              }
+                                            </button>
+                                          )}
+
+                                          {!inScheduler && !isViewer && (
+                                            <button type="button" title="Sync with scheduler"
+                                              onClick={async () => { try { await apiService.syncSchedules(); loadData(); } catch {} }}
+                                              className="h-5 w-5 rounded-full border border-slate-200 bg-white text-slate-400 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 flex items-center justify-center transition-colors shrink-0 text-[10px]">
+                                              ↻
+                                            </button>
+                                          )}
+                                        </div>
+
+                                        {/* Sub-line */}
+                                        {isActive && nextRun ? (
+                                          <p className="text-[10px] text-emerald-600 font-medium flex items-center gap-1">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block animate-pulse shrink-0" />
+                                            {new Date(nextRun.endsWith('Z') || nextRun.includes('+') ? nextRun : nextRun + 'Z')
+                                              .toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                          </p>
+                                        ) : isPaused ? (
+                                          <p className="text-[10px] text-amber-600 flex items-center gap-1">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block shrink-0" />
+                                            Paused
+                                          </p>
+                                        ) : !inScheduler ? (
+                                          <p className="text-[10px] text-slate-400">Syncing…</p>
+                                        ) : null}
                                       </div>
-                                    </div>
-                                  ) : (
-                                    <span className="bg-slate-100 border border-slate-200 text-slate-600 px-2 py-0.5 rounded-md text-[10px] font-bold">
-                                      Manual
-                                    </span>
-                                  )}
+                                    );
+                                  })()}
                                 </td>
 
                                 {/* Actions circular buttons */}
@@ -1385,7 +1838,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                     {!isViewer && (
                                       isPipeRunning ? (
                                         <button
-                                          onClick={(e) => handleCancelPipeline(lastJob?.id, e)}
+                                          onClick={(e) => handleCancelPipeline(runningJobMap[pipe.id] ?? lastJob?.id, e)}
                                           title="Click to stop this job"
                                           className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-red-400 rounded-lg text-[10px] font-bold uppercase transition-colors shadow-sm focus:outline-none shrink-0 bg-red-500 text-white hover:bg-red-600"
                                         >
@@ -1412,7 +1865,6 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                         <Eye size={12} />
                                       </button>
                                     )}
-
                                     {!isViewer && (<>
                                       {/* Circular Edit Button */}
                                       <button type="button" onClick={() => handleEditClick(pipe)} title="Edit"
@@ -1540,9 +1992,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
               {/* Step indicator */}
               <div className="flex items-center gap-2">
                 {[
-                  { n: 1, label: 'Configuration' },
+                  { n: 1, label: 'Connections' },
                   { n: 2, label: 'Tables' },
-                  { n: 3, label: 'Columns & Rules' },
+                  { n: 3, label: 'Configuration' },
+                  { n: 4, label: 'Columns & Rules' },
                 ].map(({ n, label }) => (
                   <React.Fragment key={n}>
                     <div className="flex items-center gap-2">
@@ -1556,7 +2009,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                       </div>
                       <span className={`text-xs font-semibold hidden sm:block ${step === n ? 'text-blue-600' : step > n ? 'text-green-600' : 'text-slate-400'}`}>{label}</span>
                     </div>
-                    {n < 3 && (
+                    {n < 4 && (
                       <div className={`flex-1 h-0.5 rounded transition-all ${step > n ? 'bg-green-400' : 'bg-slate-200'}`} />
                     )}
                   </React.Fragment>
@@ -1568,68 +2021,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
               {/* ── STEP 1 ── */}
               {step === 1 && (
                 <div className={cardCls + " p-6 space-y-5"}>
-                  <h3 className="text-sm font-semibold text-slate-700 mb-3">Pipeline Configuration</h3>
+                  <h3 className="text-sm font-semibold text-slate-700 mb-3">Pipeline Connections</h3>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    <div className="md:col-span-2">
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label className={labelCls + " !mb-0"}>Pipeline Name *</label>
-                        {formData.source_conn_id && formData.target_conn_id && formData.source_table && formData.target_table && (
-                          <button
-                            type="button"
-                            onClick={handleAutogenerateNameDesc}
-                            className="text-xs text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-1"
-                            title="Autogenerate both fields simultaneously"
-                          >
-                            ✨ Sync Name & Desc
-                          </button>
-                        )}
-                      </div>
-                      <div className="flex gap-2">
-                        <input type="text" name="name" value={formData.name} onChange={handleChange}
-                          placeholder="e.g. Sales Reconciliation"
-                          className={inputCls + " flex-1"} required />
-                        <button
-                          type="button"
-                          onClick={() => handleAutogenerateField('name')}
-                          className="px-3.5 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 rounded-lg border border-slate-200 dark:border-slate-700 transition-all shrink-0 flex items-center gap-1 shadow-sm active:scale-95 duration-75"
-                          title="Generate name dynamically"
-                        >
-                          ✨ Generate
-                        </button>
-                      </div>
-                    </div>
-                    <div className="md:col-span-2">
-                      <label className={labelCls}>Description</label>
-                      <div className="flex gap-2 items-start">
-                        <textarea name="description" value={formData.description} onChange={handleChange}
-                          placeholder="Describe pipeline verification context..."
-                          rows={2} className={inputCls + " flex-1 resize-none"} />
-                        <button
-                          type="button"
-                          onClick={() => handleAutogenerateField('description')}
-                          className="px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 rounded-lg border border-slate-200 dark:border-slate-700 transition-all shrink-0 flex items-center gap-1 shadow-sm active:scale-95 duration-75 self-stretch justify-center"
-                          title="Generate description dynamically"
-                        >
-                          ✨ Generate
-                        </button>
-                      </div>
-                    </div>
-                    <div className="md:col-span-2">
-                      <label className={labelCls + " flex items-center gap-1.5"}>
-                        <Tag size={11} className="text-blue-500" /> Category Tags
-                      </label>
-                      <input type="text" value={formTagInput} onChange={e => setFormTagInput(e.target.value)}
-                        placeholder="e.g. finance, daily, critical (comma-separated)"
-                        className={inputCls} />
-                      {formTagInput.trim() && (
-                        <div className="flex flex-wrap gap-1.5 mt-2">
-                          {formTagInput.split(',').map(t => t.trim()).filter(Boolean).map((t, i) => (
-                            <span key={i} className="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">{t}</span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
                     <div>
                       <label className={labelCls}>Source Connection *</label>
                       <select name="source_conn_id" value={formData.source_conn_id} onChange={handleChange}
@@ -1720,71 +2114,6 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                         </div>
                       )}
                     </div>
-                    <div>
-                      <label className={labelCls + " flex items-center gap-1.5"}>
-                        <Network size={11} className="text-blue-500" /> Parent Pipeline Dependency
-                      </label>
-                      <select name="parent_pipeline_id" value={formData.parent_pipeline_id} onChange={handleChange} className={selectCls}>
-                        <option value="">No Dependency (Independent)</option>
-                        {pipelines.filter(p => p.id !== editingPipelineId).map(p => (
-                          <option key={p.id} value={p.id}>{p.name}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className={labelCls + " flex items-center justify-between"}>
-                        <span>Alert Suppression Threshold</span>
-                        <span className="font-mono text-blue-600 normal-case">{formData.alert_threshold_percent}%</span>
-                      </label>
-                      <input type="range" min="0" max="100" step="0.5"
-                        name="alert_threshold_percent" value={formData.alert_threshold_percent}
-                        onChange={(e) => setFormData(prev => ({ ...prev, alert_threshold_percent: parseFloat(e.target.value) }))}
-                        className="w-full h-1.5 bg-slate-200 rounded-full appearance-none cursor-pointer accent-blue-600 mt-3"
-                      />
-                      <span className="text-xs text-slate-400 mt-1 block">Suppress alerts if discrepancy is below this threshold</span>
-                    </div>
-                  </div>
-
-                  {/* Scheduling */}
-                  <div className="pt-5 border-t border-slate-100 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="text-sm font-semibold text-slate-700">Automated Scheduling</span>
-                        <p className="text-xs text-slate-400 mt-0.5">Deploy scheduled triggers for periodic data checks</p>
-                      </div>
-                      <button type="button"
-                        onClick={() => setFormData(prev => ({ ...prev, is_scheduled: !prev.is_scheduled }))}
-                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${formData.is_scheduled ? 'bg-blue-600' : 'bg-slate-200'}`}>
-                        <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${formData.is_scheduled ? 'translate-x-5' : 'translate-x-0'}`} />
-                      </button>
-                    </div>
-
-                    {formData.is_scheduled && (
-                      <div className="grid grid-cols-2 gap-4 pt-1">
-                        <div>
-                          <label className={labelCls}>Schedule Interval *</label>
-                          <select name="schedule_interval" value={formData.schedule_interval}
-                            onChange={(e) => setFormData(prev => ({ ...prev, schedule_interval: e.target.value }))}
-                            className={selectCls}>
-                            <option value="@hourly">Hourly (@hourly)</option>
-                            <option value="@daily">Daily (@daily)</option>
-                            <option value="@weekly">Weekly (@weekly)</option>
-                            <option value="@monthly">Monthly (@monthly)</option>
-                            <option value="custom">Custom Cron Expression</option>
-                          </select>
-                        </div>
-                        {!['@hourly', '@daily', '@weekly', '@monthly'].includes(formData.schedule_interval) && (
-                          <div>
-                            <label className={labelCls}>Cron Expression *</label>
-                            <input type="text"
-                              value={formData.schedule_interval === 'custom' ? '*/15 * * * *' : formData.schedule_interval}
-                              onChange={(e) => setFormData(prev => ({ ...prev, schedule_interval: e.target.value }))}
-                              placeholder="e.g. */15 * * * *"
-                              className={inputCls + " font-mono"} required />
-                          </div>
-                        )}
-                      </div>
-                    )}
                   </div>
                 </div>
               )}
@@ -1829,15 +2158,41 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                         </div>
                       )}
                       <div>
-                        <label className={labelCls}>Source Table Name *</label>
-                        {manualTableInput || sourceTables.length === 0 ? (
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Source Table Name *</label>
+                          {!manualTableInput && (
+                            <button
+                              type="button"
+                              onClick={() => loadSourceTablesForSchema(selectedSourceSchema || 'public')}
+                              disabled={loadingSchemas}
+                              className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-semibold transition-colors disabled:opacity-40"
+                            >
+                              <RefreshCw size={10} className={loadingSchemas ? 'animate-spin' : ''} />
+                              Refresh
+                            </button>
+                          )}
+                        </div>
+                        {manualTableInput ? (
                           <input type="text" name="source_table" value={formData.source_table} onChange={handleChange}
                             placeholder="e.g. BRONZE_SALES" className={inputCls + " font-mono"} required />
-                        ) : (
+                        ) : loadingSchemas ? (
+                          <select disabled className={selectCls + " opacity-60 cursor-not-allowed"}>
+                            <option>Loading tables...</option>
+                          </select>
+                        ) : sourceTables.length > 0 ? (
                           <select name="source_table" value={formData.source_table} onChange={handleChange} className={selectCls} required>
-                            <option value="">Select Source Table</option>
+                            <option value="">— Select Source Table —</option>
                             {sourceTables.map(t => <option key={t} value={t}>{t}</option>)}
                           </select>
+                        ) : (
+                          <div className="space-y-1.5">
+                            <input type="text" name="source_table" value={formData.source_table} onChange={handleChange}
+                              placeholder="e.g. BRONZE_SALES" className={inputCls + " font-mono"} required />
+                            <p className="text-[11px] text-amber-600 flex items-center gap-1">
+                              <RefreshCw size={10} />
+                              No tables found — check connection or click Refresh to retry.
+                            </p>
+                          </div>
                         )}
                       </div>
 
@@ -1900,15 +2255,41 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                         </div>
                       )}
                       <div>
-                        <label className={labelCls}>Destination Table Name *</label>
-                        {manualTableInput || targetTables.length === 0 ? (
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Destination Table Name *</label>
+                          {!manualTableInput && (
+                            <button
+                              type="button"
+                              onClick={() => loadTargetTablesForSchema(selectedTargetSchema || 'public')}
+                              disabled={loadingSchemas}
+                              className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-semibold transition-colors disabled:opacity-40"
+                            >
+                              <RefreshCw size={10} className={loadingSchemas ? 'animate-spin' : ''} />
+                              Refresh
+                            </button>
+                          )}
+                        </div>
+                        {manualTableInput ? (
                           <input type="text" name="target_table" value={formData.target_table} onChange={handleChange}
                             placeholder="e.g. GOLD_SALES_AGG" className={inputCls + " font-mono"} required />
-                        ) : (
+                        ) : loadingSchemas ? (
+                          <select disabled className={selectCls + " opacity-60 cursor-not-allowed"}>
+                            <option>Loading tables...</option>
+                          </select>
+                        ) : targetTables.length > 0 ? (
                           <select name="target_table" value={formData.target_table} onChange={handleChange} className={selectCls} required>
-                            <option value="">Select Destination Table</option>
+                            <option value="">— Select Destination Table —</option>
                             {targetTables.map(t => <option key={t} value={t}>{t}</option>)}
                           </select>
+                        ) : (
+                          <div className="space-y-1.5">
+                            <input type="text" name="target_table" value={formData.target_table} onChange={handleChange}
+                              placeholder="e.g. GOLD_SALES_AGG" className={inputCls + " font-mono"} required />
+                            <p className="text-[11px] text-amber-600 flex items-center gap-1">
+                              <RefreshCw size={10} />
+                              No tables found — check connection or click Refresh to retry.
+                            </p>
+                          </div>
                         )}
                       </div>
 
@@ -1953,29 +2334,298 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                         </div>
                       )}
                     </div>
-
-                    {/* Autogenerate Name & Description Tips / Actions Block */}
-                    {formData.source_table && formData.target_table && (
-                      <div className="bg-blue-50/60 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">✨ Dynamic Pipeline Discovery</span>
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">Generate a smart Title and Description using selected sources automatically!</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleAutogenerateNameDesc}
-                          className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm"
-                        >
-                          Autogenerate Info
-                        </button>
-                      </div>
-                    )}
                   </div>
                 );
               })()}
 
               {/* ── STEP 3 ── */}
               {step === 3 && (
+                <div className="space-y-4">
+                  {/* Pipeline Details & Configuration */}
+                  <div className={cardCls + " p-6 space-y-5"}>
+                    <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 animate-fade-in">
+                      <div className="flex items-center gap-2">
+                        <Settings size={16} className="text-blue-500" />
+                        <h3 className="text-sm font-semibold text-slate-700">Pipeline Details & Configuration</h3>
+                      </div>
+                      {formData.source_table && formData.target_table && (
+                        <button
+                          type="button"
+                          onClick={handleAutogenerateNameDesc}
+                          className="bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/20 dark:hover:bg-blue-900/30 text-blue-750 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm active:scale-95 duration-75"
+                          title="Discover and generate a smart Title and Description using selected tables"
+                        >
+                          ✨ Auto-Generate Name & Desc
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      <div className="md:col-span-2">
+                        <label className={labelCls}>Pipeline Name *</label>
+                        <input type="text" name="name" value={formData.name} onChange={handleChange}
+                          placeholder="e.g. Sales Ingestion Parity Audit" className={inputCls} required />
+                      </div>
+                      <div className="md:col-span-2">
+                        <label className={labelCls}>Description</label>
+                        <textarea name="description" value={formData.description} onChange={handleChange}
+                          placeholder="e.g. Validates order value reconciliation between Landing database and Aggregation data lake"
+                          rows={2} className={inputCls + " resize-none"} />
+                      </div>
+                      <div className="md:col-span-2">
+                        <label className={labelCls + " flex items-center gap-1.5"}>
+                          <Tag size={11} className="text-blue-500" /> Category Tags
+                        </label>
+                        <input type="text" value={formTagInput} onChange={e => setFormTagInput(e.target.value)}
+                          placeholder="e.g. finance, daily, critical (comma-separated)"
+                          className={inputCls} />
+                        {formTagInput.trim() && (
+                          <div className="flex flex-wrap gap-1.5 mt-2">
+                            {formTagInput.split(',').map(t => t.trim()).filter(Boolean).map((t, i) => (
+                              <span key={i} className="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">{t}</span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div>
+                        <label className={labelCls + " flex items-center gap-1.5"}>
+                          <Network size={11} className="text-blue-500" /> Parent Pipeline Dependency
+                        </label>
+                        <select name="parent_pipeline_id" value={formData.parent_pipeline_id} onChange={handleChange} className={selectCls}>
+                          <option value="">No Dependency (Independent)</option>
+                          {pipelines.filter(p => p.id !== editingPipelineId).map(p => (
+                            <option key={p.id} value={p.id}>{p.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelCls + " flex items-center justify-between"}>
+                          <span>Alert Suppression Threshold</span>
+                          <span className="font-mono text-blue-600 normal-case">{formData.alert_threshold_percent}%</span>
+                        </label>
+                        <input type="range" min="0" max="100" step="0.5"
+                          name="alert_threshold_percent" value={formData.alert_threshold_percent}
+                          onChange={(e) => setFormData(prev => ({ ...prev, alert_threshold_percent: parseFloat(e.target.value) }))}
+                          className="w-full h-1.5 bg-slate-200 rounded-full appearance-none cursor-pointer accent-blue-600 mt-3"
+                        />
+                        <span className="text-xs text-slate-400 mt-1 block">Suppress alerts if discrepancy is below this threshold</span>
+                      </div>
+                    </div>
+
+                    {/* Scheduling */}
+                    <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <span className="text-sm font-semibold text-slate-700">Automated Scheduling</span>
+                          <p className="text-xs text-slate-400 mt-0.5">Deploy scheduled triggers for periodic data checks</p>
+                        </div>
+                        <button type="button"
+                          onClick={() => {
+                            const next = !formData.is_scheduled;
+                            setFormData(prev => ({ ...prev, is_scheduled: next }));
+                            if (next && schedulePreset !== 'custom') {
+                              setFormData(prev => ({ ...prev, is_scheduled: next, schedule_interval: buildCron(schedulePreset, scheduleHour, scheduleMinute, scheduleDow, scheduleDay) }));
+                            }
+                          }}
+                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${formData.is_scheduled ? 'bg-blue-600' : 'bg-slate-200'}`}>
+                          <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${formData.is_scheduled ? 'translate-x-5' : 'translate-x-0'}`} />
+                        </button>
+                      </div>
+
+                      {formData.is_scheduled && (
+                        <div className="space-y-4 pt-1">
+
+                          {/* ── Frequency pill buttons ── */}
+                          <div>
+                            <label className={labelCls}>Run Every</label>
+                            <div className="flex gap-2 flex-wrap mt-2">
+                              {([
+                                { key: 'hourly',  label: 'Hourly'  },
+                                { key: 'daily',   label: 'Daily'   },
+                                { key: 'weekly',  label: 'Weekly'  },
+                                { key: 'monthly', label: 'Monthly' },
+                                { key: 'custom',  label: 'Custom'  },
+                              ] as const).map(({ key, label }) => (
+                                <button key={key} type="button"
+                                  onClick={() => handleSchedulePresetChange(key)}
+                                  className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-all ${
+                                    schedulePreset === key
+                                      ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600'
+                                  }`}>
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* ── Hourly: minute chips ── */}
+                          {schedulePreset === 'hourly' && (
+                            <div>
+                              <label className={labelCls}>At which minute past each hour?</label>
+                              <div className="flex gap-2 flex-wrap mt-2">
+                                {[0, 15, 30, 45].map(m => (
+                                  <button key={m} type="button"
+                                    onClick={() => handleScheduleTimeChange('minute', m)}
+                                    className={`px-5 py-2 rounded-lg text-sm font-bold border transition-all ${
+                                      scheduleMinute === m
+                                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 hover:border-blue-400'
+                                    }`}>
+                                    :{String(m).padStart(2, '0')}
+                                  </button>
+                                ))}
+                              </div>
+                              <p className="text-xs text-slate-400 mt-2">
+                                e.g. &nbsp;<span className="font-mono text-slate-600">:00</span> = top of every hour &nbsp;·&nbsp; <span className="font-mono text-slate-600">:30</span> = every half-hour
+                              </p>
+                            </div>
+                          )}
+
+                          {/* ── Daily / Weekly / Monthly: AM/PM time picker ── */}
+                          {(schedulePreset === 'daily' || schedulePreset === 'weekly' || schedulePreset === 'monthly') && (
+                            <div>
+                              <label className={labelCls}>At what time? <span className="font-normal normal-case text-slate-400">(UTC)</span></label>
+                              <div className="flex items-center gap-2 mt-2">
+                                {/* Hour */}
+                                <div className="flex items-center gap-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 shadow-sm">
+                                  <select
+                                    value={scheduleHour % 12 || 12}
+                                    onChange={(e) => {
+                                      const h12 = parseInt(e.target.value);
+                                      const isAm = scheduleHour < 12;
+                                      handleScheduleTimeChange('hour', isAm ? (h12 === 12 ? 0 : h12) : (h12 === 12 ? 12 : h12 + 12));
+                                    }}
+                                    className="text-base font-bold text-slate-800 dark:text-slate-100 bg-transparent border-0 focus:outline-none w-8 text-center appearance-none cursor-pointer"
+                                  >
+                                    {Array.from({length:12}, (_, i) => i+1).map(h => <option key={h} value={h}>{h}</option>)}
+                                  </select>
+                                  <span className="text-slate-400 font-bold text-lg">:</span>
+                                  <select
+                                    value={scheduleMinute}
+                                    onChange={(e) => handleScheduleTimeChange('minute', parseInt(e.target.value))}
+                                    className="text-base font-bold text-slate-800 dark:text-slate-100 bg-transparent border-0 focus:outline-none w-10 appearance-none cursor-pointer"
+                                  >
+                                    {[0,5,10,15,20,25,30,35,40,45,50,55].map(m => (
+                                      <option key={m} value={m}>{String(m).padStart(2,'0')}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                                {/* AM/PM toggle */}
+                                <div className="flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
+                                  {(['AM', 'PM'] as const).map(period => (
+                                    <button key={period} type="button"
+                                      onClick={() => {
+                                        const isAm = scheduleHour < 12;
+                                        if ((period === 'AM') !== isAm) {
+                                          handleScheduleTimeChange('hour', isAm ? scheduleHour + 12 : scheduleHour - 12);
+                                        }
+                                      }}
+                                      className={`px-3 py-2 text-xs font-bold transition-all ${
+                                        (period === 'AM' && scheduleHour < 12) || (period === 'PM' && scheduleHour >= 12)
+                                          ? 'bg-blue-600 text-white'
+                                          : 'bg-white dark:bg-slate-800 text-slate-500 hover:bg-slate-50'
+                                      }`}>
+                                      {period}
+                                    </button>
+                                  ))}
+                                </div>
+                                <span className="text-xs text-slate-400 font-medium">UTC</span>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* ── Weekly: day-of-week circle buttons ── */}
+                          {schedulePreset === 'weekly' && (
+                            <div>
+                              <label className={labelCls}>On which day?</label>
+                              <div className="flex gap-1.5 mt-2">
+                                {['Su','Mo','Tu','We','Th','Fr','Sa'].map((d, i) => (
+                                  <button key={i} type="button"
+                                    onClick={() => handleScheduleTimeChange('dow', i)}
+                                    className={`w-10 h-10 rounded-full text-xs font-bold border transition-all ${
+                                      scheduleDow === i
+                                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 hover:border-blue-400 hover:text-blue-600'
+                                    }`}>
+                                    {d}
+                                  </button>
+                                ))}
+                              </div>
+                              <p className="text-xs text-slate-400 mt-1.5">
+                                {['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][scheduleDow]}
+                              </p>
+                            </div>
+                          )}
+
+                          {/* ── Monthly: day-of-month grid ── */}
+                          {schedulePreset === 'monthly' && (
+                            <div>
+                              <label className={labelCls}>On which day of the month?</label>
+                              <div className="flex flex-wrap gap-1.5 mt-2">
+                                {Array.from({length: 28}, (_, i) => i + 1).map(d => (
+                                  <button key={d} type="button"
+                                    onClick={() => handleScheduleTimeChange('day', d)}
+                                    className={`w-9 h-9 rounded-lg text-xs font-bold border transition-all ${
+                                      scheduleDay === d
+                                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 hover:border-blue-400 hover:text-blue-600'
+                                    }`}>
+                                    {d}
+                                  </button>
+                                ))}
+                              </div>
+                              <p className="text-xs text-slate-400 mt-1.5">Day {scheduleDay} of every month</p>
+                            </div>
+                          )}
+
+                          {/* ── Custom cron input ── */}
+                          {schedulePreset === 'custom' && (
+                            <div>
+                              <label className={labelCls}>Cron Expression</label>
+                              <input type="text"
+                                value={formData.schedule_interval}
+                                onChange={(e) => setFormData(prev => ({ ...prev, schedule_interval: e.target.value }))}
+                                placeholder="e.g. 0 14 * * 1"
+                                className={inputCls + " font-mono"} required />
+                              <div className="mt-2 grid grid-cols-5 gap-1 text-center">
+                                {['Minute','Hour','Day/Mo','Month','Day/Wk'].map(f => (
+                                  <div key={f} className="px-1 py-1 rounded bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
+                                    <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">{f}</span>
+                                  </div>
+                                ))}
+                              </div>
+                              <p className="text-[11px] text-slate-400 mt-1">0 = Sun, 1 = Mon … 6 = Sat &nbsp;·&nbsp; * = every</p>
+                            </div>
+                          )}
+
+                          {/* ── Live preview card ── */}
+                          {formData.schedule_interval && (
+                            <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-xl bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/30 dark:to-indigo-950/20 border border-blue-100 dark:border-blue-900/40">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="h-8 w-8 rounded-lg bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center shrink-0">
+                                  <Clock size={15} className="text-blue-600 dark:text-blue-400" />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Schedule Preview</p>
+                                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">{cronToHuman(formData.schedule_interval)}</p>
+                                </div>
+                              </div>
+                              <code className="text-xs font-mono font-bold text-blue-700 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/40 px-2.5 py-1 rounded-md shrink-0">
+                                {formData.schedule_interval}
+                              </code>
+                            </div>
+                          )}
+
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ── STEP 4 ── */}
+              {step === 4 && (
                 <div className="space-y-5">
                   {loadingColumns && (
                     <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-sm font-medium">
@@ -2386,7 +3036,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                   <ArrowLeft size={14} />
                   {step === 1 ? 'Cancel' : 'Back'}
                 </button>
-                {step < 3 ? (
+                {step < 4 ? (
                   <button type="button" onClick={handleNext} className={btnPrimary}>
                     Continue <ArrowRight size={14} />
                   </button>
@@ -2495,14 +3145,16 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                               </td>
                               <td className="px-3 py-3 text-slate-400 font-mono text-xs">{dur !== null ? `${dur}s` : '—'}</td>
                               <td className="px-3 py-3">
-                                {job.ai_root_cause_analysis ? (
-                                  <button type="button" onClick={() => handleViewJobDetails(job, histPipeline?.name ?? '')}
-                                    className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline">
-                                    View AI Analysis
-                                  </button>
-                                ) : (
-                                  <span className="text-xs text-slate-400 italic">—</span>
-                                )}
+                                <div className="flex items-center gap-2">
+                                  {job.ai_root_cause_analysis ? (
+                                    <button type="button" onClick={() => handleViewJobDetails(job, histPipeline?.name ?? '')}
+                                      className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline">
+                                      AI Analysis
+                                    </button>
+                                  ) : (
+                                    <span className="text-xs text-slate-400 italic">—</span>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );
@@ -2586,6 +3238,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
         pipelineName={selectedPipelineName}
         onClose={() => setSelectedJob(null)}
       />
+
     </div>
   );
 };

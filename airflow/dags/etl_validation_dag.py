@@ -13,9 +13,9 @@ from datetime import datetime, timedelta
 
 from airflow import DAG
 from airflow.exceptions import AirflowException
-from airflow.operators.python import PythonOperator
+from airflow.providers.standard.operators.python import PythonOperator
 from airflow.providers.http.hooks.http import HttpHook
-from airflow.providers.http.operators.http import SimpleHttpOperator
+from airflow.providers.http.operators.http import HttpOperator
 
 DEFAULT_ARGS = {
     'owner': 'data_engineering_admin',
@@ -102,13 +102,13 @@ with DAG(
     dag_id='etl_ai_validation_orchestration',
     default_args=DEFAULT_ARGS,
     description='Triggers and monitors Bronze→Silver→Gold ETL validation with AI remediation',
-    schedule_interval='@daily',
+    schedule='@daily',
     catchup=False,
     tags=['production', 'data_quality', 'ai_agent'],
 ) as dag:
 
     # Task 1 — trigger the validation job; captures the JSON response (job id) via XCom
-    trigger_validation_job = SimpleHttpOperator(
+    trigger_validation_job = HttpOperator(
         task_id='trigger_validation_job',
         http_conn_id='etl_backend_api',
         method='POST',

@@ -4,7 +4,7 @@ import {
   Send, Terminal, Loader2, Download, Copy, Check, AlertTriangle,
   Database, Network, Sliders, Sparkles, Cpu, Code, Plus, Trash2, Layers,
   BookOpen, ChevronDown, X, Bot, Zap, PanelLeftOpen, FolderPlus,
-  Maximize2, Minimize2,
+  Maximize2, Minimize2, RefreshCw, Edit3,
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
@@ -13,10 +13,36 @@ import { ConfirmModal } from './ConfirmModal';
 // Types
 // ---------------------------------------------------------------------------
 
+interface ValidationCheck {
+  id: string;
+  label: string;
+  description: string;
+  enabled: boolean;
+  icon: string;
+  color: string;
+}
+
+interface PipelinePreview {
+  name: string;
+  source_conn_id: number;
+  target_conn_id: number;
+  source_conn_name: string;
+  target_conn_name: string;
+  source_conn_type: string;
+  target_conn_type: string;
+  source_table: string;
+  target_table: string;
+  key_columns: string[];
+  compare_columns: any[];
+  validation_checks: ValidationCheck[];
+  pyspark_code?: string;
+}
+
 interface Message {
   sender: 'user' | 'agent';
   text: string;
   code?: string;
+  pipeline_preview?: PipelinePreview;
   token_usage?: {
     prompt_tokens: number;
     completion_tokens: number;
@@ -330,6 +356,345 @@ const MarkdownText: React.FC<MarkdownTextProps> = ({ text }) => {
 };
 
 // ---------------------------------------------------------------------------
+// Pipeline Preview Card
+// ---------------------------------------------------------------------------
+
+interface PipelinePreviewCardProps {
+  preview: PipelinePreview;
+  msgIndex: number;
+  isDeploying: boolean;
+  isDeployed: boolean;
+  onDeploy: (idx: number, preview: PipelinePreview, enabledChecks: string[], name: string) => void;
+}
+
+const checkColorMap: Record<string, string> = {
+  blue:   'bg-blue-50 border-blue-100 text-blue-700',
+  indigo: 'bg-indigo-50 border-indigo-100 text-indigo-700',
+  amber:  'bg-amber-50 border-amber-100 text-amber-700',
+  emerald:'bg-emerald-50 border-emerald-100 text-emerald-700',
+  rose:   'bg-rose-50 border-rose-100 text-rose-700',
+  purple: 'bg-purple-50 border-purple-100 text-purple-700',
+  teal:   'bg-teal-50 border-teal-100 text-teal-700',
+};
+
+const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
+  preview, msgIndex, isDeploying, isDeployed, onDeploy,
+}) => {
+  const [checks, setChecks] = React.useState<ValidationCheck[]>(preview.validation_checks);
+  const [pipelineName, setPipelineName] = React.useState(preview.name);
+  const [showCode, setShowCode] = React.useState(false);
+  const [isCodeEditing, setIsCodeEditing] = React.useState(false);
+  const [editableCode, setEditableCode] = React.useState(preview.pyspark_code || '');
+  const [isEditing, setIsEditing] = React.useState(false);
+
+  // Local editable config — starts from the AI-generated preview
+  const [editSrcTable, setEditSrcTable] = React.useState(preview.source_table);
+  const [editTgtTable, setEditTgtTable] = React.useState(preview.target_table);
+  const [editKeyColumns, setEditKeyColumns] = React.useState(preview.key_columns.join(', '));
+  const [editCompareCols, setEditCompareCols] = React.useState(
+    preview.compare_columns.map((c: any) =>
+      typeof c === 'string' ? c : `${c.source} -> ${c.target}`
+    ).join(', ')
+  );
+
+  // Applied (confirmed) config — used for deploy
+  const [srcTable, setSrcTable] = React.useState(preview.source_table);
+  const [tgtTable, setTgtTable] = React.useState(preview.target_table);
+  const [keyCols, setKeyCols] = React.useState(preview.key_columns);
+  const [compareCols, setCompareCols] = React.useState(preview.compare_columns);
+
+  const applyEdit = () => {
+    const keys = editKeyColumns.split(',').map(s => s.trim()).filter(Boolean);
+    const cmps: any[] = editCompareCols.split(',').map(s => s.trim()).filter(Boolean).map(s => {
+      const parts = s.split('->').map(p => p.trim());
+      return parts.length === 2 ? { source: parts[0], target: parts[1] } : parts[0];
+    });
+    setSrcTable(editSrcTable.trim());
+    setTgtTable(editTgtTable.trim());
+    setKeyCols(keys);
+    setCompareCols(cmps);
+    setIsEditing(false);
+  };
+
+  const cancelEdit = () => {
+    setEditSrcTable(srcTable);
+    setEditTgtTable(tgtTable);
+    setEditKeyColumns(keyCols.join(', '));
+    setEditCompareCols(compareCols.map((c: any) =>
+      typeof c === 'string' ? c : `${c.source} -> ${c.target}`
+    ).join(', '));
+    setIsEditing(false);
+  };
+
+  // Build the deploy payload with the current (possibly edited) values
+  const editedPreview: PipelinePreview = {
+    ...preview,
+    source_table: srcTable,
+    target_table: tgtTable,
+    key_columns: keyCols,
+    compare_columns: compareCols,
+    name: pipelineName,
+    pyspark_code: editableCode || preview.pyspark_code,
+  };
+
+  const enabledCount = checks.filter(c => c.enabled).length;
+  const enabledIds = checks.filter(c => c.enabled).map(c => c.id);
+
+  const toggleCheck = (id: string) => {
+    setChecks(prev => prev.map(c => c.id === id ? { ...c, enabled: !c.enabled } : c));
+  };
+
+  const inputCls = "w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono text-slate-800 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 transition-all";
+
+  return (
+    <div className="mt-3 rounded-2xl border border-blue-100 bg-gradient-to-b from-blue-50/60 to-white overflow-hidden shadow-sm">
+
+      {/* Header */}
+      <div className="px-5 py-3.5 bg-blue-600 flex items-center gap-3">
+        <div className="h-8 w-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+          <Sparkles size={16} className="text-white" />
+        </div>
+        <div className="flex-1">
+          <p className="text-sm font-bold text-white">Pipeline Preview</p>
+          <p className="text-[11px] text-blue-100 mt-0.5">Review and edit your validation plan before deploying</p>
+        </div>
+        <button type="button" onClick={() => setIsEditing(v => !v)}
+          className={`flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition-all ${
+            isEditing
+              ? 'bg-white text-blue-700'
+              : 'bg-white/20 text-white hover:bg-white/30'
+          }`}>
+          <Edit3 size={11} />
+          {isEditing ? 'Editing…' : 'Edit'}
+        </button>
+        <span className="text-[11px] font-bold text-blue-100 bg-white/20 px-2.5 py-1 rounded-full">
+          {enabledCount} check{enabledCount !== 1 ? 's' : ''}
+        </span>
+      </div>
+
+      {/* Flow diagram */}
+      <div className="px-5 py-4 border-b border-blue-100">
+        <div className="flex items-center gap-3">
+          {/* Source */}
+          <div className={`flex-1 bg-white rounded-xl border p-3 shadow-sm transition-all ${isEditing ? 'border-blue-300 ring-1 ring-blue-100' : 'border-slate-200'}`}>
+            <div className="flex items-center gap-2 mb-1.5">
+              <div className="h-6 w-6 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center">
+                <Database size={11} className="text-blue-600" />
+              </div>
+              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Source</span>
+            </div>
+            <p className="text-xs font-semibold text-slate-800 truncate">{preview.source_conn_name}</p>
+            <p className="text-[10px] text-blue-600 font-mono truncate mt-0.5">{srcTable}</p>
+          </div>
+
+          {/* Arrow */}
+          <div className="flex flex-col items-center gap-1 shrink-0">
+            <div className="h-8 w-8 rounded-full bg-blue-600 flex items-center justify-center shadow-md">
+              <Zap size={14} className="text-white" />
+            </div>
+            <div className="flex items-center gap-0.5">
+              <div className="w-6 h-px bg-blue-300" />
+              <div className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+              <div className="w-6 h-px bg-blue-300" />
+            </div>
+            <span className="text-[9px] font-bold text-blue-600 uppercase tracking-wide">Aegis</span>
+          </div>
+
+          {/* Target */}
+          <div className={`flex-1 bg-white rounded-xl border p-3 shadow-sm transition-all ${isEditing ? 'border-emerald-300 ring-1 ring-emerald-100' : 'border-slate-200'}`}>
+            <div className="flex items-center gap-2 mb-1.5">
+              <div className="h-6 w-6 rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-center">
+                <Database size={11} className="text-emerald-600" />
+              </div>
+              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Target</span>
+            </div>
+            <p className="text-xs font-semibold text-slate-800 truncate">{preview.target_conn_name}</p>
+            <p className="text-[10px] text-emerald-600 font-mono truncate mt-0.5">{tgtTable}</p>
+          </div>
+        </div>
+
+        {/* Key + Compare pills */}
+        {!isEditing && (
+          <div className="flex flex-wrap gap-2 mt-3">
+            {keyCols.length > 0 && (
+              <div className="flex items-center gap-1.5 text-[10px]">
+                <span className="font-bold text-slate-500 uppercase tracking-wide">Key:</span>
+                {keyCols.map(k => (
+                  <span key={k} className="font-mono font-semibold text-blue-700 bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded-md">{k}</span>
+                ))}
+              </div>
+            )}
+            {compareCols.length > 0 && (
+              <div className="flex items-center gap-1.5 text-[10px] flex-wrap">
+                <span className="font-bold text-slate-500 uppercase tracking-wide">Compare:</span>
+                {compareCols.slice(0, 4).map((c: any, i: number) => (
+                  <span key={i} className="font-mono font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded-md">
+                    {typeof c === 'string' ? c : `${c.source} → ${c.target}`}
+                  </span>
+                ))}
+                {compareCols.length > 4 && (
+                  <span className="text-slate-400 font-semibold">+{compareCols.length - 4} more</span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* ── Inline Edit Panel ── */}
+      {isEditing && (
+        <div className="px-5 py-4 border-b border-blue-100 bg-slate-50/80 space-y-3">
+          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
+            <Edit3 size={9} /> Edit Configuration
+          </p>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[10px] font-semibold text-blue-600 mb-1">Source Table</label>
+              <input value={editSrcTable} onChange={e => setEditSrcTable(e.target.value)}
+                placeholder="e.g. public.orders" className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-[10px] font-semibold text-emerald-600 mb-1">Target Table</label>
+              <input value={editTgtTable} onChange={e => setEditTgtTable(e.target.value)}
+                placeholder="e.g. warehouse.orders" className={inputCls} />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+              Key Columns <span className="font-normal text-slate-400">(comma-separated join keys)</span>
+            </label>
+            <input value={editKeyColumns} onChange={e => setEditKeyColumns(e.target.value)}
+              placeholder="e.g. id, order_id" className={inputCls} />
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+              Compare Columns <span className="font-normal text-slate-400">(use source -&gt; target for aliases)</span>
+            </label>
+            <input value={editCompareCols} onChange={e => setEditCompareCols(e.target.value)}
+              placeholder="e.g. amount -> total_amount, date, status" className={inputCls} />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button type="button" onClick={cancelEdit}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 transition-all">
+              Cancel
+            </button>
+            <button type="button" onClick={applyEdit}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-all flex items-center gap-1.5">
+              <Check size={11} /> Apply Changes
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Validation checks */}
+      <div className="px-5 py-4 border-b border-blue-100">
+        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-3">Validation Checks</p>
+        <div className="space-y-2">
+          {checks.map(check => (
+            <label key={check.id}
+              className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                check.enabled ? 'bg-white border-slate-200 shadow-sm' : 'bg-slate-50 border-slate-100 opacity-50'
+              }`}>
+              <input type="checkbox" checked={check.enabled} onChange={() => toggleCheck(check.id)}
+                className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-base leading-none">{check.icon}</span>
+                  <span className="text-xs font-semibold text-slate-800">{check.label}</span>
+                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${checkColorMap[check.color] || checkColorMap.blue}`}>
+                    {check.enabled ? 'Enabled' : 'Disabled'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">{check.description}</p>
+              </div>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {/* Pipeline name + footer actions */}
+      <div className="px-5 py-4">
+        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">Pipeline Name</label>
+        <input type="text" value={pipelineName} onChange={e => setPipelineName(e.target.value)}
+          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 font-medium focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-50 transition-all mb-4" />
+
+        {isDeployed ? (
+          <div className="flex items-center gap-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+            <div className="h-8 w-8 rounded-full bg-emerald-500 flex items-center justify-center shrink-0">
+              <Check size={16} className="text-white" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-emerald-700">Pipeline Deployed!</p>
+              <p className="text-xs text-emerald-600 mt-0.5">"{pipelineName}" is now in Validation Pipelines — ready to run.</p>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2.5">
+            {preview.pyspark_code && (
+              <button type="button" onClick={() => setShowCode(v => !v)}
+                className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-700 font-semibold border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2 rounded-xl transition-all">
+                <Code size={12} />
+                {showCode ? 'Hide Code' : 'View Code'}
+              </button>
+            )}
+            <button type="button"
+              onClick={() => onDeploy(msgIndex, editedPreview, enabledIds, pipelineName)}
+              disabled={isDeploying || enabledCount === 0}
+              className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold transition-all shadow-sm disabled:opacity-60">
+              {isDeploying
+                ? <><Loader2 size={14} className="animate-spin" /> Deploying…</>
+                : <><Zap size={14} /> Deploy as Pipeline ({enabledCount} checks)</>}
+            </button>
+          </div>
+        )}
+
+        {showCode && (preview.pyspark_code || editableCode) && (
+          <div className="mt-3 rounded-xl border border-slate-700 bg-slate-900 overflow-hidden">
+            <div className="px-3 py-2 bg-slate-800 border-b border-slate-700 flex items-center gap-2">
+              <Code size={11} className="text-indigo-400" />
+              <span className="text-[10px] font-mono text-slate-400 font-bold flex-1">validation_script.py</span>
+              {isCodeEditing ? (
+                <div className="flex items-center gap-1.5">
+                  <button type="button"
+                    onClick={() => { setEditableCode(preview.pyspark_code || ''); setIsCodeEditing(false); }}
+                    className="text-[9px] font-bold text-slate-400 hover:text-slate-200 px-2 py-0.5 rounded border border-slate-700 hover:border-slate-500 transition-colors">
+                    Reset
+                  </button>
+                  <button type="button" onClick={() => setIsCodeEditing(false)}
+                    className="text-[9px] font-bold text-emerald-400 hover:text-emerald-300 px-2 py-0.5 rounded border border-emerald-800 hover:border-emerald-600 transition-colors flex items-center gap-1">
+                    <Check size={8} /> Done
+                  </button>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setIsCodeEditing(true)}
+                  className="text-[9px] font-bold text-indigo-400 hover:text-indigo-300 px-2 py-0.5 rounded border border-indigo-800 hover:border-indigo-600 transition-colors flex items-center gap-1">
+                  <Edit3 size={8} /> Edit Code
+                </button>
+              )}
+            </div>
+            {isCodeEditing ? (
+              <textarea
+                value={editableCode}
+                onChange={e => setEditableCode(e.target.value)}
+                rows={14}
+                spellCheck={false}
+                className="w-full bg-slate-900 text-emerald-400 font-mono text-[11px] p-4 focus:outline-none leading-relaxed resize-none border-0 ring-0"
+              />
+            ) : (
+              <pre className="p-4 text-[11px] font-mono text-emerald-400 overflow-auto max-h-56 leading-relaxed whitespace-pre-wrap">{editableCode || preview.pyspark_code}</pre>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
 // Main Component
 // ---------------------------------------------------------------------------
 
@@ -492,67 +857,200 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   // Schema & table discovery
   // ---------------------------------------------------------------------------
 
+  // Always-fresh ref so async functions never see stale connections state
+  const connectionsRef = useRef<any[]>([]);
+  useEffect(() => { connectionsRef.current = connections; }, [connections]);
+
+  const isConnectionSqlite = (connIdStr: string) => {
+    const conn = connectionsRef.current.find(c => c.id === parseInt(connIdStr));
+    return ['sqlite', 'dbt'].includes(conn?.db_type?.toLowerCase() ?? '');
+  };
+
+  const isConnectionFile = (connIdStr: string) => {
+    const conn = connectionsRef.current.find(c => c.id === parseInt(connIdStr));
+    return conn?.db_type?.toLowerCase() === 'file';
+  };
+
+  // Per-side loading spinners (independent of each other)
+  const [loadingSourceTables, setLoadingSourceTables] = useState(false);
+  const [loadingTargetTables, setLoadingTargetTables] = useState(false);
+
+  // Load SOURCE side independently — never touches target table state
+  const loadSourceSide = async (resetTable = true) => {
+    if (!selectedSourceId) return;
+    const connId = selectedSourceId;
+    setLoadingSourceTables(true);
+    try {
+      const srcIsSqlite = isConnectionSqlite(connId);
+      const srcIsFile   = isConnectionFile(connId);
+
+      let srcSchemas: string[] = [];
+      if (srcIsSqlite) {
+        srcSchemas = ['main'];
+      } else if (!srcIsFile) {
+        try { srcSchemas = await apiService.getConnectionSchemas(parseInt(connId)); }
+        catch { /* fall through */ }
+        if (srcSchemas.length === 0) srcSchemas = ['public'];
+      }
+      setSourceSchemas(srcSchemas);
+      const defaultSchema = srcSchemas.includes('public') ? 'public' : (srcSchemas[0] || '');
+      if (!srcIsFile) setSelectedSourceSchema(defaultSchema);
+
+      // Step 1: try selected schema
+      let srcTabs: string[] = [];
+      try {
+        const raw = await apiService.getConnectionTables(
+          parseInt(connId),
+          (srcIsSqlite || srcIsFile) ? undefined : defaultSchema,
+        );
+        srcTabs = Array.isArray(raw) ? raw : [];
+      } catch { /* fall through to step 2 */ }
+
+      // Step 2: if schema returned nothing, try without schema filter (all tables)
+      if (srcTabs.length === 0 && !srcIsSqlite && !srcIsFile && defaultSchema) {
+        try {
+          const raw = await apiService.getConnectionTables(parseInt(connId), undefined);
+          srcTabs = Array.isArray(raw) ? raw : [];
+        } catch { /* give up */ }
+      }
+
+      // Step 3: try each remaining schema until one has tables
+      if (srcTabs.length === 0 && !srcIsSqlite && !srcIsFile) {
+        for (const schema of srcSchemas.filter(s => s !== defaultSchema)) {
+          try {
+            const raw = await apiService.getConnectionTables(parseInt(connId), schema);
+            srcTabs = Array.isArray(raw) ? raw : [];
+            if (srcTabs.length > 0) { setSelectedSourceSchema(schema); break; }
+          } catch { /* try next */ }
+        }
+      }
+
+      setSourceTables(srcTabs);
+      // Only reset table name when we actually got results — never blank out an existing value
+      if (resetTable && srcTabs.length > 0) setSourceTable(srcTabs[0]);
+    } catch (e) {
+      console.error('Failed to load source tables:', e);
+    } finally {
+      setLoadingSourceTables(false);
+    }
+  };
+
+  // Load TARGET side independently — never touches source table state
+  const loadTargetSide = async (resetTable = true) => {
+    if (!selectedTargetId) return;
+    const connId = selectedTargetId;
+    setLoadingTargetTables(true);
+    try {
+      const tgtIsSqlite = isConnectionSqlite(connId);
+      const tgtIsFile   = isConnectionFile(connId);
+
+      let tgtSchemas: string[] = [];
+      if (tgtIsSqlite) {
+        tgtSchemas = ['main'];
+      } else if (!tgtIsFile) {
+        try { tgtSchemas = await apiService.getConnectionSchemas(parseInt(connId)); }
+        catch { /* fall through */ }
+        if (tgtSchemas.length === 0) tgtSchemas = ['public'];
+      }
+      setTargetSchemas(tgtSchemas);
+      const defaultSchema = tgtSchemas.includes('public') ? 'public' : (tgtSchemas[0] || '');
+      if (!tgtIsFile) setSelectedTargetSchema(defaultSchema);
+
+      // Step 1: try selected schema
+      let tgtTabs: string[] = [];
+      try {
+        const raw = await apiService.getConnectionTables(
+          parseInt(connId),
+          (tgtIsSqlite || tgtIsFile) ? undefined : defaultSchema,
+        );
+        tgtTabs = Array.isArray(raw) ? raw : [];
+      } catch { /* fall through to step 2 */ }
+
+      // Step 2: if schema returned nothing, try without schema filter
+      if (tgtTabs.length === 0 && !tgtIsSqlite && !tgtIsFile && defaultSchema) {
+        try {
+          const raw = await apiService.getConnectionTables(parseInt(connId), undefined);
+          tgtTabs = Array.isArray(raw) ? raw : [];
+        } catch { /* give up */ }
+      }
+
+      // Step 3: try remaining schemas
+      if (tgtTabs.length === 0 && !tgtIsSqlite && !tgtIsFile) {
+        for (const schema of tgtSchemas.filter(s => s !== defaultSchema)) {
+          try {
+            const raw = await apiService.getConnectionTables(parseInt(connId), schema);
+            tgtTabs = Array.isArray(raw) ? raw : [];
+            if (tgtTabs.length > 0) { setSelectedTargetSchema(schema); break; }
+          } catch { /* try next */ }
+        }
+      }
+
+      setTargetTables(tgtTabs);
+      if (resetTable && tgtTabs.length > 0) setTargetTable(tgtTabs[0]);
+    } catch (e) {
+      console.error('Failed to load target tables:', e);
+    } finally {
+      setLoadingTargetTables(false);
+    }
+  };
+
+  // Schema-dropdown change helpers — also try without schema if the specific one is empty
   const loadSourceTablesForSchema = async (schema: string) => {
     if (!selectedSourceId) return;
-    setLoadingSchemas(true);
+    setLoadingSourceTables(true);
     try {
-      const srcTabs = await apiService.getConnectionTables(parseInt(selectedSourceId), schema);
-      setSourceTables(srcTabs);
-      setSourceTable(srcTabs.length > 0 ? srcTabs[0] : '');
-    } catch (e) {
-      console.error('Failed to load source tables: ', e);
-    } finally {
-      setLoadingSchemas(false);
-    }
+      const skip = isConnectionSqlite(selectedSourceId) || isConnectionFile(selectedSourceId);
+      let raw = await apiService.getConnectionTables(parseInt(selectedSourceId), skip ? undefined : schema);
+      let tabs = Array.isArray(raw) ? raw : [];
+      if (tabs.length === 0 && !skip && schema) {
+        raw = await apiService.getConnectionTables(parseInt(selectedSourceId), undefined);
+        tabs = Array.isArray(raw) ? raw : [];
+      }
+      setSourceTables(tabs);
+      if (tabs.length > 0) setSourceTable(tabs[0]);
+    } catch (e) { console.error(e); }
+    finally { setLoadingSourceTables(false); }
   };
 
   const loadTargetTablesForSchema = async (schema: string) => {
     if (!selectedTargetId) return;
-    setLoadingSchemas(true);
+    setLoadingTargetTables(true);
     try {
-      const tgtTabs = await apiService.getConnectionTables(parseInt(selectedTargetId), schema);
-      setTargetTables(tgtTabs);
-      setTargetTable(tgtTabs.length > 0 ? tgtTabs[0] : '');
-    } catch (e) {
-      console.error('Failed to load target tables: ', e);
-    } finally {
-      setLoadingSchemas(false);
-    }
+      const skip = isConnectionSqlite(selectedTargetId) || isConnectionFile(selectedTargetId);
+      let raw = await apiService.getConnectionTables(parseInt(selectedTargetId), skip ? undefined : schema);
+      let tabs = Array.isArray(raw) ? raw : [];
+      if (tabs.length === 0 && !skip && schema) {
+        raw = await apiService.getConnectionTables(parseInt(selectedTargetId), undefined);
+        tabs = Array.isArray(raw) ? raw : [];
+      }
+      setTargetTables(tabs);
+      if (tabs.length > 0) setTargetTable(tabs[0]);
+    } catch (e) { console.error(e); }
+    finally { setLoadingTargetTables(false); }
   };
 
+  // Kept for column loading which still needs both sides
   const loadSchemasAndTables = async () => {
-    if (!selectedSourceId || !selectedTargetId) return;
-    setLoadingSchemas(true);
-    try {
-      const srcSchemas = await apiService.getConnectionSchemas(parseInt(selectedSourceId));
-      const tgtSchemas = await apiService.getConnectionSchemas(parseInt(selectedTargetId));
-      setSourceSchemas(srcSchemas);
-      setTargetSchemas(tgtSchemas);
-
-      const defaultSrcSchema = srcSchemas.includes('public') ? 'public' : srcSchemas[0] || '';
-      const defaultTgtSchema = tgtSchemas.includes('public') ? 'public' : tgtSchemas[0] || '';
-      setSelectedSourceSchema(defaultSrcSchema);
-      setSelectedTargetSchema(defaultTgtSchema);
-
-      const srcTabs = await apiService.getConnectionTables(parseInt(selectedSourceId), defaultSrcSchema);
-      const tgtTabs = await apiService.getConnectionTables(parseInt(selectedTargetId), defaultTgtSchema);
-      setSourceTables(srcTabs);
-      setTargetTables(tgtTabs);
-      setSourceTable(srcTabs.length > 0 ? srcTabs[0] : '');
-      setTargetTable(tgtTabs.length > 0 ? tgtTabs[0] : '');
-    } catch (err) {
-      console.error('Failed to load schemas and tables inside playground: ', err);
-    } finally {
-      setLoadingSchemas(false);
-    }
+    await Promise.all([loadSourceSide(true), loadTargetSide(true)]);
   };
 
   const loadColumns = async () => {
     if (!selectedSourceId || !selectedTargetId || !sourceTable || !targetTable) return;
     setLoadingSchemas(true);
     try {
-      const fullSrcTable = manualTableInput ? sourceTable : `${selectedSourceSchema}.${sourceTable}`;
-      const fullTgtTable = manualTableInput ? targetTable : `${selectedTargetSchema}.${targetTable}`;
+      const srcIsSqlite = isConnectionSqlite(selectedSourceId);
+      const tgtIsSqlite = isConnectionSqlite(selectedTargetId);
+      const srcIsFile   = isConnectionFile(selectedSourceId);
+      const tgtIsFile   = isConnectionFile(selectedTargetId);
+
+      // SQLite & file: never prefix with schema (SQLite doesn't need it; file uses filename as table name)
+      const fullSrcTable = (manualTableInput || srcIsSqlite || srcIsFile)
+        ? sourceTable
+        : `${selectedSourceSchema}.${sourceTable}`;
+      const fullTgtTable = (manualTableInput || tgtIsSqlite || tgtIsFile)
+        ? targetTable
+        : `${selectedTargetSchema}.${targetTable}`;
+
       const srcCols = await apiService.getTableColumns(parseInt(selectedSourceId), fullSrcTable);
       const tgtCols = await apiService.getTableColumns(parseInt(selectedTargetId), fullTgtTable);
       setSourceColumns(srcCols);
@@ -564,20 +1062,21 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     }
   };
 
-  useEffect(() => {
-    loadSchemasAndTables();
-  }, [selectedSourceId, selectedTargetId]);
+  // Independent effects — changing target never resets source table, and vice versa
+  useEffect(() => { loadSourceSide(true); }, [selectedSourceId]);
+  useEffect(() => { loadTargetSide(true); }, [selectedTargetId]);
 
   useEffect(() => {
     loadColumns();
   }, [selectedSourceId, selectedTargetId, sourceTable, targetTable, selectedSourceSchema, selectedTargetSchema]);
 
-  // Load connections
+  // Load connections — set ref immediately so side-loaders see fresh data
   useEffect(() => {
     const loadConnectionsData = async () => {
       try {
         const tenantId = currentUser?.tenant_id ?? 1;
         const data = await apiService.getConnections(tenantId);
+        connectionsRef.current = data;  // sync ref BEFORE state so effects see it instantly
         setConnections(data);
         if (data.length > 0) {
           setSelectedSourceId(data[0].id.toString());
@@ -648,6 +1147,141 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     const current = compareColumns.split(',').map((s) => s.trim()).filter(Boolean);
     const updated = current.includes(col) ? current.filter((c) => c !== col) : [...current, col];
     setCompareColumns(updated.join(', '));
+  };
+
+  // ---------------------------------------------------------------------------
+  // Pipeline Preview Builder
+  // ---------------------------------------------------------------------------
+
+  const buildPipelinePreview = (userPrompt: string, pysparkCode?: string): PipelinePreview => {
+    const p = userPrompt.toLowerCase();
+    const srcConn = connections.find(c => c.id.toString() === selectedSourceId);
+    const tgtConn = connections.find(c => c.id.toString() === selectedTargetId);
+
+    const fullSrc = manualTableInput ? sourceTable : `${selectedSourceSchema}.${sourceTable}`;
+    const fullTgt = manualTableInput ? targetTable : `${selectedTargetSchema}.${targetTable}`;
+
+    const checks: ValidationCheck[] = [];
+
+    // Row count — always included
+    checks.push({
+      id: 'row_count',
+      label: 'Row Count Reconciliation',
+      description: 'Compare total record counts between source and target tables',
+      enabled: true, icon: '📊', color: 'blue',
+    });
+
+    // Schema validation — always
+    checks.push({
+      id: 'schema_check',
+      label: 'Schema Structure Validation',
+      description: 'Verify column names and data types align across both tables',
+      enabled: true, icon: '🔷', color: 'indigo',
+    });
+
+    // Orphan detection — when key columns exist
+    const keyList = keyColumns.split(',').map(s => s.trim()).filter(Boolean);
+    if (keyList.length > 0) {
+      checks.push({
+        id: 'orphan_detection',
+        label: 'Orphan Row Detection',
+        description: `Find records in source missing from target (join key: ${keyList.join(', ')})`,
+        enabled: true, icon: '🔍', color: 'amber',
+      });
+    }
+
+    // Value mismatch — when compare columns exist
+    const cmpList = compareColumns.split(',').map(s => s.trim()).filter(Boolean);
+    if (cmpList.length > 0) {
+      checks.push({
+        id: 'value_mismatch',
+        label: 'Value Mismatch Detection',
+        description: `Compare mapped column values: ${cmpList.slice(0, 3).join(', ')}${cmpList.length > 3 ? ` +${cmpList.length - 3} more` : ''}`,
+        enabled: true, icon: '⚖️', color: 'emerald',
+      });
+    }
+
+    // Null / missing — from prompt
+    if (p.includes('null') || p.includes('missing') || p.includes('empty')) {
+      checks.push({
+        id: 'null_check',
+        label: 'Null & Missing Value Detection',
+        description: 'Identify null, empty, or missing values in key and compare columns',
+        enabled: true, icon: '🚫', color: 'rose',
+      });
+    }
+
+    // Duplicate keys — from prompt
+    if (p.includes('duplicate') || p.includes('unique') || p.includes('dedup')) {
+      checks.push({
+        id: 'duplicate_key',
+        label: 'Duplicate Key Detection',
+        description: `Scan both tables for duplicate values in key columns: ${keyList.join(', ')}`,
+        enabled: true, icon: '🔑', color: 'purple',
+      });
+    }
+
+    // Date range — from prompt
+    if (p.includes('date') || p.includes('range') || p.includes('temporal') || p.includes('timestamp')) {
+      checks.push({
+        id: 'date_range',
+        label: 'Date Range Consistency',
+        description: 'Verify timestamp/date columns fall within expected ranges in both tables',
+        enabled: true, icon: '📅', color: 'teal',
+      });
+    }
+
+    return {
+      name: `${sourceTable} → ${targetTable} Reconciliation`,
+      source_conn_id: parseInt(selectedSourceId),
+      target_conn_id: parseInt(selectedTargetId),
+      source_conn_name: srcConn?.name || 'Source',
+      target_conn_name: tgtConn?.name || 'Target',
+      source_conn_type: srcConn?.db_type || 'db',
+      target_conn_type: tgtConn?.db_type || 'db',
+      source_table: fullSrc,
+      target_table: fullTgt,
+      key_columns: keyList,
+      compare_columns: mappings.filter(m => !m.isKey).map(m =>
+        m.source === m.target || !m.target ? m.source : { source: m.source, target: m.target }
+      ),
+      validation_checks: checks,
+      pyspark_code: pysparkCode,
+    };
+  };
+
+  // ---------------------------------------------------------------------------
+  // Deploy pipeline from preview
+  // ---------------------------------------------------------------------------
+
+  const [deployingPreviewIdx, setDeployingPreviewIdx] = useState<number | null>(null);
+  const [deployedPreviewIdx, setDeployedPreviewIdx] = useState<number | null>(null);
+
+  const handleDeployFromPreview = async (msgIndex: number, preview: PipelinePreview, enabledChecks: string[], pipelineName: string) => {
+    if (isViewer) return;
+    setDeployingPreviewIdx(msgIndex);
+    try {
+      const payload = {
+        name: pipelineName || preview.name,
+        description: `AI-generated reconciliation pipeline: ${preview.source_table} → ${preview.target_table}. Checks: ${enabledChecks.join(', ')}.`,
+        source_conn_id: preview.source_conn_id,
+        target_conn_id: preview.target_conn_id,
+        source_table: preview.source_table,
+        target_table: preview.target_table,
+        key_columns: preview.key_columns,
+        compare_columns: preview.compare_columns,
+        tenant_id: currentUser?.tenant_id || 1,
+        is_scheduled: false,
+        schedule_interval: null,
+      };
+      await apiService.createPipeline(payload);
+      setDeployedPreviewIdx(msgIndex);
+      setTimeout(() => setDeployedPreviewIdx(null), 5000);
+    } catch (err: any) {
+      alert(`Pipeline deployment failed: ${err.message || err}`);
+    } finally {
+      setDeployingPreviewIdx(null);
+    }
   };
 
   const handleAutoMap = () => {
@@ -1010,12 +1644,14 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
             const data = JSON.parse(event.data);
             if (data.status === 'success') {
               setLoading(false);
+              setStreamingLogs([]);
+              const preview = buildPipelinePreview(userText, data.pyspark_script);
               setMessages((prev) => [
                 ...prev,
                 {
                   sender: 'agent',
-                  text: `Here is the optimized python script for data validation and reconciliation in your '${sourceTable}' -> '${targetTable}' pipeline:`,
-                  code: data.pyspark_script,
+                  text: `I've analysed your pipeline configuration and built a validation plan for **${sourceTable} → ${targetTable}**. Review the checks below, customise if needed, then deploy with one click.`,
+                  pipeline_preview: preview,
                   token_usage: data.token_usage,
                 },
               ]);
@@ -1139,12 +1775,13 @@ if __name__ == "__main__":
       model: provider === 'openai' ? 'gpt-4o' : provider === 'gemini' ? 'gemini-1.5-flash' : 'mistral',
     };
 
+    const preview = buildPipelinePreview(userText, mockScript);
     setMessages((prev) => [
       ...prev,
       {
         sender: 'agent',
-        text: `Ollama is currently offline, so I have synthesized this customized Python reconciliation script using my internal local script synthesizer. It is tailored exactly to your connections, tables, and mapped fields:`,
-        code: mockScript,
+        text: `I've analysed your pipeline configuration and built a validation plan for **${sourceTable} → ${targetTable}**. Review the checks below, customise if needed, then deploy with one click.`,
+        pipeline_preview: preview,
         token_usage: mockUsage,
       },
     ]);
@@ -1257,10 +1894,23 @@ if __name__ == "__main__":
           )}
 
           <div>
-            <FieldLabel>Table</FieldLabel>
+            <div className="flex items-center justify-between mb-1">
+              <FieldLabel>Table</FieldLabel>
+              <button type="button" title="Refresh tables"
+                onClick={() => loadSourceSide(false)}
+                disabled={loadingSourceTables || loading || isViewer}
+                className="flex items-center gap-1 text-[10px] text-blue-600 hover:text-blue-700 font-semibold transition-colors disabled:opacity-40">
+                <RefreshCw size={9} className={loadingSourceTables ? 'animate-spin' : ''} />
+                {loadingSourceTables ? 'Loading…' : 'Refresh'}
+              </button>
+            </div>
             <div className="relative">
               <Layers size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-              {manualTableInput || sourceTables.length === 0 ? (
+              {loadingSourceTables ? (
+                <div className={`${selectCls} pl-8 flex items-center gap-2 text-slate-400`}>
+                  <Loader2 size={11} className="animate-spin shrink-0" /> Loading tables…
+                </div>
+              ) : manualTableInput || sourceTables.length === 0 ? (
                 <input
                   type="text"
                   value={sourceTable}
@@ -1326,10 +1976,23 @@ if __name__ == "__main__":
           )}
 
           <div>
-            <FieldLabel>Table</FieldLabel>
+            <div className="flex items-center justify-between mb-1">
+              <FieldLabel>Table</FieldLabel>
+              <button type="button" title="Refresh tables"
+                onClick={() => loadTargetSide(false)}
+                disabled={loadingTargetTables || loading || isViewer}
+                className="flex items-center gap-1 text-[10px] text-emerald-600 hover:text-emerald-700 font-semibold transition-colors disabled:opacity-40">
+                <RefreshCw size={9} className={loadingTargetTables ? 'animate-spin' : ''} />
+                {loadingTargetTables ? 'Loading…' : 'Refresh'}
+              </button>
+            </div>
             <div className="relative">
               <Layers size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-              {manualTableInput || targetTables.length === 0 ? (
+              {loadingTargetTables ? (
+                <div className={`${selectCls} pl-8 flex items-center gap-2 text-slate-400`}>
+                  <Loader2 size={11} className="animate-spin shrink-0" /> Loading tables…
+                </div>
+              ) : manualTableInput || targetTables.length === 0 ? (
                 <input
                   type="text"
                   value={targetTable}
@@ -1778,74 +2441,45 @@ if __name__ == "__main__":
               )}
               <MarkdownText text={msg.text} />
 
-              {msg.code && (
-                <div className="mt-3 space-y-2">
-                  {/* Token usage badge */}
+              {/* Visual pipeline preview (replaces raw code) */}
+              {msg.pipeline_preview && (
+                <>
                   {msg.token_usage && (
-                    <div className="flex items-center flex-wrap gap-1">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${msg.token_usage.provider === 'openai'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : msg.token_usage.provider === 'gemini'
-                              ? 'bg-blue-50 text-blue-700 border-blue-200'
-                              : 'bg-slate-100 text-slate-600 border-slate-200'
-                          }`}
-                      >
+                    <div className="flex items-center flex-wrap gap-1 mt-2">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                        msg.token_usage.provider === 'openai' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                        msg.token_usage.provider === 'gemini' ? 'bg-blue-50 text-blue-700 border-blue-200' :
+                        'bg-slate-100 text-slate-600 border-slate-200'
+                      }`}>
                         <Sparkles size={9} className="shrink-0" />
                         {msg.token_usage.model.toUpperCase()}
                         <span className="text-slate-400 mx-0.5">·</span>
                         {msg.token_usage.total_tokens.toLocaleString()} tokens
-                        <span className="text-slate-400 mx-0.5">·</span>
-                        {msg.token_usage.estimated_cost === 0
-                          ? 'Local (Free)'
-                          : `$${msg.token_usage.estimated_cost.toFixed(5)}`}
                       </span>
                     </div>
                   )}
+                  <PipelinePreviewCard
+                    preview={msg.pipeline_preview}
+                    msgIndex={i}
+                    isDeploying={deployingPreviewIdx === i}
+                    isDeployed={deployedPreviewIdx === i}
+                    onDeploy={handleDeployFromPreview}
+                  />
+                </>
+              )}
 
-                  {/* Action row */}
+              {/* Legacy code-only messages (kept for backward-compat with saved sessions) */}
+              {msg.code && !msg.pipeline_preview && (
+                <div className="mt-3 space-y-2">
                   <div className="flex items-center gap-3 text-[11px] font-medium text-slate-500 flex-wrap">
-                    <button
-                      onClick={() => handleCopy(msg.code!, i)}
-                      className="flex items-center gap-1 hover:text-slate-700 transition-colors"
-                    >
-                      {copied === i ? (
-                        <><Check size={11} className="text-emerald-500" /> Copied!</>
-                      ) : (
-                        <><Copy size={11} /> Copy</>
-                      )}
+                    <button onClick={() => handleCopy(msg.code!, i)} className="flex items-center gap-1 hover:text-slate-700 transition-colors">
+                      {copied === i ? <><Check size={11} className="text-emerald-500" /> Copied!</> : <><Copy size={11} /> Copy</>}
                     </button>
-                    <button
-                      onClick={() => handleDownload(msg.code!)}
-                      className="flex items-center gap-1 hover:text-slate-700 transition-colors"
-                    >
+                    <button onClick={() => handleDownload(msg.code!)} className="flex items-center gap-1 hover:text-slate-700 transition-colors">
                       <Download size={11} /> Download
                     </button>
-                    {!isViewer && (
-                      <button
-                        onClick={() => handleCreatePipelineFromChat(i)}
-                        disabled={deployingIndex === i || deploymentSuccess === i}
-                        className={`flex items-center gap-1 transition-colors font-semibold ${deploymentSuccess === i
-                            ? 'text-emerald-600'
-                            : 'text-blue-600 hover:text-blue-700'
-                          } disabled:opacity-50`}
-                      >
-                        <Plus size={11} />
-                        {deployingIndex === i
-                          ? 'Deploying…'
-                          : deploymentSuccess === i
-                            ? 'Deployed!'
-                            : 'Deploy as Pipeline'}
-                      </button>
-                    )}
                   </div>
-
-                  {/* Code editor (dark, intentional) */}
-                  <PythonCodeEditor
-                    initialCode={msg.code}
-                    onCodeChange={(newCode) => handleCodeChange(i, newCode)}
-                    isViewer={isViewer}
-                  />
+                  <PythonCodeEditor initialCode={msg.code} onCodeChange={(c) => handleCodeChange(i, c)} isViewer={isViewer} />
                 </div>
               )}
             </div>

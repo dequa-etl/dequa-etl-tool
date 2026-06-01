@@ -1,3 +1,4 @@
+import os
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -8,8 +9,33 @@ from app.database import models
 from app.schemas import core as schemas
 from app.services.validation_engine import execute_validation_job, request_cancel
 from app.services.airflow_service import AirflowService
+from app.services.scheduler_service import SchedulerService
 from app.api import deps
 from app.core.task_queue import submit_job
+
+_USE_AIRFLOW = os.getenv("USE_AIRFLOW", "false").lower() == "true"
+
+
+def _apply_schedule(pipeline) -> None:
+    """Register or update scheduling for a pipeline in APScheduler (always) and
+    optionally in Airflow (when USE_AIRFLOW=true)."""
+    if pipeline.is_scheduled and pipeline.schedule_interval:
+        SchedulerService.schedule_pipeline(
+            pipeline_id=pipeline.id,
+            pipeline_name=pipeline.name,
+            schedule_interval=pipeline.schedule_interval,
+            tenant_id=pipeline.tenant_id,
+        )
+    else:
+        SchedulerService.unschedule_pipeline(pipeline.id)
+
+    if _USE_AIRFLOW:
+        AirflowService.generate_dag_file(
+            pipeline_id=pipeline.id,
+            pipeline_name=pipeline.name,
+            schedule_interval=pipeline.schedule_interval if pipeline.is_scheduled else None,
+            tenant_id=pipeline.tenant_id,
+        )
 
 router = APIRouter()
 
@@ -48,14 +74,7 @@ def create_pipeline(
     ))
     db.commit()
 
-    if db_pipeline.is_scheduled and db_pipeline.schedule_interval:
-        AirflowService.generate_dag_file(
-            pipeline_id=db_pipeline.id,
-            pipeline_name=db_pipeline.name,
-            schedule_interval=db_pipeline.schedule_interval,
-            tenant_id=db_pipeline.tenant_id,
-        )
-
+    _apply_schedule(db_pipeline)
     return db_pipeline
 
 
@@ -106,7 +125,6 @@ def update_pipeline(
         raise HTTPException(status_code=404, detail="Pipeline not found")
     deps.require_resource_tenant(db_pipeline.tenant_id, current_user)
 
-    was_scheduled = db_pipeline.is_scheduled
     changes = {}
     update_data = pipeline_update.model_dump(exclude_unset=True)
     for key, value in update_data.items():
@@ -128,16 +146,7 @@ def update_pipeline(
         ))
         db.commit()
 
-    if db_pipeline.is_scheduled and db_pipeline.schedule_interval:
-        AirflowService.generate_dag_file(
-            pipeline_id=db_pipeline.id,
-            pipeline_name=db_pipeline.name,
-            schedule_interval=db_pipeline.schedule_interval,
-            tenant_id=db_pipeline.tenant_id,
-        )
-    elif was_scheduled:
-        AirflowService.remove_dag_file(db_pipeline.id)
-
+    _apply_schedule(db_pipeline)
     return db_pipeline
 
 
@@ -164,7 +173,9 @@ def delete_pipeline(
     ))
     db_pipeline.is_deleted = True
     db.commit()
-    AirflowService.remove_dag_file(pipeline_id)
+    SchedulerService.unschedule_pipeline(pipeline_id)
+    if _USE_AIRFLOW:
+        AirflowService.remove_dag_file(pipeline_id)
     return {"detail": "Pipeline soft-deleted successfully"}
 
 
@@ -215,7 +226,9 @@ def hard_delete_pipeline(
         raise HTTPException(status_code=404, detail="Pipeline not found")
     deps.require_resource_tenant(db_pipeline.tenant_id, current_user)
 
-    AirflowService.remove_dag_file(pipeline_id)
+    SchedulerService.unschedule_pipeline(pipeline_id)
+    if _USE_AIRFLOW:
+        AirflowService.remove_dag_file(pipeline_id)
     for job in db.query(models.ValidationJob).filter(models.ValidationJob.pipeline_id == pipeline_id).all():
         db.delete(job)
     db.delete(db_pipeline)
@@ -268,12 +281,13 @@ def cancel_validation_job(
     # Signal the running thread to stop at the next checkpoint
     request_cancel(job_id)
 
-    # If still pending (thread hasn't started yet), mark cancelled immediately
-    if job.status == "pending":
-        from datetime import datetime
-        job.status = "cancelled"
-        job.completed_at = datetime.utcnow()
-        db.commit()
+    # Immediately write 'cancelled' to DB so page refreshes see it right away.
+    # The validation thread will also set it when it hits the next checkpoint —
+    # both writes result in the same value so there is no conflict.
+    from datetime import datetime
+    job.status = "cancelled"
+    job.completed_at = datetime.utcnow()
+    db.commit()
 
     return {"message": f"Cancellation requested for job {job_id}", "job_id": job_id}
 
@@ -407,3 +421,7 @@ def import_ge_suite(
         return {"detail": f"Imported {len(rules)} rules from '{suite_name}' into pipeline '{pipeline.name}'", "rules": rules}
 
     return {"detail": f"Parsed {len(rules)} rules from '{suite_name}' (dry-run — no pipeline_id provided)", "rules": rules}
+
+
+# Email delivery is fully handled by the Alerts & Webhooks channel system.
+# Configure an email channel in /notifications to receive pass/fail notifications.

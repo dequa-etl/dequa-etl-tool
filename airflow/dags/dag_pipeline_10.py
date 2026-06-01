@@ -1,6 +1,6 @@
 """
-Auto-generated validation DAG for pipeline: PostgreSQL Test to PostgreSQL Test Reconciliation (id=1)
-Generated: 2026-05-29T17:51:56.740109Z  — do not edit by hand.
+Auto-generated validation DAG for pipeline: Sample Data to Sample Data Copy Reconciliation (id=10)
+Generated: 2026-05-30T11:05:36.298815Z  — do not edit by hand.
 """
 
 import json
@@ -9,15 +9,16 @@ from datetime import datetime, timedelta
 
 import requests
 from airflow import DAG
-from airflow.operators.python import PythonOperator
+from airflow.providers.standard.operators.python import PythonOperator
 
 _API_HOSTS = [
     "http://fastapi-backend:8000",
     "http://localhost:8000",
     "http://127.0.0.1:8000",
 ]
-_PIPELINE_ID = 1
+_PIPELINE_ID = 10
 _TENANT_ID   = 1
+_SECRET_KEY  = ""
 
 
 def _post_run():
@@ -26,7 +27,11 @@ def _post_run():
     for host in _API_HOSTS:
         url = f"{host}/api/v1/pipelines/{_PIPELINE_ID}/run?tenant_id={_TENANT_ID}"
         try:
-            resp = requests.post(url, headers={"Content-Type": "application/json"}, timeout=15)
+            resp = requests.post(
+                url,
+                headers={"Content-Type": "application/json", "X-API-Key": _SECRET_KEY},
+                timeout=15
+            )
             resp.raise_for_status()
             job = resp.json()
             print(f"Job triggered — id={job.get('id')}, status={job.get('status')}")
@@ -58,7 +63,7 @@ def _poll_job(ti, **_):
         for host in _API_HOSTS:
             url = f"{host}/api/v1/pipelines/jobs/{job_id}"
             try:
-                resp = requests.get(url, timeout=10)
+                resp = requests.get(url, headers={"X-API-Key": _SECRET_KEY}, timeout=10)
                 resp.raise_for_status()
                 data   = resp.json()
                 status = data.get("status", "pending")
@@ -71,7 +76,7 @@ def _poll_job(ti, **_):
                 if status == "failed":
                     analysis = data.get("ai_root_cause_analysis") or "No AI analysis."
                     raise RuntimeError(
-                        f"Validation job {job_id} FAILED for pipeline 1.\n"
+                        f"Validation job {job_id} FAILED for pipeline 10.\n"
                         f"AI root cause: {analysis}"
                     )
 
@@ -94,7 +99,7 @@ def _poll_job(ti, **_):
 
 
 with DAG(
-    dag_id="aegis_pipeline_validation_1",
+    dag_id="aegis_pipeline_validation_10",
     default_args={
         "owner": "aegis_etl_system",
         "depends_on_past": False,
@@ -103,10 +108,11 @@ with DAG(
         "retries": 1,
         "retry_delay": timedelta(minutes=2),
     },
-    description="AI reconciliation pipeline for PostgreSQL Test to PostgreSQL Test Reconciliation",
-    schedule_interval="* * * * *",
+    description="AI reconciliation pipeline for Sample Data to Sample Data Copy Reconciliation",
+    schedule="@hourly",
     catchup=False,
-    tags=["aegis", "scheduled", "pipeline_1"],
+    is_paused_upon_creation=False,
+    tags=["aegis", "scheduled", "pipeline_10"],
 ) as dag:
 
     trigger_job = PythonOperator(
