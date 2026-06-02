@@ -836,7 +836,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-[7.5px] font-bold text-slate-850 dark:text-slate-100 tracking-tight leading-none">
+          <span className="text-[7.5px] font-bold text-slate-800 dark:text-slate-100 tracking-tight leading-none">
             {value.toFixed(0)}%
           </span>
           <span className="text-[4px] text-slate-400 font-bold uppercase leading-none mt-0.5">avg</span>
@@ -1632,7 +1632,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 <BarChart3 size={17} className="text-blue-600 dark:text-blue-450" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-slate-850 dark:text-slate-100">Execution Trends</h3>
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Execution Trends</h3>
                 <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Pass % and total runs over time</p>
               </div>
             </div>
@@ -1661,8 +1661,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                   <span className="h-2.5 w-4 rounded-sm" style={{ background: 'linear-gradient(90deg,#f87171,#ef4444)' }} />
                   Failed Runs
                 </span>
-                <span className="flex items-center gap-1.5 text-blue-650 dark:text-blue-450">
-                  <span className="h-0.5 w-4 bg-blue-605 dark:bg-blue-450 inline-block relative -top-0.5"><span className="h-1.5 w-1.5 rounded-full bg-blue-600 absolute -top-0.5 left-1.5" /></span>
+                <span className="flex items-center gap-1.5 text-blue-600 dark:text-blue-450">
+                  <span className="h-0.5 w-4 bg-blue-600 dark:bg-blue-450 inline-block relative -top-0.5"><span className="h-1.5 w-1.5 rounded-full bg-blue-600 absolute -top-0.5 left-1.5" /></span>
                   Pass %
                 </span>
               </div>
@@ -1682,7 +1682,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 <TrendingUp size={17} className="text-blue-600 dark:text-blue-450" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-slate-850 dark:text-slate-100">Data Accuracy</h3>
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Data Accuracy</h3>
                 <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Smooth trend · 95% &amp; 80% thresholds</p>
               </div>
             </div>
@@ -1712,7 +1712,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 <Zap size={15} className="text-amber-500 dark:text-amber-450" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-slate-850 dark:text-slate-100">Pipeline Health</h3>
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Pipeline Health</h3>
                 <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Pass / fail breakdown per pipeline</p>
               </div>
             </div>
@@ -1750,7 +1750,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 : passRate >= 70 ? "Warning"
                 : "Critical";
 
-              const statusDotColor = passRate === null ? "bg-slate-300 dark:bg-slate-650"
+              const statusDotColor = passRate === null ? "bg-slate-300 dark:bg-slate-600"
                 : passRate >= 90 ? "bg-green-500"
                 : passRate >= 70 ? "bg-amber-400 animate-pulse"
                 : "bg-red-500 animate-bounce";
@@ -1771,7 +1771,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                       <div className="w-12 text-center text-slate-700 dark:text-slate-300 font-extrabold">{total}</div>
                       <div className={`w-14 text-center font-black ${rateColor}`}>{passRate !== null ? `${passRate}%` : '—'}</div>
                       <div className="w-20 flex justify-end">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-50 text-slate-700 border border-slate-200 dark:bg-slate-850 dark:text-slate-300 dark:border-slate-800/80">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-50 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-800/80">
                           <span className={`h-1.5 w-1.5 rounded-full ${statusDotColor}`} />
                           {statusBadgeLabel}
                         </span>
@@ -1832,14 +1832,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 <FileCheck size={16} className="text-blue-600 dark:text-blue-450" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-slate-850 dark:text-slate-100">Execution Heatmap ({heatmapDays} Days)</h3>
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Execution Heatmap ({heatmapDays} Days)</h3>
                 <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Daily pass rate · last {Math.ceil(heatmapDays / 7)} weeks</p>
               </div>
             </div>
             <select
               value={heatmapDays}
               onChange={(e) => setHeatmapDays(Number(e.target.value))}
-              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-lg px-2.5 py-1 text-slate-650 dark:text-slate-350 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-100 cursor-pointer transition-all shrink-0"
+              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-lg px-2.5 py-1 text-slate-600 dark:text-slate-350 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-100 cursor-pointer transition-all shrink-0"
             >
               <option value="7">7 Days</option>
               <option value="30">30 Days</option>
@@ -1867,7 +1867,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
               <Layers size={16} className="text-blue-600 dark:text-blue-450" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-850 dark:text-slate-100">Comparison Flow (Records)</h3>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Comparison Flow (Records)</h3>
               <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">End-to-end data comparison</p>
             </div>
           </div>
@@ -1887,7 +1887,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
               <Activity size={16} className="text-blue-600 dark:text-blue-450" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-850 dark:text-slate-100">Data Accuracy (Gauge)</h3>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Data Accuracy (Gauge)</h3>
               <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Current match rate</p>
             </div>
           </div>

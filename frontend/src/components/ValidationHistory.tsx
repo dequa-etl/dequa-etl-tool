@@ -1,12 +1,13 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Search, ArrowLeft, ArrowRight, LayoutGrid, List,
   Download, RefreshCw, AlertTriangle, ArrowUpRight, Eye, ArrowUpDown,
-  Check, ChevronDown, ChevronLeft, ChevronRight, X
+  Check, ChevronDown, ChevronLeft, ChevronRight, X, RotateCcw
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { apiService } from '../services/api';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
+import { toast } from '../utils/toast';
 
 interface Pipeline {
   id: number;
@@ -77,9 +78,49 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
     }
   }, [tenantId]);
 
+  // Silent background refresh — no loading spinner, fires toasts on state transitions
+  const silentRefresh = useCallback(async () => {
+    try {
+      const [pipesData, jobsData] = await Promise.all([
+        apiService.getPipelines(tenantId),
+        apiService.getJobs(undefined, tenantId)
+      ]);
+      setPipelines(pipesData);
+      setJobs(prev => {
+        jobsData.forEach((newJob: Job) => {
+          const prevJob = prev.find(j => j.id === newJob.id);
+          if (
+            prevJob &&
+            (prevJob.status === 'pending' || prevJob.status === 'running') &&
+            newJob.status !== 'pending' && newJob.status !== 'running'
+          ) {
+            const pipeName = pipesData.find((p: Pipeline) => p.id === newJob.pipeline_id)?.name
+              || `Pipeline #${newJob.pipeline_id}`;
+            if (newJob.status === 'passed') {
+              toast.success('Validation passed', pipeName);
+            } else {
+              toast.error('Validation failed', pipeName);
+            }
+          }
+        });
+        return jobsData;
+      });
+    } catch {
+      // silent — don't surface errors on background polls
+    }
+  }, [tenantId]);
+
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // Poll every 5 s while any job is active; stop automatically when all complete
+  useEffect(() => {
+    const hasActive = jobs.some(j => j.status === 'pending' || j.status === 'running');
+    if (!hasActive) return;
+    const t = setInterval(silentRefresh, 5000);
+    return () => clearInterval(t);
+  }, [jobs, silentRefresh]);
 
   // Reset page when filters change
   useEffect(() => {
@@ -154,6 +195,17 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
     setSelectedJob(job);
     setSelectedPipelineName(getPipelineName(job.pipeline_id));
   };
+
+  const handleRerun = useCallback(async (job: Job) => {
+    try {
+      await apiService.rerunJob(job.id, tenantId);
+      toast.success('Re-run triggered', getPipelineName(job.pipeline_id));
+      setSelectedJob(null);
+      loadData();
+    } catch (e: any) {
+      toast.error('Re-run failed', e?.message || `Could not re-run job #${job.id}`);
+    }
+  }, [tenantId, loadData]);
 
   const handleExportCSV = () => {
     const rows = [
@@ -317,7 +369,7 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
               <AlertTriangle size={16} className="text-red-600 dark:text-red-400" />
             </div>
             <div className="flex-1 min-w-0 pt-0.5">
-              <span className="block font-bold text-slate-850 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Operational Error</span>
+              <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Operational Error</span>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold mb-2">{error}</p>
               <button
                 onClick={() => { loadData(); setError(null); }}
@@ -328,7 +380,7 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
             </div>
             <button 
               onClick={() => setError(null)} 
-              className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-805 transition-all active:scale-90"
+              className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
               title="Dismiss"
             >
               <X size={14} />
@@ -426,8 +478,19 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
-                        <span className={`text-[10px] font-bold uppercase tracking-wide text-${statusColor}-605`}>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {!isRunning && job.status !== 'passed' && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); handleRerun(job); }}
+                            className="h-6 w-6 flex items-center justify-center rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 hover:text-emerald-600 hover:border-emerald-200 transition-all shadow-sm"
+                            title="Re-run job"
+                            aria-label={`Re-run job #${job.id}`}
+                          >
+                            <RotateCcw size={11} />
+                          </button>
+                        )}
+                        <span className={`text-[10px] font-bold uppercase tracking-wide text-${statusColor}-600`}>
                           {statusLabel}
                         </span>
                         <ArrowUpRight
@@ -606,8 +669,8 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${isPassed
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                 : hasAnomalies
-                                  ? 'bg-amber-50 text-amber-705 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
-                                  : 'bg-red-50 text-red-705 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
+                                  : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
                               }`}>
                               {isPassed ? (
                                 <Check size={9} className="text-emerald-500 shrink-0 mr-0.5" />
@@ -636,7 +699,18 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                         {job.completed_at ? new Date(job.completed_at).toLocaleString() : '—'}
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
-                        <div className="flex items-center justify-end">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {!isRunning && job.status !== 'passed' && (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); handleRerun(job); }}
+                              className="h-7 w-7 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-200 dark:hover:border-emerald-800 transition-all shadow-sm"
+                              title="Re-run job"
+                              aria-label={`Re-run job #${job.id}`}
+                            >
+                              <RotateCcw size={12} />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={(e) => { e.stopPropagation(); handleInspectJob(job); }}
@@ -727,6 +801,7 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
         job={selectedJob}
         pipelineName={selectedPipelineName}
         onClose={() => setSelectedJob(null)}
+        onRerun={handleRerun}
       />
     </div>
   );

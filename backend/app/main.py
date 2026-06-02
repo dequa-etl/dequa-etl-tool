@@ -46,6 +46,9 @@ try:
                 ("parent_pipeline_id", "INTEGER"),
                 ("is_deleted", "BOOLEAN DEFAULT FALSE"),
                 ("is_paused", "BOOLEAN DEFAULT FALSE"),
+                ("is_incremental", "BOOLEAN DEFAULT FALSE"),
+                ("watermark_column", "VARCHAR"),
+                ("last_watermark_value", "VARCHAR"),
             ]),
             ("validation_jobs", [
                 ("mismatch_samples", "JSON"),

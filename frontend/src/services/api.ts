@@ -1129,6 +1129,20 @@ export const apiService = {
     return res.json();
   },
 
+  rerunJob: async (jobId: number, tenantId: number = 1) => {
+    if (isSimulated) {
+      const original = mockJobs.find((j: any) => j.id === jobId);
+      if (!original) throw new Error(`Job ${jobId} not found`);
+      return apiService.runPipeline(original.pipeline_id, tenantId);
+    }
+    const res = await fetch(`${BASE_API_URL}/pipelines/jobs/${jobId}/rerun`, {
+      method: "POST",
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.detail || `Failed to re-run job ${jobId}`); }
+    return res.json();
+  },
+
   getJobs: async (pipelineId?: number, tenantId: number = 1) => {
     if (isSimulated) {
       return pipelineId ? mockJobs.filter(j => j.pipeline_id === pipelineId) : mockJobs;

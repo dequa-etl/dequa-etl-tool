@@ -22,6 +22,7 @@ import { ScheduledReports } from './components/ScheduledReports';
 import { ValidationHistory } from './components/ValidationHistory';
 import { Documentation } from './components/Documentation';
 import { ConfirmModal } from './components/ConfirmModal';
+import { ToastContainer } from './components/ToastContainer';
 
 type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
@@ -562,6 +563,9 @@ const App: React.FC = () => {
         onConfirm={confirmDialog.onConfirm}
         onCancel={() => setConfirmDialog(p => ({ ...p, isOpen: false }))}
       />
+
+      {/* Global Toast Notifications */}
+      <ToastContainer />
     </div>
   );
 };

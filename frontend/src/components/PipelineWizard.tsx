@@ -25,6 +25,9 @@ interface Pipeline {
   is_scheduled?: boolean;
   schedule_interval?: string | null;
   is_paused?: boolean;
+  is_incremental?: boolean;
+  watermark_column?: string | null;
+  last_watermark_value?: string | null;
 }
 
 interface Job {
@@ -249,7 +252,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     is_scheduled: false,
     schedule_interval: '@daily',
     parent_pipeline_id: '',
-    alert_threshold_percent: 0.0
+    alert_threshold_percent: 0.0,
+    is_incremental: false,
+    watermark_column: '',
+    last_watermark_value: ''
   });
 
   const isViewer = currentUser?.role === 'viewer';
@@ -903,7 +909,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
       name: '', description: '', source_conn_id: '', target_conn_id: '',
       source_table: '', target_table: '', key_column_input: 'id',
       compare_column_input: 'amount, total_amount, date', is_scheduled: false,
-      schedule_interval: '@daily', parent_pipeline_id: '', alert_threshold_percent: 0.0
+      schedule_interval: '@daily', parent_pipeline_id: '', alert_threshold_percent: 0.0,
+      is_incremental: false, watermark_column: '', last_watermark_value: ''
     });
     setValidationRules([]);
     setSelectedSourceSchema('public');
@@ -962,7 +969,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
       is_scheduled: pipe.is_scheduled || false,
       schedule_interval: pipe.schedule_interval || '@daily',
       parent_pipeline_id: (pipe as any).parent_pipeline_id ? (pipe as any).parent_pipeline_id.toString() : '',
-      alert_threshold_percent: (pipe as any).alert_threshold_percent || 0.0
+      alert_threshold_percent: (pipe as any).alert_threshold_percent || 0.0,
+      is_incremental: pipe.is_incremental || false,
+      watermark_column: pipe.watermark_column || '',
+      last_watermark_value: pipe.last_watermark_value || ''
     });
     setValidationRules((pipe as any).validation_rules || []);
     setFormTagInput((pipelineTags[pipe.id] || []).join(', '));
@@ -1031,7 +1041,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
       schedule_interval: formData.is_scheduled ? formData.schedule_interval : null,
       parent_pipeline_id: formData.parent_pipeline_id ? parseInt(formData.parent_pipeline_id) : null,
       alert_threshold_percent: parseFloat(formData.alert_threshold_percent as any) || 0.0,
-      validation_rules: validationRules
+      validation_rules: validationRules,
+      is_incremental: formData.is_incremental,
+      watermark_column: formData.is_incremental ? formData.watermark_column : null,
+      last_watermark_value: formData.is_incremental ? formData.last_watermark_value : null
     };
     const newTags = formTagInput.split(',').map(t => t.trim()).filter(Boolean);
     try {
@@ -1135,7 +1148,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
       target_conn_id: pipe.target_conn_id?.toString() || '',
       source_table: pipe.source_table || '', target_table: pipe.target_table || '',
       key_column_input: key_columns_str, compare_column_input: compare_columns_str,
-      is_scheduled: pipe.is_scheduled || false, schedule_interval: pipe.schedule_interval || '@daily'
+      is_scheduled: pipe.is_scheduled || false, schedule_interval: pipe.schedule_interval || '@daily',
+      is_incremental: pipe.is_incremental || false,
+      watermark_column: pipe.watermark_column || '',
+      last_watermark_value: pipe.last_watermark_value || ''
     });
     setEditingPipelineId(null);
     setMode('create'); setStep(1); setError('');
@@ -1487,15 +1503,15 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                 {(() => {
                                   const hasAnomalies = lastJob && Array.isArray(lastJob.results) && lastJob.results.some((r: any) => r.is_anomaly);
                                   const badgeCls = isPipeRunning
-                                    ? 'bg-blue-50 text-blue-705 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse'
+                                    ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse'
                                     : lastJob?.status === 'passed'
-                                      ? 'bg-emerald-50 text-emerald-705 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/50'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/50'
                                       : lastJob?.status === 'cancelled'
                                         ? 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
                                         : lastJob?.status === 'failed'
                                           ? hasAnomalies
-                                            ? 'bg-amber-50 text-amber-705 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
-                                            : 'bg-red-50 text-red-705 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
+                                            ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
+                                            : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
                                           : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
 
                                   const displayStatus = isPipeRunning
@@ -1728,7 +1744,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                      }
                                      if (lastJob?.status === 'passed') {
                                        return (
-                                         <span className="bg-green-50 text-green-705 border border-green-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                                         <span className="bg-green-50 text-green-700 border border-green-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
                                            <Check size={9} className="text-green-500 shrink-0" /> Passed
                                          </span>
                                        );
@@ -1743,13 +1759,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                      if (lastJob?.status === 'failed') {
                                        if (hasAnomalies) {
                                          return (
-                                           <span className="bg-amber-50 text-amber-705 border border-amber-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                                           <span className="bg-amber-50 text-amber-700 border border-amber-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
                                              <AlertTriangle size={10} className="text-amber-500 shrink-0" /> Mismatch
                                            </span>
                                          );
                                        }
                                        return (
-                                         <span className="bg-red-50 text-red-705 border border-red-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                                         <span className="bg-red-50 text-red-700 border border-red-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
                                            <AlertTriangle size={10} className="text-red-500 shrink-0" /> Failed
                                          </span>
                                        );
@@ -1980,12 +1996,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
               <AlertTriangle size={16} className="text-red-600 dark:text-red-400" />
             </div>
             <div className="flex-1 min-w-0 pt-0.5">
-              <span className="block font-bold text-slate-850 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Wizard Alert</span>
+              <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Wizard Alert</span>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{error}</p>
             </div>
             <button 
               onClick={() => setError('')} 
-              className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-805 transition-all active:scale-90"
+              className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
               title="Dismiss"
             >
               <X size={14} />
@@ -2644,6 +2660,53 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                         </div>
                       )}
                     </div>
+
+                    {/* Incremental / Delta Validation */}
+                    <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">Incremental Validation</span>
+                          <p className="text-xs text-slate-400 mt-0.5">Validate only rows inserted or updated since the last run using a watermark</p>
+                        </div>
+                        <button type="button"
+                          onClick={() => {
+                            setFormData(prev => ({ ...prev, is_incremental: !prev.is_incremental }));
+                          }}
+                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${formData.is_incremental ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-750'}`}>
+                          <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${formData.is_incremental ? 'translate-x-5' : 'translate-x-0'}`} />
+                        </button>
+                      </div>
+
+                      {formData.is_incremental && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 animate-fade-in">
+                          <div>
+                            <label className={labelCls}>Watermark Column *</label>
+                            <input
+                              type="text"
+                              name="watermark_column"
+                              value={formData.watermark_column || ''}
+                              onChange={handleChange}
+                              placeholder="e.g. updated_at, created_at, or id"
+                              className={inputCls}
+                              required={formData.is_incremental}
+                            />
+                            <span className="text-xs text-slate-400 mt-1 block">Column must exist in both source and target tables</span>
+                          </div>
+                          <div>
+                            <label className={labelCls}>Last Watermark Value</label>
+                            <input
+                              type="text"
+                              name="last_watermark_value"
+                              value={formData.last_watermark_value || ''}
+                              onChange={handleChange}
+                              placeholder="e.g. 2026-06-01 12:00:00 (Optional)"
+                              className={inputCls}
+                            />
+                            <span className="text-xs text-slate-400 mt-1 block">Leave empty to scan everything initially, or override to seed baseline</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
@@ -2925,7 +2988,96 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                     )}
                   </div>
 
-                  {/* Great Expectations Import */}
+                  {/* Custom SQL Assertions */}
+                  <div className={cardCls + " p-5 space-y-4"}>
+                    <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                          <span className="h-5 w-5 rounded-md bg-violet-100 text-violet-600 flex items-center justify-center text-[10px] font-bold">SQL</span>
+                          Custom SQL Assertions
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-0.5">Write any <code className="font-mono bg-slate-100 px-1 rounded text-xs">SELECT COUNT(*)</code> query — if count exceeds threshold, the check fails.</p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className={labelCls}>Assertion Name</label>
+                          <input type="text" id="csql_name" placeholder="e.g. no_negative_amounts" className={inputCls} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Run On</label>
+                          <select id="csql_target" className={selectCls}>
+                            <option value="Source">Source</option>
+                            <option value="Target">Target</option>
+                            <option value="Both">Both</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div>
+                        <label className={labelCls}>SQL Query <span className="text-slate-400 font-normal">(must return a single COUNT)</span></label>
+                        <textarea
+                          id="csql_query"
+                          rows={2}
+                          placeholder="SELECT COUNT(*) FROM orders WHERE amount < 0"
+                          className={inputCls + " font-mono text-xs resize-none"}
+                        />
+                      </div>
+                      <div className="flex items-end gap-3">
+                        <div className="flex-1">
+                          <label className={labelCls}>Fail if count exceeds</label>
+                          <input type="number" id="csql_threshold" placeholder="0" min={0} className={inputCls} defaultValue="0" />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nameEl = document.getElementById('csql_name') as HTMLInputElement;
+                            const queryEl = document.getElementById('csql_query') as HTMLTextAreaElement;
+                            const targetEl = document.getElementById('csql_target') as HTMLSelectElement;
+                            const thresholdEl = document.getElementById('csql_threshold') as HTMLInputElement;
+                            if (!queryEl.value.trim()) { setError('Please enter a SQL query for the assertion.'); return; }
+                            if (!nameEl.value.trim()) { setError('Please enter a name for the assertion.'); return; }
+                            setValidationRules(prev => [...prev, {
+                              rule: 'custom_sql',
+                              name: nameEl.value.trim(),
+                              sql: queryEl.value.trim(),
+                              target: targetEl.value,
+                              threshold: parseInt(thresholdEl.value || '0', 10),
+                            }]);
+                            nameEl.value = '';
+                            queryEl.value = '';
+                            thresholdEl.value = '0';
+                            setError('');
+                          }}
+                          className="px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-sm font-semibold transition-colors shrink-0"
+                        >
+                          Add SQL Rule
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Show existing custom SQL rules */}
+                    {validationRules.filter(r => r.rule === 'custom_sql').length > 0 && (
+                      <div className="mt-2 space-y-2">
+                        {validationRules.map((r, i) => r.rule !== 'custom_sql' ? null : (
+                          <div key={i} className="flex items-start gap-3 p-3 rounded-lg bg-violet-50 dark:bg-violet-950/20 border border-violet-200 dark:border-violet-900/50">
+                            <span className="h-5 w-5 rounded bg-violet-200 text-violet-700 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">SQL</span>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">{r.name} <span className="font-normal text-slate-400">({r.target} — fail if &gt; {r.threshold})</span></p>
+                              <code className="text-[11px] font-mono text-violet-700 dark:text-violet-400 block mt-0.5 truncate">{r.sql}</code>
+                            </div>
+                            <button type="button" onClick={() => setValidationRules(prev => prev.filter((_, idx) => idx !== i))}
+                              className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors shrink-0">
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+
                   <div className={cardCls + " p-5 space-y-4"}>
                     <div className="flex items-start justify-between border-b border-slate-100 pb-4">
                       <div>
@@ -3160,11 +3312,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                     );
                                   }
                                   const labelCls = isPassed
-                                    ? 'bg-green-50 text-green-705 border-green-200 dark:bg-green-950/20 dark:text-green-400 dark:border-green-900/50'
+                                    ? 'bg-green-50 text-green-700 border-green-200 dark:bg-green-950/20 dark:text-green-400 dark:border-green-900/50'
                                     : job.status === 'failed'
                                       ? hasAnomalies
-                                        ? 'bg-amber-50 text-amber-750 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
-                                        : 'bg-red-50 text-red-750 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
+                                        ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
+                                        : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
                                       : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
                                   return (
                                     <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border capitalize ${labelCls}`}>

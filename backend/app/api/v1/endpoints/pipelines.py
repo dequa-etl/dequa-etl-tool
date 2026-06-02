@@ -292,6 +292,31 @@ def cancel_validation_job(
     return {"message": f"Cancellation requested for job {job_id}", "job_id": job_id}
 
 
+@router.post("/jobs/{job_id}/rerun", response_model=schemas.ValidationJobResponse)
+def rerun_validation_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    original = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_id).first()
+    if not original:
+        raise HTTPException(status_code=404, detail="Job not found")
+    deps.require_tenant_access(original.tenant_id, current_user)
+    if original.status in ("pending", "running"):
+        raise HTTPException(status_code=400, detail=f"Cannot re-run job with status '{original.status}'")
+
+    job = models.ValidationJob(
+        pipeline_id=original.pipeline_id,
+        tenant_id=original.tenant_id,
+        status="pending",
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    submit_job(_run_job, job.id)
+    return job
+
+
 @router.get("/jobs/{job_id}", response_model=schemas.ValidationJobResponse)
 def get_validation_job(
     job_id: int,

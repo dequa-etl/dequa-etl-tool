@@ -2424,12 +2424,12 @@ if __name__ == "__main__":
               <Check size={16} className="text-green-600 dark:text-green-400" />
             </div>
             <div className="flex-1 min-w-0 pt-0.5">
-              <span className="block font-bold text-slate-850 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">AI Studio Success</span>
+              <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">AI Studio Success</span>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{success}</p>
             </div>
             <button 
               onClick={() => setSuccess('')} 
-              className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-805 transition-all active:scale-90"
+              className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
               title="Dismiss"
             >
               <X size={14} />
@@ -2573,12 +2573,12 @@ if __name__ == "__main__":
                 <AlertTriangle size={16} className="text-red-600 dark:text-red-400" />
               </div>
               <div className="flex-1 min-w-0 pt-0.5">
-                <span className="block font-bold text-slate-850 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Validation Error</span>
+                <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Validation Error</span>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{validationError}</p>
               </div>
               <button 
                 onClick={() => setValidationError(null)} 
-                className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-805 transition-all active:scale-90"
+                className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
                 title="Dismiss"
               >
                 <X size={14} />

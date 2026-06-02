@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter, Power } from 'lucide-react';
+import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter, Power, RotateCcw } from 'lucide-react';
 
 interface Metric {
   metric_name: string;
@@ -32,9 +32,10 @@ interface DrawerProps {
   job: Job | null;
   pipelineName: string;
   onClose: () => void;
+  onRerun?: (job: Job) => void;
 }
 
-export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, onClose }) => {
+export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, onClose, onRerun }) => {
   const [copied, setCopied] = React.useState(false);
   const [showMetrics, setShowMetrics] = React.useState(true);
 
@@ -64,14 +65,14 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
       }
       if (part.startsWith('`') && part.endsWith('`')) {
         return (
-          <code key={index} className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded font-mono text-xs text-indigo-650 dark:text-indigo-400 font-semibold">
+          <code key={index} className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded font-mono text-xs text-indigo-600 dark:text-indigo-400 font-semibold">
             {part.slice(1, -1)}
           </code>
         );
       }
       if (part.startsWith('*') && part.endsWith('*')) {
         return (
-          <em key={index} className="italic text-slate-850 dark:text-slate-250">
+          <em key={index} className="italic text-slate-800 dark:text-slate-250">
             {part.slice(1, -1)}
           </em>
         );
@@ -264,12 +265,25 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
             </div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-slate-200 mt-1 font-sans">{pipelineName}</h2>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
-          >
-            <X size={18} />
-          </button>
+          <div className="flex items-center gap-2">
+            {onRerun && job.status !== 'passed' && job.status !== 'running' && job.status !== 'pending' && (
+              <button
+                type="button"
+                onClick={() => onRerun(job)}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-950/50 transition-colors text-xs font-semibold"
+                title="Re-run this validation job"
+              >
+                <RotateCcw size={13} />
+                Re-run
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
         {/* Drawer Content */}

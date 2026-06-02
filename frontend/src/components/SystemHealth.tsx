@@ -926,7 +926,7 @@ export const SystemHealth: React.FC = () => {
                         <p className="text-[9px] text-slate-400 uppercase tracking-wide font-medium">Pass Rate</p>
                       </div>
                       <div className="bg-white dark:bg-slate-800 p-2 rounded border border-slate-100 dark:border-slate-700">
-                        <p className="text-sm font-bold text-red-650">{digestResult.summary.failed_jobs}</p>
+                        <p className="text-sm font-bold text-red-600">{digestResult.summary.failed_jobs}</p>
                         <p className="text-[9px] text-slate-400 uppercase tracking-wide font-medium">Failures</p>
                       </div>
                     </div>

@@ -66,6 +66,9 @@ class PipelineBase(BaseModel):
     validation_rules: Optional[List[Dict[str, Any]]] = None
     alert_threshold_percent: Optional[float] = 0.0
     parent_pipeline_id: Optional[int] = None
+    is_incremental: Optional[bool] = False
+    watermark_column: Optional[str] = None
+    last_watermark_value: Optional[str] = None
 
 class PipelineCreate(PipelineBase):
     tenant_id: int
@@ -85,6 +88,9 @@ class PipelineUpdate(BaseModel):
     validation_rules: Optional[List[Dict[str, Any]]] = None
     alert_threshold_percent: Optional[float] = None
     parent_pipeline_id: Optional[int] = None
+    is_incremental: Optional[bool] = None
+    watermark_column: Optional[str] = None
+    last_watermark_value: Optional[str] = None
 
 class PipelineResponse(PipelineBase):
     id: int

@@ -151,6 +151,11 @@ class Pipeline(TenantAwareBase):
     # Persisted pause state — survives container restarts
     is_paused = Column(Boolean, default=False, nullable=False)
     
+    # Incremental / Delta Validation options
+    is_incremental = Column(Boolean, default=False, nullable=False)
+    watermark_column = Column(String, nullable=True)
+    last_watermark_value = Column(String, nullable=True)
+    
     tenant = relationship("Tenant", back_populates="pipelines")
     jobs = relationship("ValidationJob", back_populates="pipeline")
 
