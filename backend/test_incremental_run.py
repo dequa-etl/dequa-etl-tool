@@ -68,33 +68,35 @@ def run_incremental_tests():
     setup_and_seed_data(engine)
     
     # 2. Get/Create DataConnection for test
-    conn = db.query(models.DataConnection).filter(models.DataConnection.name == "Postgres-Internal").first()
-    if not conn:
-        conn = models.DataConnection(
-            name="Postgres-Internal",
-            db_type="postgresql",
-            connection_details={
-                "host": "postgres",
-                "port": 5432,
-                "username": "postgres_user",
-                "password": "postgres_pass",
-                "database": "etl_saas_db"
-            },
-            tenant_id=1
-        )
-        db.add(conn)
-        db.commit()
-        db.refresh(conn)
-        print(f"✅ Created connection: ID {conn.id}")
-    else:
-        print(f"✅ Found existing connection: ID {conn.id}")
-
-    # 3. Create Pipeline in Incremental Mode
-    # Clean up old run pipeline if exists
     old_pipe = db.query(models.Pipeline).filter(models.Pipeline.name == "Incremental Test Pipeline").first()
     if old_pipe:
+        db.query(models.ValidationJob).filter(models.ValidationJob.pipeline_id == old_pipe.id).delete()
         db.delete(old_pipe)
         db.commit()
+
+    conn = db.query(models.DataConnection).filter(models.DataConnection.name == "Postgres-Internal").first()
+    if conn:
+        db.delete(conn)
+        db.commit()
+        
+    conn = models.DataConnection(
+        name="Postgres-Internal",
+        db_type="postgresql",
+        connection_details={
+            "host": "postgres",
+            "port": 5432,
+            "username": "postgres_user",
+            "password": "postgres_pass",
+            "database": "etl_saas_db"
+        },
+        tenant_id=1
+    )
+    db.add(conn)
+    db.commit()
+    db.refresh(conn)
+    print(f"✅ Created connection: ID {conn.id}")
+
+    # 3. Create Pipeline in Incremental Mode
         
     pipeline = models.Pipeline(
         name="Incremental Test Pipeline",
