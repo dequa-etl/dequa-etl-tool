@@ -76,7 +76,7 @@ def run_incremental_tests():
             connection_details={
                 "host": "postgres",
                 "port": 5432,
-                "user": "postgres_user",
+                "username": "postgres_user",
                 "password": "postgres_pass",
                 "database": "etl_saas_db"
             },
