@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter, Power, RotateCcw } from 'lucide-react';
+import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter, Power, RotateCcw, Maximize2, Minimize2 } from 'lucide-react';
 
 interface Metric {
   metric_name: string;
@@ -38,6 +38,7 @@ interface DrawerProps {
 export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, onClose, onRerun }) => {
   const [copied, setCopied] = React.useState(false);
   const [showMetrics, setShowMetrics] = React.useState(true);
+  const [isExpanded, setIsExpanded] = React.useState(false);
 
   if (!job) return null;
 
@@ -239,7 +240,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
       />
 
       {/* Slide-out Panel */}
-      <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 panel-elevated flex flex-col h-full max-h-screen overflow-hidden z-10 transition-transform duration-300">
+      <div className={`relative w-full ${isExpanded ? 'max-w-5xl' : 'max-w-2xl'} bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 panel-elevated flex flex-col h-full max-h-screen overflow-hidden z-10 transition-all duration-300`}>
 
         {/* Drawer Header */}
         <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/50" style={{boxShadow:'0 2px 8px rgba(15,23,42,0.05)'}}>
@@ -278,8 +279,18 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
               </button>
             )}
             <button
-              onClick={onClose}
+              onClick={() => setIsExpanded(!isExpanded)}
+              title={isExpanded ? "Minimize panel" : "Maximize panel"}
               className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
+            >
+              {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </button>
+            <button
+              onClick={() => {
+                setIsExpanded(false);
+                onClose();
+              }}
+              className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-550 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
             >
               <X size={18} />
             </button>

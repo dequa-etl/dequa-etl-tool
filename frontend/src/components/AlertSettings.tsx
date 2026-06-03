@@ -56,6 +56,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [editingChannel, setEditingChannel] = useState<NotificationChannel | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
 
@@ -323,6 +324,22 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     }
   };
 
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = (pagedChanns: NotificationChannel[]) => {
+    const pagedIds = pagedChanns.map(c => c.id);
+    const allSelectedOnPage = pagedIds.every(id => selectedIds.includes(id));
+    if (allSelectedOnPage) {
+      setSelectedIds(prev => prev.filter(id => !pagedIds.includes(id)));
+    } else {
+      setSelectedIds(prev => Array.from(new Set([...prev, ...pagedIds])));
+    }
+  };
+
   const handleDeleteChannel = async () => {
     if (deletingId === null || isViewer) return;
     setLoading(true);
@@ -331,10 +348,29 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     try {
       await apiService.deleteNotificationChannel(deletingId);
       setChannels(prev => prev.filter(c => c.id !== deletingId));
+      setSelectedIds(prev => prev.filter(id => id !== deletingId));
       setSuccessMsg("Notification channel deleted successfully.");
       setDeletingId(null);
     } catch (e: any) {
       setError(e.message || "Failed to delete channel.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleBulkDeleteChannels = async () => {
+    if (selectedIds.length === 0 || isViewer) return;
+    setLoading(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      await Promise.all(selectedIds.map(id => apiService.deleteNotificationChannel(id)));
+      setChannels(prev => prev.filter(c => !selectedIds.includes(c.id)));
+      setSuccessMsg(`Successfully deleted ${selectedIds.length} alert channels.`);
+      setSelectedIds([]);
+      setDeletingId(null);
+    } catch (e: any) {
+      setError(e.message || "Failed to delete selected channels.");
     } finally {
       setLoading(false);
     }
@@ -1033,12 +1069,12 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
               </button>
               <button
                 type="button"
-                onClick={handleDeleteChannel}
+                onClick={deletingId === -1 ? handleBulkDeleteChannels : handleDeleteChannel}
                 className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition-all flex items-center gap-1.5"
                 disabled={loading}
               >
                 {loading ? <Loader2 size={12} className="animate-spin" /> : null}
-                Disconnect permanently
+                {deletingId === -1 ? 'Disconnect all permanently' : 'Disconnect permanently'}
               </button>
             </div>
           </div>
@@ -1048,7 +1084,17 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
 
       {/* Action Toolbar */}
       {!isViewer && (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          {selectedIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setDeletingId(-1)}
+              className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all shadow-sm"
+            >
+              <Trash2 size={14} />
+              <span>Delete Selected ({selectedIds.length})</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => { resetModal(); setIsModalOpen(true); }}
@@ -1155,6 +1201,16 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      {!isViewer && (
+                        <th className="px-5 py-3 w-10">
+                          <input
+                            type="checkbox"
+                            checked={channels.length > 0 && channels.every(c => selectedIds.includes(c.id))}
+                            onChange={() => toggleSelectAll(channels)}
+                            className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                          />
+                        </th>
+                      )}
                       <th className="px-5 py-3 font-semibold">Integration</th>
                       <th className="px-5 py-3 font-semibold">Destination</th>
                       <th className="px-5 py-3 font-semibold">Notify On</th>
@@ -1189,6 +1245,16 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
 
                       return (
                         <tr key={channel.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors group">
+                          {!isViewer && (
+                            <td className="px-5 py-4 w-10">
+                              <input
+                                type="checkbox"
+                                checked={selectedIds.includes(channel.id)}
+                                onChange={() => toggleSelect(channel.id)}
+                                className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                              />
+                            </td>
+                          )}
 
                           {/* Integration: icon + name + type + status dot */}
                           <td className="px-5 py-4">
@@ -1328,6 +1394,14 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                   <div>
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
+                        {!isViewer && (
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(channel.id)}
+                            onChange={() => toggleSelect(channel.id)}
+                            className="rounded border-slate-355 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0 mr-1"
+                          />
+                        )}
                         <div className={`p-2 rounded-xl border shrink-0 ${channel.channel_type === 'slack' ? 'bg-rose-50 border-rose-100' :
                           channel.channel_type === 'teams' ? 'bg-indigo-50 border-indigo-100' :
                             channel.channel_type === 'email' ? 'bg-blue-50 border-blue-100' :

@@ -123,6 +123,20 @@ class SchedulerService:
             return
         cls._scheduler = cls._build()
         cls._scheduler.start()
+        
+        # Add background check for scheduled daily/weekly reports
+        try:
+            cls._scheduler.add_job(
+                func=cls._dispatch_scheduled_reports,
+                trigger="interval",
+                minutes=1,
+                id="scheduled_reports_check",
+                replace_existing=True,
+            )
+            logger.info("[Scheduler] Registered scheduled reports check job (1 min interval)")
+        except Exception as e:
+            logger.error("[Scheduler] Failed to register scheduled reports job: %s", e)
+
         logger.info("[Scheduler] APScheduler started — %d job(s) loaded from DB",
                     len(cls._scheduler.get_jobs()))
 
@@ -246,3 +260,30 @@ class SchedulerService:
         """Return ISO next-run-time string for a pipeline, or None."""
         info = cls.get_job(pipeline_id)
         return info["next_run_time"] if info else None
+
+    @classmethod
+    def _dispatch_scheduled_reports(cls) -> None:
+        """Query database for active scheduled reports that are due to be sent and trigger them."""
+        from app.database.session import SessionLocal
+        from app.database import models
+        from app.api.v1.endpoints.reports import send_report
+
+        db = SessionLocal()
+        try:
+            now = datetime.utcnow()
+            due_reports = db.query(models.ScheduledReport).filter(
+                models.ScheduledReport.is_active == True,
+                models.ScheduledReport.next_send_at <= now,
+            ).all()
+
+            if due_reports:
+                logger.info("[Scheduler] Found %d scheduled report(s) due for dispatch", len(due_reports))
+                for report in due_reports:
+                    try:
+                        send_report(report, db)
+                    except Exception as e:
+                        logger.error("[Scheduler] Failed to dispatch scheduled report ID %d: %s", report.id, e)
+        except Exception as e:
+            logger.exception("[Scheduler] Error in scheduled reports check background task")
+        finally:
+            db.close()

@@ -4,14 +4,14 @@ import {
   Database, Layers, Bell, Activity, GitBranch, FileCheck, Users, CalendarClock,
   Zap, Key, Shield, Terminal, HelpCircle, Keyboard, ExternalLink, Copy, Check,
   PlayCircle, Settings, AlertTriangle, CheckCircle, Info, ArrowRight, BookMarked,
-  Code2, Cpu, RefreshCw, Hash, Star, LifeBuoy, ChevronLeft
+  Code2, Cpu, RefreshCw, Hash, Star, LifeBuoy, ChevronLeft, Bot
 } from 'lucide-react';
 
 /* ─── Types ─────────────────────────────────────────────────────────────── */
 type DocSection =
   | 'overview' | 'quickstart' | 'dashboard' | 'connections' | 'pipelines'
   | 'playground' | 'alerts' | 'reports' | 'health' | 'lineage' | 'history'
-  | 'management' | 'auth' | 'api' | 'shortcuts' | 'faq' | 'troubleshooting';
+  | 'management' | 'auth' | 'api' | 'shortcuts' | 'faq' | 'troubleshooting' | 'agents';
 
 interface NavItem {
   id: DocSection;
@@ -133,6 +133,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'connections',    label: 'Data Connections',        icon: Database,         group: 'Features' },
   { id: 'pipelines',      label: 'Validation Pipelines',    icon: Layers,           group: 'Features' },
   { id: 'playground',     label: 'AI Agent Playground',     icon: MessageSquare,    group: 'Features' },
+  { id: 'agents',         label: 'AI Agent Builder',        icon: Bot,              group: 'Features' },
   { id: 'alerts',         label: 'Alerts & Webhooks',       icon: Bell,             group: 'Features' },
   { id: 'reports',        label: 'Scheduled Reports',       icon: CalendarClock,    group: 'Features' },
   { id: 'health',         label: 'System Health',           icon: Activity,         group: 'Features' },
@@ -220,6 +221,10 @@ const CONTENT: Record<DocSection, React.ReactNode> = {
           <li>At least one database you want to validate (source or target)</li>
         </ul>
       </div>
+
+      <Callout type="info">
+        <strong>Role Requirements:</strong> Setting up connections, validation pipelines, custom agents, alert channels, and scheduled reports requires a role of at least <strong>Data Engineer</strong> or <strong>Administrator</strong>. Users with the <strong>Viewer</strong> role have read-only access to dashboards, history, and lineage.
+      </Callout>
 
       <Section title="Step 1 — Launch the Platform">
         <StepCard step={1} title="Clone and start with Docker Compose">
@@ -311,10 +316,10 @@ docker-compose up -d`} />
             </thead>
             <tbody>
               {[
-                { role: 'Superadmin',   color: 'text-rose-600',   perms: 'Full system access. Manage all tenants, users, and system configuration.' },
-                { role: 'Tenant Admin', color: 'text-amber-600',  perms: 'Full access within their tenant. Invite users, manage connections, configure pipelines.' },
-                { role: 'Engineer',     color: 'text-blue-600',   perms: 'Create/edit/run pipelines, connections, and alerts. Cannot manage users.' },
-                { role: 'Viewer',       color: 'text-slate-500',  perms: 'Read-only access to dashboards, history, and reports. No edit or execution actions.' },
+                { role: 'Superadmin',   color: 'text-rose-600',   perms: 'Full system access. Manage all tenants, users, system settings, Custom AI Agents, and System Health logs.' },
+                { role: 'Tenant Admin', color: 'text-amber-600',  perms: 'Full tenant administration. Manage connections, pipelines, reports, alerts, Custom AI Agents, and System Health.' },
+                { role: 'Engineer',     color: 'text-blue-600',   perms: 'Create, update, and trigger validation runs for pipelines, connections, reports, and alerts. System Health and AI Agent Builder are hidden.' },
+                { role: 'Viewer',       color: 'text-slate-500',  perms: 'Read-only dashboard, lineage, and history views. Cannot run tests. Sensitive connections, alerts, system health, and agent builder screens are hidden.' },
               ].map(r => (
                 <tr key={r.role} className="border-b border-slate-100 last:border-0 hover:bg-slate-50">
                   <td className={`px-4 py-3 font-bold ${r.color}`}>{r.role}</td>
@@ -386,6 +391,10 @@ X-API-Key: <your-api-key>`} />
       <h2 className="text-xl font-extrabold text-slate-800 mb-2">Data Connections</h2>
       <p className="text-sm text-slate-500 mb-6">Register, test, and manage database connections. Supports 10+ database types with SSH tunnel support.</p>
 
+      <Callout type="info">
+        <strong>Access Control Note:</strong> Creating, modifying, or testing database connections is restricted to <strong>Data Engineers</strong> and <strong>Administrators</strong>. Connection settings are hidden entirely from <strong>Viewer</strong> roles to prevent exposure of sensitive infrastructure credentials.
+      </Callout>
+
       <Section title="Supported Databases">
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {['PostgreSQL','MySQL','SQLite','Oracle','Snowflake','BigQuery','Databricks','Azure Synapse','dbt Core','SQL Server','Redshift','ClickHouse'].map(db => (
@@ -438,6 +447,10 @@ X-API-Key: <your-api-key>`} />
     <div>
       <h2 className="text-xl font-extrabold text-slate-800 mb-2">Validation Pipelines</h2>
       <p className="text-sm text-slate-500 mb-6">Create, schedule, and manage data reconciliation pipelines using a guided 3-step wizard.</p>
+
+      <Callout type="info">
+        <strong>Access Control Note:</strong> Creating, editing, cloning, pausing/resuming, deleting, or manually running validation pipelines is restricted to <strong>Data Engineers</strong> and <strong>Administrators</strong>. Users with the <strong>Viewer</strong> role have read-only access and cannot execute runs or mutations.
+      </Callout>
 
       <Section title="Pipeline Wizard — Steps">
         <StepCard step={1} title="Basic Configuration">
@@ -496,6 +509,10 @@ X-API-Key: <your-api-key>`} />
       <h2 className="text-xl font-extrabold text-slate-800 mb-2">AI Agent Playground</h2>
       <p className="text-sm text-slate-500 mb-6">Generate PySpark and Python validation test scripts using natural language. Powered by CrewAI + Ollama.</p>
 
+      <Callout type="info">
+        <strong>Access Control Note:</strong> The AI Agent Playground (AI Studio) is only accessible to <strong>Data Engineers</strong> and <strong>Administrators</strong>. It is hidden from <strong>Viewer</strong> roles.
+      </Callout>
+
       <Section title="3-Column Workspace Layout">
         <FeatureRow icon={Database} title="Left Panel — Pipeline Setup" color="text-emerald-500"
           desc="Select source and target connections, choose tables, map columns, set primary keys, and pick comparison rules." />
@@ -548,11 +565,47 @@ print("✓ Validation passed: all order IDs reconciled")`} />
     </div>
   ),
 
+  /* ── AI Agent Builder ─────────────────────────────────────────────────── */
+  agents: (
+    <div>
+      <h2 className="text-xl font-extrabold text-slate-800 mb-2">AI Agent Builder</h2>
+      <p className="text-sm text-slate-500 mb-6">Create, edit, and configure custom AI agent personas to automate complex data quality operations and data troubleshooting.</p>
+
+      <Callout type="warn">
+        <strong>Access Control Note:</strong> The <strong>AI Agent Builder</strong> page is strictly restricted to <strong>Administrators</strong> (Superadmin and Tenant Admin roles). It is hidden from <strong>Data Engineers</strong> and <strong>Viewers</strong>.
+      </Callout>
+
+      <Section title="Agent Configuration Options">
+        <FeatureRow icon={Bot} title="Role-Based Persona Definition" color="text-indigo-500"
+          desc="Define custom roles, goals, and backstories for your AI agents. This context shapes how they reason about schema mismatches, pipeline failures, and custom test script generation." />
+        <FeatureRow icon={Cpu} title="LLM Provider & Model Configuration" color="text-violet-500"
+          desc="Select the AI brain for each agent. Choose from Gemini (default: gemini-1.5-flash), OpenAI (default: gpt-4o), or local Ollama instances (default: mistral)." />
+        <FeatureRow icon={Activity} title="Status Toggle" color="text-emerald-500"
+          desc="Activate or deactivate agent personas on demand. Only active agents will be available in the AI Studio or execution workflows." />
+      </Section>
+
+      <Section title="How to Create a Custom Agent">
+        <StepCard step={1} title="Navigate to AI Agent Builder">Click the **AI Agent Builder** tab in the sidebar (under System).</StepCard>
+        <StepCard step={2} title="Open the Builder Dialog">Click **+ New Custom Agent** to open the creation modal. The creation modal will overlay the page with a blurred background overlay.</StepCard>
+        <StepCard step={3} title="Fill in Persona Details">Specify the agent's name, role, goal, and backstory. Choose the LLM provider and model name.</StepCard>
+        <StepCard step={4} title="Save the Agent Persona">Click **Save Agent** to persist. You can edit or delete existing custom agents from the main grid view.</StepCard>
+      </Section>
+    </div>
+  ),
+
   /* ── Alerts ───────────────────────────────────────────────────────────── */
   alerts: (
     <div>
       <h2 className="text-xl font-extrabold text-slate-800 mb-2">Alerts &amp; Webhooks</h2>
       <p className="text-sm text-slate-500 mb-6">Configure multi-channel notifications for pipeline failures, anomalies, and SLA breaches.</p>
+
+      <Callout type="info">
+        <strong>Access Control Note:</strong> Configuring notification channels, alerts, webhooks, and digest settings is restricted to <strong>Data Engineers</strong> and <strong>Administrators</strong>. This page is completely hidden from <strong>Viewer</strong> roles.
+      </Callout>
+
+      <Callout type="tip">
+        <strong>Professional Layout:</strong> All system alerts and notifications use a standardized, business-friendly, professional slate-indigo layout without decorative emojis.
+      </Callout>
 
       <Section title="Notification Channels">
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -602,6 +655,14 @@ print("✓ Validation passed: all order IDs reconciled")`} />
       <h2 className="text-xl font-extrabold text-slate-800 mb-2">Scheduled Reports</h2>
       <p className="text-sm text-slate-500 mb-6">Schedule automated email reports summarizing pipeline health, quality scores, and validation trends.</p>
 
+      <Callout type="info">
+        <strong>Access Control Note:</strong> Creating, editing, or deleting scheduled reports is restricted to <strong>Data Engineers</strong> and <strong>Administrators</strong>. Users with the <strong>Viewer</strong> role have read-only access to view scheduled reports and cannot execute or modify them.
+      </Callout>
+
+      <Callout type="tip">
+        <strong>Business-Friendly Format:</strong> Reports are sent as professional, high-contrast, slate-indigo emails with standardized headers and no decorative emojis, making them ideal for business executive distribution.
+      </Callout>
+
       <Section title="Creating a Scheduled Report">
         <StepCard step={1} title="Open Scheduled Reports">Navigate to the Scheduled Reports section in the sidebar.</StepCard>
         <StepCard step={2} title="Click + New Report">Opens the report configuration form.</StepCard>
@@ -630,6 +691,10 @@ print("✓ Validation passed: all order IDs reconciled")`} />
     <div>
       <h2 className="text-xl font-extrabold text-slate-800 mb-2">System Health</h2>
       <p className="text-sm text-slate-500 mb-6">Monitor infrastructure health, LLM provider status, service latency, and real-time system metrics.</p>
+
+      <Callout type="warn">
+        <strong>Access Control Note:</strong> The System Health page is restricted to <strong>Administrators</strong> (Superadmin and Tenant Admin roles) only. It is hidden from <strong>Data Engineers</strong> and <strong>Viewers</strong>.
+      </Callout>
 
       <Section title="Health Panels">
         <FeatureRow icon={Activity} title="Service Status Cards" color="text-emerald-500"
@@ -710,6 +775,10 @@ print("✓ Validation passed: all order IDs reconciled")`} />
       <h2 className="text-xl font-extrabold text-slate-800 mb-2">Validation History</h2>
       <p className="text-sm text-slate-500 mb-6">Full audit log of every pipeline execution, assertion result, and AI diagnostic generated by Aegis.</p>
 
+      <Callout type="info">
+        <strong>Access Control Note:</strong> Users with the <strong>Viewer</strong> role have read-only access to Validation History. They can view run logs and discrepancy details, but cannot trigger manual runs or request new AI diagnostics.
+      </Callout>
+
       <Section title="History Table">
         <FeatureRow icon={FileCheck} title="Execution Records" color="text-blue-500"
           desc="Each row shows: pipeline name, run timestamp, duration, assertion pass/fail counts, mismatch percentage." />
@@ -739,6 +808,10 @@ print("✓ Validation passed: all order IDs reconciled")`} />
     <div>
       <h2 className="text-xl font-extrabold text-slate-800 mb-2">User Management</h2>
       <p className="text-sm text-slate-500 mb-6">Provision and manage team members within your tenant. Accessible to Superadmin and Tenant Admin roles only.</p>
+
+      <Callout type="warn">
+        <strong>Access Control Note:</strong> User Management is strictly restricted to <strong>Administrators</strong> (Superadmin and Tenant Admin). It is hidden from <strong>Data Engineers</strong> and <strong>Viewers</strong>.
+      </Callout>
 
       <Section title="User Actions">
         <FeatureRow icon={Users} title="Invite User" color="text-blue-500"

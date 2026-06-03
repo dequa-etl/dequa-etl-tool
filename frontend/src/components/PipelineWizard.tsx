@@ -121,6 +121,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pipelinesPerPage, setPipelinesPerPage] = useState(10);
+  const [sortField, setSortField] = useState<string>('name');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
   const [pipeViewMode, setPipeViewMode] = useState<'card' | 'table'>('table');
   const [bulkRunning, setBulkRunning] = useState(false);
   const [pipelineTags, setPipelineTags] = useState<Record<number, string[]>>(() => {
@@ -134,6 +145,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   const [loadingAuditLogs, setLoadingAuditLogs] = useState(false);
   const [validationRules, setValidationRules] = useState<any[]>([]);
   const [geImportResult, setGeImportResult] = useState<{ count: number; rules: any[] } | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [profilingColumn, setProfilingColumn] = useState<string | null>(null);
   const [columnProfile, setColumnProfile] = useState<any | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
@@ -980,6 +993,22 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     setMode('edit'); setStep(1); setError('');
   };
 
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = (pagedPipes: Pipeline[]) => {
+    const pagedIds = pagedPipes.map(p => p.id);
+    const allSelectedOnPage = pagedIds.every(id => selectedIds.includes(id));
+    if (allSelectedOnPage) {
+      setSelectedIds(prev => prev.filter(id => !pagedIds.includes(id)));
+    } else {
+      setSelectedIds(prev => Array.from(new Set([...prev, ...pagedIds])));
+    }
+  };
+
   const handleDeleteClick = (pipelineId: number, name: string) => {
     if (isViewer) return;
     setConfirmDialog({
@@ -997,11 +1026,43 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
           const updated = { ...pipelineTags };
           delete updated[pipelineId];
           saveTags(updated);
+          setSelectedIds(prev => prev.filter(id => id !== pipelineId));
           loadData();
         } catch (e: any) {
           setError(e.message || 'Failed to delete pipeline.');
         } finally {
           setLoading(false);
+        }
+      }
+    });
+  };
+
+  const handleBulkDeletePipelines = () => {
+    if (isViewer) return;
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Bulk Delete Pipelines',
+      message: `Are you sure you want to permanently delete the ${selectedIds.length} selected pipelines? All associated jobs, results, and AI insights will be lost. This cannot be undone.`,
+      confirmText: 'Yes, Delete All',
+      cancelText: 'Cancel',
+      variant: 'danger',
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setBulkDeleting(true);
+        setError('');
+        try {
+          await Promise.all(selectedIds.map(id => apiService.deletePipeline(id)));
+          const updated = { ...pipelineTags };
+          selectedIds.forEach(id => {
+            delete updated[id];
+          });
+          saveTags(updated);
+          setSelectedIds([]);
+          loadData();
+        } catch (e: any) {
+          setError(e.message || 'Failed to delete selected pipelines.');
+        } finally {
+          setBulkDeleting(false);
         }
       }
     });
@@ -1214,6 +1275,25 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     (p.description && p.description.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
+  const sortedPipelines = [...filteredPipelines].sort((a, b) => {
+    let valA = a[sortField];
+    let valB = b[sortField];
+
+    if (sortField === 'status') {
+      const lastJobA = jobs.filter(j => j.pipeline_id === a.id)[0];
+      const lastJobB = jobs.filter(j => j.pipeline_id === b.id)[0];
+      valA = lastJobA?.status || 'never_run';
+      valB = lastJobB?.status || 'never_run';
+    }
+
+    if (typeof valA === 'string') valA = valA.toLowerCase();
+    if (typeof valB === 'string') valB = valB.toLowerCase();
+
+    if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
+    if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
+
   // ── Input class helpers ──
   const inputCls = "w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-colors";
   const selectCls = "w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-colors";
@@ -1414,6 +1494,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
 
                 {!isViewer && (
                   <>
+                    {selectedIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleBulkDeletePipelines}
+                        disabled={bulkDeleting}
+                        className="flex items-center gap-2 bg-red-50 hover:bg-red-100 text-red-750 border border-red-200 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-40 shadow-sm"
+                      >
+                        {bulkDeleting ? <Loader2 size={14} className="animate-spin text-red-500" /> : <Trash2 size={14} />}
+                        Delete Selected ({selectedIds.length})
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={handleBulkRun}
@@ -1482,7 +1573,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
 
           {(() => {
             const totalPages = Math.ceil(filteredPipelines.length / pipelinesPerPage);
-            const paginatedPipelines = filteredPipelines.slice(
+            const paginatedPipelines = sortedPipelines.slice(
               (currentPage - 1) * pipelinesPerPage,
               currentPage * pipelinesPerPage
             );
@@ -1498,7 +1589,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                         <div key={pipe.id} className={`${cardCls} p-5 flex flex-col justify-between min-h-[240px]`}>
                           <div>
                             <div className="flex items-start justify-between gap-2 mb-2">
-                              <h4 className="text-sm font-semibold text-slate-800 truncate" title={pipe.name}>{pipe.name}</h4>
+                              <div className="flex items-center gap-2 min-w-0">
+                                {!isViewer && (
+                                  <input
+                                    type="checkbox"
+                                    checked={selectedIds.includes(pipe.id)}
+                                    onChange={() => toggleSelect(pipe.id)}
+                                    className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0"
+                                  />
+                                )}
+                                <h4 className="text-sm font-semibold text-slate-800 truncate" title={pipe.name}>{pipe.name}</h4>
+                              </div>
                               <div className="flex items-center gap-1 shrink-0">
                                 {(() => {
                                   const hasAnomalies = lastJob && Array.isArray(lastJob.results) && lastJob.results.some((r: any) => r.is_anomaly);
@@ -1668,37 +1769,67 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className="border-b border-slate-100 text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
+                            {!isViewer && (
+                              <th className="px-4 py-3 w-10">
+                                <input
+                                  type="checkbox"
+                                  checked={paginatedPipelines.length > 0 && paginatedPipelines.every(p => selectedIds.includes(p.id))}
+                                  onChange={() => toggleSelectAll(paginatedPipelines)}
+                                  className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                                />
+                              </th>
+                            )}
                             <th className="px-4 py-3">
-                              <div className="flex items-center gap-1.5 cursor-pointer">
+                              <button
+                                type="button"
+                                onClick={() => handleSort('name')}
+                                className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                              >
                                 <span>Pipeline</span>
-                                <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
-                              </div>
+                                <ArrowUpDown size={11} className={sortField === 'name' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                              </button>
                             </th>
                             <th className="px-4 py-3">
-                              <div className="flex items-center gap-1.5 cursor-pointer">
+                              <button
+                                type="button"
+                                onClick={() => handleSort('source_table')}
+                                className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                              >
                                 <span>Source Table</span>
-                                <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
-                              </div>
+                                <ArrowUpDown size={11} className={sortField === 'source_table' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                              </button>
                             </th>
                             <th className="px-4 py-3">
-                              <div className="flex items-center gap-1.5 cursor-pointer">
+                              <button
+                                type="button"
+                                onClick={() => handleSort('target_table')}
+                                className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                              >
                                 <span>Destination Table</span>
-                                <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
-                              </div>
+                                <ArrowUpDown size={11} className={sortField === 'target_table' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                              </button>
                             </th>
                             <th className="px-4 py-3">
-                              <div className="flex items-center gap-1.5 cursor-pointer">
+                              <button
+                                type="button"
+                                onClick={() => handleSort('status')}
+                                className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                              >
                                 <span>Status</span>
-                                <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
-                              </div>
+                                <ArrowUpDown size={11} className={sortField === 'status' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                              </button>
                             </th>
                             <th className="px-4 py-3 w-[200px]">
-                              <div className="flex items-center gap-1.5 cursor-pointer">
+                              <button
+                                type="button"
+                                onClick={() => handleSort('schedule_interval')}
+                                className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                              >
                                 <span>Schedule</span>
-                                <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
-                              </div>
+                                <ArrowUpDown size={11} className={sortField === 'schedule_interval' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                              </button>
                             </th>
-                            <th className="px-4 py-3 text-right">Actions</th>
+                            <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1709,6 +1840,16 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
 
                             return (
                               <tr key={pipe.id} className="border-b border-slate-100 hover:bg-slate-50/50 transition-colors">
+                                {!isViewer && (
+                                  <td className="px-4 py-3.5">
+                                    <input
+                                      type="checkbox"
+                                      checked={selectedIds.includes(pipe.id)}
+                                      onChange={() => toggleSelect(pipe.id)}
+                                      className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                                    />
+                                  </td>
+                                )}
                                 {/* Pipeline Name / Desc */}
                                 <td className="px-4 py-3.5">
                                   <div className="font-semibold text-slate-800 text-sm leading-snug">{pipe.name}</div>

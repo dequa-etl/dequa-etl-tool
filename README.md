@@ -40,6 +40,12 @@ Aegis ETL is a production-ready, enterprise-grade AI-powered ETL testing and dat
 * **Admins & Engineers:** Full create, read, update, execute, and delete privileges.
 * **Viewers (`viewer@aegis.com`):** Locked to read-only views. Creation controls, Pencil/Trash edit icons, WebSocket execution triggers, and custom builders are deactivated, showing view-only badge banners.
 
+### 🗑️ 7. Multi-Select & Bulk Deletion Engine
+* **Unified Selection Controls:** Checkboxes and page-level select-all toggles are integrated across all registries (Data Connections, Validation Pipelines, Scheduled Reports, Alerts/Webhooks, Custom AI Agents, and User Management).
+* **Confirm Overlays:** When bulk deleting, the platform displays centered glassmorphic modal overlays showing the exact count of items queued for deletion.
+* **Admin Safety Filters:** Prevents administrators from selecting or deleting their own accounts in the User Management registry to prevent accidental system lockouts.
+* **Concurrent Execution:** Deletion pipelines are processed concurrently using asynchronous backend promises (`Promise.all`), ensuring fast cleanups.
+
 ---
 
 ## 🏗 Architecture & Stack

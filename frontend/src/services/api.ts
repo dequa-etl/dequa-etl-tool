@@ -48,13 +48,20 @@ let mockConnections = [
   { id: 9, name: "dbt Core local models", db_type: "dbt", connection_details: { database: "dbt_project.db" }, tenant_id: 1 }
 ];
 
+const getRelativeISOString = (daysAgo: number, hourOffset = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  d.setHours(d.getHours() - hourOffset);
+  return d.toISOString();
+};
+
 let mockJobs = [
   {
     id: 101,
     pipeline_id: 1,
     status: "failed",
-    started_at: "2026-05-22T17:39:10Z",
-    completed_at: "2026-05-22T17:39:14Z",
+    started_at: getRelativeISOString(2, 3),
+    completed_at: getRelativeISOString(2, 2.9),
     tenant_id: 1,
     ai_root_cause_analysis: `### 🔍 AI Root Cause Diagnosis
 Based on an automated review of the ETL execution logs and data discrepancies, the AI Agent has isolated the root cause.
@@ -84,8 +91,8 @@ Detailed row-level analysis detected specific data mismatches on compared column
     id: 102,
     pipeline_id: 2,
     status: "passed",
-    started_at: "2026-05-22T16:15:00Z",
-    completed_at: "2026-05-22T16:15:15Z",
+    started_at: getRelativeISOString(4, 5),
+    completed_at: getRelativeISOString(4, 4.9),
     tenant_id: 1,
     ai_root_cause_analysis: null,
     results: [
@@ -1553,7 +1560,7 @@ export const apiService = {
     return res.json();
   },
 
-  chat: async (query: string, context: any, provider = 'ollama') => {
+  chat: async (query: string, context: any, provider = 'ollama', customAgentId?: number) => {
     if (isSimulated) {
       await new Promise(resolve => setTimeout(resolve, 800));
       return getSimulatedChatResponse(query, context, provider);
@@ -1562,7 +1569,7 @@ export const apiService = {
       const res = await fetch(`${BASE_API_URL}/ai/chat`, {
         method: "POST",
         headers: getAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ query, context, provider })
+        body: JSON.stringify({ query, context, provider, custom_agent_id: customAgentId })
       });
       if (!res.ok) {
         throw new Error(`Chat HTTP error: ${res.status}`);
@@ -1572,8 +1579,164 @@ export const apiService = {
       console.warn("FastAPI chat endpoint error, falling back to client simulated chat response", e);
       return getSimulatedChatResponse(query, context, provider);
     }
+  },
+
+  validateData: async (payload: {
+    source_connection_id: number;
+    source_table: string;
+    target_connection_id: number;
+    target_table: string;
+    key_columns: string[];
+    compare_columns: any[];
+    provider?: string;
+    custom_agent_id?: number;
+  }) => {
+    if (isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      return getSimulatedValidationResponse(payload);
+    }
+    try {
+      const res = await fetch(`${BASE_API_URL}/ai/validate-data`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        throw new Error(`Data validation HTTP error: ${res.status}`);
+      }
+      return res.json();
+    } catch (e) {
+      console.warn("FastAPI validate-data endpoint error, falling back to simulated response", e);
+      return getSimulatedValidationResponse(payload);
+    }
+  },
+
+  // ── Custom Agents ─────────────────────────────────────────────────────────
+  getCustomAgents: async () => {
+    if (isSimulated) return mockCustomAgents;
+    const res = await fetch(`${BASE_API_URL}/custom-agents/`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch custom agents');
+    return res.json();
+  },
+
+  createCustomAgent: async (agent: any) => {
+    if (isSimulated) {
+      const newAgent = { ...agent, id: mockCustomAgents.length + 1, created_at: new Date().toISOString() };
+      mockCustomAgents.push(newAgent);
+      return newAgent;
+    }
+    const res = await fetch(`${BASE_API_URL}/custom-agents/`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(agent)
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to create custom agent'); }
+    return res.json();
+  },
+
+  updateCustomAgent: async (id: number, agent: any) => {
+    if (isSimulated) {
+      const idx = mockCustomAgents.findIndex(a => a.id === id);
+      if (idx !== -1) {
+        mockCustomAgents[idx] = { ...mockCustomAgents[idx], ...agent };
+        return mockCustomAgents[idx];
+      }
+      throw new Error('Custom agent not found');
+    }
+    const res = await fetch(`${BASE_API_URL}/custom-agents/${id}`, {
+      method: 'PUT',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(agent)
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to update custom agent'); }
+    return res.json();
+  },
+
+  deleteCustomAgent: async (id: number) => {
+    if (isSimulated) {
+      mockCustomAgents = mockCustomAgents.filter(a => a.id !== id);
+      return;
+    }
+    const res = await fetch(`${BASE_API_URL}/custom-agents/${id}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to delete custom agent'); }
   }
 };
+
+let mockCustomAgents = [
+  {
+    id: 1,
+    name: "Customer Data Auditor",
+    role: "Senior CRM Schema Auditor",
+    goal: "Verify CRM contacts and profiles for consistency across systems.",
+    backstory: "You are an audit agent built to verify name spelling, telephone format drift, and invalid email addresses in CRM sync runs.",
+    llm_provider: "gemini",
+    model_name: "gemini-1.5-flash",
+    is_active: true,
+    tenant_id: 1,
+    created_at: new Date().toISOString()
+  },
+  {
+    id: 2,
+    name: "Financial Transaction Reconciliation Agent",
+    role: "Financial Auditor",
+    goal: "Verify currency values and ensure precision decimals align between databases.",
+    backstory: "You are a financial validation expert. You specialize in checking currency codes, rounding errors, and micro-transaction drift.",
+    llm_provider: "ollama",
+    model_name: "mistral",
+    is_active: true,
+    tenant_id: 1,
+    created_at: new Date().toISOString()
+  }
+];
+
+function getSimulatedValidationResponse(payload: any) {
+  const sourceTable = payload.source_table || "BRONZE_SALES";
+  const targetTable = payload.target_table || "GOLD_SALES_AGG";
+  const key_cols = payload.key_columns || ["id"];
+  const compare_cols = payload.compare_columns || ["amount", "date"];
+  const provider = payload.provider || "ollama";
+
+  const lines = [
+    "### AI Data Validation Report (Simulated Client Fallback)",
+    "This report was generated by the client-side fallback engine in Simulated Mode.",
+    "",
+    "#### Summary Metrics",
+    `- **Source Sample Records:** 4`,
+    `- **Target Sample Records:** 3`,
+    `- **Join Keys:** \`${JSON.stringify(key_cols)}\``,
+    `- **Compare Columns:** \`${JSON.stringify(compare_cols)}\``,
+    "",
+    "### Sample Data Reconciliation Table",
+    "",
+    "| Match Key | Attribute | Source Value | Target Value | Validation Status |",
+    "|---|---|---|---|---|",
+    "| `1` | Row Existence | Present | Present | ✅ Match |",
+    "| `2` | Row Existence | Present | Present | ✅ Match |",
+    "| `3` | `amount` | `300.0` | `250.0` | ❌ Value Mismatch |",
+    "| `4` | Row Existence | Present | (Missing) | ❌ Orphan in Source |",
+    "",
+    "#### Findings & Recommendations",
+    "- ⚠️ Found **1** source record (\`id=4\`) missing from target. Inspect downstream load filters.",
+    "- ⚠️ Found **1** column value mismatch on \`id=3\` (Source amount: \`300.0\` vs Target total_amount: \`250.0\`). Review ETL data transformation formulas."
+  ];
+
+  return {
+    status: "success",
+    text: lines.join("\n"),
+    token_usage: {
+      prompt_tokens: 280,
+      completion_tokens: 310,
+      total_tokens: 590,
+      estimated_cost: provider === 'openai' ? 0.006 : provider === 'gemini' ? 0.00012 : 0.0,
+      provider: provider,
+      model: provider === 'openai' ? 'gpt-4o' : provider === 'gemini' ? 'gemini-1.5-flash' : 'mistral',
+    }
+  };
+}
+
 
 function getSimulatedChatResponse(query: string, context: any, provider: string) {
   const q = query.toLowerCase();

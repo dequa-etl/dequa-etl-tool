@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Database, Plus, Trash2, ShieldAlert, Key, Loader2, Search, X, Check, Activity, Edit3, Copy, Clock, Terminal, Play, LayoutGrid, List, ChevronLeft, ChevronRight, ChevronDown, Upload, FileText } from 'lucide-react';
+import { Database, Plus, Trash2, ShieldAlert, Key, Loader2, Search, X, Check, Activity, Edit3, Copy, Clock, Terminal, Play, LayoutGrid, List, ChevronLeft, ChevronRight, ChevronDown, Upload, FileText, Maximize2, Minimize2, Eye, ArrowUpDown } from 'lucide-react';
 import { apiService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 
@@ -156,6 +156,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   const [loading, setLoading] = useState(false);
   const [testingId, setTestingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -179,6 +181,18 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   const [currentPage, setCurrentPage] = useState(1);
   const [viewMode, setViewMode] = useState<'card' | 'table'>('table');
   const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [sortField, setSortField] = useState<string>('name');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
   const [modalOpen, setModalOpen] = useState(false);
   const [isEditingId, setIsEditingId] = useState<number | null>(null);
 
@@ -223,6 +237,11 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   const [connectionTables, setConnectionTables] = useState<string[]>([]);
   const [connectionFiles, setConnectionFiles] = useState<string[]>([]);
   const [tablesLoading, setTablesLoading] = useState(false);
+
+  // Expanded panel and cell details for Query Runner
+  const [isPanelExpanded, setIsPanelExpanded] = useState(false);
+  const [selectedCell, setSelectedCell] = useState<{ columnName: string; value: any } | null>(null);
+  const [cellCopied, setCellCopied] = useState(false);
 
   const handleOpenQueryRunner = async (conn: Connection) => {
     setQueryConnection(conn);
@@ -439,6 +458,22 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     }
   };
 
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = (pagedConns: Connection[]) => {
+    const pagedIds = pagedConns.map(c => c.id);
+    const allSelectedOnPage = pagedIds.every(id => selectedIds.includes(id));
+    if (allSelectedOnPage) {
+      setSelectedIds(prev => prev.filter(id => !pagedIds.includes(id)));
+    } else {
+      setSelectedIds(prev => Array.from(new Set([...prev, ...pagedIds])));
+    }
+  };
+
   const handleDeleteConnection = (connectionId: number) => {
     const connName = connections.find(c => c.id === connectionId)?.name || '';
     setConfirmDialog({
@@ -455,11 +490,38 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
           await apiService.deleteConnection(connectionId);
           setSuccess("Connection successfully deleted!");
           setTimeout(() => setSuccess(''), 3000);
+          setSelectedIds(prev => prev.filter(id => id !== connectionId));
           loadConnections();
         } catch (err: any) {
           setError(err.message || "Failed to delete database connection.");
         } finally {
           setDeletingId(null);
+        }
+      }
+    });
+  };
+
+  const handleBulkDeleteConnections = () => {
+    setConfirmDialog({
+      isOpen: true,
+      title: "Bulk Delete Connections",
+      message: `Are you sure you want to permanently delete the ${selectedIds.length} selected database connections? This cannot be undone.`,
+      confirmText: "Yes, Delete All",
+      onConfirm: async () => {
+        setConfirmDialog(p => ({ ...p, isOpen: false }));
+        setBulkDeleting(true);
+        setError('');
+        setSuccess('');
+        try {
+          await Promise.all(selectedIds.map(id => apiService.deleteConnection(id)));
+          setSuccess(`Successfully deleted ${selectedIds.length} connections!`);
+          setTimeout(() => setSuccess(''), 3000);
+          setSelectedIds([]);
+          loadConnections();
+        } catch (err: any) {
+          setError(err.message || "Failed to delete selected connections.");
+        } finally {
+          setBulkDeleting(false);
         }
       }
     });
@@ -773,6 +835,26 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     (c.connection_details?.host && c.connection_details.host.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
+  const sortedConnections = [...filteredConnections].sort((a, b) => {
+    let valA = a[sortField] || '';
+    let valB = b[sortField] || '';
+
+    if (sortField === 'host') {
+      valA = a.connection_details?.host || '';
+      valB = b.connection_details?.host || '';
+    } else if (sortField === 'username') {
+      valA = a.connection_details?.username || '';
+      valB = b.connection_details?.username || '';
+    }
+
+    if (typeof valA === 'string') valA = valA.toLowerCase();
+    if (typeof valB === 'string') valB = valB.toLowerCase();
+
+    if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
+    if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
+
   // Shared input class
   const inputCls = "w-full px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 transition-colors";
   const labelCls = "block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5";
@@ -861,6 +943,16 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
 
             {canModify && (
               <>
+                {selectedIds.length > 0 && (
+                  <button
+                    onClick={handleBulkDeleteConnections}
+                    disabled={bulkDeleting}
+                    className="bg-red-650 hover:bg-red-750 text-white rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 disabled:opacity-50"
+                  >
+                    {bulkDeleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                    Delete Selected ({selectedIds.length})
+                  </button>
+                )}
                 <label className="btn-secondary flex items-center gap-2 cursor-pointer py-2">
                   <svg className="w-3.5 h-3.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
@@ -908,7 +1000,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
       ) : (
         (() => {
           const totalPages = Math.ceil(filteredConnections.length / itemsPerPage);
-          const paginatedConnections = filteredConnections.slice(
+          const paginatedConnections = sortedConnections.slice(
             (currentPage - 1) * itemsPerPage,
             currentPage * itemsPerPage
           );
@@ -929,6 +1021,14 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                         {/* Card Header */}
                         <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
+                            {canModify && (
+                              <input
+                                type="checkbox"
+                                checked={selectedIds.includes(conn.id)}
+                                onChange={() => toggleSelect(conn.id)}
+                                className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0 mr-1"
+                              />
+                            )}
                             <div className="h-9 w-9 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
                               {renderDbBrandIcon(conn.db_type)}
                             </div>
@@ -1139,12 +1239,58 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
-                          <th className="px-4 py-3">Connection</th>
-                          <th className="px-4 py-3">Type</th>
-                          <th className="px-4 py-3">Host / Database</th>
-                          <th className="px-4 py-3">User</th>
-                          <th className="px-4 py-3">Last Test</th>
-                          <th className="px-4 py-3 text-right">Actions</th>
+                          {canModify && (
+                            <th className="px-4 py-3 w-10">
+                              <input
+                                type="checkbox"
+                                checked={paginatedConnections.length > 0 && paginatedConnections.every(conn => selectedIds.includes(conn.id))}
+                                onChange={() => toggleSelectAll(paginatedConnections)}
+                                className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                              />
+                            </th>
+                          )}
+                          <th className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => handleSort('name')}
+                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                            >
+                              <span>Connection</span>
+                              <ArrowUpDown size={11} className={sortField === 'name' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                            </button>
+                          </th>
+                          <th className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => handleSort('db_type')}
+                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                            >
+                              <span>Type</span>
+                              <ArrowUpDown size={11} className={sortField === 'db_type' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                            </button>
+                          </th>
+                          <th className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => handleSort('host')}
+                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                            >
+                              <span>Host / Database</span>
+                              <ArrowUpDown size={11} className={sortField === 'host' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                            </button>
+                          </th>
+                          <th className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => handleSort('username')}
+                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                            >
+                              <span>User</span>
+                              <ArrowUpDown size={11} className={sortField === 'username' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                            </button>
+                          </th>
+                          <th className="px-4 py-3 text-slate-400 font-bold uppercase tracking-wider text-[10px]">Last Test</th>
+                          <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1154,6 +1300,16 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                           const lastTested = lastTestedMap[conn.id];
                           return (
                             <tr key={conn.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100/60 dark:border-slate-800/60 transition-colors">
+                              {canModify && (
+                                <td className="px-4 py-3.5">
+                                  <input
+                                    type="checkbox"
+                                    checked={selectedIds.includes(conn.id)}
+                                    onChange={() => toggleSelect(conn.id)}
+                                    className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                                  />
+                                </td>
+                              )}
                               <td className="px-4 py-3.5">
                                 <div className="flex items-center gap-3">
                                   <div className="h-8 w-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
@@ -1823,7 +1979,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
       {/* 5. SQL Query Runner Side Panel */}
       {queryRunnerOpen && queryConnection && createPortal(
         <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-end animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 w-full max-w-2xl h-full border-l border-slate-200 dark:border-slate-800 shadow-xl flex flex-col">
+          <div className={`bg-white dark:bg-slate-900 w-full ${isPanelExpanded ? 'max-w-5xl' : 'max-w-2xl'} h-full border-l border-slate-200 dark:border-slate-800 shadow-xl flex flex-col transition-all duration-300`}>
             {/* Panel Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
               <div className="flex items-center gap-3">
@@ -1840,13 +1996,26 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                   <p className="text-xs text-slate-500 mt-0.5">{queryConnection.name}</p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setQueryRunnerOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
-              >
-                <X size={16} />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setIsPanelExpanded(!isPanelExpanded)}
+                  title={isPanelExpanded ? "Minimize panel" : "Maximize panel"}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  {isPanelExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQueryRunnerOpen(false);
+                    setIsPanelExpanded(false);
+                  }}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <X size={16} />
+                </button>
+              </div>
             </div>
 
             {/* Panel Body */}
@@ -2065,13 +2234,37 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                         <tbody>
                           {queryResult.rows.map((row, index) => (
                             <tr key={index} className="hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-100 dark:border-slate-800 transition-colors">
-                              {queryResult.columns.map(col => (
-                                <td key={col} className="px-3 py-2.5 text-slate-700 dark:text-slate-300 font-mono border-r border-slate-100 dark:border-slate-850 last:border-0 whitespace-nowrap max-w-[260px] overflow-hidden text-ellipsis" title={String(row[col] ?? '')}>
-                                  {row[col] === null || row[col] === undefined
-                                    ? <span className="text-slate-400 italic">NULL</span>
-                                    : String(row[col])}
-                                </td>
-                              ))}
+                              {queryResult.columns.map(col => {
+                                const valStr = row[col] === null || row[col] === undefined ? '' : String(row[col]);
+                                const isLong = valStr.length > 25;
+                                return (
+                                  <td
+                                    key={col}
+                                    onClick={() => {
+                                      if (row[col] !== null && row[col] !== undefined) {
+                                        setSelectedCell({ columnName: col, value: row[col] });
+                                      }
+                                    }}
+                                    className={`px-3 py-2.5 text-slate-700 dark:text-slate-300 font-mono border-r border-slate-100 dark:border-slate-850 last:border-0 whitespace-nowrap max-w-[260px] overflow-hidden text-ellipsis ${
+                                      row[col] !== null && row[col] !== undefined
+                                        ? 'cursor-pointer hover:bg-slate-100/70 dark:hover:bg-slate-800/70 hover:text-blue-600 dark:hover:text-blue-400 transition-colors group relative'
+                                        : ''
+                                    }`}
+                                    title={row[col] !== null && row[col] !== undefined ? "Click to view full content" : undefined}
+                                  >
+                                    <div className="flex items-center justify-between gap-1 w-full overflow-hidden">
+                                      <span className="truncate flex-1">
+                                        {row[col] === null || row[col] === undefined
+                                          ? <span className="text-slate-400 italic">NULL</span>
+                                          : valStr}
+                                      </span>
+                                      {isLong && (
+                                        <Eye size={12} className="text-slate-400 dark:text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-1" />
+                                      )}
+                                    </div>
+                                  </td>
+                                );
+                              })}
                             </tr>
                           ))}
                         </tbody>
@@ -2085,6 +2278,111 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
         </div>,
         document.body
       )}
+
+      {/* 6. SQL Query Cell Details Modal */}
+      {selectedCell && createPortal(
+        <div className="fixed inset-0 bg-slate-950/65 backdrop-blur-sm z-[60] flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 w-full max-w-2xl flex flex-col max-h-[85vh] overflow-hidden">
+            {/* Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20 shrink-0">
+              <div className="flex items-center gap-2">
+                <div className="h-7 w-7 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/50 flex items-center justify-center text-blue-600">
+                  <Terminal size={14} />
+                </div>
+                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100 font-mono">
+                  Field: {selectedCell.columnName}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCell(null);
+                  setCellCopied(false);
+                }}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-650 dark:hover:text-slate-355 transition-colors"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-6 flex-1 overflow-y-auto min-h-0 space-y-4">
+              <div className="relative rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 p-4 max-h-[55vh] overflow-auto">
+                <pre className="text-xs font-mono text-emerald-400 whitespace-pre-wrap break-all leading-relaxed select-text">
+                  {(() => {
+                    const val = selectedCell.value;
+                    if (typeof val === 'object' && val !== null) {
+                      return JSON.stringify(val, null, 2);
+                    }
+                    if (typeof val === 'string') {
+                      const trimmed = val.trim();
+                      if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+                        try {
+                          return JSON.stringify(JSON.parse(trimmed), null, 2);
+                        } catch (e) {
+                          return val;
+                        }
+                      }
+                    }
+                    return String(val);
+                  })()}
+                </pre>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-between px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 shrink-0">
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                Size: {String(selectedCell.value).length} characters
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    let textToCopy = '';
+                    const val = selectedCell.value;
+                    if (typeof val === 'object' && val !== null) {
+                      textToCopy = JSON.stringify(val, null, 2);
+                    } else if (typeof val === 'string') {
+                      const trimmed = val.trim();
+                      if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+                        try {
+                          textToCopy = JSON.stringify(JSON.parse(trimmed), null, 2);
+                        } catch (e) {
+                          textToCopy = val;
+                        }
+                      } else {
+                        textToCopy = val;
+                      }
+                    } else {
+                      textToCopy = String(val);
+                    }
+                    navigator.clipboard.writeText(textToCopy);
+                    setCellCopied(true);
+                    setTimeout(() => setCellCopied(false), 2000);
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
+                >
+                  {cellCopied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                  {cellCopied ? 'Copied!' : 'Copy Value'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCell(null);
+                    setCellCopied(false);
+                  }}
+                  className="btn-primary px-4 py-2"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {/* Delete Confirmation Modal */}
       <ConfirmModal
         isOpen={confirmDialog.isOpen}

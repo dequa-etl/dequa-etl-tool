@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { GitBranch, Search, CheckCircle, XCircle, Clock, Database, ArrowRight, X, Layers, ZoomIn, ZoomOut, Maximize2, Download, AlertTriangle, LayoutGrid, List, Play, Loader2, ChevronLeft, ChevronRight, ChevronDown, Check } from 'lucide-react';
+import { GitBranch, Search, CheckCircle, XCircle, Clock, Database, ArrowRight, X, Layers, ZoomIn, ZoomOut, Maximize2, Download, AlertTriangle, LayoutGrid, List, Play, Loader2, ChevronLeft, ChevronRight, ChevronDown, Check, ArrowUpDown } from 'lucide-react';
 import { apiService } from '../services/api';
 
 interface Connection {
@@ -525,6 +525,17 @@ export const DataLineage: React.FC = () => {
   const [isDragging, setIsDragging] = useState(false);
   const [tracedColumn, setTracedColumn] = useState<string | null>(null);
   const [runningPipelineId, setRunningPipelineId] = useState<number | null>(null);
+  const [sortField, setSortField] = useState<string>('pipelineName');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
 
   const handleRunPipeline = useCallback(async (pipelineId: number, e?: React.MouseEvent) => {
     if (e) {
@@ -738,8 +749,43 @@ export const DataLineage: React.FC = () => {
     return matchSearch && matchStatus;
   });
 
+  const sortedLineage = [...filtered].sort((a, b) => {
+    let valA = '';
+    let valB = '';
+
+    if (sortField === 'pipelineName') {
+      valA = a.pipeline.name;
+      valB = b.pipeline.name;
+    } else if (sortField === 'sourceDb') {
+      valA = a.sourceConnection?.name || '';
+      valB = b.sourceConnection?.name || '';
+    } else if (sortField === 'sourceTable') {
+      valA = a.pipeline.source_table;
+      valB = b.pipeline.source_table;
+    } else if (sortField === 'targetDb') {
+      valA = a.targetConnection?.name || '';
+      valB = b.targetConnection?.name || '';
+    } else if (sortField === 'targetTable') {
+      valA = a.pipeline.target_table;
+      valB = b.pipeline.target_table;
+    } else if (sortField === 'status') {
+      valA = a.lastJob?.status || 'no_runs';
+      valB = b.lastJob?.status || 'no_runs';
+    } else if (sortField === 'lastRun') {
+      valA = a.lastJob?.started_at || '';
+      valB = b.lastJob?.started_at || '';
+    }
+
+    if (typeof valA === 'string') valA = valA.toLowerCase();
+    if (typeof valB === 'string') valB = valB.toLowerCase();
+
+    if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
+    if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
+
   const totalPages = Math.ceil(filtered.length / lineagesPerPage);
-  const paginated = filtered.slice((currentPage - 1) * lineagesPerPage, currentPage * lineagesPerPage);
+  const paginated = sortedLineage.slice((currentPage - 1) * lineagesPerPage, currentPage * lineagesPerPage);
   paginatedRef.current = paginated;
 
   const statusFilterLabels: Record<string, string> = { all: 'All', passed: 'Passed', failed: 'Failed', no_runs: 'No Runs' };
@@ -1175,14 +1221,77 @@ export const DataLineage: React.FC = () => {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-100 text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
-                      <th className="px-4 py-3">Pipeline</th>
-                      <th className="px-4 py-3">Source DB</th>
-                      <th className="px-4 py-3">Source Table</th>
-                      <th className="px-4 py-3">Target DB</th>
-                      <th className="px-4 py-3">Target Table</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3">Last Run</th>
-                      <th className="px-4 py-3 text-right">Actions</th>
+                      <th className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() => handleSort('pipelineName')}
+                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                        >
+                          <span>Pipeline</span>
+                          <ArrowUpDown size={11} className={sortField === 'pipelineName' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                        </button>
+                      </th>
+                      <th className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() => handleSort('sourceDb')}
+                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                        >
+                          <span>Source DB</span>
+                          <ArrowUpDown size={11} className={sortField === 'sourceDb' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                        </button>
+                      </th>
+                      <th className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() => handleSort('sourceTable')}
+                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                        >
+                          <span>Source Table</span>
+                          <ArrowUpDown size={11} className={sortField === 'sourceTable' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                        </button>
+                      </th>
+                      <th className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() => handleSort('targetDb')}
+                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                        >
+                          <span>Target DB</span>
+                          <ArrowUpDown size={11} className={sortField === 'targetDb' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                        </button>
+                      </th>
+                      <th className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() => handleSort('targetTable')}
+                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                        >
+                          <span>Target Table</span>
+                          <ArrowUpDown size={11} className={sortField === 'targetTable' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                        </button>
+                      </th>
+                      <th className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() => handleSort('status')}
+                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                        >
+                          <span>Status</span>
+                          <ArrowUpDown size={11} className={sortField === 'status' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                        </button>
+                      </th>
+                      <th className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() => handleSort('lastRun')}
+                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                        >
+                          <span>Last Run</span>
+                          <ArrowUpDown size={11} className={sortField === 'lastRun' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                        </button>
+                      </th>
+                      <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
                     </tr>
                   </thead>
                   <tbody>

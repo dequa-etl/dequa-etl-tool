@@ -80,4 +80,62 @@ def create_general_assistant_agent(provider: str = None) -> Agent:
     )
 
 
+def create_data_validator_agent(provider: str = None) -> Agent:
+    """
+    Agent responsible for analyzing data anomalies and validating data samples.
+    """
+    model = get_llm(provider)
+    return Agent(
+        role="AI Data Quality and Validation Specialist",
+        goal="Analyze source and target datasets to identify data mismatches, format drift, null values, and anomalies.",
+        backstory=(
+            "You are a meticulous Data Quality QA Specialist. Your job is to look at sample records "
+            "from a source data table and a target data table and write a detailed audit report "
+            "identifying value mismatches, duplicate keys, null values, or formatting anomalies."
+        ),
+        verbose=True,
+        allow_delegation=False,
+        llm=model
+    )
+
+
+def build_custom_crewai_agent(custom_agent_model, provider: str = None) -> Agent:
+    """
+    Build a dynamic CrewAI Agent on-the-fly using properties from a custom agent model instance.
+    """
+    llm_provider = provider or custom_agent_model.llm_provider
+    
+    if custom_agent_model.model_name:
+        llm_provider_lower = llm_provider.lower()
+        if llm_provider_lower == "openai":
+            model = LLM(
+                model=custom_agent_model.model_name,
+                api_key=settings.OPENAI_API_KEY,
+            )
+        elif llm_provider_lower == "gemini":
+            model = LLM(
+                model=f"gemini/{custom_agent_model.model_name}",
+                api_key=settings.GEMINI_API_KEY,
+            )
+        else:
+            model = LLM(
+                model=f"ollama/{custom_agent_model.model_name}",
+                api_base=f"{settings.OLLAMA_BASE_URL}/v1",
+                api_key="NA",
+            )
+    else:
+        model = get_llm(llm_provider)
+
+    return Agent(
+        role=custom_agent_model.role,
+        goal=custom_agent_model.goal,
+        backstory=custom_agent_model.backstory,
+        verbose=True,
+        allow_delegation=False,
+        llm=model
+    )
+
+
+
+
 

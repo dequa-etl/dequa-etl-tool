@@ -3,7 +3,7 @@ import {
   LayoutDashboard, MessageSquare, Database, RefreshCw, Users,
   LogOut, Layers, Bell, Activity, GitBranch, Search, Menu, X,
   CalendarClock, FileCheck, ChevronDown, HelpCircle, BookOpen,
-  ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info
+  ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info, Bot
 } from 'lucide-react';
 import { Dashboard } from './components/Dashboard';
 import { AIChatPlayground } from './components/AIChatPlayground';
@@ -23,11 +23,12 @@ import { ValidationHistory } from './components/ValidationHistory';
 import { Documentation } from './components/Documentation';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ToastContainer } from './components/ToastContainer';
+import { CustomAgentBuilder } from './components/CustomAgentBuilder';
 
 type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
-  | 'lineage' | 'reports' | 'docs';
+  | 'lineage' | 'reports' | 'docs' | 'agents';
 
 type Environment = 'dev' | 'staging' | 'prod';
 
@@ -66,6 +67,7 @@ const NAV_GROUPS = [
     label: 'SYSTEM',
     items: [
       { tab: 'health' as Tab, icon: Activity, label: 'System Health' },
+      { tab: 'agents' as Tab, icon: Bot, label: 'AI Agent Builder' },
     ],
   },
 ];
@@ -82,6 +84,7 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   lineage: { title: 'Data Lineage', subtitle: 'Visualize data provenance and transformations' },
   reports: { title: 'Scheduled Reports', subtitle: 'Automate report delivery via email' },
   docs: { title: 'Documentation', subtitle: 'Guides, references, and help resources' },
+  agents: { title: 'Custom AI Agents', subtitle: 'Define and manage custom AI agent personas' },
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
@@ -507,6 +510,7 @@ const App: React.FC = () => {
             {activeTab === 'lineage' && <DataLineage />}
             {activeTab === 'docs' && <Documentation currentUser={currentUser} />}
             {activeTab === 'management' && isAdmin && <UserManagement />}
+            {activeTab === 'agents' && <CustomAgentBuilder />}
           </div>
 
           {/* AI Playground — always mounted to preserve state */}

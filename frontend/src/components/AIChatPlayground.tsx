@@ -284,72 +284,152 @@ interface MarkdownTextProps {
 const MarkdownText: React.FC<MarkdownTextProps> = ({ text }) => {
   const lines = text.split('\n');
 
+  // --- Group consecutive lines into blocks (table vs non-table) ---
+  const blocks: { type: 'table' | 'lines'; content: string[] }[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
+      const tableLines: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
+        tableLines.push(lines[i]);
+        i++;
+      }
+      blocks.push({ type: 'table', content: tableLines });
+    } else {
+      blocks.push({ type: 'lines', content: [lines[i]] });
+      i++;
+    }
+  }
+
+  const parseTableCells = (row: string): string[] =>
+    row.split('|').slice(1, -1).map(cell => cell.trim());
+
+  const isSeparatorRow = (row: string): boolean =>
+    /^\|[\s\-:|]+\|$/.test(row.trim());
+
+  const getStatusColor = (cell: string): string => {
+    if (cell.includes('❌') || cell.toLowerCase().includes('fail') || cell.toLowerCase().includes('orphan')) return 'text-red-600 dark:text-red-400 font-semibold';
+    if (cell.includes('✅') || cell.toLowerCase().includes('pass') || cell.toLowerCase().includes('match')) return 'text-emerald-600 dark:text-emerald-400 font-semibold';
+    if (cell.includes('⚠️') || cell.toLowerCase().includes('warn')) return 'text-amber-600 dark:text-amber-400 font-semibold';
+    if (cell.includes('(Missing)')) return 'text-slate-400 dark:text-slate-500 italic';
+    return '';
+  };
+
+  const renderLine = (line: string, key: string | number) => {
+    // #### sub-sub headers (h5 level)
+    if (line.startsWith('#### ')) {
+      return (
+        <h5 key={key} className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mt-3 mb-1 flex items-center gap-1.5">
+          {renderInlineStyles(line.slice(5))}
+        </h5>
+      );
+    }
+    if (line.startsWith('### ')) {
+      return (
+        <h4 key={key} className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mt-3 mb-1 flex items-center gap-1.5">
+          {renderInlineStyles(line.slice(4))}
+        </h4>
+      );
+    }
+    if (line.startsWith('## ')) {
+      return (
+        <h3 key={key} className="text-sm font-bold text-slate-800 dark:text-slate-200 mt-4 mb-1.5 flex items-center gap-1.5">
+          {renderInlineStyles(line.slice(3))}
+        </h3>
+      );
+    }
+    if (line.startsWith('# ')) {
+      return (
+        <h2 key={key} className="text-base font-bold text-slate-900 dark:text-slate-100 mt-4 mb-2 flex items-center gap-1.5">
+          {renderInlineStyles(line.slice(2))}
+        </h2>
+      );
+    }
+
+    const numberedListMatch = line.match(/^(\d+)\.\s(.*)/);
+    if (numberedListMatch) {
+      return (
+        <div key={key} className="flex gap-2 pl-1 py-0.5 items-start">
+          <span className="text-indigo-600 dark:text-indigo-400 font-bold shrink-0 text-xs mt-0.5">{numberedListMatch[1]}.</span>
+          <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed flex-1">
+            {renderInlineStyles(numberedListMatch[2])}
+          </span>
+        </div>
+      );
+    }
+
+    const bulletListMatch = line.match(/^([*\-•])\s(.*)/);
+    if (bulletListMatch) {
+      return (
+        <div key={key} className="flex gap-2 pl-2 py-0.5 items-start">
+          <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0 mt-2" />
+          <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed flex-1">
+            {renderInlineStyles(bulletListMatch[2])}
+          </span>
+        </div>
+      );
+    }
+
+    if (!line.trim()) {
+      return <div key={key} className="h-1.5" />;
+    }
+
+    return (
+      <p key={key} className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed whitespace-pre-wrap">
+        {renderInlineStyles(line)}
+      </p>
+    );
+  };
+
   return (
     <div className="space-y-2">
-      {lines.map((line, idx) => {
-        // Headers: ###, ##, #
-        if (line.startsWith('### ')) {
-          return (
-            <h4 key={idx} className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mt-3 mb-1 flex items-center gap-1.5">
-              {renderInlineStyles(line.slice(4))}
-            </h4>
-          );
-        }
-        if (line.startsWith('## ')) {
-          return (
-            <h3 key={idx} className="text-sm font-bold text-slate-800 dark:text-slate-200 mt-4 mb-1.5 flex items-center gap-1.5">
-              {renderInlineStyles(line.slice(3))}
-            </h3>
-          );
-        }
-        if (line.startsWith('# ')) {
-          return (
-            <h2 key={idx} className="text-base font-bold text-slate-900 dark:text-slate-100 mt-4 mb-2 flex items-center gap-1.5">
-              {renderInlineStyles(line.slice(2))}
-            </h2>
-          );
-        }
+      {blocks.map((block, blockIdx) => {
+        if (block.type === 'table') {
+          const validRows = block.content.filter(r => r.trim().length > 0);
+          if (validRows.length < 2) {
+            return validRows.map((line, li) => renderLine(line, `${blockIdx}-${li}`));
+          }
 
-        // Ordered lists: "1. ", "2. ", etc.
-        const numberedListMatch = line.match(/^(\d+)\.\s(.*)/);
-        if (numberedListMatch) {
-          const num = numberedListMatch[1];
-          const content = numberedListMatch[2];
+          const headers = parseTableCells(validRows[0]);
+          const dataRows = validRows.slice(1).filter(r => !isSeparatorRow(r)).map(parseTableCells);
+
+          if (dataRows.length === 0) {
+            return validRows.map((line, li) => renderLine(line, `${blockIdx}-${li}`));
+          }
+
           return (
-            <div key={idx} className="flex gap-2 pl-1 py-0.5 items-start">
-              <span className="text-indigo-600 dark:text-indigo-400 font-bold shrink-0 text-xs mt-0.5">{num}.</span>
-              <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed flex-1">
-                {renderInlineStyles(content)}
-              </span>
+            <div key={blockIdx} className="overflow-x-auto my-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+                    {headers.map((h, hi) => (
+                      <th key={hi} className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {renderInlineStyles(h)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {dataRows.map((row, ri) => (
+                    <tr key={ri} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                      {row.map((cell, ci) => {
+                        const statusColor = getStatusColor(cell);
+                        return (
+                          <td key={ci} className={`px-3 py-2 text-xs whitespace-nowrap ${statusColor || 'text-slate-700 dark:text-slate-300'}`}>
+                            {renderInlineStyles(cell)}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           );
         }
 
-        // Bullet lists: "* ", "- ", "• "
-        const bulletListMatch = line.match(/^([*\-•])\s(.*)/);
-        if (bulletListMatch) {
-          const content = bulletListMatch[2];
-          return (
-            <div key={idx} className="flex gap-2 pl-2 py-0.5 items-start">
-              <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0 mt-2" />
-              <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed flex-1">
-                {renderInlineStyles(content)}
-              </span>
-            </div>
-          );
-        }
-
-        // Empty line
-        if (!line.trim()) {
-          return <div key={idx} className="h-1.5" />;
-        }
-
-        // Normal paragraph line
-        return (
-          <p key={idx} className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed whitespace-pre-wrap">
-            {renderInlineStyles(line)}
-          </p>
-        );
+        // Non-table single line
+        return renderLine(block.content[0], blockIdx);
       })}
     </div>
   );
@@ -718,6 +798,9 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
   // --- Provider / sessions ---
   const [provider, setProvider] = useState('ollama');
+  const [activeAgent, setActiveAgent] = useState<string>('pyspark_generator');
+  const [customAgents, setCustomAgents] = useState<any[]>([]);
+  const [selectedCustomAgentId, setSelectedCustomAgentId] = useState<number | null>(null);
   const [sessions, setSessions] = useState<any[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [success, setSuccess] = useState('');
@@ -1130,6 +1213,19 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     loadConnectionsData();
   }, []);
 
+  // Load custom agents
+  useEffect(() => {
+    const loadCustomAgents = async () => {
+      try {
+        const data = await apiService.getCustomAgents();
+        setCustomAgents(data.filter((a: any) => a.is_active));
+      } catch (err) {
+        console.error('Failed to load custom agents for AI Playground:', err);
+      }
+    };
+    loadCustomAgents();
+  }, []);
+
   // ---------------------------------------------------------------------------
   // Column mapping sync
   // ---------------------------------------------------------------------------
@@ -1364,6 +1460,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       keyColumns,
       compareColumns,
       provider,
+      activeAgent,
       created_at: new Date().toISOString(),
     };
     const updated = [...sessions, newSession];
@@ -1386,6 +1483,14 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     setKeyColumns(sess.keyColumns || 'id');
     setCompareColumns(sess.compareColumns || 'amount, total_amount');
     if (sess.provider) setProvider(sess.provider);
+    if (sess.activeAgent) {
+      setActiveAgent(sess.activeAgent);
+      if (sess.activeAgent.startsWith('custom_')) {
+        setSelectedCustomAgentId(parseInt(sess.activeAgent.replace('custom_', ''), 10));
+      } else {
+        setSelectedCustomAgentId(null);
+      }
+    }
     setSuccess(`Loaded session '${sess.name}'!`);
     setTimeout(() => setSuccess(''), 3000);
   };
@@ -1533,6 +1638,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     }
 
     const userText = input;
+
+    // --- Classify intent FIRST so conversational questions always go to chat ---
     const intent = classifyIntent(userText);
 
     if (intent === 'chat') {
@@ -1556,7 +1663,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
       try {
         setStreamingLogs(['🔌 Contacting Aegis AI Assistant conversational portal...']);
-        const response = await apiService.chat(userText, context, provider);
+        const response = await apiService.chat(userText, context, provider, selectedCustomAgentId || undefined);
         setLoading(false);
         setStreamingLogs([]);
         setMessages((prev) => [
@@ -1575,6 +1682,88 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
           {
             sender: 'agent',
             text: `An error occurred while talking to the assistant: ${err.message || err}`
+          }
+        ]);
+      }
+      return;
+    }
+
+    if (activeAgent === 'data_validator' || activeAgent.startsWith('custom_')) {
+      if (!selectedSourceId || !selectedTargetId) {
+        setValidationError('Select source and target connections before validating.');
+        return;
+      }
+      if (!sourceTable.trim() || !targetTable.trim()) {
+        setValidationError('Source and target table names must not be empty.');
+        return;
+      }
+      if (!keyColumns.trim()) {
+        setValidationError('At least one key column is required for validation.');
+        return;
+      }
+      setValidationError(null);
+
+      setInput('');
+      setLoading(true);
+      setStreamingLogs([]);
+      setRightPanelOpen(true);
+      setMessages((prev) => [...prev, { sender: 'user', text: userText }]);
+
+      const keys = keyColumns.split(',').map((s) => s.trim()).filter(Boolean);
+      const compares = mappings.filter(m => !m.isKey).map(m =>
+        m.source === m.target || !m.target ? m.source : { source: m.source, target: m.target }
+      );
+      const fullSrcTable = manualTableInput ? sourceTable : `${selectedSourceSchema}.${sourceTable}`;
+      const fullTgtTable = manualTableInput ? targetTable : `${selectedTargetSchema}.${targetTable}`;
+
+      const customAgentName = customAgents.find(a => a.id === selectedCustomAgentId)?.name;
+      const agentDisplayName = customAgentName ? `Custom Agent '${customAgentName}'` : 'AI Data Quality & Validation Specialist';
+      const validationLogs = [
+        `🔌 Connecting to ${agentDisplayName}...`,
+        `🔍 Fetching schema context for source table '${sourceTable}'...`,
+        `🔍 Fetching schema context for target table '${targetTable}'...`,
+        '📊 Fetching sample records from Source (limit=15)...',
+        '📊 Fetching sample records from Target (limit=15)...',
+        `🤖 Initiating comparative analysis on join keys: [${keyColumns}]`,
+        '🧠 Reconciling row-level samples and mapping field parity...',
+        '✅ Report generation complete!'
+      ];
+
+      for (let i = 0; i < validationLogs.length; i++) {
+        await new Promise((r) => setTimeout(r, 450));
+        setStreamingLogs((prev) => [...prev, validationLogs[i]]);
+      }
+
+      try {
+        const payload = {
+          source_connection_id: parseInt(selectedSourceId),
+          source_table: fullSrcTable,
+          target_connection_id: parseInt(selectedTargetId),
+          target_table: fullTgtTable,
+          key_columns: keys,
+          compare_columns: compares,
+          provider: provider,
+          custom_agent_id: selectedCustomAgentId || undefined
+        };
+        const response = await apiService.validateData(payload);
+        setLoading(false);
+        setStreamingLogs([]);
+        setMessages((prev) => [
+          ...prev,
+          {
+            sender: 'agent',
+            text: response.text,
+            token_usage: response.token_usage
+          }
+        ]);
+      } catch (err: any) {
+        setLoading(false);
+        setStreamingLogs([]);
+        setMessages((prev) => [
+          ...prev,
+          {
+            sender: 'agent',
+            text: `Data validation execution failed: ${err.message || err}`
           }
         ]);
       }
@@ -2301,6 +2490,43 @@ if __name__ == "__main__":
           </div>
         </div>
 
+        {/* Agent selector */}
+        <div className="flex items-center gap-2 shrink-0">
+          <label className="hidden md:block text-xs font-semibold text-slate-500 uppercase tracking-wide">Agent:</label>
+          <div className="relative">
+            <Bot size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            <select
+              value={activeAgent}
+              onChange={(e) => {
+                const val = e.target.value;
+                setActiveAgent(val);
+                if (val.startsWith('custom_')) {
+                  const id = parseInt(val.replace('custom_', ''), 10);
+                  setSelectedCustomAgentId(id);
+                } else {
+                  setSelectedCustomAgentId(null);
+                }
+              }}
+              disabled={loading || isViewer}
+              className="pl-7 pr-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 font-semibold focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none cursor-pointer disabled:opacity-50 transition-all shadow-sm"
+            >
+              <optgroup label="System Agents">
+                <option value="pyspark_generator">Code Generator</option>
+                <option value="data_validator">Data Validator</option>
+              </optgroup>
+              {customAgents.length > 0 && (
+                <optgroup label="Custom Agents">
+                  {customAgents.map((agent) => (
+                    <option key={agent.id} value={`custom_${agent.id}`}>
+                      {agent.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </div>
+        </div>
+
         {/* LLM Engine selector */}
         <div className="flex items-center gap-2 shrink-0">
           <label className="hidden md:block text-xs font-semibold text-slate-500 uppercase tracking-wide">LLM:</label>
@@ -2461,6 +2687,22 @@ if __name__ == "__main__":
               )}
               <MarkdownText text={msg.text} />
 
+              {/* Token usage for text-only agent responses (no pipeline preview) */}
+              {msg.sender === 'agent' && msg.token_usage && !msg.pipeline_preview && (
+                <div className="flex items-center flex-wrap gap-1 mt-2">
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                    msg.token_usage.provider === 'openai' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                    msg.token_usage.provider === 'gemini' ? 'bg-blue-50 text-blue-700 border-blue-200' :
+                    'bg-slate-100 text-slate-600 border-slate-200'
+                  }`}>
+                    <Sparkles size={9} className="shrink-0" />
+                    {msg.token_usage.model.toUpperCase()}
+                    <span className="text-slate-400 mx-0.5">·</span>
+                    {msg.token_usage.total_tokens.toLocaleString()} tokens
+                  </span>
+                </div>
+              )}
+
               {/* Visual pipeline preview (replaces raw code) */}
               {msg.pipeline_preview && (
                 <>
@@ -2500,6 +2742,20 @@ if __name__ == "__main__":
                     </button>
                   </div>
                   <PythonCodeEditor initialCode={msg.code} onCodeChange={(c) => handleCodeChange(i, c)} isViewer={isViewer} />
+                </div>
+              )}
+
+              {/* Copy response footer — at the bottom of every agent message */}
+              {msg.sender === 'agent' && (
+                <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(msg.text, i)}
+                    className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-all px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 border border-transparent hover:border-slate-200 dark:hover:border-slate-600"
+                    title="Copy response to clipboard"
+                  >
+                    {copied === i ? <><Check size={11} className="text-emerald-500" /> <span className="text-emerald-600 dark:text-emerald-400">Copied!</span></> : <><Copy size={11} /> Copy Response</>}
+                  </button>
                 </div>
               )}
             </div>

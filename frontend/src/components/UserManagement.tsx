@@ -43,6 +43,8 @@ function getAvatarClass(role: string) {
 
 export const UserManagement: React.FC = () => {
   const [users, setUsers] = useState<any[]>([]);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -183,12 +185,62 @@ export const UserManagement: React.FC = () => {
         try {
           await apiService.deleteUser(userId);
           setSuccess(`User account deleted successfully!`);
+          setSelectedIds(prev => prev.filter(id => id !== userId));
           setTimeout(() => setSuccess(''), 3000);
           loadUsers();
         } catch (err: any) {
           setError(err.message || 'Failed to delete user.');
         } finally {
           setActionLoading(null);
+        }
+      }
+    });
+  };
+
+  const toggleSelect = (id: number) => {
+    if (id === currentUser?.id) return;
+    setSelectedIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = (pagedUsers: any[]) => {
+    const selectableUsers = pagedUsers.filter(u => u.id !== currentUser?.id);
+    const selectableIds = selectableUsers.map(u => u.id);
+    const allSelectedOnPage = selectableIds.length > 0 && selectableIds.every(id => selectedIds.includes(id));
+    
+    if (allSelectedOnPage) {
+      setSelectedIds(prev => prev.filter(id => !selectableIds.includes(id)));
+    } else {
+      setSelectedIds(prev => Array.from(new Set([...prev, ...selectableIds])));
+    }
+  };
+
+  const handleBulkDeleteUsers = () => {
+    const idsToDelete = selectedIds.filter(id => id !== currentUser?.id);
+    if (idsToDelete.length === 0) return;
+
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Delete Multiple Users',
+      message: `Are you sure you want to permanently delete the ${idsToDelete.length} selected user accounts? This cannot be undone.`,
+      confirmText: 'Yes, Delete All',
+      cancelText: 'Cancel',
+      variant: 'danger',
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setBulkDeleting(true);
+        setError('');
+        setSuccess('');
+        try {
+          await Promise.all(idsToDelete.map(id => apiService.deleteUser(id)));
+          setSuccess(`Successfully deleted ${idsToDelete.length} user accounts.`);
+          setSelectedIds([]);
+          loadUsers();
+        } catch (err: any) {
+          setError(err.message || 'Failed to delete selected users.');
+        } finally {
+          setBulkDeleting(false);
         }
       }
     });
@@ -538,6 +590,19 @@ export const UserManagement: React.FC = () => {
                 </button>
               </div>
 
+              {/* Delete Selected Button */}
+              {selectedIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleBulkDeleteUsers}
+                  disabled={bulkDeleting}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-red-650 hover:bg-red-750 text-white text-xs font-semibold shadow-sm transition-all active:scale-95 hover:shadow-md shrink-0 focus:outline-none disabled:opacity-50"
+                >
+                  {bulkDeleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                  Delete Selected ({selectedIds.length})
+                </button>
+              )}
+
               {/* Add User Button */}
               <button
                 type="button"
@@ -566,14 +631,24 @@ export const UserManagement: React.FC = () => {
                 const isAdminSelf = currentUser?.id === user.id;
                 return (
                   <div key={user.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-3.5 flex flex-col gap-2.5 hover:border-slate-350 dark:hover:border-slate-700 hover:shadow-md transition-all">
-                    <div className="flex items-center gap-2.5">
-                      <div className={`h-8 w-8 rounded-full flex items-center justify-center text-white text-xs font-bold uppercase shrink-0 ${getAvatarClass(user.role)}`}>
-                        {user.email.substring(0, 2)}
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className={`h-8 w-8 rounded-full flex items-center justify-center text-white text-xs font-bold uppercase shrink-0 ${getAvatarClass(user.role)}`}>
+                          {user.email.substring(0, 2)}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate" title={user.email}>{user.email}</p>
+                          <p className="text-[10px] text-slate-400 font-mono mt-0.5">ID #{user.id}</p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate" title={user.email}>{user.email}</p>
-                        <p className="text-[10px] text-slate-400 font-mono mt-0.5">ID #{user.id}</p>
-                      </div>
+                      {!isAdminSelf && (
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(user.id)}
+                          onChange={() => toggleSelect(user.id)}
+                          className="h-3.5 w-3.5 rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0"
+                        />
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between">
@@ -625,6 +700,14 @@ export const UserManagement: React.FC = () => {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
+                    <th className="px-4 py-3 w-10">
+                      <input
+                        type="checkbox"
+                        checked={paginatedUsers.length > 0 && paginatedUsers.filter(u => u.id !== currentUser?.id).every(u => selectedIds.includes(u.id))}
+                        onChange={() => toggleSelectAll(paginatedUsers)}
+                        className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                      />
+                    </th>
                     <th className="px-4 py-3">
                       <button
                         type="button"
@@ -661,7 +744,7 @@ export const UserManagement: React.FC = () => {
                 <tbody>
                   {paginatedUsers.length === 0 ? (
                     <tr>
-                      <td colSpan={4}>
+                      <td colSpan={5}>
                         <div className="flex flex-col items-center py-16 text-center">
                           <ShieldCheck size={32} className="text-slate-300 mb-3" />
                           <p className="text-sm text-slate-400 font-medium">No matching users found.</p>
@@ -672,6 +755,16 @@ export const UserManagement: React.FC = () => {
                     const isAdminSelf = currentUser?.id === user.id;
                     return (
                       <tr key={user.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 transition-colors">
+                        <td className="px-4 py-3.5 w-10">
+                          {!isAdminSelf && (
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.includes(user.id)}
+                              onChange={() => toggleSelect(user.id)}
+                              className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                            />
+                          )}
+                        </td>
                         {/* User info */}
                         <td className="px-4 py-3.5 text-slate-700">
                           <div className="flex items-center gap-3">

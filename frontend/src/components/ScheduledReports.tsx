@@ -2,9 +2,10 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CalendarClock, Plus, Trash2, Send, Edit3, ToggleLeft, ToggleRight,
-  Loader2, CheckCircle, AlertCircle, Mail, Clock, ChevronDown, X, ArrowLeft, ArrowRight, LayoutGrid, List, Search, ChevronLeft, ChevronRight, Check
+  Loader2, CheckCircle, AlertCircle, Mail, Clock, ChevronDown, X, ArrowLeft, ArrowRight, LayoutGrid, List, Search, ChevronLeft, ChevronRight, Check, ArrowUpDown
 } from 'lucide-react';
 import { apiService } from '../services/api';
+import { ConfirmModal } from './ConfirmModal';
 
 interface ScheduledReport {
   id: number;
@@ -55,8 +56,35 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
   const [saving, setSaving] = useState(false);
   const [sendingId, setSendingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmText?: string;
+    cancelText?: string;
+    onConfirm: () => void;
+  }>({
+    isOpen: false,
+    title: '',
+    message: '',
+    onConfirm: () => {}
+  });
   const [reportPage, setReportPage] = useState(1);
   const [reportsPerPage, setReportsPerPage] = useState(10);
+  const [sortField, setSortField] = useState<string>('name');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
   const [reportViewMode, setReportViewMode] = useState<'card' | 'table'>('table');
 
   useEffect(() => {
@@ -96,8 +124,31 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
     r.recipients.some(email => email.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
+  const sortedReports = [...filteredReports].sort((a, b) => {
+    let valA = a[sortField];
+    let valB = b[sortField];
+
+    if (sortField === 'created_at') {
+      valA = a.created_at || '';
+      valB = b.created_at || '';
+    } else if (sortField === 'last_sent_at') {
+      valA = a.last_sent_at || '';
+      valB = b.last_sent_at || '';
+    } else if (sortField === 'next_send_at') {
+      valA = a.next_send_at || '';
+      valB = b.next_send_at || '';
+    }
+
+    if (typeof valA === 'string') valA = valA.toLowerCase();
+    if (typeof valB === 'string') valB = valB.toLowerCase();
+
+    if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
+    if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
+
   const totalReportPages = Math.ceil(filteredReports.length / reportsPerPage);
-  const pagedReports = filteredReports.slice((reportPage - 1) * reportsPerPage, reportPage * reportsPerPage);
+  const pagedReports = sortedReports.slice((reportPage - 1) * reportsPerPage, reportPage * reportsPerPage);
 
   const flash = (msg: string) => {
     setSuccess(msg);
@@ -174,17 +225,69 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
     }
   };
 
-  const handleDelete = async (r: ScheduledReport) => {
-    setDeletingId(r.id);
-    try {
-      await apiService.deleteScheduledReport(r.id);
-      flash(`Report "${r.name}" deleted.`);
-      load();
-    } catch (e: any) {
-      setError(e.message || 'Delete failed');
-    } finally {
-      setDeletingId(null);
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = (pagedReps: ScheduledReport[]) => {
+    const pagedIds = pagedReps.map(r => r.id);
+    const allSelectedOnPage = pagedIds.every(id => selectedIds.includes(id));
+    if (allSelectedOnPage) {
+      setSelectedIds(prev => prev.filter(id => !pagedIds.includes(id)));
+    } else {
+      setSelectedIds(prev => Array.from(new Set([...prev, ...pagedIds])));
     }
+  };
+
+  const handleDelete = (r: ScheduledReport) => {
+    if (currentUser?.role === 'viewer') return;
+    setConfirmDialog({
+      isOpen: true,
+      title: "Delete Scheduled Report",
+      message: `"${r.name}" scheduled report will be permanently deleted. This cannot be undone.`,
+      confirmText: "Yes, Delete",
+      onConfirm: async () => {
+        setConfirmDialog(p => ({ ...p, isOpen: false }));
+        setDeletingId(r.id);
+        try {
+          await apiService.deleteScheduledReport(r.id);
+          flash(`Report "${r.name}" deleted.`);
+          setSelectedIds(prev => prev.filter(id => id !== r.id));
+          load();
+        } catch (e: any) {
+          setError(e.message || 'Delete failed');
+        } finally {
+          setDeletingId(null);
+        }
+      }
+    });
+  };
+
+  const handleBulkDeleteReports = () => {
+    if (currentUser?.role === 'viewer') return;
+    setConfirmDialog({
+      isOpen: true,
+      title: "Bulk Delete Reports",
+      message: `Are you sure you want to permanently delete the ${selectedIds.length} selected scheduled reports? This cannot be undone.`,
+      confirmText: "Yes, Delete All",
+      onConfirm: async () => {
+        setConfirmDialog(p => ({ ...p, isOpen: false }));
+        setBulkDeleting(true);
+        setError('');
+        try {
+          await Promise.all(selectedIds.map(id => apiService.deleteScheduledReport(id)));
+          flash(`Successfully deleted ${selectedIds.length} reports.`);
+          setSelectedIds([]);
+          load();
+        } catch (e: any) {
+          setError(e.message || 'Bulk delete failed');
+        } finally {
+          setBulkDeleting(false);
+        }
+      }
+    });
   };
 
   const handleSendNow = async (r: ScheduledReport) => {
@@ -260,8 +363,18 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
             />
           </div>
 
-          {/* RIGHT: view toggle + new report */}
+           {/* RIGHT: view toggle + new report */}
           <div className="flex items-center gap-2 ml-auto flex-wrap">
+            {selectedIds.length > 0 && currentUser?.role !== 'viewer' && (
+              <button
+                onClick={handleBulkDeleteReports}
+                disabled={bulkDeleting}
+                className="flex items-center gap-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all shadow-sm"
+              >
+                {bulkDeleting ? <Loader2 size={13} className="animate-spin text-red-500" /> : <Trash2 size={13} />}
+                Delete Selected ({selectedIds.length})
+              </button>
+            )}
             <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
               <button type="button" onClick={() => setReportViewMode('card')} title="Card view"
                 className={`p-1.5 rounded-md transition-all ${reportViewMode === 'card' ? 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-800' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
@@ -340,6 +453,14 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
               className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 flex flex-col sm:flex-row sm:items-center gap-4 hover:shadow-md transition-all"
             >
               <div className="flex items-start gap-3 flex-1 min-w-0">
+                {currentUser?.role !== 'viewer' && (
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.includes(r.id)}
+                    onChange={() => toggleSelect(r.id)}
+                    className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0 mt-1"
+                  />
+                )}
                 <span className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${r.is_active ? 'bg-emerald-500' : 'bg-slate-300'}`} />
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{r.name}</p>
@@ -434,18 +555,83 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200/80 dark:border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none bg-white dark:bg-slate-900">
-                  <th className="px-4 py-3">Name</th>
-                  <th className="px-4 py-3">Frequency</th>
-                  <th className="px-4 py-3">Recipients</th>
-                  <th className="px-4 py-3">Last Sent</th>
-                  <th className="px-4 py-3">Next Send</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  {currentUser?.role !== 'viewer' && (
+                    <th className="px-4 py-3 w-10">
+                      <input
+                        type="checkbox"
+                        checked={pagedReports.length > 0 && pagedReports.every(r => selectedIds.includes(r.id))}
+                        onChange={() => toggleSelectAll(pagedReports)}
+                        className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                      />
+                    </th>
+                  )}
+                  <th className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('name')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Name</span>
+                      <ArrowUpDown size={11} className={sortField === 'name' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('frequency')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Frequency</span>
+                      <ArrowUpDown size={11} className={sortField === 'frequency' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider text-[10px]">Recipients</th>
+                  <th className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('last_sent_at')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Last Sent</span>
+                      <ArrowUpDown size={11} className={sortField === 'last_sent_at' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('next_send_at')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Next Send</span>
+                      <ArrowUpDown size={11} className={sortField === 'next_send_at' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('is_active')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Status</span>
+                      <ArrowUpDown size={11} className={sortField === 'is_active' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100/60 dark:divide-slate-800/60 text-xs">
                 {pagedReports.map(r => (
                   <tr key={r.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 transition-colors duration-150">
+                    {currentUser?.role !== 'viewer' && (
+                      <td className="px-4 py-3.5">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(r.id)}
+                          onChange={() => toggleSelect(r.id)}
+                          className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                        />
+                      </td>
+                    )}
                     <td className="px-4 py-3.5 font-semibold text-slate-800 dark:text-slate-200 text-sm">{r.name}</td>
                     <td className="px-4 py-3.5">
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border ${
@@ -661,6 +847,15 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
         </div>,
         document.body
       )}
+      <ConfirmModal
+        isOpen={confirmDialog.isOpen}
+        title={confirmDialog.title}
+        message={confirmDialog.message}
+        confirmText={confirmDialog.confirmText}
+        cancelText={confirmDialog.cancelText}
+        onConfirm={confirmDialog.onConfirm}
+        onCancel={() => setConfirmDialog(p => ({ ...p, isOpen: false }))}
+      />
     </div>
   );
 };

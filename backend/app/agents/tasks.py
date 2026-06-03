@@ -1,5 +1,10 @@
 from crewai import Task
-from .agents import create_test_generation_agent, create_root_cause_analyzer_agent, create_general_assistant_agent
+from .agents import (
+    create_test_generation_agent,
+    create_root_cause_analyzer_agent,
+    create_general_assistant_agent,
+    create_data_validator_agent
+)
 
 def task_generate_pyspark_script(source_details: dict, target_details: dict, requirements: str, provider: str = None) -> Task:
     agent = create_test_generation_agent(provider)
@@ -32,8 +37,8 @@ def task_analyze_failure(error_logs: str, pipeline_context: str, provider: str =
     )
 
 
-def task_general_assistant(query: str, context_details: dict, provider: str = None) -> Task:
-    agent = create_general_assistant_agent(provider)
+def task_general_assistant(query: str, context_details: dict, provider: str = None, custom_agent = None) -> Task:
+    agent = custom_agent or create_general_assistant_agent(provider)
     return Task(
         description=(
             f"The user has asked a general or conversational question: '{query}'.\n\n"
@@ -47,3 +52,30 @@ def task_general_assistant(query: str, context_details: dict, provider: str = No
         agent=agent
     )
 
+
+def task_validate_data_samples(
+    source_sample: list,
+    target_sample: list,
+    key_cols: list,
+    compare_cols: list,
+    provider: str = None,
+    custom_agent = None
+) -> Task:
+    agent = custom_agent or create_data_validator_agent(provider)
+    return Task(
+        description=(
+            f"Analyze and reconcile the following two datasets side-by-side to identify anomalies, value discrepancies, nulls, duplicates, or formatting issues.\n\n"
+            f"Source Dataset Sample:\n{source_sample}\n\n"
+            f"Target Dataset Sample:\n{target_sample}\n\n"
+            f"Join/Key Columns: {key_cols}\n"
+            f"Compared Columns: {compare_cols}\n\n"
+            "Steps:\n"
+            "1. Match records between Source and Target using the Join Keys.\n"
+            "2. Identify orphan records (exist in Source but not Target, or Target but not Source).\n"
+            "3. For matched records, compare values in all Compared Columns and note any value mismatches or format discrepancies.\n"
+            "4. Analyze the anomalies and write a structured markdown report. "
+            "Highlight discrepancies in a clear markdown comparison table under the section '### AI Data Validation Report'."
+        ),
+        expected_output="A markdown-formatted comparative analysis report with a clear comparison table and summary of anomalies.",
+        agent=agent
+    )
