@@ -1248,6 +1248,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
       source_table: pipe.source_table || '', target_table: pipe.target_table || '',
       key_column_input: key_columns_str, compare_column_input: compare_columns_str,
       is_scheduled: pipe.is_scheduled || false, schedule_interval: pipe.schedule_interval || '@daily',
+      parent_pipeline_id: (pipe as any).parent_pipeline_id?.toString() || '',
+      alert_threshold_percent: (pipe as any).alert_threshold_percent || 0.0,
       is_incremental: pipe.is_incremental || false,
       watermark_column: pipe.watermark_column || '',
       last_watermark_value: pipe.last_watermark_value || ''
@@ -1314,8 +1316,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
   );
 
   const sortedPipelines = [...filteredPipelines].sort((a, b) => {
-    let valA = a[sortField];
-    let valB = b[sortField];
+    let valA = (a as any)[sortField];
+    let valB = (b as any)[sortField];
 
     if (sortField === 'status') {
       const lastJobA = jobs.filter(j => j.pipeline_id === a.id)[0];
@@ -1529,16 +1531,6 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                     <List size={13} />
                   </button>
                 </div>
-                {onClose && (
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    title="Close Validation Pipelines"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors border border-slate-200 dark:border-slate-700 ml-1"
-                  >
-                    <X size={15} />
-                  </button>
-                )}
 
                 {!isViewer && (
                   <>

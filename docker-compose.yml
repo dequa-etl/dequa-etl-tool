@@ -13,10 +13,6 @@ volumes:
     driver: local
   ollama_data:
     driver: local
-  airflow_dags:
-    driver: local
-  airflow_logs:
-    driver: local
 
 services:
 
@@ -47,9 +43,6 @@ services:
         limits:
           cpus: '1.0'
           memory: 512M
-        reservations:
-          cpus: '0.25'
-          memory: 256M
     logging:
       driver: json-file
       options:
@@ -98,17 +91,6 @@ services:
         limits:
           cpus: '4.0'
           memory: 8G
-        reservations:
-          cpus: '1.0'
-          memory: 2G
-    # Uncomment for NVIDIA GPU acceleration:
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices:
-    #         - driver: nvidia
-    #           count: all
-    #           capabilities: [gpu]
     logging:
       driver: json-file
       options:
@@ -138,7 +120,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       REDIS_URL: ${REDIS_URL:-redis://aegis-redis:6379/0}
       FRONTEND_URL: ${FRONTEND_URL}
-      
+
       # LLM Provider settings
       LLM_PROVIDER: ${LLM_PROVIDER}
       OLLAMA_MODEL_NAME: ${OLLAMA_MODEL_NAME}
@@ -166,20 +148,12 @@ services:
       ACCOUNT_LOCKOUT_THRESHOLD: ${ACCOUNT_LOCKOUT_THRESHOLD}
       ACCOUNT_LOCKOUT_DURATION_MINUTES: ${ACCOUNT_LOCKOUT_DURATION_MINUTES}
 
-      # Scheduler backend: APScheduler (always on). Set USE_AIRFLOW=true to also write Airflow DAGs.
-      USE_AIRFLOW: ${USE_AIRFLOW:-false}
-      # Full reconciliation engine: duckdb (default, 0-50M rows) | spark (10M+, requires pyspark) | auto
+      # Reconciliation engine: duckdb (default) | spark | auto
       FULL_RECON_ENGINE: ${FULL_RECON_ENGINE:-duckdb}
       SPARK_ROW_THRESHOLD: ${SPARK_ROW_THRESHOLD:-10000000}
       FULL_RECON_CHUNK: ${FULL_RECON_CHUNK:-100000}
       SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-4g}
-      # DAG files written here are picked up by the Airflow scheduler via the shared volume
-      AIRFLOW_DAGS_DIR: /opt/airflow/dags
-      AIRFLOW_VAR_API_URL: ${AIRFLOW_VAR_API_URL}
-      # Re-route home folder to a writeable directory to prevent CrewAI permission errors
       HOME: /app
-    volumes:
-      - ./airflow/dags:/opt/airflow/dags:rw
     depends_on:
       postgres:
         condition: service_healthy
@@ -198,9 +172,6 @@ services:
         limits:
           cpus: '2.0'
           memory: 1G
-        reservations:
-          cpus: '0.25'
-          memory: 256M
     logging:
       driver: json-file
       options:
@@ -232,140 +203,13 @@ services:
         limits:
           cpus: '0.5'
           memory: 128M
-        reservations:
-          cpus: '0.1'
-          memory: 64M
     logging:
       driver: json-file
       options:
         max-size: "5m"
         max-file: "3"
 
-  # ── 5. Airflow DB Initialization (One-shot) ────────────────────────────────
-  airflow-init:
-    build:
-      context: ./airflow
-      dockerfile: Dockerfile
-    container_name: aegis-airflow-init
-    restart: "no"
-    networks:
-      - aegis-net
-    environment:
-      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: ${AIRFLOW__DATABASE__SQL_ALCHEMY_CONN}
-      AIRFLOW__CORE__EXECUTOR: ${AIRFLOW__CORE__EXECUTOR:-LocalExecutor}
-      AIRFLOW__CORE__LOAD_EXAMPLES: ${AIRFLOW__CORE__LOAD_EXAMPLES:-False}
-      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW__CORE__FERNET_KEY}
-      AIRFLOW__CORE__AUTH_MANAGER: ${AIRFLOW__CORE__AUTH_MANAGER:-airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager}
-      AIRFLOW__CORE__EXECUTION_API_SERVER_URL: ${AIRFLOW__CORE__EXECUTION_API_SERVER_URL}
-      AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW__API_AUTH__JWT_SECRET}
-      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER:-admin}
-      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-admin}
-      AIRFLOW_ADMIN_EMAIL: ${AIRFLOW_ADMIN_EMAIL:-admin@aegis-etl.com}
-      _AIRFLOW_DB_UPGRADE: "true"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    command: >
-      bash -c "airflow db migrate && airflow users create --username $${AIRFLOW_ADMIN_USER} --password $${AIRFLOW_ADMIN_PASSWORD} --firstname Admin --lastname Admin --role Admin --email $${AIRFLOW_ADMIN_EMAIL} || true"
-    logging:
-      driver: json-file
-      options:
-        max-size: "5m"
-        max-file: "2"
-
-  # ── 6. Airflow Webserver (DAG Management UI) ───────────────────────────────
-  airflow-webserver:
-    build:
-      context: ./airflow
-      dockerfile: Dockerfile
-    container_name: aegis-airflow-webserver
-    restart: unless-stopped
-    command: api-server
-    networks:
-      - aegis-net
-    ports:
-      - "8085:8080"
-    environment:
-      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: ${AIRFLOW__DATABASE__SQL_ALCHEMY_CONN}
-      AIRFLOW__CORE__EXECUTOR: ${AIRFLOW__CORE__EXECUTOR:-LocalExecutor}
-      AIRFLOW__CORE__LOAD_EXAMPLES: ${AIRFLOW__CORE__LOAD_EXAMPLES:-False}
-      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW__CORE__FERNET_KEY}
-      AIRFLOW__CORE__AUTH_MANAGER: ${AIRFLOW__CORE__AUTH_MANAGER:-airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager}
-      AIRFLOW__CORE__EXECUTION_API_SERVER_URL: ${AIRFLOW__CORE__EXECUTION_API_SERVER_URL}
-      AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW__API_AUTH__JWT_SECRET}
-      AIRFLOW_VAR_API_URL: ${AIRFLOW_VAR_API_URL}
-      AIRFLOW__DAG_BUNDLES__DAG_BUNDLE_CONFIG_LIST: '[{"name":"dags-folder","classpath":"airflow.dag_processing.bundles.local.LocalDagBundle","kwargs":{"local_folder":"/opt/airflow/dags","refresh_interval":30}}]'
-    volumes:
-      - ./airflow/dags:/opt/airflow/dags:rw
-      - airflow_logs:/opt/airflow/logs
-    depends_on:
-      postgres:
-        condition: service_healthy
-      airflow-init:
-        condition: service_completed_successfully
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:8080/api/v2/monitor/health || exit 1"]
-      interval: 15s
-      timeout: 10s
-      retries: 5
-      start_period: 30s
-    deploy:
-      resources:
-        limits:
-          cpus: '1.0'
-          memory: 768M
-        reservations:
-          cpus: '0.25'
-          memory: 256M
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  # ── 7. Airflow Scheduler (Trigger Daemon) ─────────────────────────────────
-  airflow-scheduler:
-    build:
-      context: ./airflow
-      dockerfile: Dockerfile
-    container_name: aegis-airflow-scheduler
-    restart: unless-stopped
-    command: scheduler
-    networks:
-      - aegis-net
-    environment:
-      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: ${AIRFLOW__DATABASE__SQL_ALCHEMY_CONN}
-      AIRFLOW__CORE__EXECUTOR: ${AIRFLOW__CORE__EXECUTOR:-LocalExecutor}
-      AIRFLOW__CORE__LOAD_EXAMPLES: ${AIRFLOW__CORE__LOAD_EXAMPLES:-False}
-      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW__CORE__FERNET_KEY}
-      AIRFLOW__CORE__AUTH_MANAGER: ${AIRFLOW__CORE__AUTH_MANAGER:-airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager}
-      AIRFLOW__CORE__EXECUTION_API_SERVER_URL: ${AIRFLOW__CORE__EXECUTION_API_SERVER_URL}
-      AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW__API_AUTH__JWT_SECRET}
-      AIRFLOW_VAR_API_URL: ${AIRFLOW_VAR_API_URL}
-      AIRFLOW__DAG_BUNDLES__DAG_BUNDLE_CONFIG_LIST: '[{"name":"dags-folder","classpath":"airflow.dag_processing.bundles.local.LocalDagBundle","kwargs":{"local_folder":"/opt/airflow/dags","refresh_interval":30}}]'
-    volumes:
-      - ./airflow/dags:/opt/airflow/dags:rw
-      - airflow_logs:/opt/airflow/logs
-    depends_on:
-      postgres:
-        condition: service_healthy
-      airflow-init:
-        condition: service_completed_successfully
-    deploy:
-      resources:
-        limits:
-          cpus: '1.0'
-          memory: 512M
-        reservations:
-          cpus: '0.1'
-          memory: 128M
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  # ── 8. Redis Cache Store ───────────────────────────────────────────────────
+  # ── 5. Redis Cache Store ───────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
     container_name: aegis-redis
@@ -384,12 +228,8 @@ services:
         limits:
           cpus: '0.5'
           memory: 256M
-        reservations:
-          cpus: '0.1'
-          memory: 64M
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
-

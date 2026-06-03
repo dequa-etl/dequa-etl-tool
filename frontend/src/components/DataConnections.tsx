@@ -837,8 +837,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   );
 
   const sortedConnections = [...filteredConnections].sort((a, b) => {
-    let valA = a[sortField] || '';
-    let valB = b[sortField] || '';
+    let valA = (a as any)[sortField] || '';
+    let valB = (b as any)[sortField] || '';
 
     if (sortField === 'host') {
       valA = a.connection_details?.host || '';

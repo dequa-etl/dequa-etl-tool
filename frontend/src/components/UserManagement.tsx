@@ -448,8 +448,8 @@ export const UserManagement: React.FC = () => {
                 <p className="text-2xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight mt-1 leading-none">{loading ? '—' : value}</p>
                 <p className="text-[11px] text-slate-400 mt-1.5 leading-snug">{sub}</p>
                 {trend && (
-                  <div className={`flex items-center gap-1 mt-2 text-xs font-semibold ${trend.dir === 'up' ? 'text-green-600' : trend.dir === 'down' ? 'text-red-500' : 'text-slate-400'}`}>
-                    {trend.dir === 'up' ? <TrendingUp size={12} /> : trend.dir === 'down' ? <TrendingDown size={12} /> : null}
+                  <div className={`flex items-center gap-1 mt-2 text-xs font-semibold ${(trend.dir as string) === 'up' ? 'text-green-600' : (trend.dir as string) === 'down' ? 'text-red-500' : 'text-slate-400'}`}>
+                    {(trend.dir as string) === 'up' ? <TrendingUp size={12} /> : (trend.dir as string) === 'down' ? <TrendingDown size={12} /> : null}
                     <span>{trend.text}</span>
                   </div>
                 )}

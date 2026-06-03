@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Cpu, Bot, Sparkles, Plus, Trash2, Edit3, Loader2, X, Check, AlertTriangle, HelpCircle, Save, Search } from 'lucide-react';
+import { Cpu, Sparkles, Plus, Trash2, Edit3, Loader2, X, Check, AlertTriangle, Save, Search } from 'lucide-react';
 import { apiService } from '../services/api';
 
 export const CustomAgentBuilder: React.FC = () => {

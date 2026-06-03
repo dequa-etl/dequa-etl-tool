@@ -889,8 +889,6 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   });
 
   const [copied, setCopied] = useState<number | null>(null);
-  const [deployingIndex, setDeployingIndex] = useState<number | null>(null);
-  const [deploymentSuccess, setDeploymentSuccess] = useState<number | null>(null);
   const [showTemplates, setShowTemplates] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -1157,10 +1155,6 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   };
 
   // Kept for column loading which still needs both sides
-  const loadSchemasAndTables = async () => {
-    await Promise.all([loadSourceSide(true), loadTargetSide(true)]);
-  };
-
   const getAutoMapFields = (colsSrc: string[], colsTgt: string[]) => {
     if (colsSrc.length === 0 || colsTgt.length === 0) return null;
     const joinKeyTerms = ['id', 'key', 'code', 'email', 'uuid', '_id'];
@@ -1628,40 +1622,6 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     document.body.appendChild(element);
     element.click();
     document.body.removeChild(element);
-  };
-
-  const handleCreatePipelineFromChat = async (msgIndex: number) => {
-    if (isViewer) return;
-    setDeployingIndex(msgIndex);
-    try {
-      const payloadKeyCols = mappings.filter((m) => m.isKey).map((m) => m.source);
-      const payloadCompareCols = mappings.filter((m) => !m.isKey).map((m) => {
-        if (m.source === m.target || !m.target) return m.source;
-        return { source: m.source, target: m.target };
-      });
-      const fullSrcTable = manualTableInput ? sourceTable : `${selectedSourceSchema}.${sourceTable}`;
-      const fullTgtTable = manualTableInput ? targetTable : `${selectedTargetSchema}.${targetTable}`;
-      const pipelinePayload = {
-        name: `AI Generated: ${sourceTable} to ${targetTable}`,
-        description: `Automated data reconciliation created directly from the AI chat Playground.`,
-        source_conn_id: parseInt(selectedSourceId),
-        target_conn_id: parseInt(selectedTargetId),
-        source_table: fullSrcTable,
-        target_table: fullTgtTable,
-        key_columns: payloadKeyCols,
-        compare_columns: payloadCompareCols,
-        tenant_id: currentUser?.tenant_id || 1,
-        is_scheduled: false,
-        schedule_interval: null,
-      };
-      await apiService.createPipeline(pipelinePayload);
-      setDeploymentSuccess(msgIndex);
-      setTimeout(() => setDeploymentSuccess(null), 3000);
-    } catch (err: any) {
-      alert(`Failed to deploy pipeline: ${err.message || err}`);
-    } finally {
-      setDeployingIndex(null);
-    }
   };
 
   // ---------------------------------------------------------------------------

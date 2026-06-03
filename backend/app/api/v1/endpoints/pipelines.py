@@ -1,4 +1,3 @@
-import os
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -8,17 +7,13 @@ from app.database.session import get_db, SessionLocal
 from app.database import models
 from app.schemas import core as schemas
 from app.services.validation_engine import execute_validation_job, request_cancel
-from app.services.airflow_service import AirflowService
 from app.services.scheduler_service import SchedulerService
 from app.api import deps
 from app.core.task_queue import submit_job
 
-_USE_AIRFLOW = os.getenv("USE_AIRFLOW", "false").lower() == "true"
-
 
 def _apply_schedule(pipeline) -> None:
-    """Register or update scheduling for a pipeline in APScheduler (always) and
-    optionally in Airflow (when USE_AIRFLOW=true)."""
+    """Register or update scheduling for a pipeline in APScheduler."""
     if pipeline.is_scheduled and pipeline.schedule_interval:
         SchedulerService.schedule_pipeline(
             pipeline_id=pipeline.id,
@@ -28,14 +23,6 @@ def _apply_schedule(pipeline) -> None:
         )
     else:
         SchedulerService.unschedule_pipeline(pipeline.id)
-
-    if _USE_AIRFLOW:
-        AirflowService.generate_dag_file(
-            pipeline_id=pipeline.id,
-            pipeline_name=pipeline.name,
-            schedule_interval=pipeline.schedule_interval if pipeline.is_scheduled else None,
-            tenant_id=pipeline.tenant_id,
-        )
 
 router = APIRouter()
 
@@ -174,8 +161,6 @@ def delete_pipeline(
     db_pipeline.is_deleted = True
     db.commit()
     SchedulerService.unschedule_pipeline(pipeline_id)
-    if _USE_AIRFLOW:
-        AirflowService.remove_dag_file(pipeline_id)
     return {"detail": "Pipeline soft-deleted successfully"}
 
 
@@ -227,8 +212,6 @@ def hard_delete_pipeline(
     deps.require_resource_tenant(db_pipeline.tenant_id, current_user)
 
     SchedulerService.unschedule_pipeline(pipeline_id)
-    if _USE_AIRFLOW:
-        AirflowService.remove_dag_file(pipeline_id)
     for job in db.query(models.ValidationJob).filter(models.ValidationJob.pipeline_id == pipeline_id).all():
         db.delete(job)
     db.delete(db_pipeline)

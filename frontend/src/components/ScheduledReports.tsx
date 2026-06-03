@@ -125,8 +125,8 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
   );
 
   const sortedReports = [...filteredReports].sort((a, b) => {
-    let valA = a[sortField];
-    let valB = b[sortField];
+    let valA = (a as any)[sortField];
+    let valB = (b as any)[sortField];
 
     if (sortField === 'created_at') {
       valA = a.created_at || '';

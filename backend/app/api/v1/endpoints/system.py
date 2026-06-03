@@ -7,7 +7,6 @@ Also exposes:
   POST /slack/events           — Slack slash-command receiver (/aegis status|run)
 """
 import asyncio
-import os
 import time
 import threading
 import logging
@@ -26,7 +25,6 @@ from app.database import models
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-_USE_AIRFLOW = os.getenv("USE_AIRFLOW", "false").lower() == "true"
 
 
 async def _ping_ai_provider() -> dict:
@@ -99,58 +97,6 @@ def _ping_database(db: Session) -> dict:
         return {"status": "unreachable", "latency_ms": None, "error": str(e)}
 
 
-async def _ping_airflow() -> dict:
-    """
-    Probe the Airflow webserver health endpoint.
-    GET /health returns metadatabase + scheduler + triggerer statuses.
-    """
-    url = f"{settings.AIRFLOW_BASE_URL}/api/v2/monitor/health"
-    start = time.monotonic()
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(url)
-        latency_ms = round((time.monotonic() - start) * 1000)
-
-        if resp.status_code != 200:
-            return {
-                "status": "degraded",
-                "latency_ms": latency_ms,
-                "error": f"HTTP {resp.status_code}",
-                "metadata": {},
-            }
-
-        data = resp.json()
-        db_status        = data.get("metadatabase", {}).get("status", "unknown")
-        scheduler_status = data.get("scheduler",    {}).get("status", "unknown")
-        heartbeat        = data.get("scheduler",    {}).get("latest_scheduler_heartbeat")
-
-        if db_status == "healthy" and scheduler_status == "healthy":
-            overall = "healthy"
-        elif db_status == "unhealthy" or scheduler_status == "unhealthy":
-            overall = "degraded"
-        else:
-            overall = "degraded"
-
-        return {
-            "status": overall,
-            "latency_ms": latency_ms,
-            "error": None,
-            "metadata": {
-                "metadatabase": db_status,
-                "scheduler": scheduler_status,
-                "last_heartbeat": heartbeat,
-                "webserver_url": settings.AIRFLOW_BASE_URL,
-            },
-        }
-    except Exception as exc:
-        return {
-            "status": "unreachable",
-            "latency_ms": None,
-            "error": str(exc),
-            "metadata": {"webserver_url": settings.AIRFLOW_BASE_URL},
-        }
-
-
 
 
 def _probe_apscheduler() -> dict:
@@ -197,20 +143,11 @@ async def system_health(db: Session = Depends(get_db), current_user: models.User
     """
     api_start = time.monotonic()
 
-    if _USE_AIRFLOW:
-        db_status, ai_status, airflow_status = await asyncio.gather(
-            asyncio.to_thread(_ping_database, db),
-            _ping_ai_provider(),
-            _ping_airflow(),
-        )
-        scheduler_status = None
-    else:
-        db_status, ai_status, scheduler_status = await asyncio.gather(
-            asyncio.to_thread(_ping_database, db),
-            _ping_ai_provider(),
-            asyncio.to_thread(_probe_apscheduler),
-        )
-        airflow_status = None
+    db_status, ai_status, scheduler_status = await asyncio.gather(
+        asyncio.to_thread(_ping_database, db),
+        _ping_ai_provider(),
+        asyncio.to_thread(_probe_apscheduler),
+    )
 
     api_latency_ms = round((time.monotonic() - api_start) * 1000)
 
@@ -239,20 +176,7 @@ async def system_health(db: Session = Depends(get_db), current_user: models.User
             "description": f"AI Engine running on {settings.LLM_PROVIDER.upper()}",
             "error": ai_status.get("error"),
         },
-    ]
-
-    if _USE_AIRFLOW and airflow_status:
-        services.append({
-            "name": "Apache Airflow",
-            "key": "airflow",
-            "status": airflow_status["status"],
-            "latency_ms": airflow_status.get("latency_ms"),
-            "description": "DAG Scheduler & Pipeline Orchestrator (optional)",
-            "error": airflow_status.get("error"),
-            "metadata": airflow_status.get("metadata", {}),
-        })
-    elif scheduler_status:
-        services.append({
+        {
             "name": "APScheduler",
             "key": "apscheduler",
             "status": scheduler_status["status"],
@@ -260,9 +184,9 @@ async def system_health(db: Session = Depends(get_db), current_user: models.User
             "description": "Built-in pipeline scheduler — no extra container needed",
             "error": scheduler_status.get("error"),
             "metadata": scheduler_status.get("metadata", {}),
-        })
+        },
+    ]
 
-    # Overall status: healthy only if all critical services are up
     critical_statuses = [s["status"] for s in services if s["key"] in ("backend", "postgres")]
     overall = "healthy" if all(s == "healthy" for s in critical_statuses) else "degraded"
 
@@ -270,7 +194,7 @@ async def system_health(db: Session = Depends(get_db), current_user: models.User
         "overall_status": overall,
         "checked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "services": services,
-        "scheduler_engine": "airflow" if _USE_AIRFLOW else "apscheduler",
+        "scheduler_engine": "apscheduler",
     }
 
 
