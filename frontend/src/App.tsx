@@ -161,7 +161,10 @@ const App: React.FC = () => {
           localStorage.removeItem('aegis_user');
         } else {
           setCurrentUser(saved);
-          if (!localStorage.getItem('aegis_onboarded')) setTimeout(() => setShowOnboarding(true), 500);
+          if (!localStorage.getItem('aegis_onboarded')) {
+            localStorage.setItem('aegis_onboarded', 'true');
+            setTimeout(() => setShowOnboarding(true), 500);
+          }
         }
       }
     };
@@ -217,7 +220,10 @@ const App: React.FC = () => {
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 flex items-center justify-center p-4">
         <Login onLoginSuccess={(user) => {
           setCurrentUser(user);
-          if (!localStorage.getItem('aegis_onboarded')) setTimeout(() => setShowOnboarding(true), 600);
+          if (!localStorage.getItem('aegis_onboarded')) {
+            localStorage.setItem('aegis_onboarded', 'true');
+            setTimeout(() => setShowOnboarding(true), 600);
+          }
         }} />
       </div>
     );
@@ -498,23 +504,35 @@ const App: React.FC = () => {
         </div>
 
         {/* ── Page content ── */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-6">
-          <div key={activeTab} className="animate-fade-in h-auto">
-            {activeTab === 'dashboard' && <Dashboard onCreatePipelineClick={() => setActiveTab('pipelines')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} />}
-            {activeTab === 'history' && <ValidationHistory currentUser={currentUser} />}
-            {activeTab === 'connections' && <DataConnections currentUser={currentUser} />}
-            {activeTab === 'pipelines' && <PipelineWizard currentUser={currentUser} />}
-            {activeTab === 'alerts' && <AlertSettings currentUser={currentUser} />}
-            {activeTab === 'reports' && <ScheduledReports currentUser={currentUser} />}
-            {activeTab === 'health' && <SystemHealth />}
-            {activeTab === 'lineage' && <DataLineage />}
-            {activeTab === 'docs' && <Documentation currentUser={currentUser} />}
-            {activeTab === 'management' && isAdmin && <UserManagement />}
-            {activeTab === 'agents' && <CustomAgentBuilder />}
-          </div>
+        {/* Regular tabs: scrollable with padding */}
+        <main
+          className={`flex-1 min-h-0 ${
+            activeTab === 'playground'
+              ? 'flex flex-col overflow-hidden'
+              : 'overflow-y-auto overflow-x-hidden p-6'
+          }`}
+        >
+          {activeTab !== 'playground' && (
+            <div key={activeTab} className="animate-fade-in h-auto">
+              {activeTab === 'dashboard' && <Dashboard onCreatePipelineClick={() => setActiveTab('pipelines')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} />}
+              {activeTab === 'history' && <ValidationHistory currentUser={currentUser} />}
+              {activeTab === 'connections' && <DataConnections currentUser={currentUser} />}
+              {activeTab === 'pipelines' && <PipelineWizard currentUser={currentUser} onClose={() => setActiveTab('dashboard')} />}
+              {activeTab === 'alerts' && <AlertSettings currentUser={currentUser} />}
+              {activeTab === 'reports' && <ScheduledReports currentUser={currentUser} />}
+              {activeTab === 'health' && <SystemHealth />}
+              {activeTab === 'lineage' && <DataLineage />}
+              {activeTab === 'docs' && <Documentation currentUser={currentUser} />}
+              {activeTab === 'management' && isAdmin && <UserManagement />}
+              {activeTab === 'agents' && <CustomAgentBuilder />}
+            </div>
+          )}
 
-          {/* AI Playground — always mounted to preserve state */}
-          <div style={{ display: activeTab === 'playground' ? 'contents' : 'none' }} aria-hidden={activeTab !== 'playground'}>
+          {/* AI Playground — always mounted to preserve chat state, fills full height */}
+          <div
+            style={{ display: activeTab === 'playground' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0, padding: '16px' }}
+            aria-hidden={activeTab !== 'playground'}
+          >
             <AIChatPlayground currentUser={currentUser} />
           </div>
         </main>

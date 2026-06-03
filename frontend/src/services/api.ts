@@ -1171,6 +1171,39 @@ export const apiService = {
     }
   },
 
+  deleteJob: async (jobId: number) => {
+    if (isSimulated) {
+      mockJobs = mockJobs.filter(j => j.id !== jobId);
+      return { detail: "Job deleted successfully" };
+    }
+    const res = await fetch(`${BASE_API_URL}/pipelines/jobs/${jobId}`, {
+      method: "DELETE",
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to delete validation run");
+    }
+  },
+
+  bulkDeleteJobs: async (jobIds: number[]) => {
+    if (isSimulated) {
+      mockJobs = mockJobs.filter(j => !jobIds.includes(j.id));
+      return { detail: `Successfully deleted ${jobIds.length} validation runs.` };
+    }
+    const res = await fetch(`${BASE_API_URL}/pipelines/jobs/bulk-delete`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ job_ids: jobIds })
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to delete validation runs");
+    }
+    return res.json();
+  },
+
+
   // --- WebSocket Streaming ---
   getWSUrl: (_pipelineId: number) => {
     return `${BASE_WS_URL}/ai/ws/generate-pyspark-test`;

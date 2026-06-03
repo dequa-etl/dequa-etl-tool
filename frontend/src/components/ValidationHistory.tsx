@@ -2,12 +2,13 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Search, ArrowLeft, ArrowRight, LayoutGrid, List,
   Download, RefreshCw, AlertTriangle, ArrowUpRight, Eye, ArrowUpDown,
-  Check, ChevronDown, ChevronLeft, ChevronRight, X, RotateCcw
+  Check, ChevronDown, ChevronLeft, ChevronRight, X, RotateCcw, Trash2
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { apiService } from '../services/api';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
 import { toast } from '../utils/toast';
+import { ConfirmModal } from './ConfirmModal';
 
 interface Pipeline {
   id: number;
@@ -34,11 +35,18 @@ interface Props {
 
 export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
   const tenantId = currentUser?.tenant_id ?? 1;
+  const isAdmin = currentUser?.role === 'superadmin' || currentUser?.role === 'tenant_admin' || currentUser?.role === 'admin';
 
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  
+  // Selection and Deletion State
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [singleDeleteId, setSingleDeleteId] = useState<number | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     if (error) {
@@ -191,6 +199,44 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
   const totalPages = Math.ceil(sortedJobs.length / jobsPerPage);
   const pagedJobs = sortedJobs.slice((currentPage - 1) * jobsPerPage, currentPage * jobsPerPage);
 
+  const handleToggleSelect = (id: number) => {
+    setSelectedIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleToggleSelectAll = () => {
+    const pagedIds = pagedJobs.map(j => j.id);
+    const allSelectedOnPage = pagedIds.length > 0 && pagedIds.every(id => selectedIds.includes(id));
+    if (allSelectedOnPage) {
+      setSelectedIds(prev => prev.filter(id => !pagedIds.includes(id)));
+    } else {
+      setSelectedIds(prev => Array.from(new Set([...prev, ...pagedIds])));
+    }
+  };
+
+  const executeDelete = async () => {
+    setIsDeleting(true);
+    try {
+      if (singleDeleteId !== null) {
+        await apiService.deleteJob(singleDeleteId);
+        setSelectedIds(prev => prev.filter(id => id !== singleDeleteId));
+        toast.success('Validation run deleted', `Run #${singleDeleteId}`);
+      } else if (selectedIds.length > 0) {
+        await apiService.bulkDeleteJobs(selectedIds);
+        toast.success('Validation runs deleted', `Successfully deleted ${selectedIds.length} runs.`);
+        setSelectedIds([]);
+      }
+      loadData();
+    } catch (e: any) {
+      toast.error('Deletion failed', e?.message || 'Failed to delete selected runs.');
+    } finally {
+      setIsDeleting(false);
+      setDeleteConfirmOpen(false);
+      setSingleDeleteId(null);
+    }
+  };
+
   const handleInspectJob = (job: Job) => {
     setSelectedJob(job);
     setSelectedPipelineName(getPipelineName(job.pipeline_id));
@@ -247,65 +293,71 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
 
       {/* ── Control Toolbar ── */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm px-4 py-3">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          {/* LEFT: filter pills */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Status filter pills */}
-            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
-              {(['all', 'passed', 'failed', 'running'] as const).map(status => (
-                <button
-                  key={status}
-                  onClick={() => setFilterStatus(status)}
-                  className={`px-3.5 py-1.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider transition-all ${filterStatus === status
-                    ? status === 'running'
-                      ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
-                      : 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {status === 'running' ? '⏳ Running' : status}
-                </button>
-              ))}
-            </div>
+        <div className="flex items-center gap-3">
 
-            {/* Time range filter pills */}
-            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
-              {(['7d', '30d', '90d', 'all'] as const).map(range => (
-                <button
-                  key={range}
-                  onClick={() => setTimeRange(range)}
-                  className={`px-3.5 py-1.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider transition-all ${timeRange === range
-                    ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {range === 'all' ? 'All Time' : range}
-                </button>
-              ))}
-            </div>
+          {/* LEFT: search (grows to fill available space) */}
+          <div className="relative flex-1 min-w-0 max-w-sm">
+            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search pipeline or Job ID…"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-9 pr-8 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-xs text-slate-700 dark:text-slate-300 placeholder-slate-400 bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 transition-all"
+            />
+            {searchTerm && (
+              <button
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+              >
+                <X size={12} />
+              </button>
+            )}
           </div>
 
-          {/* RIGHT: search + view toggle + export + refresh */}
-          <div className="flex items-center gap-2 ml-auto flex-wrap">
-            {/* Search input */}
-            <div className="relative w-56">
-              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Search pipeline or Job ID..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-xs text-slate-700 dark:text-slate-300 placeholder-slate-400 bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 transition-all"
-              />
-              {searchTerm && (
-                <button
-                  onClick={() => setSearchTerm('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-sm font-bold"
-                >
-                  ×
-                </button>
-              )}
+          {/* RIGHT: filter dropdowns + view toggle + actions */}
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
+
+            {/* Status filter dropdown */}
+            <div className="relative">
+              <ChevronDown size={11} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <select
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value as typeof filterStatus)}
+                className={`pl-3 pr-7 py-2 rounded-lg text-xs font-semibold appearance-none cursor-pointer shadow-sm focus:outline-none focus:ring-1 focus:ring-blue-300 transition-all ${
+                  filterStatus !== 'all'
+                    ? 'bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400'
+                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <option value="all">All Status</option>
+                <option value="passed">✅ Passed</option>
+                <option value="failed">❌ Failed</option>
+                <option value="running">⏳ Running</option>
+              </select>
             </div>
+
+            {/* Time range filter dropdown */}
+            <div className="relative">
+              <ChevronDown size={11} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <select
+                value={timeRange}
+                onChange={(e) => setTimeRange(e.target.value as typeof timeRange)}
+                className={`pl-3 pr-7 py-2 rounded-lg text-xs font-semibold appearance-none cursor-pointer shadow-sm focus:outline-none focus:ring-1 focus:ring-blue-300 transition-all ${
+                  timeRange !== 'all'
+                    ? 'bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400'
+                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <option value="all">All Time</option>
+                <option value="7d">Last 7 Days</option>
+                <option value="30d">Last 30 Days</option>
+                <option value="90d">Last 90 Days</option>
+              </select>
+            </div>
+
+            {/* Divider */}
+            <div className="h-5 w-px bg-slate-200 dark:bg-slate-700 shrink-0" />
 
             {/* View mode toggle */}
             <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
@@ -313,7 +365,6 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                 type="button"
                 onClick={() => setViewMode('card')}
                 title="Card view"
-                aria-label="Switch to card view"
                 aria-pressed={viewMode === 'card'}
                 className={`p-1.5 rounded-md transition-all ${viewMode === 'card'
                   ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
@@ -326,7 +377,6 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                 type="button"
                 onClick={() => setViewMode('table')}
                 title="Table view"
-                aria-label="Switch to table view"
                 aria-pressed={viewMode === 'table'}
                 className={`p-1.5 rounded-md transition-all ${viewMode === 'table'
                   ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
@@ -337,14 +387,27 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
               </button>
             </div>
 
+            {/* Delete Selected (admin only, shown when rows are checked) */}
+            {isAdmin && selectedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => { setSingleDeleteId(null); setDeleteConfirmOpen(true); }}
+                className="flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg bg-red-50 hover:bg-red-100 text-red-600 dark:text-red-400 dark:bg-red-950/20 font-semibold border border-red-200 dark:border-red-900/50 transition-all shadow-sm"
+              >
+                <Trash2 size={13} />
+                Delete ({selectedIds.length})
+              </button>
+            )}
+
             {/* Export CSV */}
             {filteredJobs.length > 0 && (
               <button
                 onClick={handleExportCSV}
-                className="flex items-center gap-2 px-3.5 py-2 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-350 font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 transition-all active:scale-[0.98] shadow-sm"
+                title="Export to CSV"
+                className="flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 transition-all shadow-sm"
               >
                 <Download size={13} />
-                Export CSV
+                <span className="hidden sm:inline">Export</span>
               </button>
             )}
 
@@ -352,10 +415,11 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
             <button
               onClick={loadData}
               disabled={loading}
-              className="flex items-center gap-2 px-3.5 py-2 text-xs rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold border border-blue-600 transition-all disabled:opacity-50 shadow-sm"
+              title="Refresh data"
+              className="flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold border border-blue-600 transition-all disabled:opacity-50 shadow-sm"
             >
               <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-              Refresh
+              <span className="hidden sm:inline">Refresh</span>
             </button>
           </div>
         </div>
@@ -456,8 +520,20 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                   {/* Status accent bar */}
                   <div className={`absolute top-0 bottom-0 left-0 w-1 bg-${statusColor}-500`} />
 
-                  <div className="p-5 pl-5">
-                    <div className="flex items-start justify-between gap-4">
+                  <div className="p-5 pl-5 flex items-start gap-3">
+                    {/* Checkbox for Admin */}
+                    {isAdmin && (
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(job.id)}
+                        onChange={(e) => {
+                          e.stopPropagation();
+                          handleToggleSelect(job.id);
+                        }}
+                        className="mt-1 rounded border-slate-300 dark:border-slate-750 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer h-4 w-4"
+                      />
+                    )}
+                    <div className="flex-1 flex items-start justify-between gap-4 min-w-0">
                       <div className="space-y-1.5 min-w-0">
                         <div className="flex items-center gap-2">
                           <span className={`h-2 w-2 rounded-full shrink-0 bg-${statusColor}-500`} />
@@ -479,6 +555,20 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSingleDeleteId(job.id);
+                              setDeleteConfirmOpen(true);
+                            }}
+                            className="h-6 w-6 flex items-center justify-center rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:bg-red-50 dark:hover:bg-red-950/20 hover:text-red-600 hover:border-red-200 transition-all shadow-sm"
+                            title="Delete validation run"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        )}
                         {!isRunning && job.status !== 'passed' && (
                           <button
                             type="button"
@@ -554,6 +644,17 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
+                  {isAdmin && (
+                    <th className="px-4 py-3 w-10 text-center whitespace-nowrap select-none">
+                      <input
+                        type="checkbox"
+                        checked={pagedJobs.length > 0 && pagedJobs.every(j => selectedIds.includes(j.id))}
+                        onChange={handleToggleSelectAll}
+                        className="rounded border-slate-350 dark:border-slate-700 text-blue-600 focus:ring-blue-500 cursor-pointer h-4 w-4"
+                        aria-label="Select all runs on this page"
+                      />
+                    </th>
+                  )}
                   <th className="px-4 py-3 whitespace-nowrap">
                     <button
                       type="button"
@@ -639,6 +740,17 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                       onClick={() => handleInspectJob(job)}
                       className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors group cursor-pointer"
                     >
+                      {isAdmin && (
+                        <td className="px-4 py-3.5 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(job.id)}
+                            onChange={() => handleToggleSelect(job.id)}
+                            className="rounded border-slate-350 dark:border-slate-700 text-blue-600 focus:ring-blue-500 cursor-pointer h-4 w-4"
+                            aria-label={`Select run #${job.id}`}
+                          />
+                        </td>
+                      )}
                       <td className="px-5 py-3.5 text-xs font-mono text-slate-400 dark:text-slate-500 whitespace-nowrap">
                         #{job.id}
                       </td>
@@ -720,6 +832,21 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                           >
                             <Eye size={12} />
                           </button>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSingleDeleteId(job.id);
+                                setDeleteConfirmOpen(true);
+                              }}
+                              className="h-7 w-7 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-red-50 dark:hover:bg-red-950/20 hover:text-red-600 hover:border-red-200 transition-all shadow-sm"
+                              title="Delete validation run"
+                              aria-label={`Delete run #${job.id}`}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -795,6 +922,25 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
           )}
         </div>
       )}
+
+      {/* ── Confirm Modal ── */}
+      <ConfirmModal
+        isOpen={deleteConfirmOpen}
+        title={singleDeleteId !== null ? "Delete Validation Run" : "Delete Multiple Validation Runs"}
+        message={
+          singleDeleteId !== null
+            ? `Are you sure you want to permanently delete validation run #${singleDeleteId}? This action cannot be undone.`
+            : `Are you sure you want to permanently delete the ${selectedIds.length} selected validation runs? This action cannot be undone.`
+        }
+        confirmText={isDeleting ? "Deleting..." : "Yes, Delete"}
+        cancelText="Cancel"
+        variant="danger"
+        onConfirm={executeDelete}
+        onCancel={() => {
+          setDeleteConfirmOpen(false);
+          setSingleDeleteId(null);
+        }}
+      />
 
       {/* ── 4. AI Diagnostics slide-out drawer ── */}
       <AIDiagnosticsDrawer

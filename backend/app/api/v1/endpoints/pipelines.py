@@ -345,6 +345,43 @@ def get_validation_jobs(
     return {"total": base.count(), "items": base.offset(skip).limit(limit).all()}
 
 
+@router.delete("/jobs/{job_id}", status_code=204)
+def delete_validation_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.require_admin),
+):
+    job = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    deps.require_tenant_access(job.tenant_id, current_user)
+    
+    db.delete(job)
+    db.commit()
+    return None
+
+
+class BulkDeleteRequest(BaseModel):
+    job_ids: List[int]
+
+
+@router.post("/jobs/bulk-delete", status_code=200)
+def bulk_delete_validation_jobs(
+    payload: BulkDeleteRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.require_admin),
+):
+    jobs = db.query(models.ValidationJob).filter(models.ValidationJob.id.in_(payload.job_ids)).all()
+    
+    for job in jobs:
+        deps.require_tenant_access(job.tenant_id, current_user)
+        db.delete(job)
+        
+    db.commit()
+    return {"detail": f"Successfully deleted {len(jobs)} validation runs."}
+
+
+
 # ---------------------------------------------------------------------------
 # Audit logs
 # ---------------------------------------------------------------------------

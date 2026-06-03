@@ -286,13 +286,38 @@ const MarkdownText: React.FC<MarkdownTextProps> = ({ text }) => {
 
   // --- Group consecutive lines into blocks (table vs non-table) ---
   const blocks: { type: 'table' | 'lines'; content: string[] }[] = [];
+  const isTableLine = (l: string) => {
+    const trimmed = l.trim();
+    return trimmed.startsWith('|') && trimmed.endsWith('|');
+  };
+
   let i = 0;
   while (i < lines.length) {
-    if (lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
+    if (isTableLine(lines[i])) {
       const tableLines: string[] = [];
-      while (i < lines.length && lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
-        tableLines.push(lines[i]);
-        i++;
+      while (i < lines.length) {
+        if (isTableLine(lines[i])) {
+          tableLines.push(lines[i]);
+          i++;
+        } else if (lines[i].trim() === '') {
+          // Check if there is another table line after this empty line
+          let nextTableLineIndex = -1;
+          for (let j = i + 1; j < lines.length; j++) {
+            if (lines[j].trim() !== '') {
+              if (isTableLine(lines[j])) {
+                nextTableLineIndex = j;
+              }
+              break;
+            }
+          }
+          if (nextTableLineIndex !== -1) {
+            i++; // skip the empty line and keep looping
+          } else {
+            break;
+          }
+        } else {
+          break;
+        }
       }
       blocks.push({ type: 'table', content: tableLines });
     } else {
@@ -304,8 +329,13 @@ const MarkdownText: React.FC<MarkdownTextProps> = ({ text }) => {
   const parseTableCells = (row: string): string[] =>
     row.split('|').slice(1, -1).map(cell => cell.trim());
 
-  const isSeparatorRow = (row: string): boolean =>
-    /^\|[\s\-:|]+\|$/.test(row.trim());
+  const isSeparatorRow = (row: string): boolean => {
+    const trimmed = row.trim();
+    // matches rows like |---|---| or |:---:|---| but not data rows
+    if (!/^\|/.test(trimmed)) return false;
+    const cells = trimmed.split('|').slice(1, -1);
+    return cells.length > 0 && cells.every(c => /^[\s\-:|]+$/.test(c));
+  };
 
   const getStatusColor = (cell: string): string => {
     if (cell.includes('❌') || cell.toLowerCase().includes('fail') || cell.toLowerCase().includes('orphan')) return 'text-red-600 dark:text-red-400 font-semibold';
@@ -393,10 +423,7 @@ const MarkdownText: React.FC<MarkdownTextProps> = ({ text }) => {
           const headers = parseTableCells(validRows[0]);
           const dataRows = validRows.slice(1).filter(r => !isSeparatorRow(r)).map(parseTableCells);
 
-          if (dataRows.length === 0) {
-            return validRows.map((line, li) => renderLine(line, `${blockIdx}-${li}`));
-          }
-
+          // Always render as a proper table — even header-only tables
           return (
             <div key={blockIdx} className="overflow-x-auto my-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
               <table className="w-full text-left border-collapse text-xs">
@@ -404,24 +431,40 @@ const MarkdownText: React.FC<MarkdownTextProps> = ({ text }) => {
                   <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
                     {headers.map((h, hi) => (
                       <th key={hi} className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                        {renderInlineStyles(h)}
+                        {h || <span className="italic text-slate-400">—</span>}
                       </th>
                     ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {dataRows.map((row, ri) => (
-                    <tr key={ri} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                      {row.map((cell, ci) => {
-                        const statusColor = getStatusColor(cell);
-                        return (
-                          <td key={ci} className={`px-3 py-2 text-xs whitespace-nowrap ${statusColor || 'text-slate-700 dark:text-slate-300'}`}>
-                            {renderInlineStyles(cell)}
-                          </td>
-                        );
-                      })}
+                  {dataRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={headers.length} className="px-3 py-4 text-center text-xs text-slate-400 italic">
+                        No data available
+                      </td>
                     </tr>
-                  ))}
+                  ) : (
+                    dataRows.map((row, ri) => {
+                      // Pad short rows so every cell aligns with the header
+                      const paddedRow = headers.map((_, ci) => row[ci] ?? '');
+                      return (
+                        <tr key={ri} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                          {paddedRow.map((cell, ci) => {
+                            const statusColor = getStatusColor(cell);
+                            const isEmpty = cell === '' || cell === 'null' || cell === 'NULL' || cell === 'N/A';
+                            return (
+                              <td key={ci} className={`px-3 py-2 text-xs whitespace-nowrap ${statusColor || 'text-slate-700 dark:text-slate-300'}`}>
+                                {isEmpty
+                                  ? <span className="text-slate-400 dark:text-slate-600 italic select-none">—</span>
+                                  : renderInlineStyles(cell)
+                                }
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -823,8 +866,9 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     defaultValue: ''
   });
   const [saveSessionName, setSaveSessionName] = useState('');
-  const [leftPanelOpenDesktop, setLeftPanelOpenDesktop] = useState(true);
+  const [leftPanelOpenDesktop, setLeftPanelOpenDesktop] = useState(false);
   const [leftPanelExpanded, setLeftPanelExpanded] = useState(false);
+  const [chatFocused, setChatFocused] = useState(false);
 
   // --- Messages (persisted) ---
   const [messages, setMessages] = useState<Message[]>(() => {
@@ -1290,6 +1334,52 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   // Pipeline Preview Builder
   // ---------------------------------------------------------------------------
 
+  const buildBusinessPipelineName = (srcTable: string, tgtTable: string): string => {
+    const stripSchema = (t: string) => t.split('.').pop()?.replace(/\.(csv|json|xlsx|xls)$/i, '') || t;
+    const toTitle = (s: string) => s.replace(/[_-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
+    const srcClean = stripSchema(srcTable);
+    const tgtClean = stripSchema(tgtTable);
+    const domains: [RegExp, string][] = [
+      [/sale|revenue|invoice|billing|charge|payment|receipt/i,      'Sales Revenue'],
+      [/order|purchase|cart|checkout|fulfil/i,                       'Order Management'],
+      [/customer|client|member|account|subscriber|contact|crm/i,    'Customer Data'],
+      [/product|sku|catalog|item|article/i,                          'Product Catalog'],
+      [/inventory|stock|warehouse|wms|supply/i,                      'Inventory'],
+      [/employee|staff|workforce|hr|payroll|headcount/i,             'HR & Workforce'],
+      [/finance|ledger|gl|journal|budget|cost|expense|profit/i,      'Financial'],
+      [/marketing|campaign|lead|attribution|conversion/i,            'Marketing'],
+      [/shipment|delivery|logistics|freight|tracking|dispatch/i,     'Logistics'],
+      [/loan|credit|risk|compliance|regulatory/i,                    'Risk & Compliance'],
+      [/transaction|txn|transfer|settlement/i,                       'Transaction'],
+    ];
+    let domain = '';
+    for (const [rx, label] of domains) {
+      if (rx.test(srcClean) || rx.test(tgtClean)) { domain = label; break; }
+    }
+    const isBronze = /^bronze_|_bronze$|^raw_|_raw$|^landing_|^ingest_/i.test(srcClean);
+    const isGold   = /^gold_|_gold$|^mart_|^dm_|^agg_|^final_|^report_|_agg$|_mart$/i.test(tgtClean);
+    const isSilver = /^silver_|_silver$|^clean_|^stg_|^stage_|^staging_/i.test(srcClean) ||
+                     /^silver_|_silver$|^clean_|^stg_|^stage_|^staging_/i.test(tgtClean);
+    const isFact   = /^fact_/i.test(srcClean) || /^fact_/i.test(tgtClean);
+    const isDim    = /^dim_/i.test(srcClean)  || /^dim_/i.test(tgtClean);
+    let layerLabel = '';
+    if (isBronze && isGold)   layerLabel = 'End-to-End Pipeline Audit';
+    else if (isBronze)        layerLabel = 'Ingestion Quality Gate';
+    else if (isGold)          layerLabel = 'Aggregation Integrity Check';
+    else if (isSilver)        layerLabel = 'Transformation Parity Validation';
+    else if (isFact || isDim) layerLabel = 'Data Warehouse Parity Validation';
+    const coreSubject = (t: string) =>
+      toTitle(stripSchema(t).replace(/^(bronze|silver|gold|raw|stg|staging|dm|fact|dim|agg|final|report|clean|landing|ingest)_/i, ''));
+    const srcSubject = coreSubject(srcTable);
+    const tgtSubject = coreSubject(tgtTable);
+    if (domain && layerLabel)      return `${domain} ${layerLabel}`;
+    if (domain)                    return `${domain} Parity & Integrity Validation`;
+    if (layerLabel)                return `${srcSubject} ${layerLabel}`;
+    if (srcSubject.toLowerCase() === tgtSubject.toLowerCase())
+                                   return `${srcSubject} Cross-System Data Quality Check`;
+    return `${srcSubject} vs ${tgtSubject} — Data Parity Audit`;
+  };
+
   const buildPipelinePreview = (userPrompt: string, pysparkCode?: string): PipelinePreview => {
     const p = userPrompt.toLowerCase();
     const srcConn = connections.find(c => c.id.toString() === selectedSourceId);
@@ -1369,7 +1459,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     }
 
     return {
-      name: `${sourceTable} → ${targetTable} Reconciliation`,
+      name: buildBusinessPipelineName(fullSrc, fullTgt),
       source_conn_id: parseInt(selectedSourceId),
       target_conn_id: parseInt(selectedTargetId),
       source_conn_name: srcConn?.name || 'Source',
@@ -1627,7 +1717,9 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || loading) return;
+    const trimmedInput = input.trim();
+    if (!trimmedInput || loading) return;
+    setInput(trimmedInput);
 
     if (isViewer) {
       setMessages((prev) => [
@@ -2468,81 +2560,79 @@ if __name__ == "__main__":
           <PanelLeftOpen size={15} />
         </button>
 
-        {/* Desktop left panel toggle */}
-        <button
-          className="hidden lg:flex p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors animate-fade-in"
-          onClick={() => setLeftPanelOpenDesktop(!leftPanelOpenDesktop)}
-          title={leftPanelOpenDesktop ? "Hide pipeline setup" : "Show pipeline setup"}
-        >
-          <PanelLeftOpen size={15} className={`transition-transform duration-300 ${leftPanelOpenDesktop ? 'rotate-180' : ''}`} />
-        </button>
+        {/* Desktop left panel toggle — hidden in focus mode */}
+        {!chatFocused && (
+          <button
+            className="hidden lg:flex p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+            onClick={() => setLeftPanelOpenDesktop(!leftPanelOpenDesktop)}
+            title={leftPanelOpenDesktop ? "Hide Pipeline Setup" : "Show Pipeline Setup"}
+          >
+            <PanelLeftOpen size={15} className={`transition-transform duration-300 ${leftPanelOpenDesktop ? 'rotate-180' : ''}`} />
+          </button>
+        )}
 
-        <div className="flex items-center gap-2.5 flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-1 min-w-0">
           <div
-            className="flex items-center justify-center h-9 w-9 rounded-xl shrink-0"
+            className="flex items-center justify-center h-8 w-8 rounded-xl shrink-0"
             style={{ background: 'linear-gradient(135deg, #3b82f6, #6366f1)', boxShadow: '0 4px 12px rgba(59,130,246,0.3)' }}
           >
-            <Bot size={16} className="text-white" />
+            <Bot size={15} className="text-white" />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 hidden xl:block">
             <h2 className="text-sm font-bold text-slate-800 leading-tight">AI Studio</h2>
-            <p className="text-[10px] text-slate-500 truncate">Generate & deploy validation scripts with AI</p>
+            <p className="text-[10px] text-slate-500 truncate">Generate & deploy validation scripts</p>
           </div>
         </div>
 
         {/* Agent selector */}
-        <div className="flex items-center gap-2 shrink-0">
-          <label className="hidden md:block text-xs font-semibold text-slate-500 uppercase tracking-wide">Agent:</label>
-          <div className="relative">
-            <Bot size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-            <select
-              value={activeAgent}
-              onChange={(e) => {
-                const val = e.target.value;
-                setActiveAgent(val);
-                if (val.startsWith('custom_')) {
-                  const id = parseInt(val.replace('custom_', ''), 10);
-                  setSelectedCustomAgentId(id);
-                } else {
-                  setSelectedCustomAgentId(null);
-                }
-              }}
-              disabled={loading || isViewer}
-              className="pl-7 pr-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 font-semibold focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none cursor-pointer disabled:opacity-50 transition-all shadow-sm"
-            >
-              <optgroup label="System Agents">
-                <option value="pyspark_generator">Code Generator</option>
-                <option value="data_validator">Data Validator</option>
+        <div className="relative shrink-0">
+          <Bot size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+          <select
+            value={activeAgent}
+            onChange={(e) => {
+              const val = e.target.value;
+              setActiveAgent(val);
+              if (val.startsWith('custom_')) {
+                const id = parseInt(val.replace('custom_', ''), 10);
+                setSelectedCustomAgentId(id);
+              } else {
+                setSelectedCustomAgentId(null);
+              }
+            }}
+            disabled={loading || isViewer}
+            title="Select Agent"
+            className="pl-7 pr-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 font-semibold focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none cursor-pointer disabled:opacity-50 transition-all shadow-sm max-w-[130px]"
+          >
+            <optgroup label="System Agents">
+              <option value="pyspark_generator">Code Generator</option>
+              <option value="data_validator">Data Validator</option>
+            </optgroup>
+            {customAgents.length > 0 && (
+              <optgroup label="Custom Agents">
+                {customAgents.map((agent) => (
+                  <option key={agent.id} value={`custom_${agent.id}`}>
+                    {agent.name}
+                  </option>
+                ))}
               </optgroup>
-              {customAgents.length > 0 && (
-                <optgroup label="Custom Agents">
-                  {customAgents.map((agent) => (
-                    <option key={agent.id} value={`custom_${agent.id}`}>
-                      {agent.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-          </div>
+            )}
+          </select>
         </div>
 
         {/* LLM Engine selector */}
-        <div className="flex items-center gap-2 shrink-0">
-          <label className="hidden md:block text-xs font-semibold text-slate-500 uppercase tracking-wide">LLM:</label>
-          <div className="relative">
-            <Cpu size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-            <select
-              value={provider}
-              onChange={(e) => setProvider(e.target.value)}
-              disabled={loading || isViewer}
-              className="pl-7 pr-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 font-semibold focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none cursor-pointer disabled:opacity-50 transition-all shadow-sm"
-            >
-              <option value="ollama">Ollama (Mistral)</option>
-              <option value="openai">OpenAI (GPT-4o)</option>
-              <option value="gemini">Gemini (1.5 Flash)</option>
-            </select>
-          </div>
+        <div className="relative shrink-0">
+          <Cpu size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+          <select
+            value={provider}
+            onChange={(e) => setProvider(e.target.value)}
+            disabled={loading || isViewer}
+            title="Select LLM Engine"
+            className="pl-7 pr-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 font-semibold focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none cursor-pointer disabled:opacity-50 transition-all shadow-sm max-w-[140px]"
+          >
+            <option value="ollama">Ollama (Mistral)</option>
+            <option value="openai">OpenAI (GPT-4o)</option>
+            <option value="gemini">Gemini (1.5 Flash)</option>
+          </select>
         </div>
 
         {/* Clear chat */}
@@ -2567,38 +2657,57 @@ if __name__ == "__main__":
               }
             });
           }}
-          className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors"
+          className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-500 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-red-50 dark:hover:bg-red-950/20 hover:border-red-200 rounded-lg transition-colors shrink-0"
           title="Clear Chat History"
         >
-          <Trash2 size={12} />
-          <span className="hidden sm:inline">Clear</span>
+          <Trash2 size={13} />
         </button>
 
-        {/* Toggle logs panel */}
+        {/* Toggle logs panel — hidden in focus mode */}
+        {!chatFocused && (
+          <button
+            type="button"
+            onClick={() => setRightPanelOpen(!rightPanelOpen)}
+            className={`flex items-center gap-1 px-2 py-1.5 text-xs font-semibold rounded-lg transition-colors border shadow-sm shrink-0 ${rightPanelOpen
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+              }`}
+            title={rightPanelOpen ? "Hide Agent Logs" : "Show Agent Logs"}
+          >
+            <Terminal size={12} className={rightPanelOpen ? "text-emerald-600 animate-pulse" : "text-slate-400"} />
+            <span className="hidden xl:inline ml-0.5">Logs</span>
+            {rightPanelOpen
+              ? <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              : streamingLogs.length > 0 && (
+                <span className="px-1 text-[8px] bg-indigo-600 text-white rounded-full leading-none font-bold">
+                  {streamingLogs.length}
+                </span>
+              )
+            }
+          </button>
+        )}
+
+        {/* Focus / full-width toggle */}
         <button
           type="button"
-          onClick={() => setRightPanelOpen(!rightPanelOpen)}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors border shadow-sm ${rightPanelOpen
-              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-              : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
-            }`}
-          title={rightPanelOpen ? "Collapse Agent Logs panel" : "Expand Agent Logs panel"}
+          onClick={() => {
+            setChatFocused(v => !v);
+            if (!chatFocused) {
+              setLeftPanelOpenDesktop(false);
+              setRightPanelOpen(false);
+            }
+          }}
+          title={chatFocused ? "Exit focus mode" : "Expand chat to full width"}
+          className={`p-1.5 rounded-lg border transition-colors shrink-0 ${chatFocused
+            ? 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
+            : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+          }`}
         >
-          <Terminal size={12} className={rightPanelOpen ? "text-emerald-600 animate-pulse" : "text-slate-400"} />
-          <span className="hidden sm:inline">Logs</span>
-          {rightPanelOpen ? (
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          ) : (
-            streamingLogs.length > 0 && (
-              <span className="px-1.5 py-0.2 text-[8px] bg-indigo-600 text-white rounded-full leading-none font-bold">
-                {streamingLogs.length}
-              </span>
-            )
-          )}
+          {chatFocused ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
         </button>
 
         {isViewer && (
-          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
+          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider bg-slate-100 px-2 py-1 rounded-lg border border-slate-200 shrink-0">
             Read-Only
           </span>
         )}
@@ -2674,9 +2783,9 @@ if __name__ == "__main__":
             className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
           >
             <div
-              className={`text-sm leading-relaxed ${msg.sender === 'user'
-                  ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-3 ml-auto max-w-[80%] shadow-sm'
-                  : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-tl-sm px-5 py-3 mr-auto max-w-[90%] text-slate-700 dark:text-slate-300 shadow-sm'
+              className={`text-sm leading-relaxed min-w-0 ${msg.sender === 'user'
+                  ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-3 ml-auto max-w-[85%] shadow-sm'
+                  : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-tl-sm px-4 py-3 mr-auto w-full max-w-full overflow-hidden text-slate-700 dark:text-slate-300 shadow-sm'
                 }`}
             >
               {msg.sender === 'agent' && (
@@ -2930,7 +3039,7 @@ if __name__ == "__main__":
   // ---------------------------------------------------------------------------
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="flex-1 min-h-0 flex flex-col">
       {/* Mobile overlay for left panel */}
       {leftPanelOpen && (
         <div
@@ -2951,16 +3060,19 @@ if __name__ == "__main__":
 
       {/* Desktop 2 or 3-column layout */}
       <div
-        className={`hidden lg:grid gap-4 h-full min-h-0 transition-all duration-300 ${leftPanelOpenDesktop
-            ? (leftPanelExpanded
-              ? (rightPanelOpen ? 'grid-cols-[420px_1fr_280px]' : 'grid-cols-[420px_1fr]')
-              : (rightPanelOpen ? 'grid-cols-[280px_1fr_280px]' : 'grid-cols-[280px_1fr]'))
-            : (rightPanelOpen ? 'grid-cols-[1fr_280px]' : 'grid-cols-1')
-          }`}
+        className={`hidden lg:grid gap-4 h-full min-h-0 transition-all duration-300 ${
+          chatFocused
+            ? 'grid-cols-1'
+            : leftPanelOpenDesktop
+              ? (leftPanelExpanded
+                ? (rightPanelOpen ? 'grid-cols-[420px_1fr_280px]' : 'grid-cols-[420px_1fr]')
+                : (rightPanelOpen ? 'grid-cols-[280px_1fr_280px]' : 'grid-cols-[280px_1fr]'))
+              : (rightPanelOpen ? 'grid-cols-[1fr_280px]' : 'grid-cols-1')
+        }`}
       >
-        {leftPanelOpenDesktop && LeftPanel}
+        {leftPanelOpenDesktop && !chatFocused && LeftPanel}
         {CenterPanel}
-        {rightPanelOpen && RightPanel}
+        {rightPanelOpen && !chatFocused && RightPanel}
       </div>
 
       {/* Mobile: chat only + agent logs stacked conditionally */}

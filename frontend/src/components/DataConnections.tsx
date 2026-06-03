@@ -240,6 +240,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
 
   // Expanded panel and cell details for Query Runner
   const [isPanelExpanded, setIsPanelExpanded] = useState(false);
+  const [isResultExpanded, setIsResultExpanded] = useState(false);
   const [selectedCell, setSelectedCell] = useState<{ columnName: string; value: any } | null>(null);
   const [cellCopied, setCellCopied] = useState(false);
 
@@ -2010,6 +2011,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                   onClick={() => {
                     setQueryRunnerOpen(false);
                     setIsPanelExpanded(false);
+                    setIsResultExpanded(false);
                   }}
                   className="p-1.5 rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 >
@@ -2021,165 +2023,169 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
             {/* Panel Body */}
             <div className="flex-1 overflow-y-auto flex flex-col min-h-0 px-6 py-5 space-y-5">
 
-              {/* Available Tables / Uploaded Files */}
-              {queryConnection.db_type === 'file' ? (
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
-                      <FileText size={12} className="text-slate-400" />
-                      Uploaded Files
-                      {connectionFiles.length > 0 && (
-                        <span className="ml-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold border border-amber-200">
-                          {connectionFiles.length}
-                        </span>
-                      )}
-                    </h4>
-                    <label className="flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer transition-colors">
-                      <Plus size={11} />
-                      Upload File
-                      <input
-                        type="file"
-                        accept=".csv,.json,.xlsx,.xls"
-                        className="hidden"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          if (!file || !queryConnection) return;
-                          try {
-                            setTablesLoading(true);
-                            await apiService.uploadFileToConnection(queryConnection.id, file);
-                            const files = await apiService.getConnectionFiles(queryConnection.id);
-                            setConnectionFiles(files);
-                            setSuccess(`'${file.name}' uploaded successfully.`);
-                          } catch (err: any) {
-                            setQueryError(err.message || 'Upload failed.');
-                          } finally {
-                            setTablesLoading(false);
-                            e.target.value = '';
-                          }
-                        }}
-                      />
-                    </label>
-                  </div>
-                  {tablesLoading ? (
-                    <div className="flex items-center gap-2 text-xs text-slate-500 py-2">
-                      <Loader2 size={12} className="animate-spin" />
-                      Loading files...
-                    </div>
-                  ) : connectionFiles.length === 0 ? (
-                    <p className="text-xs text-slate-400 italic py-1">No files uploaded yet. Use the Upload button above.</p>
-                  ) : (
-                    <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
-                      {connectionFiles.map(f => (
-                        <div key={f} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/40 group">
-                          <FileText size={12} className="text-amber-600 shrink-0" />
-                          <button
-                            type="button"
-                            onClick={() => setSqlQuery(`SELECT * FROM "${f}" LIMIT 50;`)}
-                            title="Click to query this file"
-                            className="flex-1 text-left text-xs font-mono text-slate-700 dark:text-slate-200 hover:text-blue-600 truncate transition-colors"
-                          >
-                            {f}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteConnectionFile(f)}
-                            title="Delete file"
-                            className="shrink-0 p-0.5 rounded text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
-                          >
-                            <Trash2 size={12} />
-                          </button>
+              {!isResultExpanded && (
+                <>
+                  {/* Available Tables / Uploaded Files */}
+                  {queryConnection.db_type === 'file' ? (
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
+                          <FileText size={12} className="text-slate-400" />
+                          Uploaded Files
+                          {connectionFiles.length > 0 && (
+                            <span className="ml-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold border border-amber-200">
+                              {connectionFiles.length}
+                            </span>
+                          )}
+                        </h4>
+                        <label className="flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer transition-colors">
+                          <Plus size={11} />
+                          Upload File
+                          <input
+                            type="file"
+                            accept=".csv,.json,.xlsx,.xls"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file || !queryConnection) return;
+                              try {
+                                setTablesLoading(true);
+                                await apiService.uploadFileToConnection(queryConnection.id, file);
+                                const files = await apiService.getConnectionFiles(queryConnection.id);
+                                setConnectionFiles(files);
+                                setSuccess(`'${file.name}' uploaded successfully.`);
+                              } catch (err: any) {
+                                setQueryError(err.message || 'Upload failed.');
+                              } finally {
+                                setTablesLoading(false);
+                                e.target.value = '';
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                      {tablesLoading ? (
+                        <div className="flex items-center gap-2 text-xs text-slate-500 py-2">
+                          <Loader2 size={12} className="animate-spin" />
+                          Loading files...
                         </div>
-                      ))}
+                      ) : connectionFiles.length === 0 ? (
+                        <p className="text-xs text-slate-400 italic py-1">No files uploaded yet. Use the Upload button above.</p>
+                      ) : (
+                        <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
+                          {connectionFiles.map(f => (
+                            <div key={f} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/40 group">
+                              <FileText size={12} className="text-amber-600 shrink-0" />
+                              <button
+                                type="button"
+                                onClick={() => setSqlQuery(`SELECT * FROM "${f}" LIMIT 50;`)}
+                                title="Click to query this file"
+                                className="flex-1 text-left text-xs font-mono text-slate-700 dark:text-slate-200 hover:text-blue-600 truncate transition-colors"
+                              >
+                                {f}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteConnectionFile(f)}
+                                title="Delete file"
+                                className="shrink-0 p-0.5 rounded text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              ) : (
-                <div>
-                  <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2 flex items-center gap-1.5">
-                    <Database size={12} className="text-slate-400" />
-                    Available Tables
-                  </h4>
-                  {tablesLoading ? (
-                    <div className="flex items-center gap-2 text-sm text-slate-500">
-                      <Loader2 size={13} className="animate-spin" />
-                      Introspecting schema...
-                    </div>
-                  ) : connectionTables.length === 0 ? (
-                    <p className="text-xs text-slate-400 italic">No tables found. Run a connection test first.</p>
                   ) : (
-                    <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
-                      {connectionTables.map(t => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => handlePillClick(t)}
-                          title="Click to insert into query"
-                          className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-xs font-mono font-medium text-slate-700 border border-slate-200 hover:border-blue-300 transition-all"
-                        >
-                          {t}
-                        </button>
-                      ))}
+                    <div>
+                      <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+                        <Database size={12} className="text-slate-400" />
+                        Available Tables
+                      </h4>
+                      {tablesLoading ? (
+                        <div className="flex items-center gap-2 text-sm text-slate-500">
+                          <Loader2 size={13} className="animate-spin" />
+                          Introspecting schema...
+                        </div>
+                      ) : connectionTables.length === 0 ? (
+                        <p className="text-xs text-slate-400 italic">No tables found. Run a connection test first.</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
+                          {connectionTables.map(t => (
+                            <button
+                              key={t}
+                              type="button"
+                              onClick={() => handlePillClick(t)}
+                              title="Click to insert into query"
+                              className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-xs font-mono font-medium text-slate-700 border border-slate-200 hover:border-blue-300 transition-all"
+                            >
+                              {t}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
-                </div>
-              )}
 
-              {/* SQL Editor */}
-              <form onSubmit={handleRunQuery} className="space-y-3">
-                {/* CRUD template chips */}
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">Quick Templates</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      { label: 'SELECT', sql: 'SELECT * FROM table_name LIMIT 50;' },
-                      { label: 'INSERT', sql: 'INSERT INTO table_name (col1, col2)\nVALUES (\'value1\', \'value2\');' },
-                      { label: 'UPDATE', sql: 'UPDATE table_name\nSET col1 = \'new_value\'\nWHERE id = 1;' },
-                      { label: 'DELETE', sql: 'DELETE FROM table_name\nWHERE id = 1;' },
-                      { label: 'CREATE TABLE', sql: 'CREATE TABLE new_table (\n  id SERIAL PRIMARY KEY,\n  name TEXT NOT NULL\n);' },
-                    ].map(tpl => (
+                  {/* SQL Editor */}
+                  <form onSubmit={handleRunQuery} className="space-y-3">
+                    {/* CRUD template chips */}
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">Quick Templates</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { label: 'SELECT', sql: 'SELECT * FROM table_name LIMIT 50;' },
+                          { label: 'INSERT', sql: 'INSERT INTO table_name (col1, col2)\nVALUES (\'value1\', \'value2\');' },
+                          { label: 'UPDATE', sql: 'UPDATE table_name\nSET col1 = \'new_value\'\nWHERE id = 1;' },
+                          { label: 'DELETE', sql: 'DELETE FROM table_name\nWHERE id = 1;' },
+                          { label: 'CREATE TABLE', sql: 'CREATE TABLE new_table (\n  id SERIAL PRIMARY KEY,\n  name TEXT NOT NULL\n);' },
+                        ].map(tpl => (
+                          <button
+                            key={tpl.label}
+                            type="button"
+                            onClick={() => setSqlQuery(tpl.sql)}
+                            className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-xs font-mono font-semibold text-slate-600 border border-slate-200 hover:border-emerald-300 transition-all"
+                          >
+                            {tpl.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="relative rounded-xl border border-slate-200 bg-slate-950 overflow-hidden focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-400/10 transition-all">
+                      <div className="absolute right-3 top-3 text-xs font-semibold text-slate-600 uppercase tracking-wider pointer-events-none select-none font-mono">
+                        SQL
+                      </div>
+                      <textarea
+                        value={sqlQuery}
+                        onChange={(e) => setSqlQuery(e.target.value)}
+                        rows={6}
+                        placeholder="SELECT * FROM table_name LIMIT 50;"
+                        className="w-full bg-transparent border-0 resize-none text-sm text-emerald-400 font-mono focus:outline-none focus:ring-0 leading-relaxed placeholder-slate-600 px-4 py-3"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-slate-500 flex items-center gap-1.5">
+                        <Terminal size={12} className="text-emerald-500 shrink-0" />
+                        SELECT · INSERT · UPDATE · DELETE · DDL supported
+                      </span>
                       <button
-                        key={tpl.label}
-                        type="button"
-                        onClick={() => setSqlQuery(tpl.sql)}
-                        className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-xs font-mono font-semibold text-slate-600 border border-slate-200 hover:border-emerald-300 transition-all"
+                        type="submit"
+                        disabled={queryLoading}
+                        className="btn-primary flex items-center gap-2 disabled:opacity-60"
                       >
-                        {tpl.label}
+                        {queryLoading ? (
+                          <><Loader2 size={13} className="animate-spin" />Running...</>
+                        ) : (
+                          <><Play size={13} />Execute SQL</>
+                        )}
                       </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="relative rounded-xl border border-slate-200 bg-slate-950 overflow-hidden focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-400/10 transition-all">
-                  <div className="absolute right-3 top-3 text-xs font-semibold text-slate-600 uppercase tracking-wider pointer-events-none select-none font-mono">
-                    SQL
-                  </div>
-                  <textarea
-                    value={sqlQuery}
-                    onChange={(e) => setSqlQuery(e.target.value)}
-                    rows={6}
-                    placeholder="SELECT * FROM table_name LIMIT 50;"
-                    className="w-full bg-transparent border-0 resize-none text-sm text-emerald-400 font-mono focus:outline-none focus:ring-0 leading-relaxed placeholder-slate-600 px-4 py-3"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500 flex items-center gap-1.5">
-                    <Terminal size={12} className="text-emerald-500 shrink-0" />
-                    SELECT · INSERT · UPDATE · DELETE · DDL supported
-                  </span>
-                  <button
-                    type="submit"
-                    disabled={queryLoading}
-                    className="btn-primary flex items-center gap-2 disabled:opacity-60"
-                  >
-                    {queryLoading ? (
-                      <><Loader2 size={13} className="animate-spin" />Running...</>
-                    ) : (
-                      <><Play size={13} />Execute SQL</>
-                    )}
-                  </button>
-                </div>
-              </form>
+                    </div>
+                  </form>
+                </>
+              )}
 
               {/* Query Feedback */}
               {queryError && (
@@ -2196,9 +2202,28 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
               )}
 
               {/* Results Table */}
-              <div className="flex-1 flex flex-col min-h-0">
+              <div className="flex-1 flex flex-col min-h-0 animate-fade-in">
                 <div className="flex items-center justify-between mb-2">
-                  <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Results</h4>
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Results</h4>
+                    {queryResult && (
+                      <button
+                        type="button"
+                        onClick={() => setIsResultExpanded(!isResultExpanded)}
+                        className="text-[10px] font-extrabold uppercase tracking-wider text-blue-600 hover:text-blue-700 bg-blue-50 dark:bg-slate-800 border border-blue-200 dark:border-slate-700 px-2 py-1 rounded-md transition-all flex items-center gap-1 focus:outline-none"
+                      >
+                        {isResultExpanded ? (
+                          <>
+                            <Minimize2 size={10} /> Show Editor
+                          </>
+                        ) : (
+                          <>
+                            <Maximize2 size={10} /> Expand Table
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
                   {queryResult && (
                     <span className="text-xs text-slate-400 font-mono">
                       {queryResult.rows_affected !== null && queryResult.rows_affected !== undefined

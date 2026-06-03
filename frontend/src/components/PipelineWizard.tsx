@@ -42,6 +42,7 @@ interface Job {
 
 interface WizardProps {
   currentUser: any;
+  onClose?: () => void;
 }
 
 export interface ColumnMapping {
@@ -93,7 +94,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
   }
 }
 
-export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
+export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) => {
   const [mode, setMode] = useState<'list' | 'create' | 'edit'>('list');
   const [stepReady, setStepReady] = useState(true);
   const stepReadyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -494,21 +495,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   };
 
   const getAutoMapFields = (colsSrc: string[], colsTgt: string[]) => {
-    if (colsSrc.length === 0 || colsTgt.length === 0) return null;
-    const joinKeyTerms = ['id', 'key', 'code', 'email', 'uuid', '_id'];
+    const joinKeyTerms = ['id', 'pk', 'key', 'uuid', 'uid', 'code'];
     let selectedKeys: string[] = [];
     for (const key of joinKeyTerms) {
       const srcKey = colsSrc.find(c => c.toLowerCase() === key);
       const tgtKey = colsTgt.find(c => c.toLowerCase() === key);
       if (srcKey && tgtKey) { selectedKeys.push(srcKey); break; }
     }
-    if (selectedKeys.length === 0) {
-      const firstSrc = colsSrc[0];
-      if (firstSrc) {
-        const firstTgt = colsTgt.find(c => c.toLowerCase() === firstSrc.toLowerCase());
-        if (firstTgt) selectedKeys.push(firstSrc);
-      }
-    }
+    
     let compares: string[] = [];
     colsSrc.forEach(srcCol => {
       if (selectedKeys.includes(srcCol)) return;
@@ -520,9 +514,23 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
         if (variant) compares.push(`amount -> ${variant}`);
       }
     });
+
+    // Smart fallback if no exact matches found
+    if (compares.length === 0 && colsSrc.length > 0) {
+      const srcNonKeys = colsSrc.filter(c => !selectedKeys.includes(c));
+      const tgtNonKeys = colsTgt.filter(c => !selectedKeys.includes(c));
+      if (srcNonKeys.length > 0 && tgtNonKeys.length > 0) {
+        if (srcNonKeys[0].toLowerCase() === tgtNonKeys[0].toLowerCase()) {
+          compares.push(srcNonKeys[0]);
+        } else {
+          compares.push(`${srcNonKeys[0]} -> ${tgtNonKeys[0]}`);
+        }
+      }
+    }
+
     return {
-      key_column_input: selectedKeys.length > 0 ? selectedKeys.join(', ') : 'id',
-      compare_column_input: compares.length > 0 ? compares.join(', ') : 'amount, total_amount, date'
+      key_column_input: selectedKeys.length > 0 ? selectedKeys.join(', ') : (colsSrc[0] || 'id'),
+      compare_column_input: compares.length > 0 ? compares.join(', ') : ''
     };
   };
 
@@ -669,35 +677,81 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     }
   };
 
+  const buildBusinessName = (
+    srcTable: string,
+    tgtTable: string,
+    srcConnName?: string,
+    tgtConnName?: string
+  ): { name: string; description: string } => {
+    const stripSchema = (t: string) =>
+      t.split('.').pop()?.replace(/\.(csv|json|xlsx|xls)$/i, '') || t;
+    const toTitle = (s: string) =>
+      s.replace(/[_-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
+
+    const srcClean = stripSchema(srcTable);
+    const tgtClean = stripSchema(tgtTable);
+
+    const domains: [RegExp, string][] = [
+      [/sale|revenue|invoice|billing|charge|payment|receipt/i,      'Sales Revenue'],
+      [/order|purchase|cart|checkout|fulfil/i,                       'Order Management'],
+      [/customer|client|member|account|subscriber|contact|crm/i,    'Customer Data'],
+      [/product|sku|catalog|item|article/i,                          'Product Catalog'],
+      [/inventory|stock|warehouse|wms|supply/i,                      'Inventory'],
+      [/employee|staff|workforce|hr|payroll|headcount/i,             'HR & Workforce'],
+      [/finance|ledger|gl|journal|budget|cost|expense|profit/i,      'Financial'],
+      [/marketing|campaign|lead|attribution|conversion/i,            'Marketing'],
+      [/shipment|delivery|logistics|freight|tracking|dispatch/i,     'Logistics'],
+      [/loan|credit|risk|compliance|regulatory/i,                    'Risk & Compliance'],
+      [/transaction|txn|transfer|settlement/i,                       'Transaction'],
+    ];
+    let domain = '';
+    for (const [rx, label] of domains) {
+      if (rx.test(srcClean) || rx.test(tgtClean)) { domain = label; break; }
+    }
+
+    const isBronze = /^bronze_|_bronze$|^raw_|_raw$|^landing_|^ingest_/i.test(srcClean);
+    const isGold   = /^gold_|_gold$|^mart_|^dm_|^agg_|^final_|^report_|_agg$|_mart$/i.test(tgtClean);
+    const isSilver = /^silver_|_silver$|^clean_|^stg_|^stage_|^staging_/i.test(srcClean) ||
+                     /^silver_|_silver$|^clean_|^stg_|^stage_|^staging_/i.test(tgtClean);
+    const isFact   = /^fact_/i.test(srcClean) || /^fact_/i.test(tgtClean);
+    const isDim    = /^dim_/i.test(srcClean)  || /^dim_/i.test(tgtClean);
+
+    let layerLabel = '';
+    if (isBronze && isGold)   layerLabel = 'End-to-End Pipeline Audit';
+    else if (isBronze)        layerLabel = 'Ingestion Quality Gate';
+    else if (isGold)          layerLabel = 'Aggregation Integrity Check';
+    else if (isSilver)        layerLabel = 'Transformation Parity Validation';
+    else if (isFact || isDim) layerLabel = 'Data Warehouse Parity Validation';
+
+    const coreSubject = (t: string) =>
+      toTitle(stripSchema(t).replace(/^(bronze|silver|gold|raw|stg|staging|dm|fact|dim|agg|final|report|clean|landing|ingest)_/i, ''));
+
+    const srcSubject = coreSubject(srcTable);
+    const tgtSubject = coreSubject(tgtTable);
+
+    let name: string;
+    if (domain && layerLabel)      name = `${domain} ${layerLabel}`;
+    else if (domain)               name = `${domain} Parity & Integrity Validation`;
+    else if (layerLabel)           name = `${srcSubject} ${layerLabel}`;
+    else if (srcSubject.toLowerCase() === tgtSubject.toLowerCase())
+                                   name = `${srcSubject} Cross-System Data Quality Check`;
+    else                           name = `${srcSubject} vs ${tgtSubject} — Data Parity Audit`;
+
+    const srcRef = srcConnName ? `${srcConnName} (${srcTable})` : srcTable;
+    const tgtRef = tgtConnName ? `${tgtConnName} (${tgtTable})` : tgtTable;
+    const description = `Automated data quality validation ensuring ${name.toLowerCase()} between ${srcRef} and ${tgtRef}. Flags row-count discrepancies, column-level mismatches, and data drift anomalies.`;
+
+    return { name, description };
+  };
+
   const handleAutogenerateNameDesc = () => {
     const srcTable = formData.source_table || 'Source Table';
     const tgtTable = formData.target_table || 'Target Table';
     const srcConn = connections.find(c => c.id === parseInt(formData.source_conn_id));
     const tgtConn = connections.find(c => c.id === parseInt(formData.target_conn_id));
 
-    // Clean up names (remove schemas or extensions)
-    const cleanSrc = srcTable.split('.').pop()?.replace(/\.(csv|json|xlsx|xls)$/i, '') || srcTable;
-    const cleanTgt = tgtTable.split('.').pop()?.replace(/\.(csv|json|xlsx|xls)$/i, '') || tgtTable;
-
-    // Format table names to Title Case or nicely spaced
-    const formatName = (str: string) => {
-      return str
-        .replace(/[_-]+/g, ' ')
-        .replace(/\b\w/g, c => c.toUpperCase())
-        .trim();
-    };
-
-    const nameSrc = formatName(cleanSrc);
-    const nameTgt = formatName(cleanTgt);
-
-    const generatedName = `${nameSrc} to ${nameTgt} Reconciliation`;
-    const generatedDesc = `Automated data reconciliation pipeline verifying and checking column assertions between ${srcConn?.name || 'Source'} (${srcTable}) and ${tgtConn?.name || 'Target'} (${tgtTable}).`;
-
-    setFormData(prev => ({
-      ...prev,
-      name: generatedName,
-      description: generatedDesc
-    }));
+    const { name, description } = buildBusinessName(srcTable, tgtTable, srcConn?.name, tgtConn?.name);
+    setFormData(prev => ({ ...prev, name, description }));
   };
 
   useEffect(() => {
@@ -718,30 +772,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     }
 
     setError("");
-
-    const srcTable = formData.source_table || '';
-    const tgtTable = formData.target_table || '';
-
-    // Clean up names (remove schemas or extensions)
-    const cleanSrc = srcTable ? (srcTable.split('.').pop()?.replace(/\.(csv|json|xlsx|xls)$/i, '') || srcTable) : '';
-    const cleanTgt = tgtTable ? (tgtTable.split('.').pop()?.replace(/\.(csv|json|xlsx|xls)$/i, '') || tgtTable) : '';
-
-    const formatName = (str: string) => {
-      return str
-        .replace(/[_-]+/g, ' ')
-        .replace(/\b\w/g, c => c.toUpperCase())
-        .trim();
-    };
-
-    const nameSrc = cleanSrc ? formatName(cleanSrc) : formatName(srcConn.name);
-    const nameTgt = cleanTgt ? formatName(cleanTgt) : formatName(tgtConn.name);
+    const srcTable = formData.source_table || srcConn.name;
+    const tgtTable = formData.target_table || tgtConn.name;
+    const { name, description } = buildBusinessName(srcTable, tgtTable, srcConn.name, tgtConn.name);
 
     if (field === 'name') {
-      const generatedName = `${nameSrc} to ${nameTgt} Reconciliation`;
-      setFormData(prev => ({ ...prev, name: generatedName }));
+      setFormData(prev => ({ ...prev, name }));
     } else {
-      const generatedDesc = `Automated data reconciliation pipeline verifying and checking column assertions between ${srcConn.name}${srcTable ? ` (${srcTable})` : ''} and ${tgtConn.name}${tgtTable ? ` (${tgtTable})` : ''}.`;
-      setFormData(prev => ({ ...prev, description: generatedDesc }));
+      setFormData(prev => ({ ...prev, description }));
     }
   };
 
@@ -1491,6 +1529,16 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                     <List size={13} />
                   </button>
                 </div>
+                {onClose && (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    title="Close Validation Pipelines"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors border border-slate-200 dark:border-slate-700 ml-1"
+                  >
+                    <X size={15} />
+                  </button>
+                )}
 
                 {!isViewer && (
                   <>
@@ -2157,7 +2205,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
         <ErrorBoundary>
           <div className="max-w-4xl mx-auto space-y-6">
             {/* Wizard header card */}
-            <div className={cardCls + " p-6"}>
+            <div className={cardCls + " p-6 relative"}>
+              {/* Close Button in Top Right */}
+              <button
+                type="button"
+                onClick={handleCancel}
+                title="Cancel and close wizard"
+                className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <X size={18} />
+              </button>
+
               <div className="flex items-center gap-3 mb-6">
                 <div className="h-9 w-9 rounded-lg bg-blue-50 flex items-center justify-center border border-blue-100">
                   <Network size={18} className="text-blue-600" />
@@ -2904,10 +2962,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                             {(mappings || []).map((mapping, idx) => {
                               if (!mapping) return null;
                               const exactMatch = (mapping.source || '').toLowerCase() === (mapping.target || '').toLowerCase();
+                              const srcCols = Array.isArray(sourceColumns) ? sourceColumns : [];
+                              const tgtCols = Array.isArray(targetColumns) ? targetColumns : [];
+                              const srcExists = !mapping.source || srcCols.includes(mapping.source);
+                              const tgtExists = !mapping.target || tgtCols.includes(mapping.target);
                               return (
                                 <tr key={idx} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
                                   <td className="px-3 py-2.5">
-                                    {mapping.isKey ? (
+                                    {(!srcExists || !tgtExists) ? (
+                                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-250 flex items-center gap-1 w-max">
+                                        <AlertTriangle size={11} className="text-amber-500" /> Missing Column
+                                      </span>
+                                    ) : mapping.isKey ? (
                                       <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">Join Key</span>
                                     ) : exactMatch ? (
                                       <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-50 text-green-700 border border-green-200">Direct Match</span>
@@ -2916,15 +2982,24 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                     )}
                                   </td>
                                   <td className="px-3 py-2">
-                                    <select value={mapping.source} onChange={(e) => handleMappingChange(idx, { source: e.target.value })}
-                                      className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-500 w-full max-w-[150px] font-mono">
-                                      {(() => {
-                                        const opts = Array.isArray(sourceColumns) ? [...sourceColumns] : [];
-                                        if (mapping.source && !opts.includes(mapping.source)) opts.unshift(mapping.source);
-                                        if (opts.length === 0) return <option value={mapping.source}>{mapping.source}</option>;
-                                        return opts.map(c => <option key={c} value={c}>{c}</option>);
-                                      })()}
-                                    </select>
+                                    <div className="flex items-center gap-1.5">
+                                      <select value={mapping.source} onChange={(e) => handleMappingChange(idx, { source: e.target.value })}
+                                        className={`bg-white dark:bg-slate-800 border rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-500 w-full max-w-[150px] font-mono ${
+                                          srcExists ? 'border-slate-200 dark:border-slate-700' : 'border-amber-400 bg-amber-50/50 dark:bg-amber-950/20'
+                                        }`}>
+                                        {(() => {
+                                          const opts = [...srcCols];
+                                          if (mapping.source && !opts.includes(mapping.source)) opts.unshift(mapping.source);
+                                          if (opts.length === 0) return <option value={mapping.source}>{mapping.source}</option>;
+                                          return opts.map(c => <option key={c} value={c}>{c}</option>);
+                                        })()}
+                                      </select>
+                                      {!srcExists && (
+                                        <span className="text-amber-600 dark:text-amber-400" title="Column does not exist in source table">
+                                          <AlertTriangle size={14} />
+                                        </span>
+                                      )}
+                                    </div>
                                   </td>
                                   <td className="px-3 py-2">
                                     <div className="flex items-center gap-1">
@@ -2939,15 +3014,24 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                                     </div>
                                   </td>
                                   <td className="px-3 py-2">
-                                    <select value={mapping.target || ""} onChange={(e) => handleMappingChange(idx, { target: e.target.value })}
-                                      className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-500 w-full max-w-[150px] font-mono">
-                                      {(() => {
-                                        const opts = Array.isArray(targetColumns) ? [...targetColumns] : [];
-                                        if (mapping.target && !opts.includes(mapping.target)) opts.unshift(mapping.target);
-                                        if (opts.length === 0) return <option value={mapping.target}>{mapping.target}</option>;
-                                        return opts.map(c => <option key={c} value={c}>{c}</option>);
-                                      })()}
-                                    </select>
+                                    <div className="flex items-center gap-1.5">
+                                      <select value={mapping.target || ""} onChange={(e) => handleMappingChange(idx, { target: e.target.value })}
+                                        className={`bg-white dark:bg-slate-800 border rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-500 w-full max-w-[150px] font-mono ${
+                                          tgtExists ? 'border-slate-200 dark:border-slate-700' : 'border-amber-400 bg-amber-50/50 dark:bg-amber-950/20'
+                                        }`}>
+                                        {(() => {
+                                          const opts = [...tgtCols];
+                                          if (mapping.target && !opts.includes(mapping.target)) opts.unshift(mapping.target);
+                                          if (opts.length === 0) return <option value={mapping.target}>{mapping.target}</option>;
+                                          return opts.map(c => <option key={c} value={c}>{c}</option>);
+                                        })()}
+                                      </select>
+                                      {!tgtExists && (
+                                        <span className="text-amber-600 dark:text-amber-400" title="Column does not exist in target table">
+                                          <AlertTriangle size={14} />
+                                        </span>
+                                      )}
+                                    </div>
                                   </td>
                                   <td className="px-3 py-2 text-right">
                                     <button type="button" onClick={() => handleDeleteMapping(idx)}
@@ -2964,43 +3048,102 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                       </div>
                     )}
 
-                    {/* Column chip reference */}
+                    {/* Column diff reference */}
                     {((sourceColumns && sourceColumns.length > 0) || (targetColumns && targetColumns.length > 0)) && (
                       <div className="pt-4 border-t border-slate-100 space-y-3">
-                        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide block">Quick-Add Column Reference</span>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Column Comparison — Source vs Destination</span>
+                          <div className="flex items-center gap-3 text-[10px] font-semibold text-slate-500">
+                            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />In Both</span>
+                            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-blue-400 shrink-0" />Source Only</span>
+                            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-400 shrink-0" />Destination Only</span>
+                          </div>
+                        </div>
+
+                        {/* Mismatch warning banner */}
+                        {(() => {
+                          const srcCols = Array.isArray(sourceColumns) ? sourceColumns : [];
+                          const tgtCols = Array.isArray(targetColumns) ? targetColumns : [];
+                          const srcOnly = srcCols.filter(c => !tgtCols.some(t => t.toLowerCase() === c.toLowerCase()));
+                          const tgtOnly = tgtCols.filter(c => !srcCols.some(s => s.toLowerCase() === c.toLowerCase()));
+                          if (srcOnly.length === 0 && tgtOnly.length === 0) return null;
+                          return (
+                            <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 border border-amber-200">
+                              <AlertTriangle size={13} className="text-amber-500 shrink-0 mt-0.5" />
+                              <div className="text-xs text-amber-700 space-y-0.5">
+                                {srcOnly.length > 0 && (
+                                  <p><span className="font-semibold">{srcOnly.length} source-only:</span> {srcOnly.join(', ')} — absent in destination</p>
+                                )}
+                                {tgtOnly.length > 0 && (
+                                  <p><span className="font-semibold">{tgtOnly.length} destination-only:</span> {tgtOnly.join(', ')} — absent in source</p>
+                                )}
+                                <p className="text-amber-600 mt-1">Click destination-only columns to create a cross-column mapping.</p>
+                              </div>
+                            </div>
+                          );
+                        })()}
+
                         <div className="grid grid-cols-2 gap-4">
+                          {/* Source columns */}
                           <div className="space-y-2">
-                            <span className="text-xs text-slate-400 font-semibold block">Source: {formData.source_table}</span>
+                            <span className="text-xs text-blue-600 font-semibold block">↑ Source: {formData.source_table}</span>
                             <div className="flex flex-wrap gap-1.5">
                               {(sourceColumns || []).map(col => {
+                                const tgtCols = Array.isArray(targetColumns) ? targetColumns : [];
+                                const inBoth = tgtCols.some(c => c.toLowerCase() === col.toLowerCase());
                                 const isKey = (mappings || []).some(m => m && m.source === col && m.isKey);
                                 const isComp = (mappings || []).some(m => m && m.source === col && !m.isKey);
                                 return (
-                                  <button key={col} type="button" onClick={() => toggleCompareColumn(col)} onDoubleClick={() => toggleKeyColumn(col)}
-                                    title="Click: toggle compare | Double-click: toggle key"
-                                    className={`px-2 py-1 rounded-md border text-xs font-mono transition-colors ${isKey ? 'bg-blue-100 text-blue-700 border-blue-300 font-semibold'
-                                        : isComp ? 'bg-green-100 text-green-700 border-green-300'
-                                          : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-400'
-                                      }`}>
+                                  <button key={col} type="button"
+                                    onClick={() => toggleCompareColumn(col)}
+                                    onDoubleClick={() => toggleKeyColumn(col)}
+                                    title={inBoth ? 'Direct match — click: compare, double-click: key' : 'Source only — no matching destination column'}
+                                    className={`px-2 py-1 rounded-md border text-xs font-mono transition-colors ${
+                                      isKey ? 'bg-blue-100 text-blue-700 border-blue-300 font-semibold'
+                                      : isComp ? 'bg-green-100 text-green-700 border-green-300'
+                                      : inBoth ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:border-emerald-400 hover:bg-emerald-100'
+                                      : 'bg-slate-50 text-blue-500 border-blue-200 hover:border-blue-400'
+                                    }`}>
                                     {col}
+                                    {!inBoth && <span className="ml-1 opacity-60 text-[9px]">↗</span>}
                                   </button>
                                 );
                               })}
                             </div>
                           </div>
+
+                          {/* Target columns */}
                           <div className="space-y-2">
-                            <span className="text-xs text-slate-400 font-semibold block">Destination: {formData.target_table}</span>
+                            <span className="text-xs text-green-600 font-semibold block">↓ Destination: {formData.target_table}</span>
                             <div className="flex flex-wrap gap-1.5">
                               {(targetColumns || []).map(col => {
+                                const srcCols = Array.isArray(sourceColumns) ? sourceColumns : [];
+                                const inBoth = srcCols.some(c => c.toLowerCase() === col.toLowerCase());
                                 const isKey = (mappings || []).some(m => m && m.target === col && m.isKey);
                                 const isComp = (mappings || []).some(m => m && m.target === col && !m.isKey);
+                                const handleTargetChipClick = () => {
+                                  if (inBoth) {
+                                    toggleCompareColumn(col);
+                                  } else {
+                                    // Destination-only: create a cross-column mapping
+                                    const currentMappings = Array.isArray(mappings) ? mappings : [];
+                                    const mappedSrcCols = new Set(currentMappings.map(m => m.source));
+                                    const unusedSrc = srcCols.find(c => !mappedSrcCols.has(c)) || srcCols[0] || col;
+                                    const updatedMappings: ColumnMapping[] = [...currentMappings, { source: unusedSrc, target: col, isKey: false }];
+                                    syncInputsFromMappings(updatedMappings);
+                                  }
+                                };
                                 return (
-                                  <button key={col} type="button" onClick={() => toggleCompareColumn(col)} onDoubleClick={() => toggleKeyColumn(col)}
-                                    title="Click: toggle compare | Double-click: toggle key"
-                                    className={`px-2 py-1 rounded-md border text-xs font-mono transition-colors ${isKey ? 'bg-blue-100 text-blue-700 border-blue-300 font-semibold'
-                                        : isComp ? 'bg-green-100 text-green-700 border-green-300'
-                                          : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-400'
-                                      }`}>
+                                  <button key={col} type="button"
+                                    onClick={handleTargetChipClick}
+                                    title={inBoth ? 'Direct match — click to add as compare column' : 'Destination only — click to add cross-column mapping'}
+                                    className={`px-2 py-1 rounded-md border text-xs font-mono transition-colors ${
+                                      isKey ? 'bg-blue-100 text-blue-700 border-blue-300 font-semibold'
+                                      : isComp ? 'bg-green-100 text-green-700 border-green-300'
+                                      : inBoth ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:border-emerald-400 hover:bg-emerald-100'
+                                      : 'bg-amber-50 text-amber-600 border-amber-200 hover:border-amber-400 hover:bg-amber-100'
+                                    }`}>
+                                    {!inBoth && <span className="mr-1 opacity-60 text-[9px]">↙</span>}
                                     {col}
                                   </button>
                                 );
@@ -3008,7 +3151,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
                             </div>
                           </div>
                         </div>
-                        <p className="text-xs text-slate-400 italic">Click to toggle compare column, double-click to toggle key column.</p>
+                        <p className="text-xs text-slate-400 italic">Source: click = compare, double-click = key. Destination-only: click creates a cross-column mapping row.</p>
                       </div>
                     )}
                   </div>

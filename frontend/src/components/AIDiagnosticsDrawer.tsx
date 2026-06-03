@@ -83,52 +83,150 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
   };
 
   const renderMarkdown = (text: string) => {
-    return text.split('\n').map((rawLine, index) => {
+    const lines = text.split('\n');
+    const elements: React.ReactNode[] = [];
+    
+    let currentTable: { headers: string[]; rows: string[][] } | null = null;
+
+    const flushTable = (keyIndex: number) => {
+      if (currentTable) {
+        const { headers, rows } = currentTable;
+        elements.push(
+          <div key={`table-${keyIndex}`} className="overflow-x-auto my-3 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-205 font-semibold">
+                  {headers.map((cell, idx) => (
+                    <th key={idx} className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400 whitespace-nowrap">
+                      {parseInlineMarkdown(cell)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {rows.map((rowCells, rowIdx) => (
+                  <tr key={rowIdx} className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
+                    {rowCells.map((cell, cellIdx) => {
+                      // Check if we can color validation status cell
+                      let cellClass = "px-3 py-2 text-slate-650 dark:text-slate-300 whitespace-nowrap";
+                      if (cell.includes('❌') || cell.toLowerCase().includes('fail') || cell.toLowerCase().includes('orphan')) {
+                        cellClass = "px-3 py-2 text-red-600 dark:text-red-400 font-semibold whitespace-nowrap";
+                      } else if (cell.includes('✅') || cell.toLowerCase().includes('pass') || cell.toLowerCase().includes('match')) {
+                        cellClass = "px-3 py-2 text-emerald-600 dark:text-emerald-400 font-semibold whitespace-nowrap";
+                      }
+                      
+                      return (
+                        <td key={cellIdx} className={cellClass}>
+                          {parseInlineMarkdown(cell)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+        currentTable = null;
+      }
+    };
+
+    const isTableLine = (l: string) => {
+      const trimmed = l.trim();
+      return trimmed.startsWith('|') && trimmed.endsWith('|');
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      const rawLine = lines[i];
       const line = rawLine.trim();
-      
+
+      // Check if it is a table line
+      if (isTableLine(rawLine)) {
+        const cells = line.split('|').slice(1, -1).map(c => c.trim());
+        
+        // Is it the separator line? e.g. |---|---|
+        const isSeparator = cells.every(c => c.match(/^:?-+:?$/));
+
+        if (isSeparator) {
+          // Skip separator line, but make sure table is active
+          continue;
+        }
+
+        if (!currentTable) {
+          currentTable = { headers: cells, rows: [] };
+        } else {
+          currentTable.rows.push(cells);
+        }
+        continue;
+      }
+
+      // If it is an empty line, see if the table continues after it
+      if (line === '') {
+        let tableContinues = false;
+        for (let j = i + 1; j < lines.length; j++) {
+          if (lines[j].trim() !== '') {
+            if (isTableLine(lines[j])) {
+              tableContinues = true;
+            }
+            break;
+          }
+        }
+        if (currentTable && tableContinues) {
+          // Table continues! Keep it active and skip this empty line.
+          continue;
+        }
+      }
+
+      // Otherwise, flush the table if we were parsing one
+      flushTable(i);
+
       // Empty lines
       if (line === '') {
-        return <div key={index} className="h-2" />;
+        elements.push(<div key={i} className="h-2" />);
+        continue;
       }
-      
+
       // Headers
       if (line.startsWith('### ')) {
         const headerText = line.substring(4);
-        return (
-          <h3 key={index} className="text-sm font-bold uppercase tracking-wider text-indigo-950 dark:text-indigo-200 mt-5 mb-2 pb-1 flex items-center gap-2 border-b border-indigo-50 dark:border-indigo-900/40">
+        elements.push(
+          <h3 key={i} className="text-sm font-bold uppercase tracking-wider text-indigo-950 dark:text-indigo-200 mt-5 mb-2 pb-1 flex items-center gap-2 border-b border-indigo-50 dark:border-indigo-900/40">
             {parseInlineMarkdown(headerText)}
           </h3>
         );
+        continue;
       }
       if (line.startsWith('#### ')) {
         const headerText = line.substring(5);
-        return (
-          <h4 key={index} className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-405 mt-4 mb-1.5">
+        elements.push(
+          <h4 key={i} className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-405 mt-4 mb-1.5">
             {parseInlineMarkdown(headerText)}
           </h4>
         );
+        continue;
       }
-      
+
       // Bulleted lists (-, *, •)
       if (line.startsWith('- ') || line.startsWith('* ') || line.startsWith('• ')) {
         const bulletText = line.substring(2);
-        return (
-          <div key={index} className="flex items-start gap-2.5 my-1.5 pl-2">
+        elements.push(
+          <div key={i} className="flex items-start gap-2.5 my-1.5 pl-2">
             <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400 shrink-0" />
             <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed">
               {parseInlineMarkdown(bulletText)}
             </span>
           </div>
         );
+        continue;
       }
-      
+
       // Numbered lists (1., 2., etc.)
       const numberedMatch = line.match(/^(\d+)\.\s/);
       if (numberedMatch) {
         const num = numberedMatch[1];
         const numText = line.substring(numberedMatch[0].length);
-        return (
-          <div key={index} className="flex items-start gap-3 my-2.5 pl-2">
+        elements.push(
+          <div key={i} className="flex items-start gap-3 my-2.5 pl-2">
             <span className="flex items-center justify-center h-5 w-5 rounded-md bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-150 dark:border-indigo-900/40 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5 select-none">
               {num}
             </span>
@@ -137,24 +235,31 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
             </span>
           </div>
         );
+        continue;
       }
-      
+
       // Code blocks (lines wrapped in backticks)
       if (line.startsWith('`') && line.endsWith('`') && line.length > 2) {
-        return (
-          <pre key={index} className="bg-slate-50 dark:bg-slate-800/50 text-emerald-700 dark:text-emerald-400 p-2.5 rounded border border-slate-200 dark:border-slate-700 font-mono text-xs my-2 overflow-x-auto">
+        elements.push(
+          <pre key={i} className="bg-slate-50 dark:bg-slate-800/50 text-emerald-700 dark:text-emerald-400 p-2.5 rounded border border-slate-200 dark:border-slate-700 font-mono text-xs my-2 overflow-x-auto">
             {line.replace(/`/g, '')}
           </pre>
         );
+        continue;
       }
-      
+
       // Standard Paragraph text
-      return (
-        <p key={index} className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed mb-1.5">
+      elements.push(
+        <p key={i} className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed mb-1.5">
           {parseInlineMarkdown(rawLine)}
         </p>
       );
-    });
+    }
+
+    // Flush any remaining table at the end of the text
+    flushTable(lines.length);
+
+    return elements;
   };
 
   const getDuration = (start: string, end: string | null) => {
@@ -744,6 +849,15 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                 </div>
                 <div className="space-y-2 prose prose-slate max-w-none">
                   {renderMarkdown(job.ai_root_cause_analysis)}
+                </div>
+                <div className="mt-4 pt-3 border-t border-indigo-100 dark:border-indigo-900/40 flex justify-end">
+                  <button
+                    onClick={handleCopy}
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-650 dark:text-slate-350 hover:text-slate-800 dark:hover:text-slate-200 transition-all font-semibold border border-slate-200 dark:border-slate-700"
+                  >
+                    {copied ? <Check size={13} className="text-brand-emerald" /> : <Copy size={13} />}
+                    {copied ? 'Copied Response!' : 'Copy Response'}
+                  </button>
                 </div>
               </div>
             </div>
