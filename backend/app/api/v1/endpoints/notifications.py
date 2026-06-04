@@ -94,6 +94,19 @@ def get_tenant_channels(
     return {"total": base.count(), "items": base.offset(skip).limit(limit).all()}
 
 
+@router.get("/{channel_id}", response_model=schemas.NotificationChannelResponse)
+def get_channel(
+    channel_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    db_channel = db.query(models.NotificationChannel).filter(models.NotificationChannel.id == channel_id).first()
+    if not db_channel:
+        raise HTTPException(status_code=404, detail="Notification channel not found")
+    deps.require_resource_tenant(db_channel.tenant_id, current_user)
+    return db_channel
+
+
 @router.put("/{channel_id}", response_model=schemas.NotificationChannelResponse)
 def update_channel(
     channel_id: int,

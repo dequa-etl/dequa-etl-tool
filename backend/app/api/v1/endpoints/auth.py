@@ -98,12 +98,8 @@ def _send_reset_email(to_email: str, reset_url: str) -> None:
         msg["Subject"] = "Aegis ETL — Password Reset"
         msg["From"] = settings.SMTP_FROM_EMAIL
         msg["To"] = to_email
-        body = (
-            f"<p>You requested a password reset for your Aegis ETL account.</p>"
-            f"<p><a href='{reset_url}'>Click here to reset your password</a></p>"
-            f"<p>This link expires in {settings.PASSWORD_RESET_EXPIRE_MINUTES} minutes.</p>"
-            f"<p>If you did not request this, ignore this email.</p>"
-        )
+        from app.services.email_template_service import build_password_reset_html
+        body = build_password_reset_html(reset_url)
         msg.attach(MIMEText(body, "html"))
 
         with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as smtp:

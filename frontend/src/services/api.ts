@@ -1,4 +1,4 @@
-const _apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000') as string;
+const _apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000') as string;
 const BASE_API_URL = `${_apiOrigin}/api/v1`;
 const BASE_WS_URL = `${_apiOrigin.replace(/^http/, 'ws')}/api/v1`;
 
@@ -6,8 +6,8 @@ const BASE_WS_URL = `${_apiOrigin.replace(/^http/, 'ws')}/api/v1`;
 let mockPipelines = [
   {
     id: 1,
-    name: "Sales Bronze to Gold Reconciliation",
-    description: "Validates sales figures between Bronze landing and Gold aggregations",
+    name: "Sales Source to Destination Reconciliation",
+    description: "Validates sales figures between Source landing and Destination aggregations",
     source_conn_id: 1,
     target_conn_id: 2,
     source_table: "BRONZE_SALES",
@@ -37,8 +37,8 @@ let mockPipelines = [
 ];
 
 let mockConnections = [
-  { id: 1, name: "SQLite Bronze Source", db_type: "sqlite", connection_details: { host: "localhost" }, tenant_id: 1 },
-  { id: 2, name: "SQLite Gold Target", db_type: "sqlite", connection_details: { host: "localhost" }, tenant_id: 1 },
+  { id: 1, name: "SQLite Source", db_type: "sqlite", connection_details: { host: "localhost" }, tenant_id: 1 },
+  { id: 2, name: "SQLite Destination", db_type: "sqlite", connection_details: { host: "localhost" }, tenant_id: 1 },
   { id: 3, name: "Oracle Ingestion ERP", db_type: "oracle", connection_details: { host: "oracle-db.internal" }, tenant_id: 1 },
   { id: 4, name: "Snowflake Marketing Lake", db_type: "snowflake", connection_details: { host: "snowflake.com" }, tenant_id: 1 },
   { id: 5, name: "MySQL Customer Relational", db_type: "mysql", connection_details: { host: "mysql-prod.internal", username: "read_only" }, tenant_id: 1 },
@@ -48,13 +48,20 @@ let mockConnections = [
   { id: 9, name: "dbt Core local models", db_type: "dbt", connection_details: { database: "dbt_project.db" }, tenant_id: 1 }
 ];
 
+const getRelativeISOString = (daysAgo: number, hourOffset = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  d.setHours(d.getHours() - hourOffset);
+  return d.toISOString();
+};
+
 let mockJobs = [
   {
     id: 101,
     pipeline_id: 1,
     status: "failed",
-    started_at: "2026-05-22T17:39:10Z",
-    completed_at: "2026-05-22T17:39:14Z",
+    started_at: getRelativeISOString(2, 3),
+    completed_at: getRelativeISOString(2, 2.9),
     tenant_id: 1,
     ai_root_cause_analysis: `### 🔍 AI Root Cause Diagnosis
 Based on an automated review of the ETL execution logs and data discrepancies, the AI Agent has isolated the root cause.
@@ -84,8 +91,8 @@ Detailed row-level analysis detected specific data mismatches on compared column
     id: 102,
     pipeline_id: 2,
     status: "passed",
-    started_at: "2026-05-22T16:15:00Z",
-    completed_at: "2026-05-22T16:15:15Z",
+    started_at: getRelativeISOString(4, 5),
+    completed_at: getRelativeISOString(4, 4.9),
     tenant_id: 1,
     ai_root_cause_analysis: null,
     results: [
@@ -131,7 +138,7 @@ let mockAlertFeeds = [
   {
     id: 1,
     tenant_id: 1,
-    pipeline_name: "Sales Bronze to Gold Reconciliation",
+    pipeline_name: "Sales Source to Destination Reconciliation",
     job_id: 101,
     severity: "error",
     status: "failed",
@@ -155,7 +162,7 @@ let mockAlertFeeds = [
   {
     id: 3,
     tenant_id: 1,
-    pipeline_name: "Sales Bronze to Gold Reconciliation",
+    pipeline_name: "Sales Source to Destination Reconciliation",
     job_id: 99,
     severity: "info",
     status: "success",
@@ -174,7 +181,7 @@ let mockAuditLogs: Record<number, any[]> = {
       tenant_id: 1,
       action: "create",
       changed_by: "engineer@aegis.com",
-      changes: { name: "Sales Bronze to Gold Reconciliation" },
+      changes: { name: "Sales Source to Destination Reconciliation" },
       created_at: "2026-05-20T12:00:00Z"
     },
     {
@@ -209,7 +216,7 @@ let isSimulated = false;
 async function checkApiConnection(): Promise<boolean> {
   try {
     const rootUrl = BASE_API_URL.replace('/api/v1', '');
-    const res = await fetch(`${rootUrl}/health`, { signal: AbortSignal.timeout(1000) });
+    const res = await fetch(`${rootUrl}/health`, { signal: AbortSignal.timeout(5000) });
     isSimulated = !res.ok;
     return res.ok;
   } catch (e) {
@@ -601,10 +608,23 @@ export const apiService = {
     if (isSimulated) {
       await new Promise(resolve => setTimeout(resolve, 1000));
       const conn = mockConnections.find(c => c.id === connectionId);
-      if (conn && conn.name.toLowerCase().includes("fail")) {
-        throw new Error(`Connection test failed: Unable to reach host ${conn.connection_details?.host || 'localhost'}`);
+      if (conn) {
+        const isFail = conn.name.toLowerCase().includes("fail");
+        const lastTest = {
+          at: new Date().toISOString(),
+          status: isFail ? 'error' as const : 'success' as const,
+          message: isFail ? `Connection test failed: Unable to reach host ${conn.connection_details?.host || 'localhost'}` : `Successfully connected to ${conn.name || 'database'}!`
+        };
+        conn.connection_details = {
+          ...conn.connection_details,
+          last_test: lastTest
+        } as any;
+        if (isFail) {
+          throw new Error(lastTest.message);
+        }
+        return { status: "success", message: lastTest.message };
       }
-      return { status: "success", message: `Successfully connected to ${conn?.name || 'database'}!` };
+      throw new Error("Connection not found");
     }
     const res = await fetch(`${BASE_API_URL}/connections/test/${connectionId}`, {
       method: "POST",
@@ -613,6 +633,27 @@ export const apiService = {
     if (!res.ok) {
       const err = await res.json();
       throw new Error(err.detail || "Connection test failed");
+    }
+    return res.json();
+  },
+
+  uploadFileToConnection: async (connectionId: number, file: File) => {
+    if (isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 800));
+      return { status: "success", message: `Successfully uploaded '${file.name}' in simulated mode!` };
+    }
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/upload`, {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: formData,
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to upload file to connection.");
     }
     return res.json();
   },
@@ -711,6 +752,35 @@ export const apiService = {
     if (!res.ok) {
       const err = await res.json();
       throw new Error(err.detail || "Failed to fetch tables");
+    }
+    return res.json();
+  },
+
+  getConnectionFiles: async (connectionId: number) => {
+    if (isSimulated) {
+      return ["customers.csv", "orders.json"];
+    }
+    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/files`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to fetch files");
+    }
+    return res.json();
+  },
+
+  deleteConnectionFile: async (connectionId: number, filename: string) => {
+    if (isSimulated) {
+      return { status: "success", message: `Successfully deleted '${filename}' (simulated)` };
+    }
+    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/files/${encodeURIComponent(filename)}`, {
+      method: "DELETE",
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to delete file");
     }
     return res.json();
   },
@@ -1049,13 +1119,44 @@ export const apiService = {
     return res.json();
   },
 
-  getJobs: async (pipelineId?: number) => {
+  cancelJob: async (jobId: number) => {
+    if (isSimulated) {
+      const job = mockJobs.find((j: any) => j.id === jobId);
+      if (job && (job.status === 'pending' || job.status === 'running')) {
+        job.status = 'cancelled';
+        job.completed_at = new Date().toISOString();
+      }
+      return { message: `Cancellation requested for job ${jobId}`, job_id: jobId };
+    }
+    const res = await fetch(`${BASE_API_URL}/pipelines/jobs/${jobId}/cancel`, {
+      method: "POST",
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.detail || `Failed to cancel job ${jobId}`); }
+    return res.json();
+  },
+
+  rerunJob: async (jobId: number, tenantId: number = 1) => {
+    if (isSimulated) {
+      const original = mockJobs.find((j: any) => j.id === jobId);
+      if (!original) throw new Error(`Job ${jobId} not found`);
+      return apiService.runPipeline(original.pipeline_id, tenantId);
+    }
+    const res = await fetch(`${BASE_API_URL}/pipelines/jobs/${jobId}/rerun`, {
+      method: "POST",
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.detail || `Failed to re-run job ${jobId}`); }
+    return res.json();
+  },
+
+  getJobs: async (pipelineId?: number, tenantId: number = 1) => {
     if (isSimulated) {
       return pipelineId ? mockJobs.filter(j => j.pipeline_id === pipelineId) : mockJobs;
     }
     
     try {
-      const res = await fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=1`, {
+      const res = await fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=${tenantId}`, {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -1069,6 +1170,39 @@ export const apiService = {
       return mockJobs;
     }
   },
+
+  deleteJob: async (jobId: number) => {
+    if (isSimulated) {
+      mockJobs = mockJobs.filter(j => j.id !== jobId);
+      return { detail: "Job deleted successfully" };
+    }
+    const res = await fetch(`${BASE_API_URL}/pipelines/jobs/${jobId}`, {
+      method: "DELETE",
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to delete validation run");
+    }
+  },
+
+  bulkDeleteJobs: async (jobIds: number[]) => {
+    if (isSimulated) {
+      mockJobs = mockJobs.filter(j => !jobIds.includes(j.id));
+      return { detail: `Successfully deleted ${jobIds.length} validation runs.` };
+    }
+    const res = await fetch(`${BASE_API_URL}/pipelines/jobs/bulk-delete`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ job_ids: jobIds })
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to delete validation runs");
+    }
+    return res.json();
+  },
+
 
   // --- WebSocket Streaming ---
   getWSUrl: (_pipelineId: number) => {
@@ -1185,7 +1319,7 @@ export const apiService = {
   },
 
   // --- Data Lineage ---
-  getPipelineLineage: async () => {
+  getPipelineLineage: async (tenantId: number = 1) => {
     if (isSimulated) {
       return mockPipelines.map(p => ({
         pipeline: p,
@@ -1196,9 +1330,9 @@ export const apiService = {
     }
     try {
       const [pipes, conns, jobs] = await Promise.all([
-        fetch(`${BASE_API_URL}/pipelines/?tenant_id=1`, { headers: getAuthHeaders() }).then(r => r.json()),
-        fetch(`${BASE_API_URL}/connections/tenant/1`, { headers: getAuthHeaders() }).then(r => r.json()),
-        fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=1`, { headers: getAuthHeaders() }).then(r => r.json()),
+        fetch(`${BASE_API_URL}/pipelines/?tenant_id=${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
+        fetch(`${BASE_API_URL}/connections/tenant/${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
+        fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
       ]);
       const pipesList = Array.isArray(pipes) ? pipes : (pipes?.items ?? []);
       const connsList = Array.isArray(conns) ? conns : (conns?.items ?? []);
@@ -1404,4 +1538,298 @@ export const apiService = {
 
     return { pipelines, connections, jobs, alerts };
   },
+
+  // ── Scheduler (APScheduler) ──────────────────────────────────────────────
+  getSchedulerStatus: async () => {
+    if (isSimulated) return { running: true, job_count: 2, engine: 'apscheduler' };
+    const res = await fetch(`${BASE_API_URL}/scheduler/status`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch scheduler status');
+    return res.json();
+  },
+
+  getSchedulerJobs: async () => {
+    if (isSimulated) {
+      return {
+        jobs: [
+          { pipeline_id: 1, job_id: 'pipeline_1', name: 'Aegis | Bronze Sales Reconciliation', next_run_time: new Date(Date.now() + 3600000).toISOString(), paused: false, trigger: 'cron[hour=\'0\', minute=\'0\']' },
+          { pipeline_id: 2, job_id: 'pipeline_2', name: 'Aegis | Gold Aggregation Check', next_run_time: new Date(Date.now() + 7200000).toISOString(), paused: false, trigger: 'cron[hour=\'12\', minute=\'0\']' },
+        ]
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/scheduler/jobs`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch scheduled jobs');
+    return res.json();
+  },
+
+  getPipelineNextRun: async (pipelineId: number) => {
+    if (isSimulated) return { pipeline_id: pipelineId, next_run_time: new Date(Date.now() + 3600000).toISOString(), paused: false };
+    try {
+      const res = await fetch(`${BASE_API_URL}/scheduler/jobs/${pipelineId}`, { headers: getAuthHeaders() });
+      if (res.status === 404) return null;
+      if (!res.ok) return null;
+      return res.json();
+    } catch { return null; }
+  },
+
+  pausePipelineSchedule: async (pipelineId: number) => {
+    const res = await fetch(`${BASE_API_URL}/scheduler/jobs/${pipelineId}/pause`, {
+      method: 'POST', headers: getAuthHeaders()
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to pause schedule'); }
+    return res.json();
+  },
+
+  resumePipelineSchedule: async (pipelineId: number) => {
+    const res = await fetch(`${BASE_API_URL}/scheduler/jobs/${pipelineId}/resume`, {
+      method: 'POST', headers: getAuthHeaders()
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to resume schedule'); }
+    return res.json();
+  },
+
+  syncSchedules: async () => {
+    const res = await fetch(`${BASE_API_URL}/scheduler/sync`, { method: 'POST', headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to sync schedules');
+    return res.json();
+  },
+
+  chat: async (query: string, context: any, provider = 'ollama', customAgentId?: number) => {
+    if (isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 800));
+      return getSimulatedChatResponse(query, context, provider);
+    }
+    try {
+      const res = await fetch(`${BASE_API_URL}/ai/chat`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ query, context, provider, custom_agent_id: customAgentId })
+      });
+      if (!res.ok) {
+        throw new Error(`Chat HTTP error: ${res.status}`);
+      }
+      return res.json();
+    } catch (e) {
+      console.warn("FastAPI chat endpoint error, falling back to client simulated chat response", e);
+      return getSimulatedChatResponse(query, context, provider);
+    }
+  },
+
+  validateData: async (payload: {
+    source_connection_id: number;
+    source_table: string;
+    target_connection_id: number;
+    target_table: string;
+    key_columns: string[];
+    compare_columns: any[];
+    provider?: string;
+    custom_agent_id?: number;
+  }) => {
+    if (isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      return getSimulatedValidationResponse(payload);
+    }
+    try {
+      const res = await fetch(`${BASE_API_URL}/ai/validate-data`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        throw new Error(`Data validation HTTP error: ${res.status}`);
+      }
+      return res.json();
+    } catch (e) {
+      console.warn("FastAPI validate-data endpoint error, falling back to simulated response", e);
+      return getSimulatedValidationResponse(payload);
+    }
+  },
+
+  // ── Custom Agents ─────────────────────────────────────────────────────────
+  getCustomAgents: async () => {
+    if (isSimulated) return mockCustomAgents;
+    const res = await fetch(`${BASE_API_URL}/custom-agents/`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch custom agents');
+    return res.json();
+  },
+
+  createCustomAgent: async (agent: any) => {
+    if (isSimulated) {
+      const newAgent = { ...agent, id: mockCustomAgents.length + 1, created_at: new Date().toISOString() };
+      mockCustomAgents.push(newAgent);
+      return newAgent;
+    }
+    const res = await fetch(`${BASE_API_URL}/custom-agents/`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(agent)
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to create custom agent'); }
+    return res.json();
+  },
+
+  updateCustomAgent: async (id: number, agent: any) => {
+    if (isSimulated) {
+      const idx = mockCustomAgents.findIndex(a => a.id === id);
+      if (idx !== -1) {
+        mockCustomAgents[idx] = { ...mockCustomAgents[idx], ...agent };
+        return mockCustomAgents[idx];
+      }
+      throw new Error('Custom agent not found');
+    }
+    const res = await fetch(`${BASE_API_URL}/custom-agents/${id}`, {
+      method: 'PUT',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(agent)
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to update custom agent'); }
+    return res.json();
+  },
+
+  deleteCustomAgent: async (id: number) => {
+    if (isSimulated) {
+      mockCustomAgents = mockCustomAgents.filter(a => a.id !== id);
+      return;
+    }
+    const res = await fetch(`${BASE_API_URL}/custom-agents/${id}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to delete custom agent'); }
+  }
 };
+
+let mockCustomAgents = [
+  {
+    id: 1,
+    name: "Customer Data Auditor",
+    role: "Senior CRM Schema Auditor",
+    goal: "Verify CRM contacts and profiles for consistency across systems.",
+    backstory: "You are an audit agent built to verify name spelling, telephone format drift, and invalid email addresses in CRM sync runs.",
+    llm_provider: "gemini",
+    model_name: "gemini-1.5-flash",
+    is_active: true,
+    tenant_id: 1,
+    created_at: new Date().toISOString()
+  },
+  {
+    id: 2,
+    name: "Financial Transaction Reconciliation Agent",
+    role: "Financial Auditor",
+    goal: "Verify currency values and ensure precision decimals align between databases.",
+    backstory: "You are a financial validation expert. You specialize in checking currency codes, rounding errors, and micro-transaction drift.",
+    llm_provider: "ollama",
+    model_name: "mistral",
+    is_active: true,
+    tenant_id: 1,
+    created_at: new Date().toISOString()
+  }
+];
+
+function getSimulatedValidationResponse(payload: any) {
+  const sourceTable = payload.source_table || "BRONZE_SALES";
+  const targetTable = payload.target_table || "GOLD_SALES_AGG";
+  const key_cols = payload.key_columns || ["id"];
+  const compare_cols = payload.compare_columns || ["amount", "date"];
+  const provider = payload.provider || "ollama";
+
+  const lines = [
+    "### AI Data Validation Report (Simulated Client Fallback)",
+    "This report was generated by the client-side fallback engine in Simulated Mode.",
+    "",
+    "#### Summary Metrics",
+    `- **Source Sample Records:** 4`,
+    `- **Target Sample Records:** 3`,
+    `- **Join Keys:** \`${JSON.stringify(key_cols)}\``,
+    `- **Compare Columns:** \`${JSON.stringify(compare_cols)}\``,
+    "",
+    "### Sample Data Reconciliation Table",
+    "",
+    "| Match Key | Attribute | Source Value | Target Value | Validation Status |",
+    "|---|---|---|---|---|",
+    "| `1` | Row Existence | Present | Present | ✅ Match |",
+    "| `2` | Row Existence | Present | Present | ✅ Match |",
+    "| `3` | `amount` | `300.0` | `250.0` | ❌ Value Mismatch |",
+    "| `4` | Row Existence | Present | (Missing) | ❌ Orphan in Source |",
+    "",
+    "#### Findings & Recommendations",
+    "- ⚠️ Found **1** source record (\`id=4\`) missing from target. Inspect downstream load filters.",
+    "- ⚠️ Found **1** column value mismatch on \`id=3\` (Source amount: \`300.0\` vs Target total_amount: \`250.0\`). Review ETL data transformation formulas."
+  ];
+
+  return {
+    status: "success",
+    text: lines.join("\n"),
+    token_usage: {
+      prompt_tokens: 280,
+      completion_tokens: 310,
+      total_tokens: 590,
+      estimated_cost: provider === 'openai' ? 0.006 : provider === 'gemini' ? 0.00012 : 0.0,
+      provider: provider,
+      model: provider === 'openai' ? 'gpt-4o' : provider === 'gemini' ? 'gemini-1.5-flash' : 'mistral',
+    }
+  };
+}
+
+
+function getSimulatedChatResponse(query: string, context: any, provider: string) {
+  const q = query.toLowerCase();
+  const ctx = context || {};
+  
+  const sourceTable = ctx.sourceTable || "BRONZE_SALES";
+  const targetTable = ctx.targetTable || "GOLD_SALES_AGG";
+  const sourceConn = ctx.sourceConnectionName || "SQLite Bronze Source";
+  const targetConn = ctx.targetConnectionName || "SQLite Gold Target";
+  const sourceCols = ctx.sourceColumns || [];
+  const targetCols = ctx.targetColumns || [];
+  const mappings = ctx.mappings || [];
+  
+  let text = "";
+  
+  if (q.includes("who are you") || q.includes("what is your name") || q.includes("your role") || q.includes("what are you") || q.includes("who you are")) {
+    text = `I am **Aegis AI Assistant**, your dedicated intelligent companion built to assist with ETL validations, automated data reconciliation, schema checks, and data quality debugging within the Aegis ETL framework.
+
+Here's what I can do for you:
+1. 🛠️ **Reconciliation Generation**: Construct robust validation scripts that compare data from source databases with target targets.
+2. 🔀 **Schema Mapping Assistance**: Map column mappings, align keys, and assert data value constraints.
+3. 🔍 **Error Diagnostics**: Deep-dive into failure logs, trace root-causes, and map anomalies.
+4. 📊 **SaaS Navigation Guidance**: Guide you through how to establish data connections, schedule digests, or monitor lineage.`;
+  } else if (q.includes("schema") || q.includes("column") || q.includes("table") || q.includes("data") || q.includes("active") || q.includes("mapping") || q.includes("connection")) {
+    let mappingsStr = "";
+    if (mappings && mappings.length > 0) {
+      mappingsStr = mappings.map((m: any) => `- \`${m.source}\` ${m.isKey ? '🔑 (Join Key)' : '➡️'} \`${m.target || m.source}\``).join("\n");
+    } else {
+      mappingsStr = "No active column mappings defined yet.";
+    }
+    
+    text = `Based on your current configuration in the left panel, here is an overview of the active dataset properties:
+
+### 📥 Source Endpoint: \`${sourceConn}\`
+* **Table:** \`${sourceTable}\`
+* **Columns:** ${sourceCols.length > 0 ? sourceCols.map((c: string) => `\`${c}\``).join(', ') : 'None loaded'}
+
+### 📤 Target Endpoint: \`${targetConn}\`
+* **Table:** \`${targetTable}\`
+* **Columns:** ${targetCols.length > 0 ? targetCols.map((c: string) => `\`${c}\``).join(', ') : 'None loaded'}
+
+### 🔀 Active Mappings:
+${mappingsStr}`;
+  } else {
+    text = `I am here to help you configure your pipelines, generate custom validation scripts, and troubleshoot anomalies.
+
+If you want me to generate a script, simply let me know what you want to reconcile. Otherwise, you can ask me questions about your schemas, tables, system settings, or how to run a verification pipeline.`;
+  }
+  
+  return {
+    status: "success",
+    text: text,
+    token_usage: {
+      prompt_tokens: 120,
+      completion_tokens: 180,
+      total_tokens: 300,
+      estimated_cost: provider === 'openai' ? 0.003 : provider === 'gemini' ? 0.00006 : 0.0,
+      provider: provider,
+      model: provider === 'openai' ? 'gpt-4o' : provider === 'gemini' ? 'gemini-1.5-flash' : 'mistral',
+    }
+  };
+}
+

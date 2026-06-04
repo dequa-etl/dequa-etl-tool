@@ -40,6 +40,12 @@ Aegis ETL is a production-ready, enterprise-grade AI-powered ETL testing and dat
 * **Admins & Engineers:** Full create, read, update, execute, and delete privileges.
 * **Viewers (`viewer@aegis.com`):** Locked to read-only views. Creation controls, Pencil/Trash edit icons, WebSocket execution triggers, and custom builders are deactivated, showing view-only badge banners.
 
+### 🗑️ 7. Multi-Select & Bulk Deletion Engine
+* **Unified Selection Controls:** Checkboxes and page-level select-all toggles are integrated across all registries (Data Connections, Validation Pipelines, Scheduled Reports, Alerts/Webhooks, Custom AI Agents, and User Management).
+* **Confirm Overlays:** When bulk deleting, the platform displays centered glassmorphic modal overlays showing the exact count of items queued for deletion.
+* **Admin Safety Filters:** Prevents administrators from selecting or deleting their own accounts in the User Management registry to prevent accidental system lockouts.
+* **Concurrent Execution:** Deletion pipelines are processed concurrently using asynchronous backend promises (`Promise.all`), ensuring fast cleanups.
+
 ---
 
 ## 🏗 Architecture & Stack
@@ -153,10 +159,10 @@ To orchestrate and monitor these periodic pipelines:
    ```
 2. Spin up the complete containerized Airflow scheduler stack:
    ```bash
-   docker-compose up --build -d
+   docker compose up --build -d
    ```
 3. Open your browser and navigate to the **Airflow console**:
-   * **URL**: [http://localhost:8080](http://localhost:8080)
+   * **URL**: [http://localhost:8085](http://localhost:8085)
    * **Username**: `admin`
    * **Password**: `admin`
 
@@ -174,6 +180,69 @@ If your UI has empty tables and you want to instantly light up the dashboard, te
 
 ---
 
+## 🐳 Docker Container Management Cheat Sheet
+
+Here are the most useful Docker commands for maintaining, restarting, and troubleshooting the Aegis ETL stack in your local development environment. Make sure to run these from the project root directory (`/mnt/d/AI-Agent/etl_agent_saas`).
+
+### 1. Rebuild & Restart Individual Services (Fast Updates ⚡)
+If you make code changes in a single service and want to apply them without restarting your databases, Ollama, or Redis:
+* **FastAPI Backend**:
+  ```bash
+  docker compose up -d --build fastapi-backend
+  ```
+* **React Frontend**:
+  ```bash
+  docker compose up -d --build react-frontend
+  ```
+* **Both Frontend & Backend**:
+  ```bash
+  docker compose up -d --build fastapi-backend react-frontend
+  ```
+
+### 2. Force Airflow to Instant-Scan DAGs (Scan Schedules 🔄)
+If you scheduled a new pipeline in the UI but it hasn't appeared in Airflow yet, restart the Airflow services to trigger an instant filesystem sweep:
+```bash
+docker compose restart airflow-scheduler airflow-webserver
+```
+
+### 3. Clear Conflicting/Lingering Containers (Name Conflicts 🧹)
+If Docker fails to start because container names are already in use, run this to force-kill and remove conflicting Aegis containers:
+```bash
+docker rm -f aegis-postgres aegis-ollama aegis-redis aegis-backend aegis-frontend aegis-airflow-webserver aegis-airflow-scheduler aegis-airflow-init
+```
+
+### 4. Database Reset (Clean Slates 🗑️)
+If you need to completely erase the PostgreSQL databases (both backend and Airflow metadata) and start with fresh schemas/passwords from `.env`:
+```bash
+docker compose down -v
+docker compose up -d
+```
+
+### 5. Check Service Logs (Debug Mode 🐛)
+To follow live logs for debugging:
+* **Frontend logs**: `docker compose logs -f react-frontend`
+* **Backend logs**: `docker compose logs -f fastapi-backend`
+* **Scheduler logs**: `docker compose logs -f airflow-scheduler`
+* **All logs**: `docker compose logs -f`
+
+### 6. Interactive Shell Access & Commands (Advanced 🛠️)
+If you need to run commands directly inside the running database or application containers:
+* **Access the PostgreSQL shell (psql)**:
+  ```bash
+  docker compose exec postgres psql -U postgres_user -d etl_saas_db
+  ```
+* **Access the Backend terminal**:
+  ```bash
+  docker compose exec fastapi-backend sh
+  ```
+* **Check Docker disk/builder cache usage**:
+  ```bash
+  docker system df
+  # Clean up builder cache to free up disk space:
+  docker builder prune -f
+  ```
+
+---
 
 ## 📂 Monorepo Project Structure
 *   `backend/app/core/`: Application settings and security configurations.

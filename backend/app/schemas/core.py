@@ -66,6 +66,9 @@ class PipelineBase(BaseModel):
     validation_rules: Optional[List[Dict[str, Any]]] = None
     alert_threshold_percent: Optional[float] = 0.0
     parent_pipeline_id: Optional[int] = None
+    is_incremental: Optional[bool] = False
+    watermark_column: Optional[str] = None
+    last_watermark_value: Optional[str] = None
 
 class PipelineCreate(PipelineBase):
     tenant_id: int
@@ -85,12 +88,16 @@ class PipelineUpdate(BaseModel):
     validation_rules: Optional[List[Dict[str, Any]]] = None
     alert_threshold_percent: Optional[float] = None
     parent_pipeline_id: Optional[int] = None
+    is_incremental: Optional[bool] = None
+    watermark_column: Optional[str] = None
+    last_watermark_value: Optional[str] = None
 
 class PipelineResponse(PipelineBase):
     id: int
     tenant_id: int
     status: str
     is_deleted: Optional[bool] = False
+    is_paused: Optional[bool] = False   # persisted pause state
     class Config:
         from_attributes = True
 
@@ -113,7 +120,7 @@ class ValidationResultResponse(ValidationResultBase):
 
 # --- Validation Job Schemas ---
 class ValidationJobBase(BaseModel):
-    pipeline_id: int
+    pipeline_id: Optional[int] = None
     status: Optional[str] = "pending"
     ai_root_cause_analysis: Optional[str] = None
 
@@ -275,4 +282,35 @@ class AlertFeedResponse(AlertFeedBase):
     created_at: datetime
     class Config:
         from_attributes = True
+
+
+# --- Custom Agent Schemas ---
+class CustomAgentBase(BaseModel):
+    name: str
+    role: str
+    goal: str
+    backstory: str
+    llm_provider: Optional[str] = "gemini"
+    model_name: Optional[str] = None
+    is_active: Optional[bool] = True
+
+class CustomAgentCreate(CustomAgentBase):
+    tenant_id: int
+
+class CustomAgentUpdate(BaseModel):
+    name: Optional[str] = None
+    role: Optional[str] = None
+    goal: Optional[str] = None
+    backstory: Optional[str] = None
+    llm_provider: Optional[str] = None
+    model_name: Optional[str] = None
+    is_active: Optional[bool] = None
+
+class CustomAgentResponse(CustomAgentBase):
+    id: int
+    tenant_id: int
+    created_at: datetime
+    class Config:
+        from_attributes = True
+
 

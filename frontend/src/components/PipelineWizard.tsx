@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square, Settings } from 'lucide-react';
 import { apiService } from '../services/api';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
+import { ConfirmModal } from './ConfirmModal';
 
 interface Connection {
   id: number;
@@ -22,6 +24,10 @@ interface Pipeline {
   status: string;
   is_scheduled?: boolean;
   schedule_interval?: string | null;
+  is_paused?: boolean;
+  is_incremental?: boolean;
+  watermark_column?: string | null;
+  last_watermark_value?: string | null;
 }
 
 interface Job {
@@ -36,6 +42,7 @@ interface Job {
 
 interface WizardProps {
   currentUser: any;
+  onClose?: () => void;
 }
 
 export interface ColumnMapping {
@@ -61,21 +68,21 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
   render() {
     if (this.state.hasError) {
       return (
-        <div className="glass-panel p-8 rounded-3xl border border-brand-rose/25 bg-brand-rose/5 space-y-4 max-w-xl mx-auto shadow-2xl">
-          <div className="flex items-center gap-3 text-brand-rose">
-            <AlertTriangle size={24} className="shrink-0 animate-pulse" />
-            <h3 className="text-md font-bold text-white font-sans uppercase tracking-wide">Wizard Component Crash</h3>
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-red-200 dark:border-red-900/50 shadow-sm p-8 space-y-4 max-w-xl mx-auto">
+          <div className="flex items-center gap-3 text-red-600">
+            <AlertTriangle size={22} className="shrink-0" />
+            <h3 className="text-sm font-bold text-slate-800">Wizard Component Error</h3>
           </div>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            The React engine caught a fatal rendering exception while loading this step:
+          <p className="text-xs text-slate-500 leading-relaxed">
+            A fatal rendering exception occurred while loading this step:
           </p>
-          <div className="p-4 rounded-xl bg-brand-rose/10 border border-brand-rose/20 text-brand-rose text-xs font-mono whitespace-pre-wrap break-all leading-normal max-h-56 overflow-y-auto shadow-inner">
-            {this.state.error?.stack || this.state.error?.message || "Unknown React rendering crash"}
+          <div className="p-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-mono whitespace-pre-wrap break-all leading-normal max-h-56 overflow-y-auto">
+            {this.state.error?.stack || this.state.error?.message || "Unknown rendering error"}
           </div>
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/5">
+          <div className="flex items-center justify-end pt-3 border-t border-slate-100">
             <button
               onClick={() => { window.location.reload(); }}
-              className="px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-semibold transition-all shadow-md shadow-indigo-500/20 active:scale-[0.98]"
+              className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2 text-sm font-semibold transition-colors"
             >
               Reload Application
             </button>
@@ -87,22 +94,45 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
   }
 }
 
-export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
+export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) => {
   const [mode, setMode] = useState<'list' | 'create' | 'edit'>('list');
-
-  // stepReady: prevents the Save Pipeline submit button from being clickable
-  // immediately after step changes (phantom double-click protection)
   const [stepReady, setStepReady] = useState(true);
   const stepReadyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [editingPipelineId, setEditingPipelineId] = useState<number | null>(null);
-  const [deletingPipelineId, setDeletingPipelineId] = useState<number | null>(null);
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [nextRunMap, setNextRunMap] = useState<Record<number, string | null>>({});
   const [runningPipelineId, setRunningPipelineId] = useState<number | null>(null);
+  // Maps pipeline_id → the active job_id so cancel always hits the right job
+  const [runningJobMap, setRunningJobMap] = useState<Record<number, number>>({});
+  // Jobs we've requested cancellation for — prevents loadData() from reverting back to 'running'
+  const cancelledJobIdsRef = useRef<Set<number>>(new Set());
+
+  // Quick-schedule inline edit state
+  const [quickScheduleId, setQuickScheduleId] = useState<number | null>(null);
+  const [quickSchedulePreset, setQuickSchedulePreset] = useState<'hourly'|'daily'|'weekly'|'monthly'|'custom'>('daily');
+  const [quickScheduleHour, setQuickScheduleHour] = useState(0);
+  const [quickScheduleMinute, setQuickScheduleMinute] = useState(0);
+  const [quickScheduleDow, setQuickScheduleDow] = useState(1);
+  const [quickScheduleDay, setQuickScheduleDay] = useState(1);
+  const [quickScheduleEnabled, setQuickScheduleEnabled] = useState(true);
+  const [quickScheduleSaving, setQuickScheduleSaving] = useState(false);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [selectedPipelineName, setSelectedPipelineName] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [pipelinesPerPage, setPipelinesPerPage] = useState(10);
+  const [sortField, setSortField] = useState<string>('name');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
   const [pipeViewMode, setPipeViewMode] = useState<'card' | 'table'>('table');
   const [bulkRunning, setBulkRunning] = useState(false);
   const [pipelineTags, setPipelineTags] = useState<Record<number, string[]>>(() => {
@@ -111,29 +141,119 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   const [formTagInput, setFormTagInput] = useState('');
   const [historyPipelineId, setHistoryPipelineId] = useState<number | null>(null);
   const [historyTab, setHistoryTab] = useState<'runs' | 'audit'>('runs');
+
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loadingAuditLogs, setLoadingAuditLogs] = useState(false);
   const [validationRules, setValidationRules] = useState<any[]>([]);
-
-  // ── #107 Great Expectations import ──
   const [geImportResult, setGeImportResult] = useState<{ count: number; rules: any[] } | null>(null);
-
-  // ── #105 Column Profiling ──
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [profilingColumn, setProfilingColumn] = useState<string | null>(null);
   const [columnProfile, setColumnProfile] = useState<any | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmText?: string;
+    cancelText?: string;
+    variant?: 'danger' | 'warning' | 'info';
+    onConfirm: () => void;
+  }>({
+    isOpen: false,
+    title: '',
+    message: '',
+    onConfirm: () => { }
+  });
 
   useEffect(() => {
     setCurrentPage(1);
   }, [searchTerm]);
 
-  // Wizard Steps
   const [step, setStep] = useState(1);
   const [connections, setConnections] = useState<Connection[]>([]);
+  const [srcUploadFile, setSrcUploadFile] = useState<File | null>(null);
+  const [tgtUploadFile, setTgtUploadFile] = useState<File | null>(null);
+  const [uploadingSrc, setUploadingSrc] = useState(false);
+  const [uploadingTgt, setUploadingTgt] = useState(false);
+  const [isSourceDirectUpload, setIsSourceDirectUpload] = useState(false);
+  const [isTargetDirectUpload, setIsTargetDirectUpload] = useState(false);
+  const [isDragOverSrc, setIsDragOverSrc] = useState(false);
+  const [isDragOverTgt, setIsDragOverTgt] = useState(false);
+
+  const handleDirectFileUpload = async (file: File, targetSide: 'source' | 'target') => {
+    setError('');
+    if (targetSide === 'source') {
+      setUploadingSrc(true);
+      setSrcUploadFile(file);
+    } else {
+      setUploadingTgt(true);
+      setTgtUploadFile(file);
+    }
+
+    try {
+      // Find default 'Direct Uploads' connection of type 'file'
+      let directConn = connections.find(c => c.name === 'Direct Uploads' && c.db_type?.toLowerCase() === 'file');
+      
+      if (!directConn) {
+        console.log("Staging default 'Direct Uploads' storage connection...");
+        const payload = {
+          name: 'Direct Uploads',
+          db_type: 'file',
+          connection_details: { folder_path: 'test_files' },
+          tenant_id: currentUser?.tenant_id ?? 1
+        };
+        directConn = await apiService.createConnection(payload);
+        setConnections(prev => [...prev, directConn!]);
+      }
+
+      // Check if file already exists to avoid redundant upload bandwidth
+      let existingFiles: string[] = [];
+      try {
+        existingFiles = await apiService.getConnectionTables(directConn!.id);
+      } catch (err) {
+        console.warn("Failed to check existing files:", err);
+      }
+
+      if (existingFiles.includes(file.name)) {
+        console.log(`File '${file.name}' already exists on the server. Skipping upload!`);
+      } else {
+        console.log(`Uploading file ${file.name} to Direct Connection ID: ${directConn!.id}...`);
+        await apiService.uploadFileToConnection(directConn!.id, file);
+      }
+
+      if (targetSide === 'source') {
+        setFormData(prev => ({
+          ...prev,
+          source_conn_id: directConn!.id.toString(),
+          source_table: file.name
+        }));
+      } else {
+        setFormData(prev => ({
+          ...prev,
+          target_conn_id: directConn!.id.toString(),
+          target_table: file.name
+        }));
+      }
+    } catch (err: any) {
+      console.error("Direct file upload failed:", err);
+      setError(`Failed to stage direct file upload: ${err.message || err}`);
+      if (targetSide === 'source') {
+        setSrcUploadFile(null);
+      } else {
+        setTgtUploadFile(null);
+      }
+    } finally {
+      if (targetSide === 'source') {
+        setUploadingSrc(false);
+      } else {
+        setUploadingTgt(false);
+      }
+    }
+  };
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Form State
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -146,7 +266,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     is_scheduled: false,
     schedule_interval: '@daily',
     parent_pipeline_id: '',
-    alert_threshold_percent: 0.0
+    alert_threshold_percent: 0.0,
+    is_incremental: false,
+    watermark_column: '',
+    last_watermark_value: ''
   });
 
   const isViewer = currentUser?.role === 'viewer';
@@ -156,11 +279,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     localStorage.setItem('aegis_pipeline_tags', JSON.stringify(updated));
   };
 
-  // Schema Discovery States
   const [sourceSchemas, setSourceSchemas] = useState<string[]>([]);
   const [targetSchemas, setTargetSchemas] = useState<string[]>([]);
-  const [selectedSourceSchema, setSelectedSourceSchema] = useState<string>('public');
-  const [selectedTargetSchema, setSelectedTargetSchema] = useState<string>('public');
+  const [selectedSourceSchema, setSelectedSourceSchema] = useState<string>('');
+  const [selectedTargetSchema, setSelectedTargetSchema] = useState<string>('');
   const [sourceTables, setSourceTables] = useState<string[]>([]);
   const [targetTables, setTargetTables] = useState<string[]>([]);
   const [sourceColumns, setSourceColumns] = useState<string[]>([]);
@@ -169,15 +291,77 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   const [loadingColumns, setLoadingColumns] = useState(false);
   const [manualTableInput, setManualTableInput] = useState(false);
 
-  // Cancellation refs to prevent stale async state updates after step changes
   const schemaLoadCancelRef = useRef<number>(0);
   const columnLoadCancelRef = useRef<number>(0);
 
-  // Column Mappings State
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
   const [showAdvancedText, setShowAdvancedText] = useState(false);
 
-  // Connection type helper to seamlessly extract SQLite database metadata
+  // Schedule builder state
+  const [schedulePreset, setSchedulePreset] = useState<'hourly' | 'daily' | 'weekly' | 'monthly' | 'custom'>('daily');
+  const [scheduleHour, setScheduleHour] = useState(0);
+  const [scheduleMinute, setScheduleMinute] = useState(0);
+  const [scheduleDow, setScheduleDow] = useState(1); // 1 = Monday
+  const [scheduleDay, setScheduleDay] = useState(1); // 1st of month
+
+  const buildCron = (preset: string, h: number, m: number, dow: number, day: number): string => {
+    switch (preset) {
+      case 'hourly':  return `${m} * * * *`;
+      case 'daily':   return `${m} ${h} * * *`;
+      case 'weekly':  return `${m} ${h} * * ${dow}`;
+      case 'monthly': return `${m} ${h} ${day} * *`;
+      default:        return formData.schedule_interval || '0 0 * * *';
+    }
+  };
+
+  const detectPreset = (cron: string): 'hourly' | 'daily' | 'weekly' | 'monthly' | 'custom' => {
+    if (!cron) return 'daily';
+    const parts = cron.trim().split(/\s+/);
+    if (parts.length !== 5) return 'custom';
+    const [, hour, dom, , dow] = parts;
+    if (hour === '*') return 'hourly';
+    if (dow !== '*') return 'weekly';
+    if (dom !== '*') return 'monthly';
+    return 'daily';
+  };
+
+  const cronToHuman = (cron: string): string => {
+    if (!cron) return '';
+    const parts = cron.trim().split(/\s+/);
+    if (parts.length !== 5) return cron;
+    const [min, hour, dom, , dow] = parts;
+    const fmt = (h: string, m: string) => {
+      const hNum = parseInt(h); const mStr = String(parseInt(m) || 0).padStart(2, '0');
+      const ampm = hNum >= 12 ? 'PM' : 'AM'; const h12 = hNum % 12 || 12;
+      return `${h12}:${mStr} ${ampm}`;
+    };
+    // Short labels for the table pill
+    const minStr = String(parseInt(min) || 0).padStart(2, '0');
+    if (hour === '*') return minStr === '00' ? 'Hourly' : `Hourly :${minStr}`;
+    const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    if (dow !== '*') return `${days[parseInt(dow)] || '?'} ${fmt(hour, min)}`;
+    if (dom !== '*') return `Day ${dom} ${fmt(hour, min)}`;
+    return `Daily ${fmt(hour, min)}`;
+  };
+
+  const handleSchedulePresetChange = (preset: 'hourly' | 'daily' | 'weekly' | 'monthly' | 'custom') => {
+    setSchedulePreset(preset);
+    if (preset !== 'custom') {
+      setFormData(prev => ({ ...prev, schedule_interval: buildCron(preset, scheduleHour, scheduleMinute, scheduleDow, scheduleDay) }));
+    }
+  };
+
+  const handleScheduleTimeChange = (field: 'hour' | 'minute' | 'dow' | 'day', val: number) => {
+    let h = scheduleHour, m = scheduleMinute, d = scheduleDow, dom = scheduleDay;
+    if (field === 'hour')   { h = val; setScheduleHour(val); }
+    if (field === 'minute') { m = val; setScheduleMinute(val); }
+    if (field === 'dow')    { d = val; setScheduleDow(val); }
+    if (field === 'day')    { dom = val; setScheduleDay(val); }
+    if (schedulePreset !== 'custom') {
+      setFormData(prev => ({ ...prev, schedule_interval: buildCron(schedulePreset, h, m, d, dom) }));
+    }
+  };
+
   const isConnectionSqlite = (connIdStr: string) => {
     const connId = parseInt(connIdStr);
     if (isNaN(connId)) return false;
@@ -185,15 +369,25 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     return conn?.db_type?.toLowerCase() === 'sqlite';
   };
 
-  const loadSourceTablesForSchema = async (schema: string) => {
+  const isConnectionFile = (connIdStr: string) => {
+    const connId = parseInt(connIdStr);
+    if (isNaN(connId)) return false;
+    const conn = connections.find(c => c.id === connId);
+    return conn?.db_type?.toLowerCase() === 'file';
+  };
+
+  const loadSourceTablesForSchema = async (schema: string, autoSelectTable?: string) => {
     if (!formData.source_conn_id) return;
     setLoadingSchemas(true);
     try {
       const srcIsSqlite = isConnectionSqlite(formData.source_conn_id);
-      const srcTabs = await apiService.getConnectionTables(parseInt(formData.source_conn_id), srcIsSqlite ? undefined : schema);
+      const srcIsFile = isConnectionFile(formData.source_conn_id);
+      const srcTabs = await apiService.getConnectionTables(parseInt(formData.source_conn_id), (srcIsSqlite || srcIsFile) ? undefined : schema);
       setSourceTables(srcTabs);
-      if (srcTabs.length > 0) {
-        setFormData(prev => ({ ...prev, source_table: srcTabs[0] }));
+      if (autoSelectTable && srcTabs.includes(autoSelectTable)) {
+        setFormData(prev => ({ ...prev, source_table: autoSelectTable }));
+      } else if (srcTabs.length > 0) {
+        setFormData(prev => ({ ...prev, source_table: prev.source_table || srcTabs[0] }));
       } else {
         setFormData(prev => ({ ...prev, source_table: '' }));
       }
@@ -204,15 +398,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     }
   };
 
-  const loadTargetTablesForSchema = async (schema: string) => {
+  const loadTargetTablesForSchema = async (schema: string, autoSelectTable?: string) => {
     if (!formData.target_conn_id) return;
     setLoadingSchemas(true);
     try {
       const tgtIsSqlite = isConnectionSqlite(formData.target_conn_id);
-      const tgtTabs = await apiService.getConnectionTables(parseInt(formData.target_conn_id), tgtIsSqlite ? undefined : schema);
+      const tgtIsFile = isConnectionFile(formData.target_conn_id);
+      const tgtTabs = await apiService.getConnectionTables(parseInt(formData.target_conn_id), (tgtIsSqlite || tgtIsFile) ? undefined : schema);
       setTargetTables(tgtTabs);
-      if (tgtTabs.length > 0) {
-        setFormData(prev => ({ ...prev, target_table: tgtTabs[0] }));
+      if (autoSelectTable && tgtTabs.includes(autoSelectTable)) {
+        setFormData(prev => ({ ...prev, target_table: autoSelectTable }));
+      } else if (tgtTabs.length > 0) {
+        setFormData(prev => ({ ...prev, target_table: prev.target_table || tgtTabs[0] }));
       } else {
         setFormData(prev => ({ ...prev, target_table: '' }));
       }
@@ -225,18 +422,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
 
   const loadSchemasAndTables = async () => {
     if (!formData.source_conn_id || !formData.target_conn_id) return;
-    // Increment token to cancel any prior stale call
     const token = ++schemaLoadCancelRef.current;
     setLoadingSchemas(true);
     try {
       const srcIsSqlite = isConnectionSqlite(formData.source_conn_id);
       const tgtIsSqlite = isConnectionSqlite(formData.target_conn_id);
+      const srcIsFile = isConnectionFile(formData.source_conn_id);
+      const tgtIsFile = isConnectionFile(formData.target_conn_id);
 
-      // 1. Fetch schemas (SQLite gets default 'main', Postgres/etc. dynamically loads)
       let srcSchemas: string[] = [];
       if (srcIsSqlite) {
         srcSchemas = ['main'];
-      } else {
+      } else if (!srcIsFile) {
         try {
           const res = await apiService.getConnectionSchemas(parseInt(formData.source_conn_id));
           srcSchemas = Array.isArray(res) ? res : [];
@@ -245,11 +442,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
         }
         if (srcSchemas.length === 0) srcSchemas = ['public'];
       }
+      // File connections have no schemas — leave srcSchemas as []
 
       let tgtSchemas: string[] = [];
       if (tgtIsSqlite) {
         tgtSchemas = ['main'];
-      } else {
+      } else if (!tgtIsFile) {
         try {
           const res = await apiService.getConnectionSchemas(parseInt(formData.target_conn_id));
           tgtSchemas = Array.isArray(res) ? res : [];
@@ -258,41 +456,30 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
         }
         if (tgtSchemas.length === 0) tgtSchemas = ['public'];
       }
+      // File connections have no schemas — leave tgtSchemas as []
 
-      // Guard: discard stale call if another was started
-      if (token !== schemaLoadCancelRef.current) {
-        console.warn('loadSchemasAndTables: stale call discarded (token mismatch)');
-        return;
-      }
+      if (token !== schemaLoadCancelRef.current) return;
 
       setSourceSchemas(srcSchemas);
       setTargetSchemas(tgtSchemas);
-      
-      const defaultSrcSchema = srcSchemas.includes('public') ? 'public' : (srcSchemas[0] || 'public');
-      const defaultTgtSchema = tgtSchemas.includes('public') ? 'public' : (tgtSchemas[0] || 'public');
-      
-      // In edit mode, respect the already-set schema from handleEditClick
+
+      const defaultSrcSchema = srcSchemas.includes('public') ? 'public' : (srcSchemas[0] || '');
+      const defaultTgtSchema = tgtSchemas.includes('public') ? 'public' : (tgtSchemas[0] || '');
+
       const activeSrcSchema = selectedSourceSchema || defaultSrcSchema;
       const activeTgtSchema = selectedTargetSchema || defaultTgtSchema;
-      
-      setSelectedSourceSchema(activeSrcSchema);
-      setSelectedTargetSchema(activeTgtSchema);
 
-      // 2. Fetch tables for active schemas
-      const srcTabs = await apiService.getConnectionTables(parseInt(formData.source_conn_id), srcIsSqlite ? undefined : activeSrcSchema);
-      const tgtTabs = await apiService.getConnectionTables(parseInt(formData.target_conn_id), tgtIsSqlite ? undefined : activeTgtSchema);
+      if (!srcIsFile) setSelectedSourceSchema(activeSrcSchema);
+      if (!tgtIsFile) setSelectedTargetSchema(activeTgtSchema);
 
-      // Guard again after second batch of async calls
-      if (token !== schemaLoadCancelRef.current) {
-        console.warn('loadSchemasAndTables: stale call discarded after table fetch');
-        return;
-      }
+      const srcTabs = await apiService.getConnectionTables(parseInt(formData.source_conn_id), (srcIsSqlite || srcIsFile) ? undefined : activeSrcSchema);
+      const tgtTabs = await apiService.getConnectionTables(parseInt(formData.target_conn_id), (tgtIsSqlite || tgtIsFile) ? undefined : activeTgtSchema);
+
+      if (token !== schemaLoadCancelRef.current) return;
 
       setSourceTables(srcTabs);
       setTargetTables(tgtTabs);
-      
-      // In create mode: auto-select first table if nothing selected yet
-      // In edit mode: do NOT override formData since handleEditClick already set the table
+
       if (mode === 'create') {
         setFormData(prev => ({
           ...prev,
@@ -301,94 +488,123 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
         }));
       }
     } catch (err) {
-      console.error('Failed to load schemas and tables inside wizard:', err);
+      console.error('Failed to load schemas and tables:', err);
     } finally {
-      if (token === schemaLoadCancelRef.current) {
-        setLoadingSchemas(false);
-      }
+      if (token === schemaLoadCancelRef.current) setLoadingSchemas(false);
     }
   };
 
-  const loadColumns = async () => {
-    console.log('[Step3] loadColumns initialized. srcConn:', formData.source_conn_id, 'tgtConn:', formData.target_conn_id, 'srcTable:', formData.source_table, 'tgtTable:', formData.target_table);
-    if (!formData.source_conn_id || !formData.target_conn_id || !formData.source_table || !formData.target_table) {
-      console.warn('[Step3] loadColumns skipped — missing required parameters.');
-      return;
+  const getAutoMapFields = (colsSrc: string[], colsTgt: string[]) => {
+    const joinKeyTerms = ['id', 'pk', 'key', 'uuid', 'uid', 'code'];
+    let selectedKeys: string[] = [];
+    for (const key of joinKeyTerms) {
+      const srcKey = colsSrc.find(c => c.toLowerCase() === key);
+      const tgtKey = colsTgt.find(c => c.toLowerCase() === key);
+      if (srcKey && tgtKey) { selectedKeys.push(srcKey); break; }
     }
-    // Increment token to invalidate any previous stale call
+    
+    let compares: string[] = [];
+    colsSrc.forEach(srcCol => {
+      if (selectedKeys.includes(srcCol)) return;
+      const exactMatch = colsTgt.find(c => c.toLowerCase() === srcCol.toLowerCase());
+      if (exactMatch) {
+        compares.push(srcCol);
+      } else if (srcCol.toLowerCase() === 'amount') {
+        const variant = colsTgt.find(c => ['total_amount', 'sum_amount', 'amount_tgt', 'target_amount'].includes(c.toLowerCase()));
+        if (variant) compares.push(`amount -> ${variant}`);
+      }
+    });
+
+    // Smart fallback if no exact matches found
+    if (compares.length === 0 && colsSrc.length > 0) {
+      const srcNonKeys = colsSrc.filter(c => !selectedKeys.includes(c));
+      const tgtNonKeys = colsTgt.filter(c => !selectedKeys.includes(c));
+      if (srcNonKeys.length > 0 && tgtNonKeys.length > 0) {
+        if (srcNonKeys[0].toLowerCase() === tgtNonKeys[0].toLowerCase()) {
+          compares.push(srcNonKeys[0]);
+        } else {
+          compares.push(`${srcNonKeys[0]} -> ${tgtNonKeys[0]}`);
+        }
+      }
+    }
+
+    return {
+      key_column_input: selectedKeys.length > 0 ? selectedKeys.join(', ') : (colsSrc[0] || 'id'),
+      compare_column_input: compares.length > 0 ? compares.join(', ') : ''
+    };
+  };
+
+  const loadColumns = async () => {
+    if (!formData.source_conn_id || !formData.target_conn_id || !formData.source_table || !formData.target_table) return;
     const token = ++columnLoadCancelRef.current;
     setLoadingColumns(true);
     try {
       const srcIsSqlite = isConnectionSqlite(formData.source_conn_id);
       const tgtIsSqlite = isConnectionSqlite(formData.target_conn_id);
-      console.log('[Step3] SQLite flags: srcIsSqlite =', srcIsSqlite, 'tgtIsSqlite =', tgtIsSqlite);
+      const srcIsFile = isConnectionFile(formData.source_conn_id);
+      const tgtIsFile = isConnectionFile(formData.target_conn_id);
 
-      const fullSrcTable = (manualTableInput || srcIsSqlite)
-        ? formData.source_table 
+      const fullSrcTable = (manualTableInput || srcIsSqlite || srcIsFile)
+        ? formData.source_table
         : `${selectedSourceSchema || 'public'}.${formData.source_table}`;
-        
-      const fullTgtTable = (manualTableInput || tgtIsSqlite)
-        ? formData.target_table 
+
+      const fullTgtTable = (manualTableInput || tgtIsSqlite || tgtIsFile)
+        ? formData.target_table
         : `${selectedTargetSchema || 'public'}.${formData.target_table}`;
 
-      console.log('[Step3] Fetching columns for tables:', fullSrcTable, 'and', fullTgtTable);
-      
       const [srcCols, tgtCols] = await Promise.all([
         apiService.getTableColumns(parseInt(formData.source_conn_id), fullSrcTable),
         apiService.getTableColumns(parseInt(formData.target_conn_id), fullTgtTable)
       ]);
 
-      console.log('[Step3] Fetched source columns:', srcCols);
-      console.log('[Step3] Fetched target columns:', tgtCols);
+      if (token !== columnLoadCancelRef.current) return;
 
-      // Guard: discard if this call is stale (another loadColumns was started)
-      if (token !== columnLoadCancelRef.current) {
-        console.warn('[Step3] loadColumns: stale call discarded');
-        return;
+      const validSrcCols = Array.isArray(srcCols) ? srcCols : [];
+      const validTgtCols = Array.isArray(tgtCols) ? tgtCols : [];
+
+      setSourceColumns(validSrcCols);
+      setTargetColumns(validTgtCols);
+
+      if (mode === 'create') {
+        const mapping = getAutoMapFields(validSrcCols, validTgtCols);
+        if (mapping) {
+          setFormData(prev => ({
+            ...prev,
+            key_column_input: mapping.key_column_input,
+            compare_column_input: mapping.compare_column_input
+          }));
+        }
       }
-
-      setSourceColumns(Array.isArray(srcCols) ? srcCols : []);
-      setTargetColumns(Array.isArray(tgtCols) ? tgtCols : []);
-      console.log('[Step3] Column state set successfully. Src:', srcCols?.length, 'Tgt:', tgtCols?.length);
     } catch (err: any) {
       console.error('[Step3] Failed to load columns:', err);
-      // Guard before updating error state
       if (token === columnLoadCancelRef.current) {
         setSourceColumns([]);
         setTargetColumns([]);
       }
-      // Do NOT rethrow — unhandled promise rejections break global error handler
     } finally {
-      if (token === columnLoadCancelRef.current) {
-        setLoadingColumns(false);
-      }
+      if (token === columnLoadCancelRef.current) setLoadingColumns(false);
     }
   };
 
   useEffect(() => {
     if ((mode === 'create' || mode === 'edit') && step === 2) {
-      console.log('[Step2] Loading schemas and tables for step 2...');
       loadSchemasAndTables();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, formData.source_conn_id, formData.target_conn_id, mode]);
 
   useEffect(() => {
-    if ((mode === 'create' || mode === 'edit') && step === 3) {
-      console.log('[Step3] Effect triggered — loading columns...');
+    if ((mode === 'create' || mode === 'edit') && step === 4) {
       loadColumns();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, mode]);
 
   useEffect(() => {
     const keys = formData.key_column_input.split(',').map(s => s.trim()).filter(Boolean);
     const comparesStr = formData.compare_column_input.split(',').map(s => s.trim()).filter(Boolean);
-    
     const newMappings: ColumnMapping[] = [];
-    keys.forEach(k => {
-      newMappings.push({ source: k, target: k, isKey: true });
-    });
+    keys.forEach(k => { newMappings.push({ source: k, target: k, isKey: true }); });
     comparesStr.forEach(c => {
       const parts = c.split('->').map(p => p.trim());
       if (parts.length === 2) {
@@ -397,7 +613,6 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
         newMappings.push({ source: parts[0], target: parts[0], isKey: false });
       }
     });
-    
     setMappings(prev => {
       const isDifferent = JSON.stringify(prev) !== JSON.stringify(newMappings);
       return isDifferent ? newMappings : prev;
@@ -431,124 +646,241 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
     const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
     const currentMappings = Array.isArray(mappings) ? mappings : [];
-
     const unusedSource = colsSrc.find(c => !currentMappings.some(m => m.source === c)) || colsSrc[0] || 'id';
     const matchingTarget = colsTgt.find(c => c.toLowerCase() === unusedSource.toLowerCase()) || colsTgt[0] || 'id';
-    
-    const updatedMappings: ColumnMapping[] = [...currentMappings, {
-      source: unusedSource,
-      target: matchingTarget,
-      isKey: false
-    }];
+    const updatedMappings: ColumnMapping[] = [...currentMappings, { source: unusedSource, target: matchingTarget, isKey: false }];
     syncInputsFromMappings(updatedMappings);
   };
 
   const toggleKeyColumn = (col: string) => {
     const current = formData.key_column_input.split(',').map(s => s.trim()).filter(Boolean);
-    let updated;
-    if (current.includes(col)) {
-      updated = current.filter(c => c !== col);
-    } else {
-      updated = [...current, col];
-    }
+    const updated = current.includes(col) ? current.filter(c => c !== col) : [...current, col];
     setFormData(prev => ({ ...prev, key_column_input: updated.join(', ') }));
   };
 
   const toggleCompareColumn = (col: string) => {
     const current = formData.compare_column_input.split(',').map(s => s.trim()).filter(Boolean);
-    let updated;
-    if (current.includes(col)) {
-      updated = current.filter(c => c !== col);
-    } else {
-      updated = [...current, col];
-    }
+    const updated = current.includes(col) ? current.filter(c => c !== col) : [...current, col];
     setFormData(prev => ({ ...prev, compare_column_input: updated.join(', ') }));
   };
 
   const handleAutoMap = () => {
     const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
     const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
-    if (colsSrc.length === 0 || colsTgt.length === 0) return;
-    
-    const joinKeyTerms = ['id', 'key', 'code', 'email', 'uuid', '_id'];
-    let selectedKeys: string[] = [];
-    
-    // 1. Identify primary Join Key
-    for (const key of joinKeyTerms) {
-      const srcKey = colsSrc.find(c => c.toLowerCase() === key);
-      const tgtKey = colsTgt.find(c => c.toLowerCase() === key);
-      if (srcKey && tgtKey) {
-        selectedKeys.push(srcKey);
-        break;
-      }
+    const mapping = getAutoMapFields(colsSrc, colsTgt);
+    if (mapping) {
+      setFormData(prev => ({
+        ...prev,
+        key_column_input: mapping.key_column_input,
+        compare_column_input: mapping.compare_column_input
+      }));
     }
-    
-    // Fallback: use first column if identical case-insensitive
-    if (selectedKeys.length === 0) {
-      const firstSrc = colsSrc[0];
-      if (firstSrc) {
-        const firstTgt = colsTgt.find(c => c.toLowerCase() === firstSrc.toLowerCase());
-        if (firstTgt) {
-          selectedKeys.push(firstSrc);
-        }
-      }
-    }
-
-    // 2. Identify matching value columns
-    let compares: string[] = [];
-    colsSrc.forEach(srcCol => {
-      if (selectedKeys.includes(srcCol)) return;
-      
-      const exactMatch = colsTgt.find(c => c.toLowerCase() === srcCol.toLowerCase());
-      if (exactMatch) {
-        compares.push(srcCol);
-      } else {
-        // Look for common aliases drift
-        if (srcCol.toLowerCase() === 'amount') {
-          const variant = colsTgt.find(c => ['total_amount', 'sum_amount', 'amount_tgt', 'target_amount'].includes(c.toLowerCase()));
-          if (variant) {
-            compares.push(`amount -> ${variant}`);
-          }
-        }
-      }
-    });
-
-    const keyInput = selectedKeys.length > 0 ? selectedKeys.join(', ') : 'id';
-    const compareInput = compares.length > 0 ? compares.join(', ') : 'amount, total_amount, date';
-    
-    setFormData(prev => ({
-      ...prev,
-      key_column_input: keyInput,
-      compare_column_input: compareInput
-    }));
   };
 
-  // Load pipelines, jobs, and database connections
+  const buildBusinessName = (
+    srcTable: string,
+    tgtTable: string,
+    srcConnName?: string,
+    tgtConnName?: string
+  ): { name: string; description: string } => {
+    const stripSchema = (t: string) =>
+      t.split('.').pop()?.replace(/\.(csv|json|xlsx|xls)$/i, '') || t;
+    const toTitle = (s: string) =>
+      s.replace(/[_-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
+
+    const srcClean = stripSchema(srcTable);
+    const tgtClean = stripSchema(tgtTable);
+
+    const domains: [RegExp, string][] = [
+      [/sale|revenue|invoice|billing|charge|payment|receipt/i,      'Sales Revenue'],
+      [/order|purchase|cart|checkout|fulfil/i,                       'Order Management'],
+      [/customer|client|member|account|subscriber|contact|crm/i,    'Customer Data'],
+      [/product|sku|catalog|item|article/i,                          'Product Catalog'],
+      [/inventory|stock|warehouse|wms|supply/i,                      'Inventory'],
+      [/employee|staff|workforce|hr|payroll|headcount/i,             'HR & Workforce'],
+      [/finance|ledger|gl|journal|budget|cost|expense|profit/i,      'Financial'],
+      [/marketing|campaign|lead|attribution|conversion/i,            'Marketing'],
+      [/shipment|delivery|logistics|freight|tracking|dispatch/i,     'Logistics'],
+      [/loan|credit|risk|compliance|regulatory/i,                    'Risk & Compliance'],
+      [/transaction|txn|transfer|settlement/i,                       'Transaction'],
+    ];
+    let domain = '';
+    for (const [rx, label] of domains) {
+      if (rx.test(srcClean) || rx.test(tgtClean)) { domain = label; break; }
+    }
+
+    const isBronze = /^bronze_|_bronze$|^raw_|_raw$|^landing_|^ingest_/i.test(srcClean);
+    const isGold   = /^gold_|_gold$|^mart_|^dm_|^agg_|^final_|^report_|_agg$|_mart$/i.test(tgtClean);
+    const isSilver = /^silver_|_silver$|^clean_|^stg_|^stage_|^staging_/i.test(srcClean) ||
+                     /^silver_|_silver$|^clean_|^stg_|^stage_|^staging_/i.test(tgtClean);
+    const isFact   = /^fact_/i.test(srcClean) || /^fact_/i.test(tgtClean);
+    const isDim    = /^dim_/i.test(srcClean)  || /^dim_/i.test(tgtClean);
+
+    let layerLabel = '';
+    if (isBronze && isGold)   layerLabel = 'End-to-End Pipeline Audit';
+    else if (isBronze)        layerLabel = 'Ingestion Quality Gate';
+    else if (isGold)          layerLabel = 'Aggregation Integrity Check';
+    else if (isSilver)        layerLabel = 'Transformation Parity Validation';
+    else if (isFact || isDim) layerLabel = 'Data Warehouse Parity Validation';
+
+    const coreSubject = (t: string) =>
+      toTitle(stripSchema(t).replace(/^(bronze|silver|gold|raw|stg|staging|dm|fact|dim|agg|final|report|clean|landing|ingest)_/i, ''));
+
+    const srcSubject = coreSubject(srcTable);
+    const tgtSubject = coreSubject(tgtTable);
+
+    let name: string;
+    if (domain && layerLabel)      name = `${domain} ${layerLabel}`;
+    else if (domain)               name = `${domain} Parity & Integrity Validation`;
+    else if (layerLabel)           name = `${srcSubject} ${layerLabel}`;
+    else if (srcSubject.toLowerCase() === tgtSubject.toLowerCase())
+                                   name = `${srcSubject} Cross-System Data Quality Check`;
+    else                           name = `${srcSubject} vs ${tgtSubject} — Data Parity Audit`;
+
+    const srcRef = srcConnName ? `${srcConnName} (${srcTable})` : srcTable;
+    const tgtRef = tgtConnName ? `${tgtConnName} (${tgtTable})` : tgtTable;
+    const description = `Automated data quality validation ensuring ${name.toLowerCase()} between ${srcRef} and ${tgtRef}. Flags row-count discrepancies, column-level mismatches, and data drift anomalies.`;
+
+    return { name, description };
+  };
+
+  const handleAutogenerateNameDesc = () => {
+    const srcTable = formData.source_table || 'Source Table';
+    const tgtTable = formData.target_table || 'Target Table';
+    const srcConn = connections.find(c => c.id === parseInt(formData.source_conn_id));
+    const tgtConn = connections.find(c => c.id === parseInt(formData.target_conn_id));
+
+    const { name, description } = buildBusinessName(srcTable, tgtTable, srcConn?.name, tgtConn?.name);
+    setFormData(prev => ({ ...prev, name, description }));
+  };
+
+  useEffect(() => {
+    if (mode === 'create' && step === 3 && formData.source_table && formData.target_table && formData.source_conn_id && formData.target_conn_id) {
+      if (!formData.name) {
+        handleAutogenerateNameDesc();
+      }
+    }
+  }, [formData.source_table, formData.target_table, step, mode, formData.source_conn_id, formData.target_conn_id]);
+
+  const handleAutogenerateField = (field: 'name' | 'description') => {
+    const srcConn = connections.find(c => c.id === parseInt(formData.source_conn_id));
+    const tgtConn = connections.find(c => c.id === parseInt(formData.target_conn_id));
+
+    if (!srcConn || !tgtConn) {
+      setError("Please select both Source and Target connections first to generate name or description.");
+      return;
+    }
+
+    setError("");
+    const srcTable = formData.source_table || srcConn.name;
+    const tgtTable = formData.target_table || tgtConn.name;
+    const { name, description } = buildBusinessName(srcTable, tgtTable, srcConn.name, tgtConn.name);
+
+    if (field === 'name') {
+      setFormData(prev => ({ ...prev, name }));
+    } else {
+      setFormData(prev => ({ ...prev, description }));
+    }
+  };
+
   const loadData = async () => {
     try {
-      const pipesData = await apiService.getPipelines(currentUser?.tenant_id ?? 1);
-      const jobsData = await apiService.getJobs();
+      const tenantId = currentUser?.tenant_id ?? 1;
+      const [pipesData, jobsData] = await Promise.all([
+        apiService.getPipelines(tenantId),
+        apiService.getJobs(undefined, tenantId)
+      ]);
       setPipelines(pipesData);
-      setJobs(jobsData);
+      // Keep locally-cancelled jobs as 'cancelled' even if the backend still says 'running'
+      // (cancellation is async — the thread needs to hit a checkpoint before DB updates)
+      const cancelledIds = cancelledJobIdsRef.current;
+      const guardedJobs = (jobsData as Job[]).map(j =>
+        cancelledIds.has(j.id) && j.status !== 'cancelled'
+          ? { ...j, status: 'cancelled' }
+          : j
+      );
+      // Once the API confirms cancelled, remove from the protection set
+      (jobsData as Job[]).forEach(j => {
+        if (j.status === 'cancelled') cancelledIds.delete(j.id);
+      });
+      setJobs(guardedJobs);
+
+      // Seed nextRunMap from persisted is_paused IMMEDIATELY (before scheduler API responds)
+      // This prevents paused pipelines from flickering to "Syncing…" on page load
+      const seedMap: Record<number, string | null> = {};
+      (pipesData as Pipeline[]).forEach(p => {
+        if (p.is_scheduled && p.is_paused) {
+          seedMap[p.id] = null; // null = paused in nextRunMap convention
+        }
+      });
+      if (Object.keys(seedMap).length > 0) setNextRunMap(seedMap);
+
+      // Load next-run times from APScheduler (overrides seed with live data)
+      try {
+        const { jobs: scheduledJobs } = await apiService.getSchedulerJobs();
+        const map: Record<number, string | null> = {};
+        (scheduledJobs || []).forEach((j: any) => {
+          if (j.pipeline_id != null) map[j.pipeline_id] = j.next_run_time;
+        });
+        setNextRunMap(map);
+      } catch {
+        // Scheduler might not be reachable — silently ignore
+      }
     } catch (e) {
       console.error("Failed to load pipelines data: ", e);
     }
   };
 
+  useEffect(() => { loadData(); }, []);
+
+  const handleQuickScheduleOpen = (pipe: Pipeline) => {
+    const cron = pipe.schedule_interval || '0 0 * * *';
+    const preset = detectPreset(cron);
+    const parts = cron.trim().split(/\s+/);
+    setQuickSchedulePreset(preset);
+    setQuickScheduleMinute(parseInt(parts[0]) || 0);
+    setQuickScheduleHour(preset !== 'hourly' ? (parseInt(parts[1]) || 0) : 0);
+    setQuickScheduleDow(preset === 'weekly' ? (parseInt(parts[4]) || 1) : 1);
+    setQuickScheduleDay(preset === 'monthly' ? (parseInt(parts[2]) || 1) : 1);
+    setQuickScheduleEnabled(pipe.is_scheduled ?? false);
+    setQuickScheduleId(pipe.id);
+  };
+
+  const handleQuickScheduleSave = async () => {
+    if (!quickScheduleId) return;
+    setQuickScheduleSaving(true);
+    const cronStr = buildCron(quickSchedulePreset, quickScheduleHour, quickScheduleMinute, quickScheduleDow, quickScheduleDay);
+    try {
+      await apiService.updatePipeline(quickScheduleId, {
+        is_scheduled: quickScheduleEnabled,
+        schedule_interval: quickScheduleEnabled ? cronStr : null
+      });
+      setPipelines(prev => prev.map(p =>
+        p.id === quickScheduleId
+          ? { ...p, is_scheduled: quickScheduleEnabled, schedule_interval: quickScheduleEnabled ? cronStr : null }
+          : p
+      ));
+      setQuickScheduleId(null);
+      loadData();
+    } catch (e: any) {
+      setError(e.message || 'Failed to update schedule');
+    } finally {
+      setQuickScheduleSaving(false);
+    }
+  };
+
   useEffect(() => {
-    loadData();
-  }, []);
+    if (error) {
+      const timer = setTimeout(() => setError(''), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [error]);
 
   useEffect(() => {
     if (mode !== 'list') return;
-    
-    // Smart Polling: Only query the server if there's an active or pending background run
     const hasActiveJob = jobs.some(j => j.status === 'pending' || j.status === 'running') || runningPipelineId !== null;
     if (!hasActiveJob) return;
-
-    const interval = setInterval(() => {
-      loadData();
-    }, 3500);
+    const interval = setInterval(() => { loadData(); }, 3500);
     return () => clearInterval(interval);
   }, [mode, jobs, runningPipelineId]);
 
@@ -565,223 +897,259 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
   }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
+    const { name, value } = e.target;
+    setFormData({ ...formData, [name]: value });
+    if (name === 'source_conn_id') {
+      setSelectedSourceSchema('');
+      setSourceSchemas([]);
+      setSourceTables([]);
+      if (value === 'direct_upload') {
+        setIsSourceDirectUpload(true);
+      } else {
+        setIsSourceDirectUpload(false);
+        setSrcUploadFile(null);
+      }
+    }
+    if (name === 'target_conn_id') {
+      setSelectedTargetSchema('');
+      setTargetSchemas([]);
+      setTargetTables([]);
+      if (value === 'direct_upload') {
+        setIsTargetDirectUpload(true);
+      } else {
+        setIsTargetDirectUpload(false);
+        setTgtUploadFile(null);
+      }
+    }
   };
 
   const handleNext = () => {
-    console.log("handleNext clicked. Current step:", step);
-    if (step === 1 && (!formData.name || !formData.source_conn_id || !formData.target_conn_id)) {
-      setError('Please fill in pipeline name and select connection endpoints.');
-      console.warn("handleNext step 1 validation failed:", formData);
+    if (step === 1 && (!formData.source_conn_id || !formData.target_conn_id)) {
+      setError('Please select both Source and Destination connection endpoints.');
       return;
     }
-    if (step === 2 && (!formData.source_table || !formData.target_table)) {
-      setError('Please enter source and target table names.');
-      console.warn("handleNext step 2 validation failed:", formData);
+    if (step === 1 && (formData.source_conn_id === 'direct_upload' || formData.target_conn_id === 'direct_upload')) {
+      setError('Please upload a file before continuing — drop a file in the upload zone below.');
       return;
+    }
+    if (step === 2) {
+      if (!formData.source_table || !formData.target_table) {
+        setError('Please enter source and target table names.');
+        return;
+      }
+    }
+    if (step === 3) {
+      if (!formData.name) {
+        setError('Please enter a pipeline name (you can use the autogenerate button below).');
+        return;
+      }
     }
     setError('');
-    console.log("handleNext step validation passed. Incrementing step to:", step + 1);
-
-    // Mark step as not ready to block phantom clicks on the new Save Pipeline button
     setStepReady(false);
     if (stepReadyTimerRef.current) clearTimeout(stepReadyTimerRef.current);
     stepReadyTimerRef.current = setTimeout(() => setStepReady(true), 600);
-
     setStep(step + 1);
   };
 
-  const handleBack = () => {
-    setError('');
-    setStep(step - 1);
-  };
-
-  const handleCancel = () => {
-    setMode('list');
-    setStep(1);
-    setError('');
-  };
+  const handleBack = () => { setError(''); setStep(step - 1); };
+  const handleCancel = () => { setMode('list'); setStep(1); setError(''); };
 
   const handleAddNewClick = () => {
     if (isViewer) return;
     setFormData({
-      name: '',
-      description: '',
-      source_conn_id: '',
-      target_conn_id: '',
-      source_table: '',
-      target_table: '',
-      key_column_input: 'id',
-      compare_column_input: 'amount, total_amount, date',
-      is_scheduled: false,
-      schedule_interval: '@daily',
-      parent_pipeline_id: '',
-      alert_threshold_percent: 0.0
+      name: '', description: '', source_conn_id: '', target_conn_id: '',
+      source_table: '', target_table: '', key_column_input: 'id',
+      compare_column_input: 'amount, total_amount, date', is_scheduled: false,
+      schedule_interval: '@daily', parent_pipeline_id: '', alert_threshold_percent: 0.0,
+      is_incremental: false, watermark_column: '', last_watermark_value: ''
     });
     setValidationRules([]);
     setSelectedSourceSchema('public');
     setSelectedTargetSchema('public');
-    setSourceSchemas([]);
-    setTargetSchemas([]);
-    setSourceTables([]);
-    setTargetTables([]);
+    setSourceSchemas([]); setTargetSchemas([]);
+    setSourceTables([]); setTargetTables([]);
+    setSrcUploadFile(null);
+    setTgtUploadFile(null);
+    setUploadingSrc(false);
+    setUploadingTgt(false);
+    setIsSourceDirectUpload(false);
+    setIsTargetDirectUpload(false);
     setFormTagInput('');
-    setMode('create');
-    setStep(1);
-    setError('');
+    setMode('create'); setStep(1); setError('');
   };
 
   const handleEditClick = (pipe: Pipeline) => {
     if (isViewer) return;
-
-    // Parse keys and compared columns to pre-populate strings (with defensive checks for non-array structures)
     const key_columns_str = Array.isArray(pipe.key_columns)
       ? pipe.key_columns.join(', ')
       : (typeof pipe.key_columns === 'string' ? pipe.key_columns : '');
-
     const compare_columns_str = Array.isArray(pipe.compare_columns)
-      ? pipe.compare_columns
-          .map((col: any) => {
-            if (typeof col === 'object' && col !== null && 'source' in col && 'target' in col) {
-              return `${col.source} -> ${col.target}`;
-            }
-            return col;
-          })
-          .join(', ')
+      ? pipe.compare_columns.map((col: any) => {
+        if (typeof col === 'object' && col !== null && 'source' in col && 'target' in col) {
+          return `${col.source} -> ${col.target}`;
+        }
+        return col;
+      }).join(', ')
       : (typeof pipe.compare_columns === 'string' ? pipe.compare_columns : '');
 
-    // Parse qualified schema and table names
-    let srcSchema = 'public';
-    let srcTable = pipe.source_table || '';
-    if (srcTable.includes('.')) {
-      const parts = srcTable.split('.', 2);
-      srcSchema = parts[0];
-      srcTable = parts[1];
-    }
+    // File connections use filenames like "data.csv" — never split on '.' for them
+    const srcConnEdit = connections.find(c => c.id === pipe.source_conn_id);
+    const tgtConnEdit = connections.find(c => c.id === pipe.target_conn_id);
+    const srcIsFileEdit = srcConnEdit?.db_type?.toLowerCase() === 'file';
+    const tgtIsFileEdit = tgtConnEdit?.db_type?.toLowerCase() === 'file';
 
-    let tgtSchema = 'public';
-    let tgtTable = pipe.target_table || '';
-    if (tgtTable.includes('.')) {
-      const parts = tgtTable.split('.', 2);
-      tgtSchema = parts[0];
-      tgtTable = parts[1];
-    }
+    let srcSchema = 'public', srcTable = pipe.source_table || '';
+    if (!srcIsFileEdit && srcTable.includes('.')) { const p = srcTable.split('.', 2); srcSchema = p[0]; srcTable = p[1]; }
+    let tgtSchema = 'public', tgtTable = pipe.target_table || '';
+    if (!tgtIsFileEdit && tgtTable.includes('.')) { const p = tgtTable.split('.', 2); tgtSchema = p[0]; tgtTable = p[1]; }
 
     setSelectedSourceSchema(srcSchema);
     setSelectedTargetSchema(tgtSchema);
-
+    setSrcUploadFile(null);
+    setTgtUploadFile(null);
+    setUploadingSrc(false);
+    setUploadingTgt(false);
+    setIsSourceDirectUpload(false);
+    setIsTargetDirectUpload(false);
     setFormData({
-      name: pipe.name,
-      description: pipe.description || '',
+      name: pipe.name, description: pipe.description || '',
       source_conn_id: pipe.source_conn_id ? pipe.source_conn_id.toString() : '',
       target_conn_id: pipe.target_conn_id ? pipe.target_conn_id.toString() : '',
-      source_table: srcTable,
-      target_table: tgtTable,
-      key_column_input: key_columns_str,
-      compare_column_input: compare_columns_str,
+      source_table: srcTable, target_table: tgtTable,
+      key_column_input: key_columns_str, compare_column_input: compare_columns_str,
       is_scheduled: pipe.is_scheduled || false,
       schedule_interval: pipe.schedule_interval || '@daily',
       parent_pipeline_id: (pipe as any).parent_pipeline_id ? (pipe as any).parent_pipeline_id.toString() : '',
-      alert_threshold_percent: (pipe as any).alert_threshold_percent || 0.0
+      alert_threshold_percent: (pipe as any).alert_threshold_percent || 0.0,
+      is_incremental: pipe.is_incremental || false,
+      watermark_column: pipe.watermark_column || '',
+      last_watermark_value: pipe.last_watermark_value || ''
     });
-
     setValidationRules((pipe as any).validation_rules || []);
     setFormTagInput((pipelineTags[pipe.id] || []).join(', '));
     setEditingPipelineId(pipe.id);
-    setMode('edit');
-    setStep(1);
-    setError('');
+    setMode('edit'); setStep(1); setError('');
   };
 
-  const handleDeleteClick = (pipelineId: number) => {
-    if (isViewer) return;
-    setDeletingPipelineId(pipelineId);
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
   };
 
-  const confirmDeletePipeline = async () => {
-    if (deletingPipelineId === null || isViewer) return;
-    setLoading(true);
-    try {
-      await apiService.deletePipeline(deletingPipelineId);
-      const updated = { ...pipelineTags };
-      delete updated[deletingPipelineId];
-      saveTags(updated);
-      setDeletingPipelineId(null);
-      loadData();
-    } catch (e: any) {
-      setError(e.message || 'Failed to delete pipeline.');
-    } finally {
-      setLoading(false);
+  const toggleSelectAll = (pagedPipes: Pipeline[]) => {
+    const pagedIds = pagedPipes.map(p => p.id);
+    const allSelectedOnPage = pagedIds.every(id => selectedIds.includes(id));
+    if (allSelectedOnPage) {
+      setSelectedIds(prev => prev.filter(id => !pagedIds.includes(id)));
+    } else {
+      setSelectedIds(prev => Array.from(new Set([...prev, ...pagedIds])));
     }
+  };
+
+  const handleDeleteClick = (pipelineId: number, name: string) => {
+    if (isViewer) return;
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Delete Pipeline',
+      message: `"${name}" will be permanently deleted. This cannot be undone.`,
+      confirmText: 'Yes, Delete',
+      cancelText: 'Cancel',
+      variant: 'danger',
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setLoading(true);
+        try {
+          await apiService.deletePipeline(pipelineId);
+          const updated = { ...pipelineTags };
+          delete updated[pipelineId];
+          saveTags(updated);
+          setSelectedIds(prev => prev.filter(id => id !== pipelineId));
+          loadData();
+        } catch (e: any) {
+          setError(e.message || 'Failed to delete pipeline.');
+        } finally {
+          setLoading(false);
+        }
+      }
+    });
+  };
+
+  const handleBulkDeletePipelines = () => {
+    if (isViewer) return;
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Bulk Delete Pipelines',
+      message: `Are you sure you want to permanently delete the ${selectedIds.length} selected pipelines? All associated jobs, results, and AI insights will be lost. This cannot be undone.`,
+      confirmText: 'Yes, Delete All',
+      cancelText: 'Cancel',
+      variant: 'danger',
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setBulkDeleting(true);
+        setError('');
+        try {
+          await Promise.all(selectedIds.map(id => apiService.deletePipeline(id)));
+          const updated = { ...pipelineTags };
+          selectedIds.forEach(id => {
+            delete updated[id];
+          });
+          saveTags(updated);
+          setSelectedIds([]);
+          loadData();
+        } catch (e: any) {
+          setError(e.message || 'Failed to delete selected pipelines.');
+        } finally {
+          setBulkDeleting(false);
+        }
+      }
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isViewer) return;
-
-    // Guard: reject phantom submits while columns are still loading or step not ready
-    if (loadingColumns || !stepReady) {
-      console.warn('[handleSubmit] Blocked: columns still loading or step not settled. loadingColumns:', loadingColumns, 'stepReady:', stepReady);
-      return;
-    }
-
+    if (loadingColumns || !stepReady) return;
     if (formData.is_scheduled) {
       const cronError = validateCronExpression(formData.schedule_interval);
       if (cronError) { setError(cronError); return; }
     }
-
-    setLoading(true);
-    setError('');
-
-    // Parse keys and compared columns
+    setLoading(true); setError('');
     const key_columns = formData.key_column_input.split(',').map(s => s.trim()).filter(Boolean);
-    
     const compare_columns = formData.compare_column_input.split(',').map(s => {
       const parts = s.trim().split('->').map(p => p.trim());
-      if (parts.length === 2) {
-        return { source: parts[0], target: parts[1] };
-      }
+      if (parts.length === 2) return { source: parts[0], target: parts[1] };
       return parts[0];
     }).filter(Boolean);
-
     const srcIsSqlite = isConnectionSqlite(formData.source_conn_id);
     const tgtIsSqlite = isConnectionSqlite(formData.target_conn_id);
-
-    const sourceTableSaved = manualTableInput || srcIsSqlite || !selectedSourceSchema
-      ? formData.source_table
-      : `${selectedSourceSchema}.${formData.source_table}`;
-
-    const targetTableSaved = manualTableInput || tgtIsSqlite || !selectedTargetSchema
-      ? formData.target_table
-      : `${selectedTargetSchema}.${formData.target_table}`;
-
+    const srcIsFile = isConnectionFile(formData.source_conn_id);
+    const tgtIsFile = isConnectionFile(formData.target_conn_id);
+    const sourceTableSaved = manualTableInput || srcIsSqlite || srcIsFile || !selectedSourceSchema
+      ? formData.source_table : `${selectedSourceSchema}.${formData.source_table}`;
+    const targetTableSaved = manualTableInput || tgtIsSqlite || tgtIsFile || !selectedTargetSchema
+      ? formData.target_table : `${selectedTargetSchema}.${formData.target_table}`;
     const payload = {
-      name: formData.name,
-      description: formData.description,
+      name: formData.name, description: formData.description,
       source_conn_id: parseInt(formData.source_conn_id),
       target_conn_id: parseInt(formData.target_conn_id),
-      source_table: sourceTableSaved,
-      target_table: targetTableSaved,
-      key_columns,
-      compare_columns,
+      source_table: sourceTableSaved, target_table: targetTableSaved,
+      key_columns, compare_columns,
       tenant_id: currentUser?.tenant_id ?? 1,
       is_scheduled: formData.is_scheduled,
       schedule_interval: formData.is_scheduled ? formData.schedule_interval : null,
       parent_pipeline_id: formData.parent_pipeline_id ? parseInt(formData.parent_pipeline_id) : null,
       alert_threshold_percent: parseFloat(formData.alert_threshold_percent as any) || 0.0,
-      validation_rules: validationRules
+      validation_rules: validationRules,
+      is_incremental: formData.is_incremental,
+      watermark_column: formData.is_incremental ? formData.watermark_column : null,
+      last_watermark_value: formData.is_incremental ? formData.last_watermark_value : null
     };
-
     const newTags = formTagInput.split(',').map(t => t.trim()).filter(Boolean);
     try {
       if (mode === 'create') {
         const created: any = await apiService.createPipeline(payload);
-        if (created?.id && newTags.length > 0) {
-          saveTags({ ...pipelineTags, [created.id]: newTags });
-        }
+        if (created?.id && newTags.length > 0) saveTags({ ...pipelineTags, [created.id]: newTags });
       } else if (mode === 'edit' && editingPipelineId !== null) {
         await apiService.updatePipeline(editingPipelineId, payload);
         const updated = { ...pipelineTags };
@@ -789,9 +1157,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
         else delete updated[editingPipelineId];
         saveTags(updated);
       }
-      setMode('list');
-      setStep(1);
-      loadData();
+      setMode('list'); setStep(1); loadData();
     } catch (e) {
       setError(`Failed to save pipeline. Check API connectivity or inputs.`);
     } finally {
@@ -818,14 +1184,46 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     if (isViewer) return;
     setRunningPipelineId(pipelineId);
     try {
-      await apiService.runPipeline(pipelineId);
+      const newJob = await apiService.runPipeline(pipelineId);
+      // Store the new job ID so the cancel button always targets the right job
+      if (newJob?.id) {
+        setRunningJobMap(prev => ({ ...prev, [pipelineId]: newJob.id }));
+        // Inject the new pending job into state immediately so the UI reflects it
+        setJobs(prev => [{ ...newJob, status: 'running' }, ...prev.filter(j => j.id !== newJob.id)]);
+      }
       setTimeout(() => {
         loadData();
         setRunningPipelineId(null);
+        setRunningJobMap(prev => { const next = { ...prev }; delete next[pipelineId]; return next; });
       }, 3000);
     } catch (e) {
       console.error(e);
       setRunningPipelineId(null);
+    }
+  };
+
+  const handleCancelPipeline = async (jobId: number | undefined, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!jobId || isViewer) return;
+    try {
+      // Guard the job BEFORE the API call so any concurrent loadData() won't flip it back
+      cancelledJobIdsRef.current.add(jobId);
+
+      await apiService.cancelJob(jobId);
+
+      // Immediately reflect in local state
+      setJobs(prev => prev.map(j => j.id === jobId ? { ...j, status: 'cancelled' } : j));
+      setRunningPipelineId(null);
+      setRunningJobMap(prev => {
+        const next = { ...prev };
+        Object.keys(next).forEach(k => { if (next[Number(k)] === jobId) delete next[Number(k)]; });
+        return next;
+      });
+      // Let the existing auto-refresh interval pick up the confirmed state — no extra loadData() here
+    } catch (err: any) {
+      // Remove guard if the API call itself failed
+      cancelledJobIdsRef.current.delete(jobId);
+      console.error('Failed to cancel job:', err);
     }
   };
 
@@ -834,55 +1232,60 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     setSelectedPipelineName(pipelineName);
   };
 
+
   const handleClonePipeline = (pipe: Pipeline) => {
     if (isViewer) return;
     const key_columns_str = Array.isArray(pipe.key_columns) ? pipe.key_columns.join(', ') : '';
     const compare_columns_str = Array.isArray(pipe.compare_columns)
       ? pipe.compare_columns.map((col: any) =>
-          typeof col === 'object' && col.source && col.target ? `${col.source} -> ${col.target}` : col
-        ).join(', ')
+        typeof col === 'object' && col.source && col.target ? `${col.source} -> ${col.target}` : col
+      ).join(', ')
       : '';
     setFormData({
-      name: `Copy of ${pipe.name}`,
-      description: pipe.description || '',
+      name: `Copy of ${pipe.name}`, description: pipe.description || '',
       source_conn_id: pipe.source_conn_id?.toString() || '',
       target_conn_id: pipe.target_conn_id?.toString() || '',
-      source_table: pipe.source_table || '',
-      target_table: pipe.target_table || '',
-      key_column_input: key_columns_str,
-      compare_column_input: compare_columns_str,
-      is_scheduled: pipe.is_scheduled || false,
-      schedule_interval: pipe.schedule_interval || '@daily'
+      source_table: pipe.source_table || '', target_table: pipe.target_table || '',
+      key_column_input: key_columns_str, compare_column_input: compare_columns_str,
+      is_scheduled: pipe.is_scheduled || false, schedule_interval: pipe.schedule_interval || '@daily',
+      parent_pipeline_id: (pipe as any).parent_pipeline_id?.toString() || '',
+      alert_threshold_percent: (pipe as any).alert_threshold_percent || 0.0,
+      is_incremental: pipe.is_incremental || false,
+      watermark_column: pipe.watermark_column || '',
+      last_watermark_value: pipe.last_watermark_value || ''
     });
     setEditingPipelineId(null);
-    setMode('create');
-    setStep(1);
-    setError('');
+    setMode('create'); setStep(1); setError('');
   };
 
-  const handleBulkRun = async () => {
+  const handleBulkRun = () => {
     if (isViewer || pipelines.length === 0) return;
-    setBulkRunning(true);
-    try {
-      for (const pipeline of pipelines) {
-        await apiService.runPipeline(pipeline.id);
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Run All Pipelines',
+      message: 'Are you sure you want to trigger assertion validation runs for all registered pipelines?',
+      confirmText: 'Yes, Run All',
+      cancelText: 'Cancel',
+      variant: 'warning',
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setBulkRunning(true);
+        try {
+          for (const pipeline of pipelines) { await apiService.runPipeline(pipeline.id); }
+          await loadData();
+        } finally {
+          setBulkRunning(false);
+        }
       }
-      await loadData();
-    } finally {
-      setBulkRunning(false);
-    }
+    });
   };
 
   const handleExportPipeline = (pipe: Pipeline) => {
     const exportData = {
-      name: pipe.name,
-      description: pipe.description,
-      source_table: pipe.source_table,
-      target_table: pipe.target_table,
-      key_columns: pipe.key_columns,
-      compare_columns: pipe.compare_columns,
-      is_scheduled: pipe.is_scheduled,
-      schedule_interval: pipe.schedule_interval,
+      name: pipe.name, description: pipe.description,
+      source_table: pipe.source_table, target_table: pipe.target_table,
+      key_columns: pipe.key_columns, compare_columns: pipe.compare_columns,
+      is_scheduled: pipe.is_scheduled, schedule_interval: pipe.schedule_interval,
       exported_at: new Date().toISOString()
     };
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
@@ -912,453 +1315,853 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
     (p.description && p.description.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
+  const sortedPipelines = [...filteredPipelines].sort((a, b) => {
+    let valA = (a as any)[sortField];
+    let valB = (b as any)[sortField];
+
+    if (sortField === 'status') {
+      const lastJobA = jobs.filter(j => j.pipeline_id === a.id)[0];
+      const lastJobB = jobs.filter(j => j.pipeline_id === b.id)[0];
+      valA = lastJobA?.status || 'never_run';
+      valB = lastJobB?.status || 'never_run';
+    }
+
+    if (typeof valA === 'string') valA = valA.toLowerCase();
+    if (typeof valB === 'string') valB = valB.toLowerCase();
+
+    if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
+    if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
+
+  // ── Input class helpers ──
+  const inputCls = "w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-colors";
+  const selectCls = "w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-colors";
+  const labelCls = "block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wide";
+  const cardCls = "bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-[0_1px_3px_rgba(0,0,0,0.06)]";
+  const btnPrimary = "bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2";
+  const btnSecondary = "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2";
+  const btnDanger = "bg-red-500 hover:bg-red-600 text-white rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2";
+
   return (
-    <div className="space-y-6 overflow-y-auto flex-1 min-h-0 pr-1">
-      
-      {/* Dynamic Modal Dialog for Deletion Confirmation */}
-      {deletingPipelineId !== null && (
-        <div className="fixed inset-0 bg-brand-deep/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="glass-panel p-6 max-w-md w-full rounded-3xl border border-white/10 shadow-2xl space-y-4 bg-brand-dark/95">
-            <div className="flex items-center gap-3 text-brand-rose">
-              <AlertTriangle size={24} />
-              <h3 className="text-lg font-bold text-white">Delete Pipeline?</h3>
-            </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Are you sure you want to delete this validation pipeline? This action will permanently remove the configuration mapping and all associated execution log data.
-            </p>
-            {error && (
-              <div className="p-3.5 rounded-xl bg-brand-rose/10 border border-brand-rose/20 text-brand-rose text-xs font-medium">
-                {error}
+    <div className="space-y-6">
+
+      {/* ── Quick Schedule Edit Modal ── */}
+      {quickScheduleId !== null && createPortal(
+        <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-md p-6 space-y-5">
+            {/* Header */}
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-blue-600">
+                <Clock size={18} />
+                <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">
+                  Edit Schedule
+                </h3>
               </div>
-            )}
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                onClick={() => { setDeletingPipelineId(null); setError(''); }}
-                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold transition-all"
-                disabled={loading}
-              >
+              <button type="button" onClick={() => setQuickScheduleId(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-all">
+                <X size={15} />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-500 -mt-1">
+              {pipelines.find(p => p.id === quickScheduleId)?.name}
+            </p>
+
+            {/* Enable toggle */}
+            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <div>
+                <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">Schedule Enabled</span>
+                <p className="text-xs text-slate-400 mt-0.5">Pipeline runs automatically on the configured interval</p>
+              </div>
+              <button type="button" onClick={() => setQuickScheduleEnabled(v => !v)}
+                className={`relative inline-flex h-5 w-9 rounded-full border-2 border-transparent transition-colors ${quickScheduleEnabled ? 'bg-blue-600' : 'bg-slate-200'}`}>
+                <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${quickScheduleEnabled ? 'translate-x-4' : 'translate-x-0'}`} />
+              </button>
+            </div>
+
+            {quickScheduleEnabled && (<>
+              {/* Frequency pills */}
+              <div>
+                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide block mb-2">Frequency</span>
+                <div className="flex gap-1.5 flex-wrap">
+                  {(['hourly','daily','weekly','monthly'] as const).map(p => (
+                    <button key={p} type="button"
+                      onClick={() => setQuickSchedulePreset(p)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border capitalize transition-all ${
+                        quickSchedulePreset === p
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 border-slate-200 hover:border-blue-300 hover:text-blue-600'
+                      }`}>
+                      {p}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Time pickers */}
+              {quickSchedulePreset !== 'hourly' && (
+                <div>
+                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide block mb-2">Time (UTC)</span>
+                  <div className="flex items-center gap-2">
+                    <select value={quickScheduleHour}
+                      onChange={e => setQuickScheduleHour(Number(e.target.value))}
+                      className="flex-1 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400">
+                      {Array.from({length:24},(_,i)=>(
+                        <option key={i} value={i}>{String(i%12||12).padStart(2,'0')} {i<12?'AM':'PM'}</option>
+                      ))}
+                    </select>
+                    <span className="text-slate-400 font-bold">:</span>
+                    <select value={quickScheduleMinute}
+                      onChange={e => setQuickScheduleMinute(Number(e.target.value))}
+                      className="flex-1 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400">
+                      {[0,5,10,15,20,25,30,35,40,45,50,55].map(m=>(
+                        <option key={m} value={m}>{String(m).padStart(2,'0')}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {quickSchedulePreset === 'hourly' && (
+                <div>
+                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide block mb-2">At minute</span>
+                  <select value={quickScheduleMinute}
+                    onChange={e => setQuickScheduleMinute(Number(e.target.value))}
+                    className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400">
+                    {[0,5,10,15,20,25,30,35,40,45,50,55].map(m=>(
+                      <option key={m} value={m}>:{String(m).padStart(2,'0')} past each hour</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {quickSchedulePreset === 'weekly' && (
+                <div>
+                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide block mb-2">Day of week</span>
+                  <div className="flex gap-1.5">
+                    {['S','M','T','W','T','F','S'].map((d,i)=>(
+                      <button key={i} type="button"
+                        onClick={() => setQuickScheduleDow(i)}
+                        className={`flex-1 h-9 rounded-lg text-xs font-bold border transition-all ${
+                          quickScheduleDow === i
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
+                        }`}>
+                        {d}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {quickSchedulePreset === 'monthly' && (
+                <div>
+                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide block mb-2">Day of month</span>
+                  <div className="grid grid-cols-7 gap-1">
+                    {Array.from({length:28},(_,i)=>i+1).map(d=>(
+                      <button key={d} type="button"
+                        onClick={() => setQuickScheduleDay(d)}
+                        className={`h-8 rounded-lg text-xs font-bold border transition-all ${
+                          quickScheduleDay === d
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
+                        }`}>
+                        {d}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Live preview */}
+              <div className="px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/40 text-xs text-blue-700 dark:text-blue-400 font-semibold flex items-center gap-2">
+                <Clock size={11} />
+                {cronToHuman(buildCron(quickSchedulePreset, quickScheduleHour, quickScheduleMinute, quickScheduleDow, quickScheduleDay))}
+                <span className="ml-auto font-mono text-[10px] text-blue-500 opacity-70">
+                  {buildCron(quickSchedulePreset, quickScheduleHour, quickScheduleMinute, quickScheduleDow, quickScheduleDay)}
+                </span>
+              </div>
+            </>)}
+
+            {/* Footer */}
+            <div className="flex gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onClick={() => setQuickScheduleId(null)}
+                className="flex-1 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 transition-all">
                 Cancel
               </button>
-              <button
-                onClick={confirmDeletePipeline}
-                className="px-4 py-2 rounded-xl bg-brand-rose hover:bg-rose-600 text-brand-light text-xs font-semibold transition-all shadow-lg shadow-rose-500/20 flex items-center gap-1.5"
-                disabled={loading}
-              >
-                {loading ? <Loader2 size={12} className="animate-spin" /> : null}
-                Delete Permanently
+              <button type="button" onClick={handleQuickScheduleSave} disabled={quickScheduleSaving}
+                className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-all flex items-center justify-center gap-1.5 disabled:opacity-60">
+                {quickScheduleSaving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+                Save Schedule
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {/* Title Header Panel */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-white font-sans tracking-tight">Validation Pipelines</h1>
-          <p className="text-xs text-slate-400 mt-1">
-            {mode === 'list' 
-              ? 'Configure schema constraints, join rules, and value mappings to run automated reconciliations.'
-              : mode === 'create'
-                ? 'Register a new data reconciliation mapping pipeline.'
-                : 'Modify and update schema mapping parameters for the selected pipeline.'
-            }
-          </p>
-        </div>
-        {mode === 'list' && !isViewer && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleBulkRun}
-              disabled={bulkRunning || pipelines.length === 0}
-              className="flex items-center gap-2 px-4 py-2.5 text-xs rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-brand-emerald font-semibold transition-all border border-emerald-500/20 disabled:opacity-40"
-            >
-              {bulkRunning ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} fill="currentColor" />}
-              {bulkRunning ? 'Running...' : 'Run All'}
-            </button>
-            <label className="flex items-center gap-2 px-4 py-2.5 text-xs rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 cursor-pointer font-semibold transition-all">
-              <Download size={14} className="rotate-180 text-indigo-400 shrink-0" />
-              <span>Import Config</span>
-              <input
-                type="file"
-                accept=".json"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  
-                  const reader = new FileReader();
-                  reader.onload = async (event) => {
-                    try {
-                      const json = JSON.parse(event.target?.result as string);
-                      
-                      if (!json.name || !json.source_conn_id || !json.target_conn_id) {
-                        setError("Invalid JSON config: Missing name, source_conn_id or target_conn_id.");
-                        return;
-                      }
-                      
-                      setLoading(true);
-                      const payload = {
-                        name: json.name,
-                        description: json.description || "",
-                        source_conn_id: json.source_conn_id,
-                        target_conn_id: json.target_conn_id,
-                        source_table: json.source_table || "",
-                        target_table: json.target_table || "",
-                        key_columns: json.key_columns || ["id"],
-                        compare_columns: json.compare_columns || [],
-                        tenant_id: currentUser?.tenant_id ?? 1,
-                        is_scheduled: json.is_scheduled || false,
-                        schedule_interval: json.is_scheduled ? (json.schedule_interval || "@daily") : null,
-                        validation_rules: json.validation_rules || [],
-                        alert_threshold_percent: json.alert_threshold_percent || 0.0,
-                        parent_pipeline_id: json.parent_pipeline_id || null
-                      };
-                      
-                      await apiService.createPipeline(payload);
-                      setError("");
-                      loadData();
-                    } catch (err: any) {
-                      setError("Failed to parse and import pipeline config: " + err.message);
-                    } finally {
-                      setLoading(false);
-                    }
-                  };
-                  reader.readAsText(file);
-                }}
-              />
-            </label>
-            <button
-              type="button"
-              onClick={handleAddNewClick}
-              className="flex items-center gap-2 px-4 py-2.5 text-xs rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-semibold transition-all shadow-lg shadow-indigo-500/20"
-            >
-              <Plus size={15} />
-              Create Pipeline
-            </button>
-          </div>
-        )}
-      </div>
-
-      {error && mode !== 'list' && (
-        <div className="mb-5 p-3.5 rounded-xl bg-brand-rose/10 border border-brand-rose/20 text-brand-rose text-xs font-medium">
-          {error}
-        </div>
-      )}
-
-      {/* --- MODE 1: Pipelines Registry Card Grid --- */}
+      {/* ── LIST MODE ── */}
       {mode === 'list' && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-bold text-white uppercase tracking-wider">Active Registries</h3>
-              <p className="text-[10px] text-slate-400 mt-0.5">Volumetric assertions and target comparison schemas</p>
-            </div>
-            
-            <div className="flex items-center gap-2">
-              {/* Filtering Search Bar */}
-              <div className="relative flex items-center">
-                <Search size={13} className="absolute left-3 text-slate-500 pointer-events-none" />
+          {/* Control Toolbar */}
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm px-4 py-3">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              {/* LEFT: search */}
+              <div className="relative w-full sm:w-72">
+                <Search size={13} className="absolute left-3 text-slate-400 pointer-events-none top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Filter registries..."
+                  placeholder="Filter pipelines..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="bg-white/5 border border-white/10 rounded-xl pl-8 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors w-full sm:w-48"
+                  className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg pl-9 pr-4 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/10 transition-colors w-full"
                 />
               </div>
-              {/* View toggle */}
-              <div className="flex items-center gap-0.5 p-1 rounded-xl bg-white/5 border border-white/5 shrink-0">
-                <button type="button" onClick={() => setPipeViewMode('card')} title="Card view"
-                  className={`p-1.5 rounded-lg transition-all ${pipeViewMode === 'card' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
-                  <LayoutGrid size={13} />
-                </button>
-                <button type="button" onClick={() => setPipeViewMode('table')} title="Table view"
-                  className={`p-1.5 rounded-lg transition-all ${pipeViewMode === 'table' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
-                  <List size={13} />
-                </button>
+
+              {/* RIGHT: view toggle + actions */}
+              <div className="flex items-center gap-2 ml-auto flex-wrap">
+                <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
+                  <button type="button" onClick={() => setPipeViewMode('card')} title="Card view"
+                    className={`p-1.5 rounded-md transition-all ${pipeViewMode === 'card' ? 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-600' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
+                    <LayoutGrid size={13} />
+                  </button>
+                  <button type="button" onClick={() => setPipeViewMode('table')} title="Table view"
+                    className={`p-1.5 rounded-md transition-all ${pipeViewMode === 'table' ? 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-600' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
+                    <List size={13} />
+                  </button>
+                </div>
+
+                {!isViewer && (
+                  <>
+                    {selectedIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleBulkDeletePipelines}
+                        disabled={bulkDeleting}
+                        className="flex items-center gap-2 bg-red-50 hover:bg-red-100 text-red-750 border border-red-200 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-40 shadow-sm"
+                      >
+                        {bulkDeleting ? <Loader2 size={14} className="animate-spin text-red-500" /> : <Trash2 size={14} />}
+                        Delete Selected ({selectedIds.length})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleBulkRun}
+                      disabled={bulkRunning || pipelines.length === 0}
+                      className="flex items-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-40 shadow-sm"
+                    >
+                      {bulkRunning ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} fill="currentColor" />}
+                      {bulkRunning ? 'Running...' : 'Run All'}
+                    </button>
+                    <label className="flex items-center gap-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg px-3.5 py-2 text-xs font-semibold cursor-pointer transition-colors shadow-sm">
+                      <Download size={14} className="rotate-180 text-slate-500 shrink-0" />
+                      Import Config
+                      <input
+                        type="file"
+                        accept=".json"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = async (event) => {
+                            try {
+                              const json = JSON.parse(event.target?.result as string);
+                              if (!json.name || !json.source_conn_id || !json.target_conn_id) {
+                                setError("Invalid JSON config: Missing name, source_conn_id or target_conn_id.");
+                                return;
+                              }
+                              setLoading(true);
+                              const payload = {
+                                name: json.name, description: json.description || "",
+                                source_conn_id: json.source_conn_id, target_conn_id: json.target_conn_id,
+                                source_table: json.source_table || "", target_table: json.target_table || "",
+                                key_columns: json.key_columns || ["id"], compare_columns: json.compare_columns || [],
+                                tenant_id: currentUser?.tenant_id ?? 1,
+                                is_scheduled: json.is_scheduled || false,
+                                schedule_interval: json.is_scheduled ? (json.schedule_interval || "@daily") : null,
+                                validation_rules: json.validation_rules || [],
+                                alert_threshold_percent: json.alert_threshold_percent || 0.0,
+                                parent_pipeline_id: json.parent_pipeline_id || null
+                              };
+                              await apiService.createPipeline(payload);
+                              setError(""); loadData();
+                            } catch (err: any) {
+                              setError("Failed to parse and import pipeline config: " + err.message);
+                            } finally {
+                              setLoading(false);
+                            }
+                          };
+                          reader.readAsText(file);
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleAddNewClick}
+                      className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors shadow-sm"
+                    >
+                      <Plus size={15} />
+                      Create Pipeline
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </div>
 
           {(() => {
-            const ITEMS_PER_PAGE = 9;
-            const totalPages = Math.ceil(filteredPipelines.length / ITEMS_PER_PAGE);
-            const paginatedPipelines = filteredPipelines.slice(
-              (currentPage - 1) * ITEMS_PER_PAGE,
-              currentPage * ITEMS_PER_PAGE
+            const totalPages = Math.ceil(filteredPipelines.length / pipelinesPerPage);
+            const paginatedPipelines = sortedPipelines.slice(
+              (currentPage - 1) * pipelinesPerPage,
+              currentPage * pipelinesPerPage
             );
-
             return (
               <>
                 {pipeViewMode === 'card' ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {paginatedPipelines.map((pipe) => {
-                    const pipeJobs = jobs.filter(j => j.pipeline_id === pipe.id);
-                    const lastJob = pipeJobs[0];
-                    const isPipeRunning = runningPipelineId === pipe.id || (lastJob && lastJob.status === 'pending');
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {paginatedPipelines.map((pipe) => {
+                      const pipeJobs = jobs.filter(j => j.pipeline_id === pipe.id);
+                      const lastJob = pipeJobs[0];
+                      const isPipeRunning = runningPipelineId === pipe.id || (lastJob && (lastJob.status === 'pending' || lastJob.status === 'running'));
+                      return (
+                        <div key={pipe.id} className={`${cardCls} p-5 flex flex-col justify-between min-h-[240px]`}>
+                          <div>
+                            <div className="flex items-start justify-between gap-2 mb-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                {!isViewer && (
+                                  <input
+                                    type="checkbox"
+                                    checked={selectedIds.includes(pipe.id)}
+                                    onChange={() => toggleSelect(pipe.id)}
+                                    className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0"
+                                  />
+                                )}
+                                <h4 className="text-sm font-semibold text-slate-800 truncate" title={pipe.name}>{pipe.name}</h4>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {(() => {
+                                  const hasAnomalies = lastJob && Array.isArray(lastJob.results) && lastJob.results.some((r: any) => r.is_anomaly);
+                                  const badgeCls = isPipeRunning
+                                    ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse'
+                                    : lastJob?.status === 'passed'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/50'
+                                      : lastJob?.status === 'cancelled'
+                                        ? 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+                                        : lastJob?.status === 'failed'
+                                          ? hasAnomalies
+                                            ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
+                                            : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
+                                          : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
 
-                    return (
-                      <div 
-                        key={pipe.id}
-                        className="glass-panel p-5 rounded-3xl border border-white/10 shadow-xl relative overflow-hidden flex flex-col justify-between min-h-[280px] bg-brand-dark/40"
-                      >
-                        <div className="absolute top-0 right-0 w-24 h-24 bg-white/5 rounded-full blur-xl pointer-events-none" />
-                        
-                        <div>
-                          {/* Header: Name and Status */}
-                          <div className="flex items-start justify-between gap-2">
-                            <h4 className="text-sm font-bold text-white truncate w-40" title={pipe.name}>{pipe.name}</h4>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span className={`px-2 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wider ${
-                                lastJob 
-                                  ? lastJob.status === 'passed' 
-                                    ? 'bg-brand-emerald/10 text-brand-emerald border border-brand-emerald/20' 
-                                    : 'bg-brand-rose/10 text-brand-rose border border-brand-rose/20'
-                                  : 'bg-slate-500/10 text-slate-400 border border-white/5'
-                              }`}>
-                                {isPipeRunning ? 'Running' : lastJob ? lastJob.status : 'Idle'}
-                              </span>
+                                  const displayStatus = isPipeRunning
+                                    ? 'Running'
+                                    : lastJob
+                                      ? lastJob.status === 'passed'
+                                        ? 'Passed'
+                                        : lastJob.status === 'cancelled'
+                                          ? 'Cancelled'
+                                          : hasAnomalies
+                                            ? 'Mismatch'
+                                            : 'Failed'
+                                      : 'Idle';
 
-                              {/* Actions for editing and deleting */}
-                              {!isViewer && (
-                                <div className="flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleExportPipeline(pipe)}
-                                    title="Export pipeline as JSON"
-                                    className="p-1 rounded bg-white/5 hover:bg-amber-500/10 text-slate-400 hover:text-amber-400 transition-all"
-                                  >
-                                    <Download size={10} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleClonePipeline(pipe)}
-                                    title="Duplicate Pipeline"
-                                    className="p-1 rounded bg-white/5 hover:bg-violet-500/10 text-slate-400 hover:text-violet-400 transition-all"
-                                  >
-                                    <Copy size={10} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleEditClick(pipe)}
-                                    title="Edit Pipeline Configuration"
-                                    className="p-1 rounded bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-all"
-                                  >
-                                    <Edit3 size={10} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteClick(pipe.id)}
-                                    title="Delete Pipeline"
-                                    className="p-1 rounded bg-white/5 hover:bg-brand-rose/10 text-slate-400 hover:text-brand-rose transition-all"
-                                  >
-                                    <Trash2 size={10} />
-                                  </button>
-                                </div>
-                              )}
+                                  return (
+                                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeCls}`}>
+                                      {displayStatus}
+                                    </span>
+                                  );
+                                })()}
+                              </div>
                             </div>
-                          </div>
-
-                          <p className="text-[11px] text-slate-400 mt-2 line-clamp-2 h-8 leading-relaxed">
-                            {pipe.description || 'No description provided.'}
-                          </p>
-
-                          {/* Tag chips */}
-                          {(pipelineTags[pipe.id] || []).length > 0 && (
-                            <div className="flex flex-wrap gap-1 mt-2">
-                              {(pipelineTags[pipe.id] || []).map((tag, ti) => (
-                                <span key={ti} className="px-2 py-0.5 rounded-full text-[8px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                                  {tag}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-
-                          {/* Schedule Indicator Badges */}
-                          {pipe.is_scheduled && (
-                            <div className="flex items-center gap-1.5 mt-2.5 text-[9px] text-indigo-400 font-bold uppercase font-mono tracking-wider animate-pulse">
-                              <Clock size={11} className="text-indigo-400 shrink-0" />
-                              <span>Schedule: {pipe.schedule_interval || '@daily'}</span>
-                            </div>
-                          )}
-
-                          {/* Tables Details metadata */}
-                          <div className="grid grid-cols-2 gap-2 mt-4 pt-3.5 border-t border-white/5 text-[9px] font-mono text-slate-500 leading-normal">
-                            <div>
-                              <span className="block text-[8px] uppercase tracking-wider text-slate-400">Bronze Source</span>
-                              <span className="text-slate-300 font-semibold truncate block" title={pipe.source_table}>{pipe.source_table}</span>
-                            </div>
-                            <div>
-                              <span className="block text-[8px] uppercase tracking-wider text-slate-400">Gold Target</span>
-                              <span className="text-slate-300 font-semibold truncate block" title={pipe.target_table}>{pipe.target_table}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Actions Bar */}
-                        <div className="flex items-center justify-between mt-4">
-                          <div className="flex items-center gap-3">
-                            {lastJob ? (
-                              <button
-                                type="button"
-                                onClick={() => handleViewJobDetails(lastJob, pipe.name)}
-                                className="flex items-center gap-1 text-[10px] text-indigo-400 font-bold hover:text-indigo-300 transition-colors uppercase tracking-wider"
-                              >
-                                <Eye size={12} />
-                                Diagnostics
-                              </button>
-                            ) : (
-                              <span className="text-[9px] text-slate-500 italic">No runs yet.</span>
+                            <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed mb-3">
+                              {pipe.description || 'No description provided.'}
+                            </p>
+                            {(pipelineTags[pipe.id] || []).length > 0 && (
+                              <div className="flex flex-wrap gap-1 mb-2">
+                                {(pipelineTags[pipe.id] || []).map((tag, ti) => (
+                                  <span key={ti} className="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">{tag}</span>
+                                ))}
+                              </div>
                             )}
-                            {pipeJobs.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => handleViewHistory(pipe.id)}
-                                className="flex items-center gap-1 text-[10px] text-slate-400 font-bold hover:text-white transition-colors uppercase tracking-wider"
-                              >
-                                <History size={12} />
-                                History ({pipeJobs.length})
-                              </button>
-                            )}
-                          </div>
-
-                          {isViewer ? (
-                            <span className="px-2.5 py-1.5 rounded-lg text-[9px] font-bold bg-white/5 text-slate-500 border border-white/5 uppercase tracking-wider cursor-not-allowed">
-                              Read-Only
-                            </span>
-                          ) : (
-                            <button 
-                              onClick={(e) => handleRunPipeline(pipe.id, e)}
-                              disabled={isPipeRunning}
-                              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${
-                                isPipeRunning 
-                                  ? 'bg-white/5 text-slate-400 border border-white/5 cursor-not-allowed animate-validation-pulse' 
-                                  : 'bg-indigo-500 hover:bg-indigo-600 text-white shadow-md shadow-indigo-500/10'
-                              }`}
-                            >
-                              {isPipeRunning ? (
-                                <Loader2 size={10} className="animate-spin text-indigo-400" />
-                              ) : (
-                                <Play size={10} fill="currentColor" />
-                              )}
-                              {isPipeRunning ? 'Validating' : 'Execute'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {filteredPipelines.length === 0 && (
-                    <div className="col-span-full glass-panel p-12 rounded-3xl text-center text-slate-500 flex flex-col items-center justify-center space-y-3 bg-brand-dark/20 border border-white/5">
-                      <Network size={36} className="opacity-30" />
-                      <p className="text-xs italic">No matching pipelines found in registry.</p>
-                    </div>
-                  )}
-                </div>
-                ) : (
-                <div className="glass-panel rounded-3xl border border-white/10 overflow-hidden bg-brand-dark/40">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="border-b border-white/5 text-[9px] uppercase tracking-widest text-slate-500 font-bold bg-white/[0.02]">
-                          <th className="px-5 py-3.5">Pipeline</th>
-                          <th className="px-5 py-3.5">Source Table</th>
-                          <th className="px-5 py-3.5">Target Table</th>
-                          <th className="px-5 py-3.5">Status</th>
-                          <th className="px-5 py-3.5">Schedule</th>
-                          <th className="px-5 py-3.5 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/5 text-xs">
-                        {paginatedPipelines.map((pipe) => {
-                          const pipeJobs = jobs.filter(j => j.pipeline_id === pipe.id);
-                          const lastJob = pipeJobs[0];
-                          const isPipeRunning = runningPipelineId === pipe.id || (lastJob && lastJob.status === 'pending');
-                          return (
-                            <tr key={pipe.id} className="hover:bg-white/[0.02] transition-colors">
-                              <td className="px-5 py-3.5">
-                                <div className="font-bold text-white">{pipe.name}</div>
-                                <div className="text-[9px] text-slate-500 mt-0.5 truncate max-w-xs">{pipe.description || '—'}</div>
-                              </td>
-                              <td className="px-5 py-3.5 font-mono text-[10px] text-indigo-300">{pipe.source_table}</td>
-                              <td className="px-5 py-3.5 font-mono text-[10px] text-emerald-300">{pipe.target_table}</td>
-                              <td className="px-5 py-3.5">
-                                <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
-                                  isPipeRunning ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
-                                  : lastJob?.status === 'passed' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                                  : lastJob?.status === 'failed' ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                                  : 'bg-white/5 text-slate-400 border-white/5'
-                                }`}>{isPipeRunning ? 'Running' : lastJob ? lastJob.status : 'Idle'}</span>
-                              </td>
-                              <td className="px-5 py-3.5 text-[10px] font-mono text-slate-500">
-                                {pipe.is_scheduled ? pipe.schedule_interval || '@daily' : '—'}
-                              </td>
-                              <td className="px-5 py-3.5">
-                                <div className="flex items-center gap-1.5 justify-end">
-                                  {lastJob && (
-                                    <button type="button" onClick={() => handleViewJobDetails(lastJob, pipe.name)} title="Diagnostics"
-                                      className="p-1.5 rounded-lg bg-white/5 hover:bg-indigo-500/10 text-slate-400 hover:text-indigo-400 border border-white/5 transition-all">
-                                      <Eye size={11} />
+                            {(() => {
+                              const inScheduler = pipe.id in nextRunMap;
+                              const nextRun = nextRunMap[pipe.id];
+                              const isPaused = inScheduler && nextRun === null;
+                              return (
+                                <div className="flex flex-col gap-1 mb-2">
+                                  <div className="flex items-center gap-1.5">
+                                    <button type="button" title="Edit schedule"
+                                      onClick={() => handleQuickScheduleOpen(pipe)}
+                                      className={`flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border transition-colors ${
+                                        pipe.is_scheduled
+                                          ? 'bg-blue-50 border-blue-100 text-blue-700 hover:bg-blue-100 hover:border-blue-300'
+                                          : 'bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200'
+                                      }`}>
+                                      <Clock size={9} />
+                                      {pipe.is_scheduled ? (pipe.schedule_interval || '@daily') : 'Manual'}
                                     </button>
+                                    {isPaused && (
+                                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border bg-amber-50 border-amber-200 text-amber-700">Paused</span>
+                                    )}
+                                  </div>
+                                  {pipe.is_scheduled && inScheduler && typeof nextRun === 'string' && (
+                                    <div className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1 pl-0.5">
+                                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
+                                      Next: {new Date(nextRun.endsWith('Z')||nextRun.includes('+') ? nextRun : nextRun+'Z').toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                    </div>
                                   )}
-                                  {!isViewer && (<>
-                                    <button type="button" onClick={() => handleEditClick(pipe)} title="Edit"
-                                      className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white border border-white/5 transition-all">
-                                      <Edit3 size={11} />
-                                    </button>
-                                    <button type="button" onClick={() => handleClonePipeline(pipe)} title="Clone"
-                                      className="p-1.5 rounded-lg bg-white/5 hover:bg-violet-500/10 text-slate-400 hover:text-violet-400 border border-white/5 transition-all">
-                                      <Copy size={11} />
-                                    </button>
-                                    <button type="button" onClick={() => handleDeleteClick(pipe.id)} title="Delete"
-                                      className="p-1.5 rounded-lg bg-white/5 hover:bg-rose-500/10 text-slate-400 hover:text-rose-400 border border-white/5 transition-all">
-                                      <Trash2 size={11} />
-                                    </button>
-                                    <button onClick={(e) => handleRunPipeline(pipe.id, e)} disabled={isPipeRunning} title="Run"
-                                      className={`p-1.5 rounded-lg border transition-all ${isPipeRunning ? 'bg-white/5 border-white/5 text-slate-400 cursor-not-allowed' : 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400 hover:bg-indigo-500/20'}`}>
-                                      {isPipeRunning ? <Loader2 size={11} className="animate-spin" /> : <Play size={11} fill="currentColor" />}
-                                    </button>
-                                  </>)}
+                                  {pipe.is_scheduled && inScheduler && isPaused && (
+                                    <div className="text-[10px] text-amber-600 pl-0.5">Schedule paused</div>
+                                  )}
+                                  {pipe.is_scheduled && !inScheduler && (
+                                    <div className="text-[10px] text-slate-400 pl-0.5">Syncing with scheduler…</div>
+                                  )}
                                 </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                        {filteredPipelines.length === 0 && (
-                          <tr><td colSpan={6} className="px-5 py-10 text-center text-slate-600 italic text-xs">No matching pipelines found in registry.</td></tr>
-                        )}
-                      </tbody>
-                    </table>
+                              );
+                            })()}
+                            <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 text-xs">
+                              <div>
+                                <span className="block text-xs text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Source</span>
+                                <span className="text-slate-700 font-mono truncate block" title={pipe.source_table}>{pipe.source_table}</span>
+                              </div>
+                              <div>
+                                <span className="block text-xs text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Destination</span>
+                                <span className="text-slate-700 font-mono truncate block" title={pipe.target_table}>{pipe.target_table}</span>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between mt-4 pt-3 border-t border-slate-100">
+                            <div className="flex items-center gap-2">
+                              {lastJob ? (
+                                <button type="button" onClick={() => handleViewJobDetails(lastJob, pipe.name)}
+                                  className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-semibold transition-colors">
+                                  <Eye size={12} /> Diagnostics
+                                </button>
+                              ) : (
+                                <span className="text-xs text-slate-400 italic">No runs yet.</span>
+                              )}
+                              {pipeJobs.length > 0 && (
+                                <button type="button" onClick={() => handleViewHistory(pipe.id)}
+                                  className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700 font-semibold transition-colors">
+                                  <History size={12} /> ({pipeJobs.length})
+                                </button>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              {!isViewer && (<>
+                                <button type="button" onClick={() => handleExportPipeline(pipe)} title="Export"
+                                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
+                                  <Download size={13} />
+                                </button>
+                                <button type="button" onClick={() => handleClonePipeline(pipe)} title="Clone"
+                                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
+                                  <Copy size={13} />
+                                </button>
+                                <button type="button" onClick={() => handleQuickScheduleOpen(pipe)} title="Edit schedule"
+                                  className="p-1.5 rounded-lg hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-colors">
+                                  <Clock size={13} />
+                                </button>
+                                <button type="button" onClick={() => handleEditClick(pipe)} title="Edit pipeline"
+                                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
+                                  <Edit3 size={13} />
+                                </button>
+                                <button type="button" onClick={() => handleDeleteClick(pipe.id, pipe.name)} title="Delete"
+                                  className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors">
+                                  <Trash2 size={13} />
+                                </button>
+                              </>)}
+                              {isViewer ? (
+                                <span className="text-xs text-slate-400 bg-slate-50 border border-slate-200 px-2 py-1 rounded-lg">Read Only</span>
+                              ) : isPipeRunning ? (
+                                <button
+                                  onClick={(e) => handleCancelPipeline(runningJobMap[pipe.id] ?? lastJob?.id, e)}
+                                  title="Click to stop this job"
+                                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-red-500 hover:bg-red-600 text-white"
+                                >
+                                  <Loader2 size={11} className="animate-spin" />
+                                  Running
+                                  <Square size={9} className="ml-0.5 fill-current opacity-80" />
+                                </button>
+                              ) : (
+                                <button onClick={(e) => handleRunPipeline(pipe.id, e)}
+                                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-blue-600 hover:bg-blue-700 text-white">
+                                  <Play size={11} fill="currentColor" />
+                                  Run
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {filteredPipelines.length === 0 && (
+                      <div className="col-span-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-12 text-center flex flex-col items-center gap-3">
+                        <Network size={32} className="text-slate-300" />
+                        <p className="text-sm text-slate-500">No matching pipelines found.</p>
+                      </div>
+                    )}
                   </div>
-                </div>
+                ) : (
+                  <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 overflow-hidden">
+                    <div className="overflow-x-auto border border-slate-100 rounded-xl">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-slate-100 text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
+                            {!isViewer && (
+                              <th className="px-4 py-3 w-10">
+                                <input
+                                  type="checkbox"
+                                  checked={paginatedPipelines.length > 0 && paginatedPipelines.every(p => selectedIds.includes(p.id))}
+                                  onChange={() => toggleSelectAll(paginatedPipelines)}
+                                  className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                                />
+                              </th>
+                            )}
+                            <th className="px-4 py-3">
+                              <button
+                                type="button"
+                                onClick={() => handleSort('name')}
+                                className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                              >
+                                <span>Pipeline</span>
+                                <ArrowUpDown size={11} className={sortField === 'name' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                              </button>
+                            </th>
+                            <th className="px-4 py-3">
+                              <button
+                                type="button"
+                                onClick={() => handleSort('source_table')}
+                                className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                              >
+                                <span>Source Table</span>
+                                <ArrowUpDown size={11} className={sortField === 'source_table' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                              </button>
+                            </th>
+                            <th className="px-4 py-3">
+                              <button
+                                type="button"
+                                onClick={() => handleSort('target_table')}
+                                className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                              >
+                                <span>Destination Table</span>
+                                <ArrowUpDown size={11} className={sortField === 'target_table' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                              </button>
+                            </th>
+                            <th className="px-4 py-3">
+                              <button
+                                type="button"
+                                onClick={() => handleSort('status')}
+                                className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                              >
+                                <span>Status</span>
+                                <ArrowUpDown size={11} className={sortField === 'status' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                              </button>
+                            </th>
+                            <th className="px-4 py-3 w-[200px]">
+                              <button
+                                type="button"
+                                onClick={() => handleSort('schedule_interval')}
+                                className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                              >
+                                <span>Schedule</span>
+                                <ArrowUpDown size={11} className={sortField === 'schedule_interval' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                              </button>
+                            </th>
+                            <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {paginatedPipelines.map((pipe) => {
+                            const pipeJobs = jobs.filter(j => j.pipeline_id === pipe.id);
+                            const lastJob = pipeJobs[0];
+                            const isPipeRunning = runningPipelineId === pipe.id || (lastJob && (lastJob.status === 'pending' || lastJob.status === 'running'));
+
+                            return (
+                              <tr key={pipe.id} className="border-b border-slate-100 hover:bg-slate-50/50 transition-colors">
+                                {!isViewer && (
+                                  <td className="px-4 py-3.5">
+                                    <input
+                                      type="checkbox"
+                                      checked={selectedIds.includes(pipe.id)}
+                                      onChange={() => toggleSelect(pipe.id)}
+                                      className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                                    />
+                                  </td>
+                                )}
+                                {/* Pipeline Name / Desc */}
+                                <td className="px-4 py-3.5">
+                                  <div className="font-semibold text-slate-800 text-sm leading-snug">{pipe.name}</div>
+                                  <div className="text-[10px] text-slate-400 mt-0.5 truncate max-w-xs font-medium">{pipe.description || '—'}</div>
+                                </td>
+
+                                {/* Source Table */}
+                                <td className="px-4 py-3.5">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0" />
+                                    <span className="font-mono text-xs text-slate-700 font-semibold">{pipe.source_table}</span>
+                                  </div>
+                                </td>
+
+                                {/* Target Table */}
+                                <td className="px-4 py-3.5">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-green-500 shrink-0" />
+                                    <span className="font-mono text-xs text-slate-700 font-semibold">{pipe.target_table}</span>
+                                  </div>
+                                </td>
+
+                                {/* Status Badge */}
+                                <td className="px-4 py-3.5">
+                                   {(() => {
+                                     const hasAnomalies = lastJob && Array.isArray(lastJob.results) && lastJob.results.some((r: any) => r.is_anomaly);
+                                     if (isPipeRunning) {
+                                       return (
+                                         <span className="bg-blue-50 text-blue-700 border border-blue-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit animate-pulse">
+                                           <Loader2 size={10} className="animate-spin text-blue-500 shrink-0" /> Running
+                                         </span>
+                                       );
+                                     }
+                                     if (lastJob?.status === 'passed') {
+                                       return (
+                                         <span className="bg-green-50 text-green-700 border border-green-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                                           <Check size={9} className="text-green-500 shrink-0" /> Passed
+                                         </span>
+                                       );
+                                     }
+                                     if (lastJob?.status === 'cancelled') {
+                                       return (
+                                         <span className="bg-slate-100 text-slate-500 border border-slate-200 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                                           <X size={9} className="text-slate-400 shrink-0" /> Cancelled
+                                         </span>
+                                       );
+                                     }
+                                     if (lastJob?.status === 'failed') {
+                                       if (hasAnomalies) {
+                                         return (
+                                           <span className="bg-amber-50 text-amber-700 border border-amber-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                                             <AlertTriangle size={10} className="text-amber-500 shrink-0" /> Mismatch
+                                           </span>
+                                         );
+                                       }
+                                       return (
+                                         <span className="bg-red-50 text-red-700 border border-red-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                                           <AlertTriangle size={10} className="text-red-500 shrink-0" /> Failed
+                                         </span>
+                                       );
+                                     }
+                                     return (
+                                       <span className="bg-slate-50 text-slate-500 border border-slate-200 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 w-fit">
+                                         Idle
+                                       </span>
+                                     );
+                                   })()}
+                                 </td>
+
+                                {/* Schedule */}
+                                <td className="px-4 py-3.5 w-[200px]">
+                                  {(() => {
+                                    const inScheduler = pipe.id in nextRunMap;
+                                    const nextRun = nextRunMap[pipe.id];
+                                    const isPaused = inScheduler && nextRun === null;
+                                    const isActive = inScheduler && typeof nextRun === 'string';
+                                    const humanLabel = pipe.schedule_interval
+                                      ? cronToHuman(pipe.schedule_interval)
+                                      : 'Scheduled';
+
+                                    const handlePauseResume = async () => {
+                                      try {
+                                        if (isPaused) { await apiService.resumePipelineSchedule(pipe.id); loadData(); }
+                                        else { await apiService.pausePipelineSchedule(pipe.id); setNextRunMap(prev => ({ ...prev, [pipe.id]: null })); }
+                                      } catch (e: any) { console.error(e); }
+                                    };
+
+                                    if (!pipe.is_scheduled) {
+                                      return (
+                                        <div className="flex items-center gap-2">
+                                          <span className="text-[11px] text-slate-400">Manual</span>
+                                          {!isViewer && (
+                                            <button type="button" onClick={() => handleQuickScheduleOpen(pipe)}
+                                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-full transition-colors">
+                                              <Clock size={9} /> Set
+                                            </button>
+                                          )}
+                                        </div>
+                                      );
+                                    }
+
+                                    return (
+                                      <div className="flex flex-col gap-1">
+                                        {/* Pill row */}
+                                        <div className="flex items-center gap-1.5">
+                                          {/* Schedule label pill — click to edit */}
+                                          <button type="button" onClick={() => handleQuickScheduleOpen(pipe)}
+                                            title="Edit schedule"
+                                            className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border transition-colors whitespace-nowrap ${
+                                              isPaused
+                                                ? 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
+                                                : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
+                                            }`}>
+                                            <Clock size={9} className="shrink-0" />
+                                            {humanLabel}
+                                          </button>
+
+                                          {/* Pause / Resume button */}
+                                          {inScheduler && !isViewer && (
+                                            <button type="button" onClick={handlePauseResume}
+                                              title={isPaused ? 'Resume' : 'Pause'}
+                                              className={`h-5 w-5 rounded-full border flex items-center justify-center shrink-0 transition-all ${
+                                                isPaused
+                                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100'
+                                                  : 'bg-white border-slate-200 text-slate-400 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-600'
+                                              }`}>
+                                              {isPaused
+                                                ? <svg viewBox="0 0 10 10" fill="currentColor" className="w-2 h-2"><polygon points="2,1 9,5 2,9"/></svg>
+                                                : <svg viewBox="0 0 10 10" fill="currentColor" className="w-2 h-2"><rect x="1.5" y="1" width="2.5" height="8"/><rect x="6" y="1" width="2.5" height="8"/></svg>
+                                              }
+                                            </button>
+                                          )}
+
+                                          {!inScheduler && !isViewer && (
+                                            <button type="button" title="Sync with scheduler"
+                                              onClick={async () => { try { await apiService.syncSchedules(); loadData(); } catch {} }}
+                                              className="h-5 w-5 rounded-full border border-slate-200 bg-white text-slate-400 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 flex items-center justify-center transition-colors shrink-0 text-[10px]">
+                                              ↻
+                                            </button>
+                                          )}
+                                        </div>
+
+                                        {/* Sub-line */}
+                                        {isActive && nextRun ? (
+                                          <p className="text-[10px] text-emerald-600 font-medium flex items-center gap-1">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block animate-pulse shrink-0" />
+                                            {new Date(nextRun.endsWith('Z') || nextRun.includes('+') ? nextRun : nextRun + 'Z')
+                                              .toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                          </p>
+                                        ) : isPaused ? (
+                                          <p className="text-[10px] text-amber-600 flex items-center gap-1">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block shrink-0" />
+                                            Paused
+                                          </p>
+                                        ) : !inScheduler ? (
+                                          <p className="text-[10px] text-slate-400">Syncing…</p>
+                                        ) : null}
+                                      </div>
+                                    );
+                                  })()}
+                                </td>
+
+                                {/* Actions circular buttons */}
+                                <td className="px-4 py-3.5 text-right">
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    {/* Run Now / Stop button */}
+                                    {!isViewer && (
+                                      isPipeRunning ? (
+                                        <button
+                                          onClick={(e) => handleCancelPipeline(runningJobMap[pipe.id] ?? lastJob?.id, e)}
+                                          title="Click to stop this job"
+                                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-red-400 rounded-lg text-[10px] font-bold uppercase transition-colors shadow-sm focus:outline-none shrink-0 bg-red-500 text-white hover:bg-red-600"
+                                        >
+                                          <Loader2 size={8} className="animate-spin shrink-0" />
+                                          <span>Running</span>
+                                          <Square size={7} className="ml-0.5 fill-current opacity-80 shrink-0" />
+                                        </button>
+                                      ) : (
+                                        <button
+                                          onClick={(e) => handleRunPipeline(pipe.id, e)}
+                                          title="Run Now"
+                                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-[10px] font-bold uppercase transition-colors shadow-sm focus:outline-none shrink-0 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                                        >
+                                          <Play size={8} className="fill-slate-800 text-slate-800 shrink-0" />
+                                          <span>Run Now</span>
+                                        </button>
+                                      )
+                                    )}
+
+                                    {/* Circular Diagnostics detail */}
+                                    {lastJob && (
+                                      <button type="button" onClick={() => handleViewJobDetails(lastJob, pipe.name)} title="Diagnostics"
+                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                                        <Eye size={12} />
+                                      </button>
+                                    )}
+                                    {!isViewer && (<>
+                                      {/* Circular Edit Button */}
+                                      <button type="button" onClick={() => handleEditClick(pipe)} title="Edit"
+                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                                        <Edit3 size={12} />
+                                      </button>
+
+                                      {/* Circular Clone Button */}
+                                      <button type="button" onClick={() => handleClonePipeline(pipe)} title="Clone"
+                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                                        <Copy size={12} />
+                                      </button>
+
+                                      {/* Circular Delete Button */}
+                                      <button type="button" onClick={() => handleDeleteClick(pipe.id, pipe.name)} title="Delete"
+                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-950/30 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-red-500 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                                        <Trash2 size={12} />
+                                      </button>
+                                    </>)}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                          {filteredPipelines.length === 0 && (
+                            <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-400 text-sm italic font-medium">No matching pipelines found.</td></tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 )}
 
-                {/* Pagination Controls */}
                 {totalPages > 1 && (
-                  <div className="flex items-center justify-between pt-4 border-t border-white/5 mt-6 px-1">
-                    <button
-                      type="button"
-                      onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                      disabled={currentPage === 1}
-                      className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 disabled:hover:bg-white/5 transition-all flex items-center gap-1.5"
-                    >
-                      <ArrowLeft size={13} /> Prev
-                    </button>
-                    
-                    <span className="text-[10px] text-slate-500 font-mono tracking-wider">
-                      Page <span className="text-white font-bold">{currentPage}</span> of <span className="text-white font-bold">{totalPages}</span>
-                    </span>
-                    
-                    <button
-                      type="button"
-                      onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                      disabled={currentPage === totalPages}
-                      className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 disabled:hover:bg-white/5 transition-all flex items-center gap-1.5"
-                    >
-                      Next <ArrowRight size={13} />
-                    </button>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-b-2xl">
+                    <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+                      <span>Rows per page:</span>
+                      <div className="relative">
+                        <select
+                          value={pipelinesPerPage}
+                          onChange={e => {
+                            setPipelinesPerPage(Number(e.target.value));
+                            setCurrentPage(1);
+                          }}
+                          className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold dark:text-slate-300 focus:outline-none appearance-none cursor-pointer"
+                        >
+                          <option value={5}>5</option>
+                          <option value={10}>10</option>
+                          <option value={20}>20</option>
+                          <option value={50}>50</option>
+                        </select>
+                        <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                      </div>
+                      <span className="mx-2 text-slate-200">|</span>
+                      <span>{(currentPage - 1) * pipelinesPerPage + 1}–{Math.min(currentPage * pipelinesPerPage, filteredPipelines.length)} of {filteredPipelines.length} pipelines</span>
+                    </div>
+
+                    <div className="flex items-center gap-1 select-none">
+                      <button type="button" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}
+                        className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 hover:text-slate-700 transition-colors flex items-center justify-center h-8 w-8">
+                        <ChevronLeft size={14} />
+                      </button>
+                      {Array.from({ length: totalPages }, (_, i) => (
+                        <button
+                          key={i}
+                          onClick={() => setCurrentPage(i + 1)}
+                          className={`h-8 w-8 rounded-full text-xs font-semibold transition-colors border flex items-center justify-center ${currentPage === i + 1 ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                        >
+                          {i + 1}
+                        </button>
+                      ))}
+                      <button type="button" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}
+                        className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 hover:text-slate-700 transition-colors flex items-center justify-center h-8 w-8">
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
                   </div>
                 )}
               </>
@@ -1367,1145 +2170,1530 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser }) => {
         </div>
       )}
 
-      {/* --- MODE 2 & 3: Create / Edit Pipeline 3-Step Wizard --- */}
+      {error && mode !== 'list' && createPortal(
+        <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
+          <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-100 dark:border-red-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+            <div className="h-8 w-8 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/40 flex items-center justify-center shrink-0">
+              <AlertTriangle size={16} className="text-red-600 dark:text-red-400" />
+            </div>
+            <div className="flex-1 min-w-0 pt-0.5">
+              <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Wizard Alert</span>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{error}</p>
+            </div>
+            <button 
+              onClick={() => setError('')} 
+              className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
+              title="Dismiss"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ── CREATE / EDIT WIZARD ── */}
       {(mode === 'create' || mode === 'edit') && (
         <ErrorBoundary>
-          <div className="max-w-5xl mx-auto glass-panel p-8 rounded-3xl border border-white/10 shadow-2xl relative overflow-hidden bg-gradient-to-br from-brand-dark to-brand-deep transition-all duration-300">
-          {/* Glowing Accents */}
-          <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none" />
-          <div className="absolute bottom-0 left-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-2xl pointer-events-none" />
+          <div className="max-w-4xl mx-auto space-y-6">
+            {/* Wizard header card */}
+            <div className={cardCls + " p-6 relative"}>
+              {/* Close Button in Top Right */}
+              <button
+                type="button"
+                onClick={handleCancel}
+                title="Cancel and close wizard"
+                className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <X size={18} />
+              </button>
 
-          <div className="flex items-center gap-3 mb-6">
-            <div className="h-10 w-10 rounded-xl bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 text-indigo-400">
-              <Network size={20} />
-            </div>
-            <div>
-              <h2 className="text-xl font-extrabold text-white">
-                {mode === 'create' ? 'Create Validation Pipeline' : 'Edit Validation Pipeline'}
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">Setup automated schemas & row-level reconciliation jobs</p>
-            </div>
-          </div>
-
-          {/* Stepper indicator bar */}
-          <div className="flex items-center gap-2 mb-8">
-            {[1, 2, 3].map((s) => (
-              <React.Fragment key={s}>
-                <div className={`flex items-center justify-center h-7 w-7 rounded-full text-xs font-bold transition-all duration-300 ${
-                  step >= s 
-                    ? 'bg-indigo-500 text-white glow-indigo' 
-                    : 'bg-white/5 text-slate-500 border border-white/5'
-                }`}>
-                  {step > s ? <Check size={13} /> : s}
-                </div>
-                {s < 3 && (
-                  <div className={`flex-1 h-0.5 rounded transition-all duration-300 ${
-                    step > s ? 'bg-indigo-500' : 'bg-white/5'
-                  }`} />
-                )}
-              </React.Fragment>
-            ))}
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-6">
-            
-            {/* Step 1: Core Setup */}
-            {step === 1 && (
-              <div className="space-y-4 transition-all duration-300">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Pipeline Name *</label>
-                  <input 
-                    type="text" 
-                    name="name"
-                    value={formData.name}
-                    onChange={handleChange}
-                    placeholder="e.g. Sales Bronze-Gold Reconciliation"
-                    className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-indigo-500 transition-colors"
-                    required
-                  />
+              <div className="flex items-center gap-3 mb-6">
+                <div className="h-9 w-9 rounded-lg bg-blue-50 flex items-center justify-center border border-blue-100">
+                  <Network size={18} className="text-blue-600" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Description</label>
-                  <textarea
-                    name="description"
-                    value={formData.description}
-                    onChange={handleChange}
-                    placeholder="Describe pipeline verification context..."
-                    rows={2}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-indigo-500 transition-colors"
-                  />
+                  <h2 className="text-base font-bold text-slate-800">
+                    {mode === 'create' ? 'Create Validation Pipeline' : 'Edit Validation Pipeline'}
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">Set up automated schema and row-level reconciliation jobs</p>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1.5">
-                    <Tag size={11} className="text-indigo-400" /> Category Tags
-                  </label>
-                  <input
-                    type="text"
-                    value={formTagInput}
-                    onChange={e => setFormTagInput(e.target.value)}
-                    placeholder="e.g. finance, daily, critical (comma-separated)"
-                    className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-indigo-500 transition-colors"
-                  />
-                  {formTagInput.trim() && (
-                    <div className="flex flex-wrap gap-1.5 mt-2">
-                      {formTagInput.split(',').map(t => t.trim()).filter(Boolean).map((t, i) => (
-                        <span key={i} className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">{t}</span>
-                      ))}
+              </div>
+
+              {/* Step indicator */}
+              <div className="flex items-center gap-2">
+                {[
+                  { n: 1, label: 'Connections' },
+                  { n: 2, label: 'Tables' },
+                  { n: 3, label: 'Configuration' },
+                  { n: 4, label: 'Columns & Rules' },
+                ].map(({ n, label }) => (
+                  <React.Fragment key={n}>
+                    <div className="flex items-center gap-2">
+                      <div className={`flex items-center justify-center h-8 w-8 rounded-full text-sm font-semibold transition-all ${step > n
+                          ? 'bg-green-500 text-white'
+                          : step === n
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-white dark:bg-slate-800 text-slate-400 dark:text-slate-500 border-2 border-slate-200 dark:border-slate-700'
+                        }`}>
+                        {step > n ? <Check size={14} /> : n}
+                      </div>
+                      <span className={`text-xs font-semibold hidden sm:block ${step === n ? 'text-blue-600' : step > n ? 'text-green-600' : 'text-slate-400'}`}>{label}</span>
                     </div>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Source Connection *</label>
-                    <select 
-                      name="source_conn_id"
-                      value={formData.source_conn_id}
-                      onChange={handleChange}
-                      className="w-full bg-brand-dark border border-white/10 rounded-xl p-3 text-sm text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors"
-                      required
-                    >
-                      <option value="">Select Connection</option>
-                      {connections.map(c => (
-                        <option key={c.id} value={c.id}>{c.name} ({c.db_type.toUpperCase()})</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Target Connection *</label>
-                    <select 
-                      name="target_conn_id"
-                      value={formData.target_conn_id}
-                      onChange={handleChange}
-                      className="w-full bg-brand-dark border border-white/10 rounded-xl p-3 text-sm text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors"
-                      required
-                    >
-                      <option value="">Select Connection</option>
-                      {connections.map(c => (
-                        <option key={c.id} value={c.id}>{c.name} ({c.db_type.toUpperCase()})</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
+                    {n < 4 && (
+                      <div className={`flex-1 h-0.5 rounded transition-all ${step > n ? 'bg-green-400' : 'bg-slate-200'}`} />
+                    )}
+                  </React.Fragment>
+                ))}
+              </div>
+            </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1.5">
-                      <Network size={11} className="text-indigo-400" /> Parent Pipeline Dependency
-                    </label>
-                    <select
-                      name="parent_pipeline_id"
-                      value={formData.parent_pipeline_id}
-                      onChange={handleChange}
-                      className="w-full bg-brand-dark border border-white/10 rounded-xl p-3 text-sm text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors"
-                    >
-                      <option value="">No Dependency (Independent)</option>
-                      {pipelines.filter(p => p.id !== editingPipelineId).map(p => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center justify-between">
-                      <span>Alert suppression threshold</span>
-                      <span className="font-mono text-indigo-400 font-bold">{formData.alert_threshold_percent}%</span>
-                    </label>
-                    <div className="flex items-center gap-3 pt-2">
-                      <input
-                        type="range"
-                        min="0"
-                        max="100"
-                        step="0.5"
-                        name="alert_threshold_percent"
-                        value={formData.alert_threshold_percent}
-                        onChange={(e) => setFormData(prev => ({ ...prev, alert_threshold_percent: parseFloat(e.target.value) }))}
-                        className="w-full h-1 bg-white/10 rounded-lg appearance-none cursor-pointer accent-indigo-500"
-                      />
-                    </div>
-                    <span className="text-[9px] text-slate-500 mt-1 block">Suppress alert dispatches if discrepancy percent is below threshold</span>
-                  </div>
-                </div>
+            <form onSubmit={handleSubmit}>
+              {/* ── STEP 1 ── */}
+              {step === 1 && (
+                <div className={cardCls + " p-6 space-y-5"}>
+                  <h3 className="text-sm font-semibold text-slate-700 mb-3">Pipeline Connections</h3>
 
-                {/* Scheduling Stepper Controls */}
-                <div className="pt-5 border-t border-white/5 space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <div>
-                      <span className="block text-xs font-bold uppercase tracking-wider text-slate-300">Enable Automated Scheduling</span>
-                      <p className="text-[10px] text-slate-500 mt-0.5">Deploy Airflow DAG triggers for periodic data checks</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setFormData(prev => ({ ...prev, is_scheduled: !prev.is_scheduled }))}
-                      className={`relative inline-flex h-5.5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                        formData.is_scheduled ? 'bg-indigo-500' : 'bg-white/10'
-                      }`}
-                    >
-                      <span
-                        className={`pointer-events-none inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                          formData.is_scheduled ? 'translate-x-4.5' : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
-                  </div>
-
-                  {formData.is_scheduled && (
-                    <div className="grid grid-cols-2 gap-4 pt-1 animate-fade-in">
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Schedule Interval *</label>
-                        <select
-                          name="schedule_interval"
-                          value={formData.schedule_interval}
-                          onChange={(e) => {
-                            setFormData(prev => ({ ...prev, schedule_interval: e.target.value }));
-                          }}
-                          className="w-full bg-brand-dark border border-white/10 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors"
+                      <label className={labelCls}>Source Connection *</label>
+                      <select name="source_conn_id" value={formData.source_conn_id} onChange={handleChange}
+                        className={selectCls} required>
+                        <option value="">Select Connection</option>
+                        <option value="direct_upload">— Direct File Upload —</option>
+                        {connections.map(c => (
+                          <option key={c.id} value={c.id}>{c.name} ({c.db_type.toUpperCase()})</option>
+                        ))}
+                      </select>
+                      {isSourceDirectUpload && (
+                        <div
+                          onDragOver={(e) => { e.preventDefault(); setIsDragOverSrc(true); }}
+                          onDragLeave={() => setIsDragOverSrc(false)}
+                          onDrop={(e) => { e.preventDefault(); setIsDragOverSrc(false); const f = e.dataTransfer.files[0]; if (f) handleDirectFileUpload(f, 'source'); }}
+                          className={`mt-2.5 rounded-xl border-2 border-dashed transition-colors cursor-pointer ${isDragOverSrc ? 'border-blue-400 bg-blue-50/80 dark:bg-blue-950/30' : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30'} p-5 flex flex-col items-center gap-2 text-center`}
                         >
-                          <option value="@hourly">Hourly (@hourly)</option>
-                          <option value="@daily">Daily (@daily)</option>
-                          <option value="@weekly">Weekly (@weekly)</option>
-                          <option value="@monthly">Monthly (@monthly)</option>
-                          <option value="custom">Custom Cron Expression</option>
-                        </select>
+                          {uploadingSrc ? (
+                            <>
+                              <Loader2 size={22} className="animate-spin text-blue-500" />
+                              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Uploading {srcUploadFile?.name}…</span>
+                            </>
+                          ) : srcUploadFile ? (
+                            <>
+                              <div className="h-9 w-9 rounded-full bg-green-100 dark:bg-green-950/40 flex items-center justify-center border border-green-200 dark:border-green-800">
+                                <Check size={16} className="text-green-600 dark:text-green-400" />
+                              </div>
+                              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 font-mono">{srcUploadFile.name}</span>
+                              <span className="text-[11px] text-green-600 dark:text-green-400 font-medium">Staged for source — ready to continue</span>
+                            </>
+                          ) : (
+                            <>
+                              <Upload size={22} className="text-slate-400 dark:text-slate-500" />
+                              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Drag & drop your file here</span>
+                              <span className="text-[11px] text-slate-400 dark:text-slate-500">.csv · .json · .xlsx supported</span>
+                              <label className="mt-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer shadow-sm transition-colors flex items-center gap-1.5">
+                                <Plus size={12} /> Browse File
+                                <input type="file" accept=".csv,.json,.xlsx,.xls" className="hidden"
+                                  onChange={(e) => { const f = e.target.files?.[0]; if (f) handleDirectFileUpload(f, 'source'); }} />
+                              </label>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <label className={labelCls}>Destination Connection *</label>
+                      <select name="target_conn_id" value={formData.target_conn_id} onChange={handleChange}
+                        className={selectCls} required>
+                        <option value="">Select Connection</option>
+                        <option value="direct_upload">— Direct File Upload —</option>
+                        {connections.map(c => (
+                          <option key={c.id} value={c.id}>{c.name} ({c.db_type.toUpperCase()})</option>
+                        ))}
+                      </select>
+                      {isTargetDirectUpload && (
+                        <div
+                          onDragOver={(e) => { e.preventDefault(); setIsDragOverTgt(true); }}
+                          onDragLeave={() => setIsDragOverTgt(false)}
+                          onDrop={(e) => { e.preventDefault(); setIsDragOverTgt(false); const f = e.dataTransfer.files[0]; if (f) handleDirectFileUpload(f, 'target'); }}
+                          className={`mt-2.5 rounded-xl border-2 border-dashed transition-colors cursor-pointer ${isDragOverTgt ? 'border-green-400 bg-green-50/80 dark:bg-green-950/30' : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30'} p-5 flex flex-col items-center gap-2 text-center`}
+                        >
+                          {uploadingTgt ? (
+                            <>
+                              <Loader2 size={22} className="animate-spin text-green-500" />
+                              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Uploading {tgtUploadFile?.name}…</span>
+                            </>
+                          ) : tgtUploadFile ? (
+                            <>
+                              <div className="h-9 w-9 rounded-full bg-green-100 dark:bg-green-950/40 flex items-center justify-center border border-green-200 dark:border-green-800">
+                                <Check size={16} className="text-green-600 dark:text-green-400" />
+                              </div>
+                              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 font-mono">{tgtUploadFile.name}</span>
+                              <span className="text-[11px] text-green-600 dark:text-green-400 font-medium">Staged for destination — ready to continue</span>
+                            </>
+                          ) : (
+                            <>
+                              <Upload size={22} className="text-slate-400 dark:text-slate-500" />
+                              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Drag & drop your file here</span>
+                              <span className="text-[11px] text-slate-400 dark:text-slate-500">.csv · .json · .xlsx supported</span>
+                              <label className="mt-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer shadow-sm transition-colors flex items-center gap-1.5">
+                                <Plus size={12} /> Browse File
+                                <input type="file" accept=".csv,.json,.xlsx,.xls" className="hidden"
+                                  onChange={(e) => { const f = e.target.files?.[0]; if (f) handleDirectFileUpload(f, 'target'); }} />
+                              </label>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ── STEP 2 ── */}
+              {step === 2 && (() => {
+                const srcConn = connections.find(c => c.id === parseInt(formData.source_conn_id));
+                const tgtConn = connections.find(c => c.id === parseInt(formData.target_conn_id));
+                const isSrcFile = srcConn?.db_type?.toLowerCase() === 'file';
+                const isTgtFile = tgtConn?.db_type?.toLowerCase() === 'file';
+
+                return (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-xs text-slate-600 font-medium">
+                        {loadingSchemas ? (
+                          <><Loader2 size={13} className="animate-spin text-blue-500" /> Loading schemas and tables...</>
+                        ) : (
+                          <><Check size={13} className="text-green-500" /> Tables loaded from active connections</>
+                        )}
+                      </div>
+                      <button type="button" onClick={() => setManualTableInput(!manualTableInput)}
+                        className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline transition-colors">
+                        {manualTableInput ? "Use connection dropdown" : "Enter table name manually"}
+                      </button>
+                    </div>
+
+                    {/* Source */}
+                    <div className={cardCls + " p-5 space-y-4"}>
+                      <div className="flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full bg-blue-500 shrink-0" />
+                        <h3 className="text-sm font-semibold text-slate-700">Source Data Endpoint</h3>
+                      </div>
+                      {!manualTableInput && sourceSchemas.length > 0 && (
+                        <div>
+                          <label className={labelCls}>Source Database Schema *</label>
+                          <select value={selectedSourceSchema}
+                            onChange={(e) => { const val = e.target.value; setSelectedSourceSchema(val); loadSourceTablesForSchema(val); }}
+                            className={selectCls} required>
+                            {sourceSchemas.map(s => <option key={s} value={s}>{s}</option>)}
+                          </select>
+                        </div>
+                      )}
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Source Table Name *</label>
+                          {!manualTableInput && (
+                            <button
+                              type="button"
+                              onClick={() => loadSourceTablesForSchema(selectedSourceSchema || 'public')}
+                              disabled={loadingSchemas}
+                              className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-semibold transition-colors disabled:opacity-40"
+                            >
+                              <RefreshCw size={10} className={loadingSchemas ? 'animate-spin' : ''} />
+                              Refresh
+                            </button>
+                          )}
+                        </div>
+                        {manualTableInput ? (
+                          <input type="text" name="source_table" value={formData.source_table} onChange={handleChange}
+                            placeholder="e.g. BRONZE_SALES" className={inputCls + " font-mono"} required />
+                        ) : loadingSchemas ? (
+                          <select disabled className={selectCls + " opacity-60 cursor-not-allowed"}>
+                            <option>Loading tables...</option>
+                          </select>
+                        ) : sourceTables.length > 0 ? (
+                          <select name="source_table" value={formData.source_table} onChange={handleChange} className={selectCls} required>
+                            <option value="">— Select Source Table —</option>
+                            {sourceTables.map(t => <option key={t} value={t}>{t}</option>)}
+                          </select>
+                        ) : (
+                          <div className="space-y-1.5">
+                            <input type="text" name="source_table" value={formData.source_table} onChange={handleChange}
+                              placeholder="e.g. BRONZE_SALES" className={inputCls + " font-mono"} required />
+                            <p className="text-[11px] text-amber-600 flex items-center gap-1">
+                              <RefreshCw size={10} />
+                              No tables found — check connection or click Refresh to retry.
+                            </p>
+                          </div>
+                        )}
                       </div>
 
-                      {formData.schedule_interval !== '@hourly' && 
-                       formData.schedule_interval !== '@daily' && 
-                       formData.schedule_interval !== '@weekly' && 
-                       formData.schedule_interval !== '@monthly' && (
+                      {/* File Inline Upload for Source — hidden when a file is already staged or selected */}
+                      {isSrcFile && !manualTableInput && !isSourceDirectUpload && !formData.source_table && (
+                        <div className="mt-2.5 p-3 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">Upload New Dataset</span>
+                            <span className="text-[10px] text-slate-400 block mt-0.5">Upload a CSV, JSON, or Excel file directly to this storage connection</span>
+                          </div>
+                          <label className="shrink-0 bg-white dark:bg-slate-800 hover:bg-slate-50 border border-slate-200 text-slate-700 dark:text-slate-350 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer shadow-sm flex items-center gap-1.5 transition-all">
+                            <Plus size={12} /> Upload File
+                            <input
+                              type="file"
+                              accept=".csv,.json,.xlsx,.xls"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                try {
+                                  setLoadingSchemas(true);
+                                  // Skip upload if file already exists
+                                  let existing: string[] = [];
+                                  try {
+                                    existing = await apiService.getConnectionTables(srcConn!.id);
+                                  } catch (err) {}
+                                  
+                                  if (!existing.includes(file.name)) {
+                                    await apiService.uploadFileToConnection(srcConn!.id, file);
+                                  } else {
+                                    console.log(`File '${file.name}' already exists. Skipping upload.`);
+                                  }
+                                  await loadSourceTablesForSchema(selectedSourceSchema, file.name);
+                                } catch (err: any) {
+                                  setError(err.message || "Failed to upload file.");
+                                } finally {
+                                  setLoadingSchemas(false);
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Target */}
+                    <div className={cardCls + " p-5 space-y-4"}>
+                      <div className="flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full bg-green-500 shrink-0" />
+                        <h3 className="text-sm font-semibold text-slate-700">Destination Data Endpoint</h3>
+                      </div>
+                      {!manualTableInput && targetSchemas.length > 0 && (
                         <div>
-                          <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Cron Expression *</label>
-                          <input
-                            type="text"
-                            value={formData.schedule_interval === 'custom' ? '*/15 * * * *' : formData.schedule_interval}
-                            onChange={(e) => {
-                              setFormData(prev => ({ ...prev, schedule_interval: e.target.value }));
+                          <label className={labelCls}>Destination Database Schema *</label>
+                          <select value={selectedTargetSchema}
+                            onChange={(e) => { const val = e.target.value; setSelectedTargetSchema(val); loadTargetTablesForSchema(val); }}
+                            className={selectCls} required>
+                            {targetSchemas.map(s => <option key={s} value={s}>{s}</option>)}
+                          </select>
+                        </div>
+                      )}
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Destination Table Name *</label>
+                          {!manualTableInput && (
+                            <button
+                              type="button"
+                              onClick={() => loadTargetTablesForSchema(selectedTargetSchema || 'public')}
+                              disabled={loadingSchemas}
+                              className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-semibold transition-colors disabled:opacity-40"
+                            >
+                              <RefreshCw size={10} className={loadingSchemas ? 'animate-spin' : ''} />
+                              Refresh
+                            </button>
+                          )}
+                        </div>
+                        {manualTableInput ? (
+                          <input type="text" name="target_table" value={formData.target_table} onChange={handleChange}
+                            placeholder="e.g. GOLD_SALES_AGG" className={inputCls + " font-mono"} required />
+                        ) : loadingSchemas ? (
+                          <select disabled className={selectCls + " opacity-60 cursor-not-allowed"}>
+                            <option>Loading tables...</option>
+                          </select>
+                        ) : targetTables.length > 0 ? (
+                          <select name="target_table" value={formData.target_table} onChange={handleChange} className={selectCls} required>
+                            <option value="">— Select Destination Table —</option>
+                            {targetTables.map(t => <option key={t} value={t}>{t}</option>)}
+                          </select>
+                        ) : (
+                          <div className="space-y-1.5">
+                            <input type="text" name="target_table" value={formData.target_table} onChange={handleChange}
+                              placeholder="e.g. GOLD_SALES_AGG" className={inputCls + " font-mono"} required />
+                            <p className="text-[11px] text-amber-600 flex items-center gap-1">
+                              <RefreshCw size={10} />
+                              No tables found — check connection or click Refresh to retry.
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* File Inline Upload for Target — hidden when a file is already staged or selected */}
+                      {isTgtFile && !manualTableInput && !isTargetDirectUpload && !formData.target_table && (
+                        <div className="mt-2.5 p-3 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">Upload New Dataset</span>
+                            <span className="text-[10px] text-slate-400 block mt-0.5">Upload a CSV, JSON, or Excel file directly to this storage connection</span>
+                          </div>
+                          <label className="shrink-0 bg-white dark:bg-slate-800 hover:bg-slate-50 border border-slate-200 text-slate-700 dark:text-slate-350 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer shadow-sm flex items-center gap-1.5 transition-all">
+                            <Plus size={12} /> Upload File
+                            <input
+                              type="file"
+                              accept=".csv,.json,.xlsx,.xls"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                try {
+                                  setLoadingSchemas(true);
+                                  // Skip upload if file already exists
+                                  let existing: string[] = [];
+                                  try {
+                                    existing = await apiService.getConnectionTables(tgtConn!.id);
+                                  } catch (err) {}
+                                  
+                                  if (!existing.includes(file.name)) {
+                                    await apiService.uploadFileToConnection(tgtConn!.id, file);
+                                  } else {
+                                    console.log(`File '${file.name}' already exists. Skipping upload.`);
+                                  }
+                                  await loadTargetTablesForSchema(selectedTargetSchema, file.name);
+                                } catch (err: any) {
+                                  setError(err.message || "Failed to upload file.");
+                                } finally {
+                                  setLoadingSchemas(false);
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* ── STEP 3 ── */}
+              {step === 3 && (
+                <div className="space-y-4">
+                  {/* Pipeline Details & Configuration */}
+                  <div className={cardCls + " p-6 space-y-5"}>
+                    <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 animate-fade-in">
+                      <div className="flex items-center gap-2">
+                        <Settings size={16} className="text-blue-500" />
+                        <h3 className="text-sm font-semibold text-slate-700">Pipeline Details & Configuration</h3>
+                      </div>
+                      {formData.source_table && formData.target_table && (
+                        <button
+                          type="button"
+                          onClick={handleAutogenerateNameDesc}
+                          className="bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/20 dark:hover:bg-blue-900/30 text-blue-750 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm active:scale-95 duration-75"
+                          title="Discover and generate a smart Title and Description using selected tables"
+                        >
+                          ✨ Auto-Generate Name & Desc
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      <div className="md:col-span-2">
+                        <label className={labelCls}>Pipeline Name *</label>
+                        <input type="text" name="name" value={formData.name} onChange={handleChange}
+                          placeholder="e.g. Sales Ingestion Parity Audit" className={inputCls} required />
+                      </div>
+                      <div className="md:col-span-2">
+                        <label className={labelCls}>Description</label>
+                        <textarea name="description" value={formData.description} onChange={handleChange}
+                          placeholder="e.g. Validates order value reconciliation between Landing database and Aggregation data lake"
+                          rows={2} className={inputCls + " resize-none"} />
+                      </div>
+                      <div className="md:col-span-2">
+                        <label className={labelCls + " flex items-center gap-1.5"}>
+                          <Tag size={11} className="text-blue-500" /> Category Tags
+                        </label>
+                        <input type="text" value={formTagInput} onChange={e => setFormTagInput(e.target.value)}
+                          placeholder="e.g. finance, daily, critical (comma-separated)"
+                          className={inputCls} />
+                        {formTagInput.trim() && (
+                          <div className="flex flex-wrap gap-1.5 mt-2">
+                            {formTagInput.split(',').map(t => t.trim()).filter(Boolean).map((t, i) => (
+                              <span key={i} className="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">{t}</span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div>
+                        <label className={labelCls + " flex items-center gap-1.5"}>
+                          <Network size={11} className="text-blue-500" /> Parent Pipeline Dependency
+                        </label>
+                        <select name="parent_pipeline_id" value={formData.parent_pipeline_id} onChange={handleChange} className={selectCls}>
+                          <option value="">No Dependency (Independent)</option>
+                          {pipelines.filter(p => p.id !== editingPipelineId).map(p => (
+                            <option key={p.id} value={p.id}>{p.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelCls + " flex items-center justify-between"}>
+                          <span>Alert Suppression Threshold</span>
+                          <span className="font-mono text-blue-600 normal-case">{formData.alert_threshold_percent}%</span>
+                        </label>
+                        <input type="range" min="0" max="100" step="0.5"
+                          name="alert_threshold_percent" value={formData.alert_threshold_percent}
+                          onChange={(e) => setFormData(prev => ({ ...prev, alert_threshold_percent: parseFloat(e.target.value) }))}
+                          className="w-full h-1.5 bg-slate-200 rounded-full appearance-none cursor-pointer accent-blue-600 mt-3"
+                        />
+                        <span className="text-xs text-slate-400 mt-1 block">Suppress alerts if discrepancy is below this threshold</span>
+                      </div>
+                    </div>
+
+                    {/* Scheduling */}
+                    <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <span className="text-sm font-semibold text-slate-700">Automated Scheduling</span>
+                          <p className="text-xs text-slate-400 mt-0.5">Deploy scheduled triggers for periodic data checks</p>
+                        </div>
+                        <button type="button"
+                          onClick={() => {
+                            const next = !formData.is_scheduled;
+                            setFormData(prev => ({ ...prev, is_scheduled: next }));
+                            if (next && schedulePreset !== 'custom') {
+                              setFormData(prev => ({ ...prev, is_scheduled: next, schedule_interval: buildCron(schedulePreset, scheduleHour, scheduleMinute, scheduleDow, scheduleDay) }));
+                            }
+                          }}
+                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${formData.is_scheduled ? 'bg-blue-600' : 'bg-slate-200'}`}>
+                          <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${formData.is_scheduled ? 'translate-x-5' : 'translate-x-0'}`} />
+                        </button>
+                      </div>
+
+                      {formData.is_scheduled && (
+                        <div className="space-y-4 pt-1">
+
+                          {/* ── Frequency pill buttons ── */}
+                          <div>
+                            <label className={labelCls}>Run Every</label>
+                            <div className="flex gap-2 flex-wrap mt-2">
+                              {([
+                                { key: 'hourly',  label: 'Hourly'  },
+                                { key: 'daily',   label: 'Daily'   },
+                                { key: 'weekly',  label: 'Weekly'  },
+                                { key: 'monthly', label: 'Monthly' },
+                                { key: 'custom',  label: 'Custom'  },
+                              ] as const).map(({ key, label }) => (
+                                <button key={key} type="button"
+                                  onClick={() => handleSchedulePresetChange(key)}
+                                  className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-all ${
+                                    schedulePreset === key
+                                      ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600'
+                                  }`}>
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* ── Hourly: minute chips ── */}
+                          {schedulePreset === 'hourly' && (
+                            <div>
+                              <label className={labelCls}>At which minute past each hour?</label>
+                              <div className="flex gap-2 flex-wrap mt-2">
+                                {[0, 15, 30, 45].map(m => (
+                                  <button key={m} type="button"
+                                    onClick={() => handleScheduleTimeChange('minute', m)}
+                                    className={`px-5 py-2 rounded-lg text-sm font-bold border transition-all ${
+                                      scheduleMinute === m
+                                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 hover:border-blue-400'
+                                    }`}>
+                                    :{String(m).padStart(2, '0')}
+                                  </button>
+                                ))}
+                              </div>
+                              <p className="text-xs text-slate-400 mt-2">
+                                e.g. &nbsp;<span className="font-mono text-slate-600">:00</span> = top of every hour &nbsp;·&nbsp; <span className="font-mono text-slate-600">:30</span> = every half-hour
+                              </p>
+                            </div>
+                          )}
+
+                          {/* ── Daily / Weekly / Monthly: AM/PM time picker ── */}
+                          {(schedulePreset === 'daily' || schedulePreset === 'weekly' || schedulePreset === 'monthly') && (
+                            <div>
+                              <label className={labelCls}>At what time? <span className="font-normal normal-case text-slate-400">(UTC)</span></label>
+                              <div className="flex items-center gap-2 mt-2">
+                                {/* Hour */}
+                                <div className="flex items-center gap-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 shadow-sm">
+                                  <select
+                                    value={scheduleHour % 12 || 12}
+                                    onChange={(e) => {
+                                      const h12 = parseInt(e.target.value);
+                                      const isAm = scheduleHour < 12;
+                                      handleScheduleTimeChange('hour', isAm ? (h12 === 12 ? 0 : h12) : (h12 === 12 ? 12 : h12 + 12));
+                                    }}
+                                    className="text-base font-bold text-slate-800 dark:text-slate-100 bg-transparent border-0 focus:outline-none w-8 text-center appearance-none cursor-pointer"
+                                  >
+                                    {Array.from({length:12}, (_, i) => i+1).map(h => <option key={h} value={h}>{h}</option>)}
+                                  </select>
+                                  <span className="text-slate-400 font-bold text-lg">:</span>
+                                  <select
+                                    value={scheduleMinute}
+                                    onChange={(e) => handleScheduleTimeChange('minute', parseInt(e.target.value))}
+                                    className="text-base font-bold text-slate-800 dark:text-slate-100 bg-transparent border-0 focus:outline-none w-10 appearance-none cursor-pointer"
+                                  >
+                                    {[0,5,10,15,20,25,30,35,40,45,50,55].map(m => (
+                                      <option key={m} value={m}>{String(m).padStart(2,'0')}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                                {/* AM/PM toggle */}
+                                <div className="flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
+                                  {(['AM', 'PM'] as const).map(period => (
+                                    <button key={period} type="button"
+                                      onClick={() => {
+                                        const isAm = scheduleHour < 12;
+                                        if ((period === 'AM') !== isAm) {
+                                          handleScheduleTimeChange('hour', isAm ? scheduleHour + 12 : scheduleHour - 12);
+                                        }
+                                      }}
+                                      className={`px-3 py-2 text-xs font-bold transition-all ${
+                                        (period === 'AM' && scheduleHour < 12) || (period === 'PM' && scheduleHour >= 12)
+                                          ? 'bg-blue-600 text-white'
+                                          : 'bg-white dark:bg-slate-800 text-slate-500 hover:bg-slate-50'
+                                      }`}>
+                                      {period}
+                                    </button>
+                                  ))}
+                                </div>
+                                <span className="text-xs text-slate-400 font-medium">UTC</span>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* ── Weekly: day-of-week circle buttons ── */}
+                          {schedulePreset === 'weekly' && (
+                            <div>
+                              <label className={labelCls}>On which day?</label>
+                              <div className="flex gap-1.5 mt-2">
+                                {['Su','Mo','Tu','We','Th','Fr','Sa'].map((d, i) => (
+                                  <button key={i} type="button"
+                                    onClick={() => handleScheduleTimeChange('dow', i)}
+                                    className={`w-10 h-10 rounded-full text-xs font-bold border transition-all ${
+                                      scheduleDow === i
+                                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 hover:border-blue-400 hover:text-blue-600'
+                                    }`}>
+                                    {d}
+                                  </button>
+                                ))}
+                              </div>
+                              <p className="text-xs text-slate-400 mt-1.5">
+                                {['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][scheduleDow]}
+                              </p>
+                            </div>
+                          )}
+
+                          {/* ── Monthly: day-of-month grid ── */}
+                          {schedulePreset === 'monthly' && (
+                            <div>
+                              <label className={labelCls}>On which day of the month?</label>
+                              <div className="flex flex-wrap gap-1.5 mt-2">
+                                {Array.from({length: 28}, (_, i) => i + 1).map(d => (
+                                  <button key={d} type="button"
+                                    onClick={() => handleScheduleTimeChange('day', d)}
+                                    className={`w-9 h-9 rounded-lg text-xs font-bold border transition-all ${
+                                      scheduleDay === d
+                                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 hover:border-blue-400 hover:text-blue-600'
+                                    }`}>
+                                    {d}
+                                  </button>
+                                ))}
+                              </div>
+                              <p className="text-xs text-slate-400 mt-1.5">Day {scheduleDay} of every month</p>
+                            </div>
+                          )}
+
+                          {/* ── Custom cron input ── */}
+                          {schedulePreset === 'custom' && (
+                            <div>
+                              <label className={labelCls}>Cron Expression</label>
+                              <input type="text"
+                                value={formData.schedule_interval}
+                                onChange={(e) => setFormData(prev => ({ ...prev, schedule_interval: e.target.value }))}
+                                placeholder="e.g. 0 14 * * 1"
+                                className={inputCls + " font-mono"} required />
+                              <div className="mt-2 grid grid-cols-5 gap-1 text-center">
+                                {['Minute','Hour','Day/Mo','Month','Day/Wk'].map(f => (
+                                  <div key={f} className="px-1 py-1 rounded bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
+                                    <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">{f}</span>
+                                  </div>
+                                ))}
+                              </div>
+                              <p className="text-[11px] text-slate-400 mt-1">0 = Sun, 1 = Mon … 6 = Sat &nbsp;·&nbsp; * = every</p>
+                            </div>
+                          )}
+
+                          {/* ── Live preview card ── */}
+                          {formData.schedule_interval && (
+                            <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-xl bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/30 dark:to-indigo-950/20 border border-blue-100 dark:border-blue-900/40">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="h-8 w-8 rounded-lg bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center shrink-0">
+                                  <Clock size={15} className="text-blue-600 dark:text-blue-400" />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Schedule Preview</p>
+                                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">{cronToHuman(formData.schedule_interval)}</p>
+                                </div>
+                              </div>
+                              <code className="text-xs font-mono font-bold text-blue-700 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/40 px-2.5 py-1 rounded-md shrink-0">
+                                {formData.schedule_interval}
+                              </code>
+                            </div>
+                          )}
+
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Incremental / Delta Validation */}
+                    <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">Incremental Validation</span>
+                          <p className="text-xs text-slate-400 mt-0.5">Validate only rows inserted or updated since the last run using a watermark</p>
+                        </div>
+                        <button type="button"
+                          onClick={() => {
+                            setFormData(prev => ({ ...prev, is_incremental: !prev.is_incremental }));
+                          }}
+                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${formData.is_incremental ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-750'}`}>
+                          <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${formData.is_incremental ? 'translate-x-5' : 'translate-x-0'}`} />
+                        </button>
+                      </div>
+
+                      {formData.is_incremental && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 animate-fade-in">
+                          <div>
+                            <label className={labelCls}>Watermark Column *</label>
+                            <input
+                              type="text"
+                              name="watermark_column"
+                              value={formData.watermark_column || ''}
+                              onChange={handleChange}
+                              placeholder="e.g. updated_at, created_at, or id"
+                              className={inputCls}
+                              required={formData.is_incremental}
+                            />
+                            <span className="text-xs text-slate-400 mt-1 block">Column must exist in both source and target tables</span>
+                          </div>
+                          <div>
+                            <label className={labelCls}>Last Watermark Value</label>
+                            <input
+                              type="text"
+                              name="last_watermark_value"
+                              value={formData.last_watermark_value || ''}
+                              onChange={handleChange}
+                              placeholder="e.g. 2026-06-01 12:00:00 (Optional)"
+                              className={inputCls}
+                            />
+                            <span className="text-xs text-slate-400 mt-1 block">Leave empty to scan everything initially, or override to seed baseline</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ── STEP 4 ── */}
+              {step === 4 && (
+                <div className="space-y-5">
+                  {loadingColumns && (
+                    <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-sm font-medium">
+                      <Loader2 size={14} className="animate-spin shrink-0" />
+                      <span>Loading column metadata from <span className="font-mono">{selectedSourceSchema}.{formData.source_table}</span>...</span>
+                    </div>
+                  )}
+
+                  {/* Column Mapping Grid */}
+                  <div className={cardCls + " p-5 space-y-4"}>
+                    <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-700">Column Mapping Grid</h3>
+                        <p className="text-xs text-slate-400 mt-0.5">Align join keys and map comparison column assertions.</p>
+                        <div className="mt-3 p-3 rounded-lg bg-blue-50 border border-blue-100 text-xs text-slate-600 leading-relaxed space-y-1.5">
+                          <p className="font-semibold text-slate-700">Join Key Configuration:</p>
+                          <p>Aegis performs row-level reconciliation using columns marked as <span className="text-blue-600 font-semibold font-mono">Join Key</span>.</p>
+                          <p>Click <span className="bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-semibold font-mono">Auto-Map</span> to scan headers, or add rows manually below.</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 ml-4 shrink-0">
+                        <button type="button" onClick={handleAutoMap}
+                          className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5">
+                          Auto-Map
+                        </button>
+                        <button type="button" onClick={handleAddMapping}
+                          className={btnSecondary + " !px-3 !py-1.5 !text-xs"}>
+                          <Plus size={12} /> Add Row
+                        </button>
+                      </div>
+                    </div>
+
+                    {mappings.length === 0 ? (
+                      <div className="py-8 text-center text-slate-400 text-sm bg-slate-50 rounded-lg border border-slate-100 border-dashed">
+                        No columns mapped yet. Click "Auto-Map" or add rows manually.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left">
+                          <thead className="bg-slate-50 border-b border-slate-200">
+                            <tr>
+                              {['Match Type', 'Source Column', 'Role', 'Destination Column', ''].map(h => (
+                                <th key={h} className="px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">{h}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(mappings || []).map((mapping, idx) => {
+                              if (!mapping) return null;
+                              const exactMatch = (mapping.source || '').toLowerCase() === (mapping.target || '').toLowerCase();
+                              const srcCols = Array.isArray(sourceColumns) ? sourceColumns : [];
+                              const tgtCols = Array.isArray(targetColumns) ? targetColumns : [];
+                              const srcExists = !mapping.source || srcCols.includes(mapping.source);
+                              const tgtExists = !mapping.target || tgtCols.includes(mapping.target);
+                              return (
+                                <tr key={idx} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                                  <td className="px-3 py-2.5">
+                                    {(!srcExists || !tgtExists) ? (
+                                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-250 flex items-center gap-1 w-max">
+                                        <AlertTriangle size={11} className="text-amber-500" /> Missing Column
+                                      </span>
+                                    ) : mapping.isKey ? (
+                                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">Join Key</span>
+                                    ) : exactMatch ? (
+                                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-50 text-green-700 border border-green-200">Direct Match</span>
+                                    ) : (
+                                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">Alias Map</span>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <div className="flex items-center gap-1.5">
+                                      <select value={mapping.source} onChange={(e) => handleMappingChange(idx, { source: e.target.value })}
+                                        className={`bg-white dark:bg-slate-800 border rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-500 w-full max-w-[150px] font-mono ${
+                                          srcExists ? 'border-slate-200 dark:border-slate-700' : 'border-amber-400 bg-amber-50/50 dark:bg-amber-950/20'
+                                        }`}>
+                                        {(() => {
+                                          const opts = [...srcCols];
+                                          if (mapping.source && !opts.includes(mapping.source)) opts.unshift(mapping.source);
+                                          if (opts.length === 0) return <option value={mapping.source}>{mapping.source}</option>;
+                                          return opts.map(c => <option key={c} value={c}>{c}</option>);
+                                        })()}
+                                      </select>
+                                      {!srcExists && (
+                                        <span className="text-amber-600 dark:text-amber-400" title="Column does not exist in source table">
+                                          <AlertTriangle size={14} />
+                                        </span>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <div className="flex items-center gap-1">
+                                      <button type="button" onClick={() => handleMappingChange(idx, { isKey: true })}
+                                        className={`px-2 py-1 rounded-md text-xs font-semibold transition-colors ${mapping.isKey ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}>
+                                        Key
+                                      </button>
+                                      <button type="button" onClick={() => handleMappingChange(idx, { isKey: false })}
+                                        className={`px-2 py-1 rounded-md text-xs font-semibold transition-colors ${!mapping.isKey ? 'bg-green-500 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}>
+                                        Compare
+                                      </button>
+                                    </div>
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <div className="flex items-center gap-1.5">
+                                      <select value={mapping.target || ""} onChange={(e) => handleMappingChange(idx, { target: e.target.value })}
+                                        className={`bg-white dark:bg-slate-800 border rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-500 w-full max-w-[150px] font-mono ${
+                                          tgtExists ? 'border-slate-200 dark:border-slate-700' : 'border-amber-400 bg-amber-50/50 dark:bg-amber-950/20'
+                                        }`}>
+                                        {(() => {
+                                          const opts = [...tgtCols];
+                                          if (mapping.target && !opts.includes(mapping.target)) opts.unshift(mapping.target);
+                                          if (opts.length === 0) return <option value={mapping.target}>{mapping.target}</option>;
+                                          return opts.map(c => <option key={c} value={c}>{c}</option>);
+                                        })()}
+                                      </select>
+                                      {!tgtExists && (
+                                        <span className="text-amber-600 dark:text-amber-400" title="Column does not exist in target table">
+                                          <AlertTriangle size={14} />
+                                        </span>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td className="px-3 py-2 text-right">
+                                    <button type="button" onClick={() => handleDeleteMapping(idx)}
+                                      className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors"
+                                      title="Remove mapping">
+                                      <Trash2 size={13} />
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {/* Column diff reference */}
+                    {((sourceColumns && sourceColumns.length > 0) || (targetColumns && targetColumns.length > 0)) && (
+                      <div className="pt-4 border-t border-slate-100 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Column Comparison — Source vs Destination</span>
+                          <div className="flex items-center gap-3 text-[10px] font-semibold text-slate-500">
+                            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />In Both</span>
+                            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-blue-400 shrink-0" />Source Only</span>
+                            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-400 shrink-0" />Destination Only</span>
+                          </div>
+                        </div>
+
+                        {/* Mismatch warning banner */}
+                        {(() => {
+                          const srcCols = Array.isArray(sourceColumns) ? sourceColumns : [];
+                          const tgtCols = Array.isArray(targetColumns) ? targetColumns : [];
+                          const srcOnly = srcCols.filter(c => !tgtCols.some(t => t.toLowerCase() === c.toLowerCase()));
+                          const tgtOnly = tgtCols.filter(c => !srcCols.some(s => s.toLowerCase() === c.toLowerCase()));
+                          if (srcOnly.length === 0 && tgtOnly.length === 0) return null;
+                          return (
+                            <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 border border-amber-200">
+                              <AlertTriangle size={13} className="text-amber-500 shrink-0 mt-0.5" />
+                              <div className="text-xs text-amber-700 space-y-0.5">
+                                {srcOnly.length > 0 && (
+                                  <p><span className="font-semibold">{srcOnly.length} source-only:</span> {srcOnly.join(', ')} — absent in destination</p>
+                                )}
+                                {tgtOnly.length > 0 && (
+                                  <p><span className="font-semibold">{tgtOnly.length} destination-only:</span> {tgtOnly.join(', ')} — absent in source</p>
+                                )}
+                                <p className="text-amber-600 mt-1">Click destination-only columns to create a cross-column mapping.</p>
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        <div className="grid grid-cols-2 gap-4">
+                          {/* Source columns */}
+                          <div className="space-y-2">
+                            <span className="text-xs text-blue-600 font-semibold block">↑ Source: {formData.source_table}</span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(sourceColumns || []).map(col => {
+                                const tgtCols = Array.isArray(targetColumns) ? targetColumns : [];
+                                const inBoth = tgtCols.some(c => c.toLowerCase() === col.toLowerCase());
+                                const isKey = (mappings || []).some(m => m && m.source === col && m.isKey);
+                                const isComp = (mappings || []).some(m => m && m.source === col && !m.isKey);
+                                return (
+                                  <button key={col} type="button"
+                                    onClick={() => toggleCompareColumn(col)}
+                                    onDoubleClick={() => toggleKeyColumn(col)}
+                                    title={inBoth ? 'Direct match — click: compare, double-click: key' : 'Source only — no matching destination column'}
+                                    className={`px-2 py-1 rounded-md border text-xs font-mono transition-colors ${
+                                      isKey ? 'bg-blue-100 text-blue-700 border-blue-300 font-semibold'
+                                      : isComp ? 'bg-green-100 text-green-700 border-green-300'
+                                      : inBoth ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:border-emerald-400 hover:bg-emerald-100'
+                                      : 'bg-slate-50 text-blue-500 border-blue-200 hover:border-blue-400'
+                                    }`}>
+                                    {col}
+                                    {!inBoth && <span className="ml-1 opacity-60 text-[9px]">↗</span>}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Target columns */}
+                          <div className="space-y-2">
+                            <span className="text-xs text-green-600 font-semibold block">↓ Destination: {formData.target_table}</span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(targetColumns || []).map(col => {
+                                const srcCols = Array.isArray(sourceColumns) ? sourceColumns : [];
+                                const inBoth = srcCols.some(c => c.toLowerCase() === col.toLowerCase());
+                                const isKey = (mappings || []).some(m => m && m.target === col && m.isKey);
+                                const isComp = (mappings || []).some(m => m && m.target === col && !m.isKey);
+                                const handleTargetChipClick = () => {
+                                  if (inBoth) {
+                                    toggleCompareColumn(col);
+                                  } else {
+                                    // Destination-only: create a cross-column mapping
+                                    const currentMappings = Array.isArray(mappings) ? mappings : [];
+                                    const mappedSrcCols = new Set(currentMappings.map(m => m.source));
+                                    const unusedSrc = srcCols.find(c => !mappedSrcCols.has(c)) || srcCols[0] || col;
+                                    const updatedMappings: ColumnMapping[] = [...currentMappings, { source: unusedSrc, target: col, isKey: false }];
+                                    syncInputsFromMappings(updatedMappings);
+                                  }
+                                };
+                                return (
+                                  <button key={col} type="button"
+                                    onClick={handleTargetChipClick}
+                                    title={inBoth ? 'Direct match — click to add as compare column' : 'Destination only — click to add cross-column mapping'}
+                                    className={`px-2 py-1 rounded-md border text-xs font-mono transition-colors ${
+                                      isKey ? 'bg-blue-100 text-blue-700 border-blue-300 font-semibold'
+                                      : isComp ? 'bg-green-100 text-green-700 border-green-300'
+                                      : inBoth ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:border-emerald-400 hover:bg-emerald-100'
+                                      : 'bg-amber-50 text-amber-600 border-amber-200 hover:border-amber-400 hover:bg-amber-100'
+                                    }`}>
+                                    {!inBoth && <span className="mr-1 opacity-60 text-[9px]">↙</span>}
+                                    {col}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                        <p className="text-xs text-slate-400 italic">Source: click = compare, double-click = key. Destination-only: click creates a cross-column mapping row.</p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Advanced text mode */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-slate-500">Need to enter custom column expressions manually?</span>
+                    <button type="button" onClick={() => setShowAdvancedText(!showAdvancedText)}
+                      className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline transition-colors">
+                      {showAdvancedText ? "Hide advanced inputs" : "Show advanced inputs"}
+                    </button>
+                  </div>
+                  {showAdvancedText && (
+                    <div className={cardCls + " p-4 space-y-4"}>
+                      <div>
+                        <label className={labelCls}>Raw Key Columns</label>
+                        <input type="text" name="key_column_input" value={formData.key_column_input} onChange={handleChange}
+                          className={inputCls + " font-mono"} />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Raw Compare Columns</label>
+                        <textarea name="compare_column_input" value={formData.compare_column_input} onChange={handleChange}
+                          rows={2} className={inputCls + " font-mono resize-none"} />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Assertions editor */}
+                  <div className={cardCls + " p-5 space-y-4"}>
+                    <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-700">Column-Level Assertions</h3>
+                        <p className="text-xs text-slate-400 mt-0.5">Define data quality constraints to assert on datasets.</p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-5 gap-2 items-end bg-slate-50 p-4 rounded-lg border border-slate-100">
+                      <div>
+                        <label className={labelCls}>Column</label>
+                        <select id="rule_col_selector" className={selectCls}>
+                          <option value="">Select Column</option>
+                          {Array.from(new Set([...sourceColumns, ...targetColumns])).map(c => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelCls}>Assertion Type</label>
+                        <select id="rule_type_selector" className={selectCls}>
+                          <option value="not_null">Not Null</option>
+                          <option value="unique">Unique</option>
+                          <option value="min_value">Min Value</option>
+                          <option value="max_value">Max Value</option>
+                          <option value="regex">Regex Match</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelCls}>Constraint Value</label>
+                        <input type="text" id="rule_val_input" placeholder="e.g. 0, ^[A-Z]+$" className={inputCls} />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Target Dataset</label>
+                        <select id="rule_target_selector" className={selectCls}>
+                          <option value="Source">Source</option>
+                          <option value="Target">Target</option>
+                          <option value="Both">Both</option>
+                        </select>
+                      </div>
+                      <div>
+                        <button type="button"
+                          onClick={() => {
+                            const colEl = document.getElementById("rule_col_selector") as HTMLSelectElement;
+                            const typeEl = document.getElementById("rule_type_selector") as HTMLSelectElement;
+                            const valEl = document.getElementById("rule_val_input") as HTMLInputElement;
+                            const targetEl = document.getElementById("rule_target_selector") as HTMLSelectElement;
+                            if (!colEl.value) { setError("Please select a column for the quality rule."); return; }
+                            setValidationRules(prev => [...prev, { column: colEl.value, rule: typeEl.value, value: valEl.value || "", target: targetEl.value }]);
+                            colEl.value = ""; valEl.value = ""; setError("");
+                          }}
+                          className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors">
+                          Add Rule
+                        </button>
+                      </div>
+                    </div>
+
+                    {validationRules.length === 0 ? (
+                      <div className="py-6 text-center text-sm text-slate-400 bg-slate-50 rounded-lg border border-slate-100 border-dashed">
+                        No quality rules configured yet.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left">
+                          <thead className="bg-slate-50 border-b border-slate-200">
+                            <tr>
+                              {['Column', 'Rule Type', 'Constraint Value', 'Target Layer', ''].map(h => (
+                                <th key={h} className="px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">{h}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {validationRules.map((r, i) => (
+                              <tr key={i} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                                <td className="px-3 py-2.5 font-mono text-xs text-blue-700">{r.column}</td>
+                                <td className="px-3 py-2.5 text-xs font-semibold text-slate-700 uppercase">{r.rule.replace('_', ' ')}</td>
+                                <td className="px-3 py-2.5 font-mono text-xs text-slate-500">{r.value || "—"}</td>
+                                <td className="px-3 py-2.5 text-xs text-slate-500">{r.target}</td>
+                                <td className="px-3 py-2.5 text-right">
+                                  <button type="button" onClick={() => setValidationRules(prev => prev.filter((_, idx) => idx !== i))}
+                                    className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors">
+                                    <Trash2 size={13} />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Custom SQL Assertions */}
+                  <div className={cardCls + " p-5 space-y-4"}>
+                    <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                          <span className="h-5 w-5 rounded-md bg-violet-100 text-violet-600 flex items-center justify-center text-[10px] font-bold">SQL</span>
+                          Custom SQL Assertions
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-0.5">Write any <code className="font-mono bg-slate-100 px-1 rounded text-xs">SELECT COUNT(*)</code> query — if count exceeds threshold, the check fails.</p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className={labelCls}>Assertion Name</label>
+                          <input type="text" id="csql_name" placeholder="e.g. no_negative_amounts" className={inputCls} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Run On</label>
+                          <select id="csql_target" className={selectCls}>
+                            <option value="Source">Source</option>
+                            <option value="Target">Target</option>
+                            <option value="Both">Both</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div>
+                        <label className={labelCls}>SQL Query <span className="text-slate-400 font-normal">(must return a single COUNT)</span></label>
+                        <textarea
+                          id="csql_query"
+                          rows={2}
+                          placeholder="SELECT COUNT(*) FROM orders WHERE amount < 0"
+                          className={inputCls + " font-mono text-xs resize-none"}
+                        />
+                      </div>
+                      <div className="flex items-end gap-3">
+                        <div className="flex-1">
+                          <label className={labelCls}>Fail if count exceeds</label>
+                          <input type="number" id="csql_threshold" placeholder="0" min={0} className={inputCls} defaultValue="0" />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nameEl = document.getElementById('csql_name') as HTMLInputElement;
+                            const queryEl = document.getElementById('csql_query') as HTMLTextAreaElement;
+                            const targetEl = document.getElementById('csql_target') as HTMLSelectElement;
+                            const thresholdEl = document.getElementById('csql_threshold') as HTMLInputElement;
+                            if (!queryEl.value.trim()) { setError('Please enter a SQL query for the assertion.'); return; }
+                            if (!nameEl.value.trim()) { setError('Please enter a name for the assertion.'); return; }
+                            setValidationRules(prev => [...prev, {
+                              rule: 'custom_sql',
+                              name: nameEl.value.trim(),
+                              sql: queryEl.value.trim(),
+                              target: targetEl.value,
+                              threshold: parseInt(thresholdEl.value || '0', 10),
+                            }]);
+                            nameEl.value = '';
+                            queryEl.value = '';
+                            thresholdEl.value = '0';
+                            setError('');
+                          }}
+                          className="px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-sm font-semibold transition-colors shrink-0"
+                        >
+                          Add SQL Rule
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Show existing custom SQL rules */}
+                    {validationRules.filter(r => r.rule === 'custom_sql').length > 0 && (
+                      <div className="mt-2 space-y-2">
+                        {validationRules.map((r, i) => r.rule !== 'custom_sql' ? null : (
+                          <div key={i} className="flex items-start gap-3 p-3 rounded-lg bg-violet-50 dark:bg-violet-950/20 border border-violet-200 dark:border-violet-900/50">
+                            <span className="h-5 w-5 rounded bg-violet-200 text-violet-700 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">SQL</span>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">{r.name} <span className="font-normal text-slate-400">({r.target} — fail if &gt; {r.threshold})</span></p>
+                              <code className="text-[11px] font-mono text-violet-700 dark:text-violet-400 block mt-0.5 truncate">{r.sql}</code>
+                            </div>
+                            <button type="button" onClick={() => setValidationRules(prev => prev.filter((_, idx) => idx !== i))}
+                              className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors shrink-0">
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+
+                  <div className={cardCls + " p-5 space-y-4"}>
+                    <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-700">Import Great Expectations Suite</h3>
+                        <p className="text-xs text-slate-400 mt-0.5">Upload a GE JSON expectation suite to auto-generate validation rules.</p>
+                      </div>
+                      <label className="flex items-center gap-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors shrink-0 ml-4">
+                        <Download size={13} className="rotate-180" />
+                        Upload JSON
+                        <input type="file" accept=".json" className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = (evt) => {
+                              try {
+                                const json = JSON.parse(evt.target?.result as string);
+                                const expectations = json.expectations || [];
+                                const geRules: any[] = [];
+                                expectations.forEach((exp: any) => {
+                                  const col = exp.kwargs?.column || exp.expectation_type;
+                                  const type = exp.expectation_type || '';
+                                  if (type === 'expect_column_to_not_be_null') geRules.push({ column: col, rule: 'not_null', value: '', target: 'Both' });
+                                  else if (type === 'expect_column_values_to_be_unique') geRules.push({ column: col, rule: 'unique', value: '', target: 'Both' });
+                                  else if (type === 'expect_column_values_to_be_between') {
+                                    if (exp.kwargs?.min_value != null) geRules.push({ column: col, rule: 'min_value', value: String(exp.kwargs.min_value), target: 'Both' });
+                                    if (exp.kwargs?.max_value != null) geRules.push({ column: col, rule: 'max_value', value: String(exp.kwargs.max_value), target: 'Both' });
+                                  } else if (type === 'expect_column_values_to_match_regex') geRules.push({ column: col, rule: 'regex', value: exp.kwargs?.regex || '', target: 'Both' });
+                                });
+                                if (geRules.length === 0) { setError('No compatible expectations found in this GE suite file.'); return; }
+                                setValidationRules(prev => [...prev, ...geRules]);
+                                setGeImportResult({ count: geRules.length, rules: geRules });
+                                setError('');
+                              } catch (err: any) { setError('Failed to parse GE suite: ' + err.message); }
+                            };
+                            reader.readAsText(file);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                    {geImportResult && (
+                      <div className="p-3 rounded-lg bg-green-50 border border-green-200 space-y-2">
+                        <span className="text-green-700 text-sm font-semibold">Imported {geImportResult.count} rules from GE suite</span>
+                        <div className="flex flex-wrap gap-1.5 mt-1">
+                          {geImportResult.rules.slice(0, 6).map((r, i) => (
+                            <span key={i} className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-green-200 dark:border-green-900/50 text-slate-600 dark:text-slate-400 text-xs font-mono">{r.column}: {r.rule}</span>
+                          ))}
+                          {geImportResult.count > 6 && <span className="text-slate-500 text-xs">+{geImportResult.count - 6} more</span>}
+                        </div>
+                      </div>
+                    )}
+                    <p className="text-xs text-slate-400">Supports: <code className="bg-slate-100 px-1 rounded">expect_column_to_not_be_null</code>, <code className="bg-slate-100 px-1 rounded">values_to_be_unique</code>, <code className="bg-slate-100 px-1 rounded">values_to_be_between</code>, <code className="bg-slate-100 px-1 rounded">values_to_match_regex</code></p>
+                  </div>
+
+                  {/* Column Profiling */}
+                  {sourceColumns.length > 0 && (
+                    <div className={cardCls + " p-5 space-y-4"}>
+                      <div className="border-b border-slate-100 pb-4">
+                        <h3 className="text-sm font-semibold text-slate-700">Column Profiling</h3>
+                        <p className="text-xs text-slate-400 mt-0.5">Inspect statistical properties — min, max, avg, null %, distinct count.</p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {sourceColumns.map(col => (
+                          <button key={col} type="button"
+                            onClick={async () => {
+                              if (profilingColumn === col) { setProfilingColumn(null); setColumnProfile(null); return; }
+                              setProfilingColumn(col); setColumnProfile(null); setProfileLoading(true);
+                              try {
+                                const result = await apiService.getColumnProfile(parseInt(formData.source_conn_id) || 1, formData.source_table, col);
+                                setColumnProfile(result);
+                              } catch { setColumnProfile(null); }
+                              finally { setProfileLoading(false); }
                             }}
-                            placeholder="e.g. */15 * * * *"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                            required
-                          />
+                            className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-colors ${profilingColumn === col
+                                ? 'bg-violet-50 text-violet-700 border-violet-300'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-violet-300 hover:text-violet-600'
+                              }`}>
+                            {col}
+                          </button>
+                        ))}
+                      </div>
+                      {profileLoading && (
+                        <div className="flex items-center gap-2 text-sm text-violet-600">
+                          <Loader2 size={14} className="animate-spin" /> Profiling {profilingColumn}...
+                        </div>
+                      )}
+                      {columnProfile && (
+                        <div className="p-4 rounded-lg bg-violet-50 border border-violet-200 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-bold text-violet-700 font-mono">{columnProfile.column}</span>
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-violet-200 dark:border-violet-900/50 text-slate-500 dark:text-slate-400 font-mono uppercase">{columnProfile.data_type}</span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-3">
+                            {[
+                              { label: 'Total Rows', val: columnProfile.row_count?.toLocaleString(), color: 'text-slate-700' },
+                              { label: 'Null %', val: `${columnProfile.null_pct}%`, color: columnProfile.null_pct > 5 ? 'text-amber-600' : 'text-green-600' },
+                              { label: 'Distinct', val: columnProfile.distinct_count?.toLocaleString(), color: 'text-blue-600' },
+                              ...(columnProfile.min_value != null ? [{ label: 'Min', val: columnProfile.min_value, color: 'text-slate-600' }] : []),
+                              ...(columnProfile.max_value != null ? [{ label: 'Max', val: columnProfile.max_value, color: 'text-slate-600' }] : []),
+                              ...(columnProfile.avg_value != null ? [{ label: 'Avg', val: columnProfile.avg_value, color: 'text-slate-600' }] : []),
+                            ].map((stat, i) => (
+                              <div key={i} className="text-center p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-violet-100 dark:border-violet-900/50">
+                                <div className={`text-sm font-bold ${stat.color}`}>{stat.val}</div>
+                                <div className="text-xs text-slate-400 uppercase tracking-wide mt-0.5">{stat.label}</div>
+                              </div>
+                            ))}
+                          </div>
+                          {columnProfile.top_values && (
+                            <div>
+                              <span className="text-xs text-slate-500 font-semibold uppercase tracking-wide block mb-1.5">Top Values</span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {columnProfile.top_values.map((v: any, i: number) => (
+                                  <span key={i} className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-violet-200 dark:border-violet-900/50 text-xs font-mono text-slate-600">
+                                    {v.value} <span className="text-slate-400">({v.count})</span>
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
                   )}
                 </div>
-              </div>
-            )}
-
-            {/* Step 2: Source and Target Schema and Table Names */}
-            {step === 2 && (
-              <div className="space-y-5 transition-all">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-indigo-400 font-bold uppercase tracking-wider flex items-center gap-1">
-                    {loadingSchemas ? (
-                      <>
-                        <Loader2 size={10} className="animate-spin text-indigo-400" />
-                        Querying active connection schemas & tables...
-                      </>
-                    ) : (
-                      "✅ Tables & Schemas loaded from active connections"
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setManualTableInput(!manualTableInput)}
-                    className="text-[10px] text-slate-400 hover:text-white underline font-semibold transition-all"
-                  >
-                    {manualTableInput ? "Use connection dropdown" : "Enter table name manually"}
-                  </button>
-                </div>
-
-                {/* Source Selection Group */}
-                <div className="glass-panel p-4.5 rounded-2xl border border-white/5 bg-brand-dark/20 space-y-4">
-                  <div className="flex items-center gap-2">
-                    <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
-                    <span className="text-[10px] font-bold text-white uppercase tracking-wider">Source Data Endpoint Configuration</span>
-                  </div>
-
-                  {!manualTableInput && sourceSchemas.length > 0 && (
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Source Database Schema *</label>
-                      <select
-                        value={selectedSourceSchema}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setSelectedSourceSchema(val);
-                          loadSourceTablesForSchema(val);
-                        }}
-                        className="w-full bg-brand-dark border border-white/10 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors"
-                        required
-                      >
-                        {sourceSchemas.map(s => (
-                          <option key={s} value={s}>{s}</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Source Table Name *</label>
-                    {manualTableInput || sourceTables.length === 0 ? (
-                      <input 
-                        type="text" 
-                        name="source_table"
-                        value={formData.source_table}
-                        onChange={handleChange}
-                        placeholder="e.g. BRONZE_SALES"
-                        className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                        required
-                      />
-                    ) : (
-                      <select
-                        name="source_table"
-                        value={formData.source_table}
-                        onChange={handleChange}
-                        className="w-full bg-brand-dark border border-white/10 rounded-xl p-3 text-sm text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors"
-                        required
-                      >
-                        <option value="">Select Source Table</option>
-                        {sourceTables.map(t => (
-                          <option key={t} value={t}>{t}</option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                </div>
-
-                {/* Target Selection Group */}
-                <div className="glass-panel p-4.5 rounded-2xl border border-white/5 bg-brand-dark/20 space-y-4">
-                  <div className="flex items-center gap-2">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    <span className="text-[10px] font-bold text-white uppercase tracking-wider">Target Data Endpoint Configuration</span>
-                  </div>
-
-                  {!manualTableInput && targetSchemas.length > 0 && (
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Target Database Schema *</label>
-                      <select
-                        value={selectedTargetSchema}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setSelectedTargetSchema(val);
-                          loadTargetTablesForSchema(val);
-                        }}
-                        className="w-full bg-brand-dark border border-white/10 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors"
-                        required
-                      >
-                        {targetSchemas.map(s => (
-                          <option key={s} value={s}>{s}</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Target Table Name *</label>
-                    {manualTableInput || targetTables.length === 0 ? (
-                      <input 
-                        type="text" 
-                        name="target_table"
-                        value={formData.target_table}
-                        onChange={handleChange}
-                        placeholder="e.g. GOLD_SALES_AGG"
-                        className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                        required
-                      />
-                    ) : (
-                      <select
-                        name="target_table"
-                        value={formData.target_table}
-                        onChange={handleChange}
-                        className="w-full bg-brand-dark border border-white/10 rounded-xl p-3 text-sm text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors"
-                        required
-                      >
-                        <option value="">Select Target Table</option>
-                        {targetTables.map(t => (
-                          <option key={t} value={t}>{t}</option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Step 3: Assertions and Columns comparison config */}
-            {step === 3 && (
-              <div className="space-y-5 transition-all">
-
-                {/* Column Loading Status Banner */}
-                {loadingColumns && (
-                  <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-semibold">
-                    <Loader2 size={14} className="animate-spin shrink-0 text-indigo-400" />
-                    <span>Loading column metadata from <span className="font-mono text-indigo-200">{selectedSourceSchema}.{formData.source_table}</span> …</span>
-                  </div>
-                )}
-
-                {/* Visual Column Mapping Grid */}
-                <div className="glass-panel p-5 rounded-2xl border border-white/5 bg-brand-dark/20 space-y-4">
-                  <div className="flex items-center justify-between border-b border-white/5 pb-3">
-                    <div>
-                      <h3 className="text-sm font-bold text-white tracking-wide">📐 Schema Column Mapping Grid</h3>
-                      <p className="text-[10px] text-slate-500 mt-0.5">Align join primary keys and map compared column assertions.</p>
-                      <div className="mt-2.5 p-3 rounded-xl bg-indigo-500/5 border border-indigo-500/10 text-[10px] text-slate-400 leading-normal space-y-1">
-                        <p className="font-bold text-slate-300 flex items-center gap-1.5">
-                          🔑 <span className="text-indigo-400">Join Key (Primary Key) Configuration:</span>
-                        </p>
-                        <p>
-                          Aegis performs row-level reconciliation using the mapped columns marked as <span className="text-indigo-400 font-bold font-mono">Join Key</span>.
-                        </p>
-                        <p>
-                          • <span className="text-white font-semibold">Automatic Setup:</span> Click <span className="text-indigo-400 font-semibold font-mono">Auto-Map</span> to scan column headers and auto-select keys (e.g. <span className="font-mono text-slate-300">id</span>, <span className="font-mono text-slate-300">code</span>, etc.).
-                        </p>
-                        <p>
-                          • <span className="text-white font-semibold">Manual Setup:</span> Easily add custom mappings or select columns from the dropdowns below, then click the <span className="bg-indigo-500/20 text-indigo-300 px-1 py-0.5 rounded font-bold font-mono">Join Key</span> role button.
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleAutoMap}
-                        className="px-2.5 py-1.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/20 text-[10px] font-bold uppercase tracking-wider transition-all active:scale-95 flex items-center gap-1.5"
-                      >
-                        🤖 Auto-Map
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleAddMapping}
-                        className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 text-[10px] font-bold uppercase tracking-wider transition-all active:scale-95 flex items-center gap-1.5"
-                      >
-                        <Plus size={11} /> Add Mapping
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Mapping Table */}
-                  {mappings.length === 0 ? (
-                    <div className="p-8 text-center text-slate-500 text-xs italic bg-white/5 rounded-xl border border-white/5">
-                      No columns mapped yet. Click "Auto-Map" to scan fields or add custom mapping rows.
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs text-slate-300 border-collapse">
-                        <thead>
-                          <tr className="border-b border-white/5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            <th className="py-2.5 px-2">Match Status</th>
-                            <th className="py-2.5 px-2">Source Column</th>
-                            <th className="py-2.5 px-2">Mapping Role</th>
-                            <th className="py-2.5 px-2">Target Column</th>
-                            <th className="py-2.5 px-2 text-right">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-white/5">
-                          {(mappings || []).map((mapping, idx) => {
-                            if (!mapping) return null;
-                            const exactMatch = (mapping.source || '').toLowerCase() === (mapping.target || '').toLowerCase();
-                            return (
-                              <tr key={idx} className="hover:bg-white/5 transition-colors">
-                                <td className="py-3 px-2">
-                                  {mapping.isKey ? (
-                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 uppercase tracking-wide">
-                                      🔑 Join Key
-                                    </span>
-                                  ) : exactMatch ? (
-                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-brand-emerald/10 text-brand-emerald border border-brand-emerald/20 uppercase tracking-wide">
-                                      ⚖️ Direct Match
-                                    </span>
-                                  ) : (
-                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 uppercase tracking-wide">
-                                      🔀 Alias Map
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="py-2 px-2">
-                                  <select
-                                    value={mapping.source}
-                                    onChange={(e) => handleMappingChange(idx, { source: e.target.value })}
-                                    className="bg-brand-dark border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors w-full max-w-[150px] font-mono"
-                                  >
-                                    {(() => {
-                                      const opts = Array.isArray(sourceColumns) ? [...sourceColumns] : [];
-                                      if (mapping.source && !opts.includes(mapping.source)) {
-                                        opts.unshift(mapping.source);
-                                      }
-                                      if (opts.length === 0) {
-                                        return <option value={mapping.source}>{mapping.source}</option>;
-                                      }
-                                      return opts.map(c => <option key={c} value={c}>{c}</option>);
-                                    })()}
-                                  </select>
-                                </td>
-                                <td className="py-2 px-2">
-                                  <div className="flex items-center gap-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleMappingChange(idx, { isKey: true })}
-                                      className={`px-2 py-1 rounded-lg text-[9px] font-bold transition-all ${
-                                        mapping.isKey
-                                          ? "bg-indigo-500 text-white font-extrabold"
-                                          : "bg-white/5 text-slate-400 hover:bg-white/10"
-                                      }`}
-                                    >
-                                      Join Key
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleMappingChange(idx, { isKey: false })}
-                                      className={`px-2 py-1 rounded-lg text-[9px] font-bold transition-all ${
-                                        !mapping.isKey
-                                          ? "bg-emerald-500 text-brand-light font-extrabold"
-                                          : "bg-white/5 text-slate-400 hover:bg-white/10"
-                                      }`}
-                                    >
-                                      Compare
-                                    </button>
-                                  </div>
-                                </td>
-                                <td className="py-2 px-2">
-                                  <select
-                                    value={mapping.target || ""}
-                                    onChange={(e) => handleMappingChange(idx, { target: e.target.value })}
-                                    className="bg-brand-dark border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors w-full max-w-[150px] font-mono"
-                                  >
-                                    {(() => {
-                                      const opts = Array.isArray(targetColumns) ? [...targetColumns] : [];
-                                      if (mapping.target && !opts.includes(mapping.target)) {
-                                        opts.unshift(mapping.target);
-                                      }
-                                      if (opts.length === 0) {
-                                        return <option value={mapping.target}>{mapping.target}</option>;
-                                      }
-                                      return opts.map(c => <option key={c} value={c}>{c}</option>);
-                                    })()}
-                                  </select>
-                                </td>
-                                <td className="py-2 px-2 text-right">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteMapping(idx)}
-                                    className="p-1.5 rounded-lg bg-white/5 hover:bg-brand-rose/10 text-slate-400 hover:text-brand-rose transition-all inline-flex items-center justify-center"
-                                    title="Remove this mapping"
-                                  >
-                                    <Trash2 size={12} />
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-
-                  {/* Schema Chips Reference Library */}
-                  {((sourceColumns && sourceColumns.length > 0) || (targetColumns && targetColumns.length > 0)) && (
-                    <div className="pt-3.5 border-t border-white/5 space-y-2.5">
-                      <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
-                        💡 Columns Quick Add Reference Library
-                      </span>
-                      <div className="grid grid-cols-2 gap-4 text-[10px]">
-                        {/* Source Columns */}
-                        <div className="space-y-1.5">
-                          <span className="text-[9px] uppercase tracking-wider text-slate-500 font-bold block">Source Columns ({formData.source_table})</span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {(sourceColumns || []).map(col => {
-                              const isKey = (mappings || []).some(m => m && m.source === col && m.isKey);
-                              const isComp = (mappings || []).some(m => m && m.source === col && !m.isKey);
-                              return (
-                                <button
-                                  key={col}
-                                  type="button"
-                                  onClick={() => toggleCompareColumn(col)}
-                                  onDoubleClick={() => toggleKeyColumn(col)}
-                                  title="Click to toggle compare, Double-click to toggle Key"
-                                  className={`px-2 py-1 rounded-lg border text-[9px] font-mono transition-all active:scale-95 ${
-                                    isKey
-                                      ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40 font-bold'
-                                      : isComp
-                                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                                        : 'bg-white/5 text-slate-400 border-white/5 hover:border-slate-500'
-                                  }`}
-                                >
-                                  {col}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* Target Columns */}
-                        <div className="space-y-1.5">
-                          <span className="text-[9px] uppercase tracking-wider text-slate-500 font-bold block">Target Columns ({formData.target_table})</span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {(targetColumns || []).map(col => {
-                              const isKey = (mappings || []).some(m => m && m.target === col && m.isKey);
-                              const isComp = (mappings || []).some(m => m && m.target === col && !m.isKey);
-                              return (
-                                <button
-                                  key={col}
-                                  type="button"
-                                  onClick={() => toggleCompareColumn(col)}
-                                  onDoubleClick={() => toggleKeyColumn(col)}
-                                  title="Click to toggle compare, Double-click to toggle Key"
-                                  className={`px-2 py-1 rounded-lg border text-[9px] font-mono transition-all active:scale-95 ${
-                                    isKey
-                                      ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40 font-bold'
-                                      : isComp
-                                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                                        : 'bg-white/5 text-slate-400 border-white/5 hover:border-slate-500'
-                                  }`}
-                                >
-                                  {col}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                      <span className="text-[8px] text-slate-500 block italic leading-normal pt-1 border-t border-white/5">
-                        💡 Click a reference chip to toggle comparison field, double-click to toggle key column.
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Advanced Text mode section */}
-                <div className="pt-2 border-t border-white/5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] text-slate-500">Need specific custom dialect or manual strings?</span>
-                    <button
-                      type="button"
-                      onClick={() => setShowAdvancedText(!showAdvancedText)}
-                      className="text-[10px] text-indigo-400 hover:text-indigo-300 underline font-semibold transition-all"
-                    >
-                      {showAdvancedText ? "Hide advanced raw inputs" : "Show advanced raw inputs"}
-                    </button>
-                  </div>
-
-                  {showAdvancedText && (
-                    <div className="mt-3.5 space-y-4 animate-fade-in p-4 rounded-2xl bg-white/5 border border-white/5">
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Raw Key Columns Input</label>
-                        <input
-                          type="text"
-                          name="key_column_input"
-                          value={formData.key_column_input}
-                          onChange={handleChange}
-                          className="w-full bg-brand-dark border border-white/10 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Raw Compared Columns Input</label>
-                        <textarea
-                          name="compare_column_input"
-                          value={formData.compare_column_input}
-                          onChange={handleChange}
-                          rows={2}
-                          className="w-full bg-brand-dark border border-white/10 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-indigo-500 transition-colors font-mono resize-none"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Column-Level assertions editor */}
-                <div className="glass-panel p-5 rounded-2xl border border-white/5 bg-brand-dark/20 space-y-4 mt-6">
-                  <div className="flex items-center justify-between border-b border-white/5 pb-3">
-                    <div>
-                      <h3 className="text-sm font-bold text-white tracking-wide">🛡️ Column-Level Assertions & Quality Rules</h3>
-                      <p className="text-[10px] text-slate-500 mt-0.5">Specify fine-grained data quality constraints to assert on datasets.</p>
-                    </div>
-                  </div>
-
-                  {/* Form to add a new rule */}
-                  <div className="grid grid-cols-5 gap-2 items-end bg-white/5 p-4 rounded-xl border border-white/5">
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Column Name</label>
-                      <select
-                        id="rule_col_selector"
-                        className="w-full bg-brand-dark border border-white/10 rounded-lg p-2 text-xs text-white focus:outline-none focus:border-indigo-500"
-                      >
-                        <option value="">Select Column</option>
-                        {Array.from(new Set([...sourceColumns, ...targetColumns])).map(c => (
-                          <option key={c} value={c}>{c}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Assertion Type</label>
-                      <select
-                        id="rule_type_selector"
-                        className="w-full bg-brand-dark border border-white/10 rounded-lg p-2 text-xs text-white focus:outline-none focus:border-indigo-500"
-                      >
-                        <option value="not_null">Not Null</option>
-                        <option value="unique">Unique</option>
-                        <option value="min_value">Min Value</option>
-                        <option value="max_value">Max Value</option>
-                        <option value="regex">Regex Match</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Constraint Value</label>
-                      <input
-                        type="text"
-                        id="rule_val_input"
-                        placeholder="e.g. 0, ^[A-Z]+$"
-                        className="w-full bg-brand-dark border border-white/10 rounded-lg p-2 text-xs text-white focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Target Dataset</label>
-                      <select
-                        id="rule_target_selector"
-                        className="w-full bg-brand-dark border border-white/10 rounded-lg p-2 text-xs text-white focus:outline-none focus:border-indigo-500"
-                      >
-                        <option value="Source">Source (Bronze)</option>
-                        <option value="Target">Target (Gold)</option>
-                        <option value="Both">Both Layers</option>
-                      </select>
-                    </div>
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const colEl = document.getElementById("rule_col_selector") as HTMLSelectElement;
-                          const typeEl = document.getElementById("rule_type_selector") as HTMLSelectElement;
-                          const valEl = document.getElementById("rule_val_input") as HTMLInputElement;
-                          const targetEl = document.getElementById("rule_target_selector") as HTMLSelectElement;
-                          
-                          if (!colEl.value) {
-                            setError("Please select a column for the quality rule.");
-                            return;
-                          }
-                          
-                          const newRule = {
-                            column: colEl.value,
-                            rule: typeEl.value,
-                            value: valEl.value || "",
-                            target: targetEl.value
-                          };
-                          
-                          setValidationRules(prev => [...prev, newRule]);
-                          colEl.value = "";
-                          valEl.value = "";
-                          setError("");
-                        }}
-                        className="w-full px-3 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-bold uppercase tracking-wider transition-all"
-                      >
-                        Add Rule
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Active Rules List */}
-                  {validationRules.length === 0 ? (
-                    <div className="text-center text-slate-500 text-xs italic p-4 bg-white/5 rounded-xl border border-white/5">
-                      No column-level constraints configured yet.
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs text-slate-300 border-collapse">
-                        <thead>
-                          <tr className="border-b border-white/5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            <th className="py-2 px-2">Column</th>
-                            <th className="py-2 px-2">Rule Type</th>
-                            <th className="py-2 px-2">Constraint Value</th>
-                            <th className="py-2 px-2">Target Layer</th>
-                            <th className="py-2 px-2 text-right">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-white/5">
-                          {validationRules.map((r, i) => (
-                            <tr key={i} className="hover:bg-white/5 transition-colors">
-                              <td className="py-2 px-2 font-mono text-indigo-300">{r.column}</td>
-                              <td className="py-2 px-2 font-semibold uppercase text-slate-300">{r.rule.replace('_', ' ')}</td>
-                              <td className="py-2 px-2 font-mono text-slate-400">{r.value || "N/A"}</td>
-                              <td className="py-2 px-2 text-slate-400">{r.target}</td>
-                              <td className="py-2 px-2 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => setValidationRules(prev => prev.filter((_, idx) => idx !== i))}
-                                  className="p-1 rounded bg-white/5 hover:bg-brand-rose/10 text-slate-400 hover:text-brand-rose transition-all"
-                                >
-                                  <Trash2 size={11} />
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-
-                {/* ── #107 Great Expectations Import ── */}
-                <div className="glass-panel p-5 rounded-2xl border border-white/5 bg-brand-dark/20 space-y-4">
-                  <div className="flex items-center justify-between border-b border-white/5 pb-3">
-                    <div>
-                      <h3 className="text-sm font-bold text-white tracking-wide">📥 Import Great Expectations Suite</h3>
-                      <p className="text-[10px] text-slate-500 mt-0.5">Upload a GE JSON expectation suite to auto-generate validation rules.</p>
-                    </div>
-                    <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 text-indigo-300 text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-all">
-                      <span>📂 Upload JSON</span>
-                      <input
-                        type="file"
-                        accept=".json"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-                          const reader = new FileReader();
-                          reader.onload = (evt) => {
-                            try {
-                              const json = JSON.parse(evt.target?.result as string);
-                              // Parse GE ExpectationSuite format
-                              const expectations = json.expectations || [];
-                              const geRules: any[] = [];
-                              expectations.forEach((exp: any) => {
-                                const col = exp.kwargs?.column || exp.expectation_type;
-                                const type = exp.expectation_type || '';
-                                if (type === 'expect_column_to_not_be_null') {
-                                  geRules.push({ column: col, rule: 'not_null', value: '', target: 'Both' });
-                                } else if (type === 'expect_column_values_to_be_unique') {
-                                  geRules.push({ column: col, rule: 'unique', value: '', target: 'Both' });
-                                } else if (type === 'expect_column_values_to_be_between') {
-                                  if (exp.kwargs?.min_value != null) geRules.push({ column: col, rule: 'min_value', value: String(exp.kwargs.min_value), target: 'Both' });
-                                  if (exp.kwargs?.max_value != null) geRules.push({ column: col, rule: 'max_value', value: String(exp.kwargs.max_value), target: 'Both' });
-                                } else if (type === 'expect_column_values_to_match_regex') {
-                                  geRules.push({ column: col, rule: 'regex', value: exp.kwargs?.regex || '', target: 'Both' });
-                                }
-                              });
-                              if (geRules.length === 0) {
-                                setError('No compatible expectations found in this GE suite file.');
-                                return;
-                              }
-                              setValidationRules(prev => [...prev, ...geRules]);
-                              setGeImportResult({ count: geRules.length, rules: geRules });
-                              setError('');
-                            } catch (err: any) {
-                              setError('Failed to parse GE suite: ' + err.message);
-                            }
-                          };
-                          reader.readAsText(file);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                  </div>
-                  {geImportResult && (
-                    <div className="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/15 text-[10px] space-y-1.5">
-                      <span className="text-emerald-400 font-bold">✅ Imported {geImportResult.count} rules from GE suite</span>
-                      <div className="flex flex-wrap gap-1 mt-1">
-                        {geImportResult.rules.slice(0, 6).map((r, i) => (
-                          <span key={i} className="px-1.5 py-0.5 rounded bg-white/5 border border-white/5 text-slate-400 font-mono">{r.column}: {r.rule}</span>
-                        ))}
-                        {geImportResult.count > 6 && <span className="text-slate-500">+{geImportResult.count - 6} more</span>}
-                      </div>
-                    </div>
-                  )}
-                  <p className="text-[10px] text-slate-600">Supports: <code>expect_column_to_not_be_null</code>, <code>values_to_be_unique</code>, <code>values_to_be_between</code>, <code>values_to_match_regex</code></p>
-                </div>
-
-                {/* ── #105 Column Profiling Panel ── */}
-                {sourceColumns.length > 0 && (
-                  <div className="glass-panel p-5 rounded-2xl border border-white/5 bg-brand-dark/20 space-y-4">
-                    <div className="flex items-center justify-between border-b border-white/5 pb-3">
-                      <div>
-                        <h3 className="text-sm font-bold text-white tracking-wide">📊 Column Profiling</h3>
-                        <p className="text-[10px] text-slate-500 mt-0.5">Inspect statistical properties — min, max, avg, null%, distinct count.</p>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {sourceColumns.map(col => (
-                        <button
-                          key={col}
-                          type="button"
-                          onClick={async () => {
-                            if (profilingColumn === col) { setProfilingColumn(null); setColumnProfile(null); return; }
-                            setProfilingColumn(col);
-                            setColumnProfile(null);
-                            setProfileLoading(true);
-                            try {
-                              const result = await apiService.getColumnProfile(
-                                parseInt(formData.source_conn_id) || 1,
-                                formData.source_table,
-                                col
-                              );
-                              setColumnProfile(result);
-                            } catch { setColumnProfile(null); }
-                            finally { setProfileLoading(false); }
-                          }}
-                          className={`px-2.5 py-1.5 rounded-xl text-[10px] font-mono font-bold border transition-all ${
-                            profilingColumn === col
-                              ? 'bg-violet-500/20 text-violet-300 border-violet-500/40'
-                              : 'bg-white/5 text-slate-400 border-white/5 hover:border-violet-500/30 hover:text-violet-300'
-                          }`}
-                        >
-                          {col}
-                        </button>
-                      ))}
-                    </div>
-                    {profileLoading && (
-                      <div className="flex items-center gap-2 text-xs text-violet-300"><Loader2 size={13} className="animate-spin" /> Profiling {profilingColumn}…</div>
-                    )}
-                    {columnProfile && (
-                      <div className="p-4 rounded-xl bg-violet-500/5 border border-violet-500/15 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm font-bold text-violet-300 font-mono">{columnProfile.column}</span>
-                          <span className="text-[9px] px-2 py-0.5 rounded-full bg-white/5 border border-white/5 text-slate-400 font-mono uppercase">{columnProfile.data_type}</span>
-                        </div>
-                        <div className="grid grid-cols-3 gap-3">
-                          {[
-                            { label: 'Total Rows', val: columnProfile.row_count?.toLocaleString(), color: 'text-white' },
-                            { label: 'Null %', val: `${columnProfile.null_pct}%`, color: columnProfile.null_pct > 5 ? 'text-amber-400' : 'text-emerald-400' },
-                            { label: 'Distinct', val: columnProfile.distinct_count?.toLocaleString(), color: 'text-indigo-400' },
-                            ...(columnProfile.min_value != null ? [{ label: 'Min', val: columnProfile.min_value, color: 'text-slate-300' }] : []),
-                            ...(columnProfile.max_value != null ? [{ label: 'Max', val: columnProfile.max_value, color: 'text-slate-300' }] : []),
-                            ...(columnProfile.avg_value != null ? [{ label: 'Avg', val: columnProfile.avg_value, color: 'text-slate-300' }] : []),
-                          ].map((stat, i) => (
-                            <div key={i} className="text-center p-2 rounded-lg bg-white/5 border border-white/5">
-                              <div className={`text-sm font-bold ${stat.color}`}>{stat.val}</div>
-                              <div className="text-[9px] text-slate-500 uppercase tracking-wider mt-0.5">{stat.label}</div>
-                            </div>
-                          ))}
-                        </div>
-                        {columnProfile.top_values && (
-                          <div>
-                            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1.5">Top Values</span>
-                            <div className="flex flex-wrap gap-1.5">
-                              {columnProfile.top_values.map((v: any, i: number) => (
-                                <span key={i} className="px-2 py-0.5 rounded-full bg-white/5 border border-white/5 text-[9px] font-mono text-slate-300">
-                                  {v.value} <span className="text-slate-500">({v.count})</span>
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-              </div>
-            )}
-
-            {/* Controls Bar */}
-            <div className="flex items-center justify-between border-t border-white/10 pt-5 mt-8">
-              <button 
-                type="button"
-                onClick={step === 1 ? handleCancel : handleBack}
-                className="flex items-center gap-2 px-5 py-2.5 text-xs rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white transition-all font-semibold"
-              >
-                <ArrowLeft size={14} />
-                {step === 1 ? 'Cancel' : 'Back'}
-              </button>
-              
-              {step < 3 ? (
-                <button 
-                  type="button"
-                  onClick={handleNext}
-                  className="flex items-center gap-2 px-5 py-2.5 text-xs rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-semibold shadow-lg shadow-indigo-500/20 transition-all ml-auto"
-                >
-                  Continue
-                  <ArrowRight size={14} />
-                </button>
-              ) : (
-                <button 
-                  type="submit"
-                  disabled={loading || loadingColumns || !stepReady}
-                  title={loadingColumns ? 'Loading column metadata…' : !stepReady ? 'Please wait…' : ''}
-                  className={`flex items-center gap-2 px-5 py-2.5 text-xs rounded-xl font-semibold shadow-lg transition-all ml-auto disabled:opacity-50 disabled:cursor-not-allowed ${
-                    loadingColumns || !stepReady
-                      ? 'bg-slate-600 text-slate-400 shadow-none'
-                      : 'bg-brand-emerald hover:bg-emerald-600 text-brand-light shadow-emerald-500/20'
-                  }`}
-                >
-                  {loadingColumns ? (
-                    <><Loader2 size={14} className="animate-spin" />Loading Columns…</>
-                  ) : loading ? (
-                    'Saving...'
-                  ) : !stepReady ? (
-                    <><Loader2 size={14} className="animate-spin" />Please wait…</>
-                  ) : (
-                    'Save Pipeline'
-                  )}
-                  {!loadingColumns && !loading && stepReady && <Check size={14} />}
-                </button>
               )}
-            </div>
 
-          </form>
-        </div>
-      </ErrorBoundary>
-    )}
+              {/* Navigation footer */}
+              <div className={cardCls + " p-4 mt-4 flex items-center justify-between"}>
+                <button type="button" onClick={step === 1 ? handleCancel : handleBack}
+                  className={btnSecondary}>
+                  <ArrowLeft size={14} />
+                  {step === 1 ? 'Cancel' : 'Back'}
+                </button>
+                {step < 4 ? (
+                  <button type="button" onClick={handleNext} className={btnPrimary}>
+                    Continue <ArrowRight size={14} />
+                  </button>
+                ) : (
+                  <button type="submit" disabled={loading || loadingColumns || !stepReady}
+                    title={loadingColumns ? 'Loading column metadata...' : !stepReady ? 'Please wait...' : ''}
+                    className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${loadingColumns || !stepReady
+                        ? 'bg-slate-200 text-slate-500'
+                        : 'bg-green-600 hover:bg-green-700 text-white'
+                      }`}>
+                    {loadingColumns ? (
+                      <><Loader2 size={14} className="animate-spin" />Loading Columns...</>
+                    ) : loading ? (
+                      <><Loader2 size={14} className="animate-spin" />Saving...</>
+                    ) : !stepReady ? (
+                      <><Loader2 size={14} className="animate-spin" />Please wait...</>
+                    ) : (
+                      <><Check size={14} />Save Pipeline</>
+                    )}
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+        </ErrorBoundary>
+      )}
 
-      {/* ── Run History & Change Audit Logs Modal (#37, #44) ──────────────────────────────────────── */}
+      {/* ── Run History & Audit Logs Modal ── */}
       {historyPipelineId !== null && (() => {
         const histPipeline = pipelines.find(p => p.id === historyPipelineId);
         const histJobs = jobs.filter(j => j.pipeline_id === historyPipelineId).sort(
           (a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime()
         );
-        return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
-            <div className="glass-panel rounded-3xl border border-white/10 w-full max-w-2xl shadow-2xl overflow-hidden max-h-[80vh] flex flex-col">
-              <div className="flex items-center justify-between p-5 border-b border-white/5">
+        return createPortal(
+          <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-2xl max-h-[80vh] flex flex-col">
+              <div className="flex items-center justify-between p-5 border-b border-slate-100 shrink-0">
                 <div>
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <History size={15} className="text-indigo-400" />
-                    {histPipeline?.name ?? 'Pipeline'} — History Details
+                  <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                    <History size={15} className="text-blue-500" />
+                    {histPipeline?.name ?? 'Pipeline'} — History
                   </h3>
-                  <p className="text-[10px] text-slate-400 mt-0.5">Track executions and configuration audit logs</p>
+                  <p className="text-xs text-slate-400 mt-0.5">Execution runs and configuration audit trail</p>
                 </div>
-                <button type="button" onClick={() => setHistoryPipelineId(null)} aria-label="Close history"
-                  className="p-2 rounded-xl hover:bg-white/10 text-slate-400 hover:text-white transition-all">
+                <button type="button" onClick={() => setHistoryPipelineId(null)}
+                  className="p-2 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
                   <X size={16} />
                 </button>
               </div>
 
-              {/* Tabs for switching between execution history and configuration audit logs */}
-              <div className="flex items-center gap-4 px-5 border-b border-white/5 bg-brand-deep/50">
-                <button
-                  type="button"
-                  onClick={() => setHistoryTab('runs')}
-                  className={`py-3 text-xs font-bold border-b-2 transition-all ${
-                    historyTab === 'runs'
-                      ? 'border-indigo-500 text-white'
-                      : 'border-transparent text-slate-400 hover:text-white'
-                  }`}
-                >
-                  Execution Runs ({histJobs.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHistoryTab('audit')}
-                  className={`py-3 text-xs font-bold border-b-2 transition-all ${
-                    historyTab === 'audit'
-                      ? 'border-indigo-500 text-white'
-                      : 'border-transparent text-slate-400 hover:text-white'
-                  }`}
-                >
-                  Configuration Audit Logs ({auditLogs.length})
-                </button>
+              <div className="flex items-center gap-1 px-5 border-b border-slate-100 shrink-0 bg-slate-50">
+                {[
+                  { key: 'runs', label: `Runs (${histJobs.length})` },
+                  { key: 'audit', label: `Audit Logs (${auditLogs.length})` },
+                ].map(tab => (
+                  <button key={tab.key} type="button" onClick={() => setHistoryTab(tab.key as any)}
+                    className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors ${historyTab === tab.key
+                        ? 'border-blue-500 text-blue-600'
+                        : 'border-transparent text-slate-500 hover:text-slate-700'
+                      }`}>
+                    {tab.label}
+                  </button>
+                ))}
               </div>
 
               <div className="overflow-y-auto flex-1 p-5">
                 {historyTab === 'runs' ? (
                   <>
-                    <table className="w-full text-xs text-slate-300">
-                      <thead>
-                        <tr className="border-b border-white/5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          <th className="px-3 py-2 text-left">Run ID</th>
-                          <th className="px-3 py-2 text-left">Status</th>
-                          <th className="px-3 py-2 text-left">Started</th>
-                          <th className="px-3 py-2 text-left">Duration</th>
-                          <th className="px-3 py-2 text-left">AI Analysis</th>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left">
+                      <thead className="bg-slate-50 border-b border-slate-200">
+                        <tr>
+                          {['Run ID', 'Status', 'Started', 'Duration', 'AI Analysis'].map(h => (
+                            <th key={h} className="px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">{h}</th>
+                          ))}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-white/5">
+                      <tbody>
                         {histJobs.map(job => {
                           const dur = job.completed_at && job.started_at
                             ? Math.round((new Date(job.completed_at).getTime() - new Date(job.started_at).getTime()) / 1000)
                             : null;
                           return (
-                            <tr key={job.id} className="hover:bg-white/3 transition-colors">
-                              <td className="px-3 py-3 font-mono text-slate-500">#{job.id}</td>
+                            <tr key={job.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                              <td className="px-3 py-3 font-mono text-xs text-slate-500">#{job.id}</td>
                               <td className="px-3 py-3">
-                                <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide border ${
-                                  job.status === 'passed' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                                  : job.status === 'failed' ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                                  : 'bg-slate-500/10 text-slate-400 border-white/5'
-                                }`}>
-                                  {job.status}
-                                </span>
+                                {(() => {
+                                  const isPassed = job.status === 'passed';
+                                  const isRunning = job.status === 'running' || job.status === 'pending';
+                                  const hasAnomalies = job.status === 'failed' && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly);
+                                  if (isRunning) {
+                                    return (
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse">
+                                        <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0 animate-ping" />
+                                        Running
+                                      </span>
+                                    );
+                                  }
+                                  const labelCls = isPassed
+                                    ? 'bg-green-50 text-green-700 border-green-200 dark:bg-green-950/20 dark:text-green-400 dark:border-green-900/50'
+                                    : job.status === 'failed'
+                                      ? hasAnomalies
+                                        ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
+                                        : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
+                                      : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
+                                  return (
+                                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border capitalize ${labelCls}`}>
+                                      {isPassed ? 'Passed' : hasAnomalies ? 'Mismatch' : job.status}
+                                    </span>
+                                  );
+                                })()}
                               </td>
-                              <td className="px-3 py-3 text-slate-400 font-mono text-[10px]">
+                              <td className="px-3 py-3 text-slate-500 font-mono text-xs">
                                 {new Date(job.started_at).toLocaleString()}
                               </td>
-                              <td className="px-3 py-3 text-slate-500 font-mono text-[10px]">
-                                {dur !== null ? `${dur}s` : '—'}
-                              </td>
+                              <td className="px-3 py-3 text-slate-400 font-mono text-xs">{dur !== null ? `${dur}s` : '—'}</td>
                               <td className="px-3 py-3">
-                                {job.ai_root_cause_analysis ? (
-                                  <button type="button" onClick={() => { handleViewJobDetails(job, histPipeline?.name ?? ''); }}
-                                    className="text-[10px] text-indigo-400 hover:text-indigo-300 font-bold underline transition-all">
-                                    View AI Analysis
-                                  </button>
-                                ) : (
-                                  <span className="text-[10px] text-slate-600 italic">—</span>
-                                )}
+                                <div className="flex items-center gap-2">
+                                  {job.ai_root_cause_analysis ? (
+                                    <button type="button" onClick={() => handleViewJobDetails(job, histPipeline?.name ?? '')}
+                                      className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline">
+                                      AI Analysis
+                                    </button>
+                                  ) : (
+                                    <span className="text-xs text-slate-400 italic">—</span>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );
                         })}
                       </tbody>
                     </table>
+                    </div>
                     {histJobs.length === 0 && (
-                      <div className="py-12 text-center text-slate-500 text-xs italic">No runs recorded yet.</div>
+                      <div className="py-10 text-center text-slate-400 text-sm italic">No runs recorded yet.</div>
                     )}
                   </>
                 ) : (
-                  <div className="space-y-4">
+                  <div className="space-y-3">
                     {loadingAuditLogs ? (
-                      <div className="flex items-center justify-center p-8 text-slate-400 text-xs gap-2">
-                        <Loader2 size={14} className="animate-spin text-indigo-400" />
-                        <span>Loading configuration audit trail...</span>
+                      <div className="flex items-center justify-center py-8 text-slate-500 text-sm gap-2">
+                        <Loader2 size={14} className="animate-spin text-blue-500" />
+                        Loading audit trail...
                       </div>
                     ) : auditLogs.length === 0 ? (
-                      <div className="py-12 text-center text-slate-500 text-xs italic">No configuration change logs found.</div>
+                      <div className="py-10 text-center text-slate-400 text-sm italic">No configuration change logs found.</div>
                     ) : (
-                      <div className="space-y-3">
-                        {auditLogs.map((log: any) => (
-                          <div key={log.id} className="p-4 rounded-xl bg-white/5 border border-white/5 space-y-2.5 hover:bg-white/[0.08] transition-colors">
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-2">
-                                <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide border ${
-                                  log.action === 'create' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                                  : log.action === 'delete' ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                                  : 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
-                                }`}>
-                                  {log.action}
-                                </span>
-                                <span className="text-[10px] text-slate-400 font-medium">by {log.changed_by}</span>
-                              </div>
-                              <span className="text-[9px] text-slate-500 font-mono">{new Date(log.created_at).toLocaleString()}</span>
+                      auditLogs.map((log: any) => (
+                        <div key={log.id} className="p-4 rounded-lg bg-slate-50 border border-slate-100 hover:bg-white dark:hover:bg-slate-800 hover:border-slate-200 dark:hover:border-slate-700 transition-colors space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${log.action === 'create' ? 'bg-green-50 text-green-700 border-green-200'
+                                  : log.action === 'delete' ? 'bg-red-50 text-red-700 border-red-200'
+                                    : 'bg-blue-50 text-blue-700 border-blue-200'
+                                }`}>{log.action}</span>
+                              <span className="text-xs text-slate-500">by {log.changed_by}</span>
                             </div>
-                            
-                            {/* Render changes list depending on action */}
-                            <div className="text-xs text-slate-300">
-                              {log.action === 'create' && (
-                                <p>Created pipeline: <span className="font-semibold text-white">{log.changes?.name || histPipeline?.name}</span></p>
-                              )}
-                              {log.action === 'delete' && (
-                                <p>Deleted pipeline: <span className="font-semibold text-white">{log.changes?.name || histPipeline?.name}</span></p>
-                              )}
-                              {log.action === 'update' && log.changes && (
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mt-1">
-                                  {Object.entries(log.changes).map(([key, diff]: any) => (
-                                    <div key={key} className="bg-brand-dark/40 p-2.5 rounded-lg border border-white/5 space-y-1">
-                                      <span className="block text-[9px] uppercase tracking-wider text-slate-500 font-bold">{key.replace('_', ' ')}</span>
-                                      <div className="flex items-center gap-2 font-mono text-[10px] truncate">
-                                        <span className="text-brand-rose line-through truncate max-w-[120px]">{diff?.old !== null && diff?.old !== undefined ? JSON.stringify(diff.old) : 'None'}</span>
-                                        <span className="text-slate-500">→</span>
-                                        <span className="text-brand-emerald truncate max-w-[120px]">{diff?.new !== null && diff?.new !== undefined ? JSON.stringify(diff.new) : 'None'}</span>
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
+                            <span className="text-xs text-slate-400 font-mono">{new Date(log.created_at).toLocaleString()}</span>
                           </div>
-                        ))}
-                      </div>
+                          <div className="text-sm text-slate-700">
+                            {log.action === 'create' && (
+                              <p>Created pipeline: <span className="font-semibold">{log.changes?.name || histPipeline?.name}</span></p>
+                            )}
+                            {log.action === 'delete' && (
+                              <p>Deleted pipeline: <span className="font-semibold">{log.changes?.name || histPipeline?.name}</span></p>
+                            )}
+                            {log.action === 'update' && log.changes && (
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mt-1">
+                                {Object.entries(log.changes).map(([key, diff]: any) => (
+                                  <div key={key} className="bg-white dark:bg-slate-800 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 space-y-1">
+                                    <span className="block text-xs text-slate-400 font-semibold uppercase tracking-wide">{key.replace('_', ' ')}</span>
+                                    <div className="flex items-center gap-2 font-mono text-xs truncate">
+                                      <span className="text-red-500 line-through truncate max-w-[120px]">{diff?.old !== null && diff?.old !== undefined ? JSON.stringify(diff.old) : 'None'}</span>
+                                      <span className="text-slate-400">→</span>
+                                      <span className="text-green-600 truncate max-w-[120px]">{diff?.new !== null && diff?.new !== undefined ? JSON.stringify(diff.new) : 'None'}</span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))
                     )}
                   </div>
                 )}
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         );
       })()}
 
-      {/* AIDiagnosticsDrawer Integration inside this component for modularity and seamless analytics */}
+      <ConfirmModal
+        isOpen={confirmDialog.isOpen}
+        title={confirmDialog.title}
+        message={confirmDialog.message}
+        confirmText={confirmDialog.confirmText}
+        cancelText={confirmDialog.cancelText}
+        variant={confirmDialog.variant}
+        onConfirm={confirmDialog.onConfirm}
+        onCancel={() => setConfirmDialog(prev => ({ ...prev, isOpen: false }))}
+      />
+
       <AIDiagnosticsDrawer
         job={selectedJob}
         pipelineName={selectedPipelineName}

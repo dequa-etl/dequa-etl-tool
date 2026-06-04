@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import connections, ai, pipelines, auth, tenants, users, notifications, system, api_keys, reports
+from app.api.v1.endpoints import connections, ai, pipelines, auth, tenants, users, notifications, system, api_keys, reports, scheduler, custom_agents
 
 api_router = APIRouter()
 
@@ -9,7 +9,10 @@ api_router.include_router(users.router, prefix="/users", tags=["Users"])
 api_router.include_router(connections.router, prefix="/connections", tags=["Data Connections"])
 api_router.include_router(ai.router, prefix="/ai", tags=["AI Agents"])
 api_router.include_router(pipelines.router, prefix="/pipelines", tags=["Pipelines"])
+api_router.include_router(scheduler.router, prefix="/scheduler", tags=["Scheduler"])
 api_router.include_router(notifications.router, prefix="/notifications", tags=["Alerts & Webhooks"])
 api_router.include_router(system.router, prefix="/system", tags=["System Health"])
 api_router.include_router(api_keys.router, prefix="/api-keys", tags=["API Keys"])
 api_router.include_router(reports.router, prefix="/reports", tags=["Scheduled Reports"])
+api_router.include_router(custom_agents.router, prefix="/custom-agents", tags=["Custom AI Agents"])
+

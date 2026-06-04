@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Database, Plus, Trash2, ShieldAlert, Key, Loader2, Search, X, Check, Activity, Edit3, ArrowLeft, ArrowRight, Copy, Clock, Terminal, Play, LayoutGrid, List } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Database, Plus, Trash2, ShieldAlert, Key, Loader2, Search, X, Check, Activity, Edit3, Copy, Clock, Terminal, Play, LayoutGrid, List, ChevronLeft, ChevronRight, ChevronDown, Upload, FileText, Maximize2, Minimize2, Eye, ArrowUpDown } from 'lucide-react';
 import { apiService } from '../services/api';
+import { ConfirmModal } from './ConfirmModal';
 
 interface Connection {
   id: number;
@@ -14,6 +16,19 @@ interface Connection {
     password?: string;
     service_name?: string;
     driver?: string;
+    http_path?: string;
+    folder_path?: string;
+    base_url?: string;
+    data_key?: string;
+    token?: string;
+    ssh_enabled?: boolean;
+    ssh_host?: string;
+    ssh_port?: number;
+    ssh_username?: string;
+    ssh_password?: string;
+    ssh_pkey?: string;
+    last_test?: { status: 'success' | 'error'; at: string };
+    [key: string]: any;
   };
   tenant_id: number;
 }
@@ -26,169 +41,114 @@ const renderDbBrandIcon = (dbType: string) => {
   const type = dbType.toLowerCase();
   if (type === 'postgresql' || type === 'postgres') {
     return (
-      <svg className="w-4 h-4 text-blue-400 drop-shadow-[0_0_4px_rgba(59,130,246,0.5)] animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 22c5.523 0 10-2.239 10-5V7c0-2.761-4.477-5-10-5S2 4.239 2 7v10c0 2.761 4.477 5 10 5z" fill="url(#pgGrad)" stroke="none" />
-        <path d="M22 7c0 2.76-4.48 5-10 5S2 9.76 2 7" />
-        <path d="M22 12c0 2.76-4.48 5-10 5S2 14.76 2 12" />
-        <defs>
-          <linearGradient id="pgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#2563eb" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.8" />
-          </linearGradient>
-        </defs>
+      <svg className="w-4 h-4 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 22c5.523 0 10-2.239 10-5V7c0-2.761-4.477-5-10-5S2 4.239 2 7v10c0 2.761 4.477 5 10 5z" fill="#dbeafe" stroke="none" />
+        <path d="M22 7c0 2.76-4.48 5-10 5S2 9.76 2 7" stroke="#2563eb" />
+        <path d="M22 12c0 2.76-4.48 5-10 5S2 14.76 2 12" stroke="#2563eb" />
       </svg>
     );
   }
   if (type === 'mysql') {
     return (
-      <svg className="w-4 h-4 text-sky-400 drop-shadow-[0_0_4px_rgba(56,189,248,0.5)] animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 22c5.523 0 10-2.239 10-5V7c0-2.761-4.477-5-10-5S2 4.239 2 7v10c0 2.761 4.477 5 10 5z" fill="url(#mysqlGrad)" stroke="none" />
-        <path d="M22 7c0 2.76-4.48 5-10 5S2 9.76 2 7" />
-        <path d="M22 12c0 2.76-4.48 5-10 5S2 14.76 2 12" />
-        <defs>
-          <linearGradient id="mysqlGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#0284c7" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#f97316" stopOpacity="0.8" />
-          </linearGradient>
-        </defs>
+      <svg className="w-4 h-4 text-sky-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 22c5.523 0 10-2.239 10-5V7c0-2.761-4.477-5-10-5S2 4.239 2 7v10c0 2.761 4.477 5 10 5z" fill="#e0f2fe" stroke="none" />
+        <path d="M22 7c0 2.76-4.48 5-10 5S2 9.76 2 7" stroke="#0284c7" />
+        <path d="M22 12c0 2.76-4.48 5-10 5S2 14.76 2 12" stroke="#0284c7" />
       </svg>
     );
   }
   if (type === 'sqlite') {
     return (
-      <svg className="w-4 h-4 text-emerald-400 drop-shadow-[0_0_4px_rgba(16,185,129,0.5)] animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 22c5.523 0 10-2.239 10-5V7c0-2.761-4.477-5-10-5S2 4.239 2 7v10c0 2.761 4.477 5 10 5z" fill="url(#sqliteGrad)" stroke="none" />
-        <path d="M22 7c0 2.76-4.48 5-10 5S2 9.76 2 7" />
-        <path d="M22 12c0 2.76-4.48 5-10 5S2 14.76 2 12" />
-        <defs>
-          <linearGradient id="sqliteGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#059669" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#10b981" stopOpacity="0.8" />
-          </linearGradient>
-        </defs>
+      <svg className="w-4 h-4 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 22c5.523 0 10-2.239 10-5V7c0-2.761-4.477-5-10-5S2 4.239 2 7v10c0 2.761 4.477 5 10 5z" fill="#d1fae5" stroke="none" />
+        <path d="M22 7c0 2.76-4.48 5-10 5S2 9.76 2 7" stroke="#059669" />
+        <path d="M22 12c0 2.76-4.48 5-10 5S2 14.76 2 12" stroke="#059669" />
       </svg>
     );
   }
   if (type === 'snowflake') {
     return (
-      <svg className="w-4 h-4 text-cyan-400 drop-shadow-[0_0_4px_rgba(6,182,212,0.5)] animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2v20M17 5L7 19M19 8L5 16M22 12H2M19 16L5 8M17 19L7 5" />
-        <circle cx="12" cy="12" r="3" fill="url(#snowflakeGrad)" stroke="none" />
-        <defs>
-          <linearGradient id="snowflakeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#0891b2" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#06b6d4" stopOpacity="0.8" />
-          </linearGradient>
-        </defs>
+      <svg className="w-4 h-4 text-cyan-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 2v20M17 5L7 19M19 8L5 16M22 12H2M19 16L5 8M17 19L7 5" stroke="#0891b2" />
+        <circle cx="12" cy="12" r="3" fill="#cffafe" stroke="none" />
       </svg>
     );
   }
   if (type === 'oracle') {
     return (
-      <svg className="w-4 h-4 text-rose-400 drop-shadow-[0_0_4px_rgba(244,63,94,0.5)] animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 22c5.523 0 10-2.239 10-5V7c0-2.761-4.477-5-10-5S2 4.239 2 7v10c0 2.761 4.477 5 10 5z" fill="url(#oracleGrad)" stroke="none" />
-        <path d="M22 7c0 2.76-4.48 5-10 5S2 9.76 2 7" />
-        <path d="M22 12c0 2.76-4.48 5-10 5S2 14.76 2 12" />
-        <defs>
-          <linearGradient id="oracleGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#e11d48" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#f43f5e" stopOpacity="0.8" />
-          </linearGradient>
-        </defs>
+      <svg className="w-4 h-4 text-rose-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 22c5.523 0 10-2.239 10-5V7c0-2.761-4.477-5-10-5S2 4.239 2 7v10c0 2.761 4.477 5 10 5z" fill="#ffe4e6" stroke="none" />
+        <path d="M22 7c0 2.76-4.48 5-10 5S2 9.76 2 7" stroke="#e11d48" />
+        <path d="M22 12c0 2.76-4.48 5-10 5S2 14.76 2 12" stroke="#e11d48" />
       </svg>
     );
   }
   if (type === 'bigquery') {
     return (
-      <svg className="w-4 h-4 text-purple-400 drop-shadow-[0_0_4px_rgba(168,85,247,0.5)] animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 22c5.523 0 10-2.239 10-5V7c0-2.761-4.477-5-10-5S2 4.239 2 7v10c0 2.761 4.477 5 10 5z" fill="url(#bqGrad)" stroke="none" />
-        <path d="M22 7c0 2.76-4.48 5-10 5S2 9.76 2 7" />
-        <path d="M22 12c0 2.76-4.48 5-10 5S2 14.76 2 12" />
-        <defs>
-          <linearGradient id="bqGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#9333ea" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#a855f7" stopOpacity="0.8" />
-          </linearGradient>
-        </defs>
+      <svg className="w-4 h-4 text-purple-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 22c5.523 0 10-2.239 10-5V7c0-2.761-4.477-5-10-5S2 4.239 2 7v10c0 2.761 4.477 5 10 5z" fill="#f3e8ff" stroke="none" />
+        <path d="M22 7c0 2.76-4.48 5-10 5S2 9.76 2 7" stroke="#9333ea" />
+        <path d="M22 12c0 2.76-4.48 5-10 5S2 14.76 2 12" stroke="#9333ea" />
       </svg>
     );
   }
   if (type === 'databricks') {
     return (
-      <svg className="w-4 h-4 text-amber-400 drop-shadow-[0_0_4px_rgba(245,158,11,0.5)] animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" fill="url(#dbGrad)" stroke="none" />
-        <path d="M12 2L2 7l10 5 10-5-10-5z" />
-        <path d="M2 17l10 5 10-5" />
-        <path d="M2 12l10 5 10-5" />
-        <defs>
-          <linearGradient id="dbGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#d97706" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.8" />
-          </linearGradient>
-        </defs>
+      <svg className="w-4 h-4 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 2L2 7l10 5 10-5-10-5z" fill="#fef3c7" stroke="#d97706" />
+        <path d="M2 17l10 5 10-5" stroke="#d97706" />
+        <path d="M2 12l10 5 10-5" stroke="#d97706" />
       </svg>
     );
   }
   if (type === 'mssql') {
     return (
-      <svg className="w-4 h-4 text-indigo-400 drop-shadow-[0_0_4px_rgba(99,102,241,0.5)] animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 22c5.523 0 10-2.239 10-5V7c0-2.761-4.477-5-10-5S2 4.239 2 7v10c0 2.761 4.477 5 10 5z" fill="url(#msGrad)" stroke="none" />
-        <path d="M22 7c0 2.76-4.48 5-10 5S2 9.76 2 7" />
-        <path d="M22 12c0 2.76-4.48 5-10 5S2 14.76 2 12" />
-        <defs>
-          <linearGradient id="msGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#6366f1" stopOpacity="0.8" />
-          </linearGradient>
-        </defs>
+      <svg className="w-4 h-4 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 22c5.523 0 10-2.239 10-5V7c0-2.761-4.477-5-10-5S2 4.239 2 7v10c0 2.761 4.477 5 10 5z" fill="#e0e7ff" stroke="none" />
+        <path d="M22 7c0 2.76-4.48 5-10 5S2 9.76 2 7" stroke="#4f46e5" />
+        <path d="M22 12c0 2.76-4.48 5-10 5S2 14.76 2 12" stroke="#4f46e5" />
       </svg>
     );
   }
   if (type === 'azure_synapse') {
     return (
-      <svg className="w-4 h-4 text-indigo-400 drop-shadow-[0_0_4px_rgba(129,140,248,0.5)] animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 22c5.523 0 10-2.239 10-5V7c0-2.761-4.477-5-10-5S2 4.239 2 7v10c0 2.761 4.477 5 10 5z" fill="url(#synapseGrad)" stroke="none" />
-        <path d="M12 6v12M6 12h12M12 12a3 3 0 100-6 3 3 0 000 6z" />
-        <defs>
-          <linearGradient id="synapseGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#a855f7" stopOpacity="0.8" />
-          </linearGradient>
-        </defs>
+      <svg className="w-4 h-4 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 22c5.523 0 10-2.239 10-5V7c0-2.761-4.477-5-10-5S2 4.239 2 7v10c0 2.761 4.477 5 10 5z" fill="#ede9fe" stroke="none" />
+        <path d="M12 6v12M6 12h12M12 12a3 3 0 100-6 3 3 0 000 6z" stroke="#6366f1" />
       </svg>
     );
   }
   if (type === 'dbt') {
     return (
-      <svg className="w-4 h-4 text-orange-500 drop-shadow-[0_0_4px_rgba(249,115,22,0.5)] animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2L2 7v10l10 5 10-5V7L12 2z" fill="url(#dbtGrad)" stroke="none" />
-        <path d="M12 2L2 7v10l10 5 10-5V7L12 2z" />
-        <circle cx="12" cy="12" r="4" fill="#ffffff" stroke="none" />
-        <defs>
-          <linearGradient id="dbtGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#f97316" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#ea580c" stopOpacity="0.8" />
-          </linearGradient>
-        </defs>
+      <svg className="w-4 h-4 text-orange-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 2L2 7v10l10 5 10-5V7L12 2z" fill="#ffedd5" stroke="#ea580c" />
+        <circle cx="12" cy="12" r="4" fill="#fff7ed" stroke="none" />
       </svg>
     );
   }
   if (type === 'sftp') {
     return (
-      <svg className="w-4 h-4 text-teal-400 drop-shadow-[0_0_4px_rgba(20,184,166,0.5)] animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="url(#sftpGrad)" stroke="none" />
-        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-        <path d="M9 11l2 2 4-4" />
-        <defs>
-          <linearGradient id="sftpGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#0d9488" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#20b8a6" stopOpacity="0.8" />
-          </linearGradient>
-        </defs>
+      <svg className="w-4 h-4 text-teal-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="#ccfbf1" stroke="#0d9488" />
+        <path d="M9 11l2 2 4-4" stroke="#0d9488" />
       </svg>
     );
   }
-  return <Database size={16} className="glow-indigo-text animate-pulse" />;
+  if (type === 'file') {
+    return (
+      <svg className="w-4 h-4 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" fill="#fef3c7" stroke="#d97706" />
+      </svg>
+    );
+  }
+  if (type === 'api') {
+    return (
+      <svg className="w-4 h-4 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M16 18l6-6-6-6M8 6L2 12l6 6" stroke="#4f46e5" />
+      </svg>
+    );
+  }
+  return <Database size={16} className="text-slate-500" />;
 };
 
 export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser }) => {
@@ -196,18 +156,46 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   const [loading, setLoading] = useState(false);
   const [testingId, setTestingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
-  
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmText?: string;
+    cancelText?: string;
+    onConfirm: () => void;
+  }>({
+    isOpen: false,
+    title: '',
+    message: '',
+    onConfirm: () => {}
+  });
+
   // Dynamic UI feedbacks
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [testResults, setTestResults] = useState<Record<number, { status: 'success' | 'error'; message: string }>>({});
-  
+
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [viewMode, setViewMode] = useState<'card' | 'table'>('table');
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [sortField, setSortField] = useState<string>('name');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
   const [modalOpen, setModalOpen] = useState(false);
   const [isEditingId, setIsEditingId] = useState<number | null>(null);
-  
+
   // Connection Form State
   const [formName, setFormName] = useState('');
   const [formType, setFormType] = useState('postgresql');
@@ -218,9 +206,15 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   const [formPassword, setFormPassword] = useState('');
   const [formServiceName, setFormServiceName] = useState('');
   const [formDriver, setFormDriver] = useState('ODBC Driver 17 for SQL Server');
+  const [formHttpPath, setFormHttpPath] = useState('');
 
   const [showPasswordMap, setShowPasswordMap] = useState<Record<number, boolean>>({});
   const [lastTestedMap, setLastTestedMap] = useState<Record<number, { at: string; status: 'success' | 'error' }>>({});
+
+  // File upload state (for file-type connections in the modal)
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [isDragOverFileZone, setIsDragOverFileZone] = useState(false);
+  const [uploadingFiles, setUploadingFiles] = useState(false);
 
   // SSH Tunnel State Variables
   const [sshEnabled, setSshEnabled] = useState(false);
@@ -239,31 +233,56 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   const [queryLoading, setQueryLoading] = useState(false);
   const [queryError, setQueryError] = useState('');
   const [querySuccess, setQuerySuccess] = useState('');
-  const [queryResult, setQueryResult] = useState<{ columns: string[]; rows: any[]; execution_time_ms: number } | null>(null);
+  const [queryResult, setQueryResult] = useState<{ columns: string[]; rows: any[]; execution_time_ms: number; rows_affected: number | null } | null>(null);
   const [connectionTables, setConnectionTables] = useState<string[]>([]);
+  const [connectionFiles, setConnectionFiles] = useState<string[]>([]);
   const [tablesLoading, setTablesLoading] = useState(false);
+
+  // Expanded panel and cell details for Query Runner
+  const [isPanelExpanded, setIsPanelExpanded] = useState(false);
+  const [isResultExpanded, setIsResultExpanded] = useState(false);
+  const [selectedCell, setSelectedCell] = useState<{ columnName: string; value: any } | null>(null);
+  const [cellCopied, setCellCopied] = useState(false);
 
   const handleOpenQueryRunner = async (conn: Connection) => {
     setQueryConnection(conn);
-    setSqlQuery(conn.db_type === 'sqlite' 
-      ? 'SELECT * FROM sqlite_master LIMIT 5;' 
+    setSqlQuery(conn.db_type === 'sqlite'
+      ? 'SELECT * FROM sqlite_master LIMIT 5;'
+      : conn.db_type === 'file'
+      ? ''
       : 'SELECT * FROM BRONZE_SALES LIMIT 5;'
     );
     setQueryError('');
     setQuerySuccess('');
     setQueryResult(null);
+    setConnectionTables([]);
+    setConnectionFiles([]);
     setQueryRunnerOpen(true);
-    
-    // Fetch tables for query insertion helpers
+
     setTablesLoading(true);
     try {
-      const tables = await apiService.getConnectionTables(conn.id);
-      setConnectionTables(tables);
+      if (conn.db_type === 'file') {
+        const files = await apiService.getConnectionFiles(conn.id);
+        setConnectionFiles(files);
+      } else {
+        const tables = await apiService.getConnectionTables(conn.id);
+        setConnectionTables(tables);
+      }
     } catch (e: any) {
-      console.warn("Failed to load tables for helper pills: ", e);
-      setConnectionTables([]);
+      console.warn("Failed to load resource list: ", e);
     } finally {
       setTablesLoading(false);
+    }
+  };
+
+  const handleDeleteConnectionFile = async (filename: string) => {
+    if (!queryConnection) return;
+    try {
+      await apiService.deleteConnectionFile(queryConnection.id, filename);
+      setConnectionFiles(prev => prev.filter(f => f !== filename));
+      setSuccess(`File '${filename}' deleted successfully.`);
+    } catch (err: any) {
+      setQueryError(err.message || 'Failed to delete file.');
     }
   };
 
@@ -274,16 +293,19 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
       setQueryError("Query cannot be empty.");
       return;
     }
-    
+
     setQueryLoading(true);
     setQueryError('');
     setQuerySuccess('');
     setQueryResult(null);
-    
+
     try {
       const res = await apiService.runConnectionQuery(queryConnection.id, sqlQuery);
       setQueryResult(res);
-      setQuerySuccess(`Query executed successfully in ${res.execution_time_ms}ms.`);
+      const msg = res.rows_affected !== null && res.rows_affected !== undefined
+        ? `Query executed in ${res.execution_time_ms}ms — ${res.rows_affected} row(s) affected.`
+        : `Query executed successfully in ${res.execution_time_ms}ms — ${res.rows.length} row(s) returned.`;
+      setQuerySuccess(msg);
     } catch (err: any) {
       setQueryError(err.message || "Failed to execute query.");
     } finally {
@@ -292,13 +314,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   };
 
   const handlePillClick = (tableName: string) => {
-    if (sqlQuery.includes("BRONZE_SALES")) {
-      setSqlQuery(sqlQuery.replace("BRONZE_SALES", tableName));
-    } else if (sqlQuery.includes("sqlite_master")) {
-      setSqlQuery(sqlQuery.replace("sqlite_master", tableName));
-    } else {
-      setSqlQuery(prev => prev + `\n-- Table referenced: ${tableName}`);
-    }
+    setSqlQuery(`SELECT * FROM ${tableName} LIMIT 50;`);
   };
 
   useEffect(() => {
@@ -309,17 +325,53 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setCurrentPage(1);
   }, [searchTerm]);
 
+  useEffect(() => {
+    if (success) {
+      const timer = setTimeout(() => setSuccess(''), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [success]);
+
+  useEffect(() => {
+    if (error) {
+      const timer = setTimeout(() => setError(''), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [error]);
+
   const loadConnections = async () => {
     setLoading(true);
     setError('');
     try {
       const data = await apiService.getConnections(currentUser?.tenant_id ?? 1);
       setConnections(data);
+
+      // Parse and populate the initial lastTestedMap state from connection_details
+      const initialMap: Record<number, { at: string; status: 'success' | 'error' }> = {};
+      data.forEach((conn: any) => {
+        if (conn.connection_details?.last_test) {
+          initialMap[conn.id] = conn.connection_details.last_test;
+        }
+      });
+      setLastTestedMap(initialMap);
     } catch (err: any) {
       setError(err.message || 'Failed to retrieve database connections.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleModalFileSelect = (fileList: FileList | null) => {
+    if (!fileList) return;
+    const valid = Array.from(fileList).filter(f => /\.(csv|json|xlsx|xls)$/i.test(f.name));
+    if (valid.length === 0) {
+      setError('Only .csv, .json, .xlsx, and .xls files are supported.');
+      return;
+    }
+    setPendingFiles(prev => {
+      const existing = new Set(prev.map(f => f.name));
+      return [...prev, ...valid.filter(f => !existing.has(f.name))];
+    });
   };
 
   const handleImportConfigJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -351,7 +403,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
           if (!item.connection_details || typeof item.connection_details !== 'object') {
             throw new Error(`Item at index ${index} ('${item.name}') is missing valid 'connection_details'.`);
           }
-          
+
           return {
             name: item.name,
             db_type: item.db_type,
@@ -384,7 +436,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   const handleTestConnection = async (connectionId: number) => {
     setTestingId(connectionId);
     setError('');
-    
+
     // Clear previous test result for this ID
     setTestResults(prev => {
       const updated = { ...prev };
@@ -407,22 +459,73 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     }
   };
 
-  const handleDeleteConnection = async (connectionId: number) => {
-    if (!window.confirm("Are you sure you want to permanently remove this database connection?")) return;
-    
-    setDeletingId(connectionId);
-    setError('');
-    setSuccess('');
-    try {
-      await apiService.deleteConnection(connectionId);
-      setSuccess("Connection successfully deleted!");
-      setTimeout(() => setSuccess(''), 3000);
-      loadConnections();
-    } catch (err: any) {
-      setError(err.message || "Failed to delete database connection.");
-    } finally {
-      setDeletingId(null);
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = (pagedConns: Connection[]) => {
+    const pagedIds = pagedConns.map(c => c.id);
+    const allSelectedOnPage = pagedIds.every(id => selectedIds.includes(id));
+    if (allSelectedOnPage) {
+      setSelectedIds(prev => prev.filter(id => !pagedIds.includes(id)));
+    } else {
+      setSelectedIds(prev => Array.from(new Set([...prev, ...pagedIds])));
     }
+  };
+
+  const handleDeleteConnection = (connectionId: number) => {
+    const connName = connections.find(c => c.id === connectionId)?.name || '';
+    setConfirmDialog({
+      isOpen: true,
+      title: "Delete Connection",
+      message: `"${connName}" database connection will be permanently deleted. This cannot be undone.`,
+      confirmText: "Yes, Delete",
+      onConfirm: async () => {
+        setConfirmDialog(p => ({ ...p, isOpen: false }));
+        setDeletingId(connectionId);
+        setError('');
+        setSuccess('');
+        try {
+          await apiService.deleteConnection(connectionId);
+          setSuccess("Connection successfully deleted!");
+          setTimeout(() => setSuccess(''), 3000);
+          setSelectedIds(prev => prev.filter(id => id !== connectionId));
+          loadConnections();
+        } catch (err: any) {
+          setError(err.message || "Failed to delete database connection.");
+        } finally {
+          setDeletingId(null);
+        }
+      }
+    });
+  };
+
+  const handleBulkDeleteConnections = () => {
+    setConfirmDialog({
+      isOpen: true,
+      title: "Bulk Delete Connections",
+      message: `Are you sure you want to permanently delete the ${selectedIds.length} selected database connections? This cannot be undone.`,
+      confirmText: "Yes, Delete All",
+      onConfirm: async () => {
+        setConfirmDialog(p => ({ ...p, isOpen: false }));
+        setBulkDeleting(true);
+        setError('');
+        setSuccess('');
+        try {
+          await Promise.all(selectedIds.map(id => apiService.deleteConnection(id)));
+          setSuccess(`Successfully deleted ${selectedIds.length} connections!`);
+          setTimeout(() => setSuccess(''), 3000);
+          setSelectedIds([]);
+          loadConnections();
+        } catch (err: any) {
+          setError(err.message || "Failed to delete selected connections.");
+        } finally {
+          setBulkDeleting(false);
+        }
+      }
+    });
   };
 
   const handleOpenCreateModal = () => {
@@ -436,6 +539,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setFormPassword('');
     setFormServiceName('');
     setFormDriver('ODBC Driver 17 for SQL Server');
+    setFormHttpPath('');
     setSshEnabled(false);
     setSshHost('');
     setSshPort('22');
@@ -444,6 +548,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setSshPassword('');
     setSshPkey('');
     setSshAccordionOpen(false);
+    setPendingFiles([]);
+    setIsDragOverFileZone(false);
     setError('');
     setSuccess('');
     setModalOpen(true);
@@ -455,11 +561,16 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setFormType(conn.db_type);
     setFormHost(conn.connection_details?.host || '');
     setFormPort(conn.connection_details?.port?.toString() || '');
-    setFormDatabase(conn.connection_details?.database || '');
+    setFormDatabase(
+      conn.db_type === 'file'
+        ? (conn.connection_details?.folder_path || conn.connection_details?.database || 'test_files')
+        : (conn.connection_details?.database || '')
+    );
     setFormUsername(conn.connection_details?.username || '');
     setFormPassword(conn.connection_details?.password || '');
     setFormServiceName(conn.connection_details?.service_name || '');
     setFormDriver(conn.connection_details?.driver || 'ODBC Driver 17 for SQL Server');
+    setFormHttpPath(conn.connection_details?.http_path || '');
     setSshEnabled(conn.connection_details?.ssh_enabled || false);
     setSshHost(conn.connection_details?.ssh_host || '');
     setSshPort(conn.connection_details?.ssh_port?.toString() || '22');
@@ -468,6 +579,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setSshPassword(conn.connection_details?.ssh_password || '');
     setSshPkey(conn.connection_details?.ssh_pkey || '');
     setSshAccordionOpen(conn.connection_details?.ssh_enabled || false);
+    setPendingFiles([]);
+    setIsDragOverFileZone(false);
     setError('');
     setSuccess('');
     setModalOpen(true);
@@ -484,6 +597,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setFormPassword(conn.connection_details?.password || '');
     setFormServiceName(conn.connection_details?.service_name || '');
     setFormDriver(conn.connection_details?.driver || 'ODBC Driver 17 for SQL Server');
+    setFormHttpPath(conn.connection_details?.http_path || '');
     setSshEnabled(conn.connection_details?.ssh_enabled || false);
     setSshHost(conn.connection_details?.ssh_host || '');
     setSshPort(conn.connection_details?.ssh_port?.toString() || '22');
@@ -492,14 +606,16 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setSshPassword(conn.connection_details?.ssh_password || '');
     setSshPkey(conn.connection_details?.ssh_pkey || '');
     setSshAccordionOpen(conn.connection_details?.ssh_enabled || false);
+    setPendingFiles([]);
+    setIsDragOverFileZone(false);
     setError('');
     setSuccess('');
     setModalOpen(true);
   };
 
-  const validateConnectionForm = (): string | null => {
+   const validateConnectionForm = (): string | null => {
     if (!formName.trim()) return 'Connection name is required.';
-    if (formType !== 'sqlite' && formType !== 'dbt' && formType !== 'snowflake' && formType !== 'bigquery') {
+    if (formType !== 'sqlite' && formType !== 'dbt' && formType !== 'snowflake' && formType !== 'bigquery' && formType !== 'file') {
       if (!formHost.trim()) return 'Hostname is required.';
       if (/\s/.test(formHost)) return 'Hostname must not contain spaces.';
       if (formPort) {
@@ -507,13 +623,14 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
         if (isNaN(portNum) || portNum < 1 || portNum > 65535) return 'Port must be a number between 1 and 65535.';
       }
     }
-    if (!formDatabase.trim() && formType !== 'sftp') return 'Database name is required.';
+    if (!formDatabase.trim() && formType !== 'sftp' && formType !== 'api') return formType === 'file' ? 'Local folder path is required.' : 'Database name is required.';
+    if (formType === 'databricks' && !formHttpPath.trim()) return 'HTTP Path is required for Databricks connection.';
     return null;
   };
 
   const handleTypeChange = (newType: string) => {
     setFormType(newType);
-    
+
     // Auto-populate default ports
     if (newType === 'postgresql') {
       setFormPort('5432');
@@ -530,9 +647,18 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     } else if (newType === 'sftp') {
       setFormPort('22');
       if (formHost === '') setFormHost('localhost');
-    } else if (newType === 'sqlite' || newType === 'dbt' || newType === 'bigquery') {
+    } else if (newType === 'sqlite' || newType === 'dbt' || newType === 'bigquery' || newType === 'file') {
       setFormPort('');
       setFormHost('');
+      if (newType === 'file') setFormDatabase('test_files');
+    } else if (newType === 'api') {
+      setFormPort('');
+      if (formHost === '' || formHost === 'localhost') setFormHost('https://jsonplaceholder.typicode.com');
+      if (formDatabase === '') setFormDatabase('users');
+    } else if (newType === 'databricks') {
+      setFormPort('443');
+      if (formHost === '' || formHost === 'localhost') setFormHost('');
+      if (formUsername === '') setFormUsername('token');
     } else {
       setFormPort('');
     }
@@ -540,6 +666,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
 
   const handleCreateConnectionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
     const validationError = validateConnectionForm();
     if (validationError) {
       setError(validationError);
@@ -552,9 +679,18 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
 
     // Construct connection details dynamically
     const connection_details: Record<string, any> = {};
-    if (formType === 'sqlite' || formType === 'dbt') {
+    if (formType === 'sqlite' || formType === 'dbt' || formType === 'file') {
       connection_details.host = 'localhost';
-      connection_details.database = formDatabase || (formType === 'sqlite' ? 'etl_saas.db' : 'dbt_project.db');
+      connection_details.database = formDatabase || (formType === 'sqlite' ? 'etl_saas.db' : formType === 'dbt' ? 'dbt_project.db' : '');
+      if (formType === 'file') {
+        connection_details.folder_path = formDatabase;
+      }
+    } else if (formType === 'api') {
+      connection_details.host = formHost;
+      connection_details.base_url = formHost;
+      connection_details.database = formDatabase || 'root';
+      connection_details.data_key = formDatabase;
+      if (formPassword) connection_details.token = formPassword;
     } else {
       if (formHost) connection_details.host = formHost;
       if (formPort) connection_details.port = parseInt(formPort);
@@ -563,7 +699,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
       if (formPassword) connection_details.password = formPassword;
       if (formType === 'oracle' && formServiceName) connection_details.service_name = formServiceName;
       if ((formType === 'mssql' || formType === 'azure_synapse') && formDriver) connection_details.driver = formDriver;
-      
+      if (formType === 'databricks' && formHttpPath) connection_details.http_path = formHttpPath;
+
       // Handle SSH Tunnel configurations
       if (sshEnabled) {
         connection_details.ssh_enabled = true;
@@ -579,24 +716,47 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     }
 
     try {
+      let targetConnId: number | null = isEditingId;
+
       if (isEditingId !== null) {
         await apiService.updateConnection(isEditingId, {
           name: formName,
           db_type: formType,
           connection_details
         });
-        setSuccess(`Database connection '${formName}' updated successfully!`);
       } else {
-        await apiService.createConnection({
+        const created: any = await apiService.createConnection({
           name: formName,
           db_type: formType,
           connection_details,
           tenant_id: currentUser.tenant_id || 1
         });
-        setSuccess(`Database connection '${formName}' created successfully!`);
+        targetConnId = created?.id ?? null;
       }
+
+      // Upload any staged files to the connection
+      if (formType === 'file' && pendingFiles.length > 0 && targetConnId !== null) {
+        setUploadingFiles(true);
+        const failedUploads: string[] = [];
+        for (const file of pendingFiles) {
+          try {
+            await apiService.uploadFileToConnection(targetConnId, file);
+          } catch {
+            failedUploads.push(file.name);
+          }
+        }
+        setUploadingFiles(false);
+        if (failedUploads.length > 0) {
+          setError(`Connection saved but failed to upload: ${failedUploads.join(', ')}`);
+        }
+      }
+
+      const uploadNote = formType === 'file' && pendingFiles.length > 0
+        ? ` and ${pendingFiles.length} file(s) uploaded`
+        : '';
+      setSuccess(`Database connection '${formName}' ${isEditingId !== null ? 'updated' : 'created'}${uploadNote} successfully!`);
       setTimeout(() => setSuccess(''), 4000);
-      
+
       // Reset form fields
       setFormName('');
       setFormType('postgresql');
@@ -606,6 +766,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
       setFormUsername('');
       setFormPassword('');
       setFormServiceName('');
+      setFormHttpPath('');
       setSshEnabled(false);
       setSshHost('');
       setSshPort('22');
@@ -614,9 +775,10 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
       setSshPassword('');
       setSshPkey('');
       setSshAccordionOpen(false);
+      setPendingFiles([]);
       setModalOpen(false);
       setIsEditingId(null);
-      
+
       loadConnections();
     } catch (err: any) {
       setError(err.message || 'Failed to save database connection.');
@@ -629,29 +791,33 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     switch (dbType.toLowerCase()) {
       case 'postgresql':
       case 'postgres':
-        return 'bg-blue-500/10 text-blue-400 border-blue-500/20';
+        return 'bg-blue-50 text-blue-700 border-blue-200';
       case 'mysql':
-        return 'bg-sky-500/10 text-sky-400 border-sky-500/20';
+        return 'bg-sky-50 text-sky-700 border-sky-200';
       case 'sqlite':
-        return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
       case 'snowflake':
-        return 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20';
+        return 'bg-cyan-50 text-cyan-700 border-cyan-200';
       case 'oracle':
-        return 'bg-rose-500/10 text-rose-400 border-rose-500/20';
+        return 'bg-rose-50 text-rose-700 border-rose-200';
       case 'bigquery':
-        return 'bg-purple-500/10 text-purple-400 border-purple-500/20';
+        return 'bg-purple-50 text-purple-700 border-purple-200';
       case 'databricks':
-        return 'bg-amber-500/10 text-amber-400 border-amber-500/20';
+        return 'bg-amber-50 text-amber-700 border-amber-200';
       case 'mssql':
-        return 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20';
+        return 'bg-indigo-50 text-indigo-700 border-indigo-200';
       case 'azure_synapse':
-        return 'bg-indigo-600/10 text-indigo-400 border-indigo-600/20';
+        return 'bg-violet-50 text-violet-700 border-violet-200';
       case 'dbt':
-        return 'bg-orange-500/10 text-orange-400 border-orange-500/20';
+        return 'bg-orange-50 text-orange-700 border-orange-200';
       case 'sftp':
-        return 'bg-teal-500/10 text-teal-400 border-teal-500/20';
+        return 'bg-teal-50 text-teal-700 border-teal-200';
+      case 'file':
+        return 'bg-amber-50 text-amber-700 border-amber-200';
+      case 'api':
+        return 'bg-indigo-50 text-indigo-700 border-indigo-200';
       default:
-        return 'bg-white/5 text-slate-400 border-white/10';
+        return 'bg-slate-50 text-slate-600 border-slate-200';
     }
   };
 
@@ -670,110 +836,163 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     (c.connection_details?.host && c.connection_details.host.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
+  const sortedConnections = [...filteredConnections].sort((a, b) => {
+    let valA = (a as any)[sortField] || '';
+    let valB = (b as any)[sortField] || '';
+
+    if (sortField === 'host') {
+      valA = a.connection_details?.host || '';
+      valB = b.connection_details?.host || '';
+    } else if (sortField === 'username') {
+      valA = a.connection_details?.username || '';
+      valB = b.connection_details?.username || '';
+    }
+
+    if (typeof valA === 'string') valA = valA.toLowerCase();
+    if (typeof valB === 'string') valB = valB.toLowerCase();
+
+    if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
+    if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
+
+  // Shared input class
+  const inputCls = "w-full px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 transition-colors";
+  const labelCls = "block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5";
+
   return (
-    <div className="space-y-6 overflow-y-auto flex-1 min-h-0 pr-1">
-      {/* 1. Header Area */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight font-sans">Database Connections</h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Register and manage heterogeneous source and target data endpoints for schema structures & row reconciliation.
-          </p>
-        </div>
-        {canModify && (
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            <label className="flex items-center gap-2 px-4 py-2.5 text-xs rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-semibold border border-white/10 hover:border-white/20 transition-all cursor-pointer active:scale-[0.98]">
-              <svg className="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
-              </svg>
-              Import Config JSON
-              <input
-                type="file"
-                accept=".json"
-                onChange={handleImportConfigJson}
-                className="hidden"
-              />
-            </label>
-            <button
-              onClick={handleOpenCreateModal}
-              className="flex items-center gap-2 px-4 py-2.5 text-xs rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-semibold transition-all shadow-lg shadow-indigo-500/20 active:scale-[0.98]"
-            >
-              <Plus size={15} />
-              Register Connection
-            </button>
-          </div>
-        )}
-      </div>
+    <div className="space-y-6">
 
-      {error && (
-        <div className="p-4 rounded-xl bg-brand-rose/10 border border-brand-rose/25 text-brand-rose text-xs font-semibold">
-          {error}
-        </div>
+      {/* Premium Floating Bottom-Right Toast Card Stack */}
+      {(error || success) && createPortal(
+        <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
+          {error && (
+            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-100 dark:border-red-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+              <div className="h-8 w-8 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/40 flex items-center justify-center shrink-0">
+                <ShieldAlert size={16} className="text-red-600 dark:text-red-400" />
+              </div>
+              <div className="flex-1 min-w-0 pt-0.5">
+                <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Operational Error</span>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{error}</p>
+              </div>
+              <button 
+                onClick={() => setError('')} 
+                className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
+                title="Dismiss"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+          {success && (
+            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-green-100 dark:border-green-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-green-700 dark:text-green-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+              <div className="h-8 w-8 rounded-xl bg-green-50 dark:bg-green-950/40 border border-green-100 dark:border-green-900/40 flex items-center justify-center shrink-0">
+                <Check size={16} className="text-green-600 dark:text-green-400" />
+              </div>
+              <div className="flex-1 min-w-0 pt-0.5">
+                <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Action Complete</span>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{success}</p>
+              </div>
+              <button 
+                onClick={() => setSuccess('')} 
+                className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
+                title="Dismiss"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+        </div>,
+        document.body
       )}
 
-      {success && (
-        <div className="p-4 rounded-xl bg-brand-emerald/10 border border-brand-emerald/25 text-brand-emerald text-xs font-semibold flex items-center gap-2">
-          <Check size={14} />
-          {success}
-        </div>
-      )}
-
-      {/* 2. Operations Panel */}
-      <div className="glass-panel p-5 rounded-2xl border border-white/5 bg-brand-dark/20 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-xl bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 text-indigo-400">
-            <Database size={18} />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-white uppercase tracking-wider">Endpoints Catalog</h2>
-            <p className="text-[10px] text-slate-400 mt-0.5">List of configured database networks</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          {/* Search */}
-          <div className="relative w-full sm:w-64">
-            <Search size={14} className="absolute left-3.5 text-slate-500 pointer-events-none top-1/2 -translate-y-1/2" />
+      {/* Control Toolbar */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card px-4 py-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          {/* LEFT: search */}
+          <div className="relative w-full sm:w-72">
+            <Search size={14} className="absolute left-3 text-slate-400 pointer-events-none top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search data source..."
+              placeholder="Search connections..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 focus:border-indigo-500 focus:bg-indigo-500/5 rounded-xl pl-10 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none transition-all"
+              className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-350 placeholder-slate-400 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/10 transition-colors"
             />
           </div>
-          {/* View toggle */}
-          <div className="flex items-center gap-0.5 p-1 rounded-xl bg-white/5 border border-white/5 shrink-0">
-            <button type="button" onClick={() => setViewMode('card')} title="Card view"
-              className={`p-1.5 rounded-lg transition-all ${viewMode === 'card' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
-              <LayoutGrid size={13} />
-            </button>
-            <button type="button" onClick={() => setViewMode('table')} title="Table view"
-              className={`p-1.5 rounded-lg transition-all ${viewMode === 'table' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
-              <List size={13} />
-            </button>
+
+          {/* RIGHT: view toggle + actions */}
+          <div className="flex items-center gap-2 ml-auto flex-wrap">
+            <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewMode('card')}
+                title="Card view"
+                className={`p-1.5 rounded-md transition-all ${viewMode === 'card' ? 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-800' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}
+              >
+                <LayoutGrid size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                title="Table view"
+                className={`p-1.5 rounded-md transition-all ${viewMode === 'table' ? 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-800' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}
+              >
+                <List size={13} />
+              </button>
+            </div>
+
+            {canModify && (
+              <>
+                {selectedIds.length > 0 && (
+                  <button
+                    onClick={handleBulkDeleteConnections}
+                    disabled={bulkDeleting}
+                    className="bg-red-650 hover:bg-red-750 text-white rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 disabled:opacity-50"
+                  >
+                    {bulkDeleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                    Delete Selected ({selectedIds.length})
+                  </button>
+                )}
+                <label className="btn-secondary flex items-center gap-2 cursor-pointer py-2">
+                  <svg className="w-3.5 h-3.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
+                  </svg>
+                  Import JSON
+                  <input type="file" accept=".json" onChange={handleImportConfigJson} className="hidden" />
+                </label>
+                <button onClick={handleOpenCreateModal} className="btn-primary flex items-center gap-2 py-2">
+                  <Plus size={14} />
+                  New Connection
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
 
-      {/* 3. Connection Grid */}
+      {/* 3. Content Area */}
       {loading && connections.length === 0 ? (
-        <div className="p-16 text-center text-slate-500 flex flex-col items-center justify-center space-y-3">
-          <Loader2 size={30} className="animate-spin text-indigo-500" />
-          <p className="text-xs font-semibold">Loading data connections catalog...</p>
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card flex flex-col items-center py-16 text-center">
+          <Loader2 size={28} className="animate-spin text-blue-500 mb-3" />
+          <p className="text-sm font-medium text-slate-600 dark:text-slate-350">Loading connections...</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Fetching your data endpoints catalog</p>
         </div>
       ) : filteredConnections.length === 0 ? (
-        <div className="glass-panel p-12 rounded-3xl border border-white/5 bg-brand-dark/20 text-center text-slate-400">
-          <Database size={36} className="mx-auto text-slate-600 mb-3" />
-          <h3 className="text-sm font-bold text-white uppercase tracking-wide">No Connections Found</h3>
-          <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-            {searchTerm ? "No connection names or hosts match your current filter search." : "No heterogeneous databases have been registered yet. Add source and target connections to setup reconciliation."}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card flex flex-col items-center py-16 text-center">
+          <div className="h-14 w-14 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-4">
+            <Database size={24} className="text-slate-400 dark:text-slate-500" />
+          </div>
+          <h3 className="text-base font-semibold text-slate-800 dark:text-slate-200">
+            {searchTerm ? 'No results found' : 'No connections registered yet'}
+          </h3>
+          <p className="text-sm text-slate-505 dark:text-slate-400 mt-1.5 max-w-sm">
+            {searchTerm
+              ? `No connections match "${searchTerm}". Try a different search term.`
+              : 'Register your first database connection or local storage folder to start running reconciliations.'}
           </p>
           {!searchTerm && canModify && (
-            <button
-              onClick={handleOpenCreateModal}
-              className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-xs rounded-xl bg-white/5 hover:bg-white/10 text-white font-semibold transition-all border border-white/5"
-            >
+            <button onClick={handleOpenCreateModal} className="btn-primary mt-5 flex items-center gap-2">
               <Plus size={14} />
               Add First Connection
             </button>
@@ -781,298 +1000,494 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
         </div>
       ) : (
         (() => {
-          const ITEMS_PER_PAGE = 9;
-          const totalPages = Math.ceil(filteredConnections.length / ITEMS_PER_PAGE);
-          const paginatedConnections = filteredConnections.slice(
-            (currentPage - 1) * ITEMS_PER_PAGE,
-            currentPage * ITEMS_PER_PAGE
+          const totalPages = Math.ceil(filteredConnections.length / itemsPerPage);
+          const paginatedConnections = sortedConnections.slice(
+            (currentPage - 1) * itemsPerPage,
+            currentPage * itemsPerPage
           );
 
           return (
             <>
               {viewMode === 'card' ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {paginatedConnections.map((conn) => {
-                  const isTesting = testingId === conn.id;
-                  const isDeleting = deletingId === conn.id;
-                  const testResult = testResults[conn.id];
-                  const showPass = showPasswordMap[conn.id] || false;
-                  const lastTested = lastTestedMap[conn.id];
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {paginatedConnections.map((conn) => {
+                    const isTesting = testingId === conn.id;
+                    const isDeleting = deletingId === conn.id;
+                    const testResult = testResults[conn.id];
+                    const showPass = showPasswordMap[conn.id] || false;
+                    const lastTested = lastTestedMap[conn.id];
 
-                  return (
-                    <div
-                      key={conn.id}
-                      className="glass-panel rounded-3xl border border-white/10 bg-brand-dark/40 overflow-hidden shadow-xl hover:border-white/20 transition-all flex flex-col justify-between"
-                    >
-                      {/* Connection Card Header */}
-                      <div className="p-5 border-b border-white/5 bg-brand-deep/30 flex items-center justify-between">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="h-9 w-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-indigo-400 shrink-0">
-                            {renderDbBrandIcon(conn.db_type)}
+                    return (
+                      <div key={conn.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card hover:border-slate-350 dark:hover:border-slate-700 hover:shadow-md transition-all flex flex-col">
+                        {/* Card Header */}
+                        <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            {canModify && (
+                              <input
+                                type="checkbox"
+                                checked={selectedIds.includes(conn.id)}
+                                onChange={() => toggleSelect(conn.id)}
+                                className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0 mr-1"
+                              />
+                            )}
+                            <div className="h-9 w-9 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+                              {renderDbBrandIcon(conn.db_type)}
+                            </div>
+                            <div className="min-w-0">
+                              <h3 className="text-sm font-semibold text-slate-800 truncate">{conn.name}</h3>
+                              <span className="text-xs text-slate-400 font-mono">ID #{conn.id}</span>
+                            </div>
                           </div>
-                          <div className="min-w-0">
-                            <h3 className="text-xs font-bold text-white truncate">{conn.name}</h3>
-                            <span className="text-[9px] font-mono text-slate-500">ID: {conn.id}</span>
-                          </div>
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border uppercase tracking-wide ${getDbBadgeStyles(conn.db_type)}`}>
+                            {conn.db_type}
+                          </span>
                         </div>
 
-                        <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold font-mono border uppercase tracking-wider ${getDbBadgeStyles(conn.db_type)}`}>
-                          {conn.db_type}
-                        </span>
-                      </div>
-
-                      {/* Connection Card Body details */}
-                      <div className="p-5 space-y-3.5 flex-1">
-                        <div className="grid grid-cols-2 gap-x-2 gap-y-3 text-[11px] font-mono">
-                          <div>
-                            <span className="text-[9px] text-slate-500 uppercase font-sans font-bold block mb-0.5">Host / Network</span>
-                            <span className="text-slate-300 truncate block">{conn.connection_details?.host || 'localhost'}</span>
-                          </div>
-                          {conn.db_type !== 'sqlite' && (
+                        {/* Card Body */}
+                        <div className="p-4 space-y-3 flex-1">
+                          <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
                             <div>
-                              <span className="text-[9px] text-slate-500 uppercase font-sans font-bold block mb-0.5">Port</span>
-                              <span className="text-slate-300">{conn.connection_details?.port || '-'}</span>
-                            </div>
-                          )}
-                          <div>
-                            <span className="text-[9px] text-slate-500 uppercase font-sans font-bold block mb-0.5">
-                              {conn.db_type === 'sqlite' ? 'Database Path' : conn.db_type === 'oracle' ? 'Service Name' : 'Database / Schema'}
-                            </span>
-                            <span className="text-slate-300 truncate block">
-                              {conn.db_type === 'oracle' ? conn.connection_details?.service_name : conn.connection_details?.database || '-'}
-                            </span>
-                          </div>
-                          {conn.db_type !== 'sqlite' && (
-                            <div>
-                              <span className="text-[9px] text-slate-500 uppercase font-sans font-bold block mb-0.5">Username</span>
-                              <span className="text-slate-300 truncate block">{conn.connection_details?.username || '-'}</span>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Password masking with toggle */}
-                        {conn.db_type !== 'sqlite' && conn.connection_details?.password && (
-                          <div className="pt-2 border-t border-white/5 flex items-center justify-between text-[11px]">
-                            <div className="flex items-center gap-1.5 text-slate-400">
-                              <Key size={12} className="text-slate-500 shrink-0" />
-                              <span className="font-mono tracking-wider">
-                                {showPass ? conn.connection_details.password : '••••••••••••'}
+                              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wide block mb-0.5">
+                                {conn.db_type === 'api' ? 'Base URL' : 'Host'}
+                              </span>
+                              <span className="text-xs text-slate-700 font-mono truncate block">
+                                {conn.db_type === 'api'
+                                  ? conn.connection_details?.base_url
+                                  : conn.db_type === 'file'
+                                  ? 'Local Storage'
+                                  : conn.connection_details?.host || 'localhost'}
                               </span>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => togglePasswordVisibility(conn.id)}
-                              className="text-[9px] text-indigo-400 hover:text-indigo-300 font-bold uppercase transition-colors"
-                            >
-                              {showPass ? 'Hide' : 'Reveal'}
-                            </button>
-                          </div>
-                        )}
-
-                        {/* Last-tested timestamp badge */}
-                        {lastTested && (
-                          <div className={`flex items-center gap-1.5 text-[9px] font-mono px-2 py-1 rounded-lg border ${
-                            lastTested.status === 'success'
-                              ? 'bg-emerald-500/5 border-emerald-500/15 text-emerald-400'
-                              : 'bg-rose-500/5 border-rose-500/15 text-rose-400'
-                          }`}>
-                            <Clock size={9} />
-                            <span>Last tested: {new Date(lastTested.at).toLocaleTimeString()}</span>
-                            <span className={`ml-auto font-bold uppercase ${lastTested.status === 'success' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                              {lastTested.status}
-                            </span>
-                          </div>
-                        )}
-
-                        {/* Test Result diagnostic display block */}
-                        {testResult && (
-                          <div className={`p-2.5 rounded-xl text-[10px] leading-tight border transition-all mt-2 ${
-                            testResult.status === 'success'
-                              ? 'bg-emerald-500/5 border-emerald-500/25 text-emerald-400'
-                              : 'bg-rose-500/5 border-rose-500/25 text-rose-400 font-mono overflow-x-auto whitespace-pre-wrap'
-                          }`}>
-                            <div className="flex items-center gap-1.5 font-bold uppercase mb-0.5 text-[9px] tracking-wider">
-                              {testResult.status === 'success' ? <Check size={11} /> : <ShieldAlert size={11} />}
-                              {testResult.status === 'success' ? 'Liveness Valid' : 'Diagnostic Error'}
-                            </div>
-                            {testResult.message}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Connection Card Footer Actions */}
-                      <div className="p-4 border-t border-white/5 bg-brand-deep/20 flex items-center gap-2">
-                        <button
-                          onClick={() => handleTestConnection(conn.id)}
-                          disabled={isTesting}
-                          className="flex-1 flex items-center justify-center gap-2 px-3 py-2 text-[10px] font-bold rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/5 hover:border-white/10 transition-all disabled:opacity-50"
-                        >
-                          {isTesting ? (
-                            <>
-                              <Loader2 size={12} className="animate-spin" />
-                              Testing...
-                            </>
-                          ) : (
-                            <>
-                              <Activity size={12} className="text-indigo-400" />
-                              Test Connection
-                            </>
-                          )}
-                        </button>
-                        {canModify && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenQueryRunner(conn)}
-                              disabled={isTesting || isDeleting}
-                              title="Interactive Query Runner"
-                              className="p-2 rounded-xl bg-white/5 hover:bg-emerald-500/10 text-slate-500 hover:text-emerald-400 border border-white/5 hover:border-emerald-500/25 transition-all disabled:opacity-50 shrink-0"
-                            >
-                              <Terminal size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleCloneConnection(conn)}
-                              disabled={isTesting || isDeleting}
-                              title="Duplicate Connection"
-                              className="p-2 rounded-xl bg-white/5 hover:bg-violet-500/10 text-slate-500 hover:text-violet-400 border border-white/5 hover:border-violet-500/25 transition-all disabled:opacity-50 shrink-0"
-                            >
-                              <Copy size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleEditConnectionClick(conn)}
-                              disabled={isTesting || isDeleting}
-                              title="Edit Database Connection"
-                              className="p-2 rounded-xl bg-white/5 hover:bg-indigo-500/10 text-slate-500 hover:text-indigo-400 border border-white/5 hover:border-indigo-500/25 transition-all disabled:opacity-50 shrink-0"
-                            >
-                              <Edit3 size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteConnection(conn.id)}
-                              disabled={isDeleting}
-                              title="Remove Database Connection"
-                              className="p-2 rounded-xl bg-white/5 hover:bg-rose-500/10 text-slate-500 hover:text-brand-rose border border-white/5 hover:border-brand-rose/25 transition-all disabled:opacity-50 shrink-0"
-                            >
-                              {isDeleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              ) : (
-              <div className="glass-panel rounded-3xl border border-white/10 overflow-hidden bg-brand-dark/40">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-white/5 text-[9px] uppercase tracking-widest text-slate-500 font-bold bg-white/[0.02]">
-                        <th className="px-5 py-3.5">Connection</th>
-                        <th className="px-5 py-3.5">Type</th>
-                        <th className="px-5 py-3.5">Host / Database</th>
-                        <th className="px-5 py-3.5">User</th>
-                        <th className="px-5 py-3.5">Last Test</th>
-                        <th className="px-5 py-3.5 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5 text-slate-300 text-xs">
-                      {paginatedConnections.map((conn) => {
-                        const isTesting = testingId === conn.id;
-                        const isDeleting = deletingId === conn.id;
-                        const lastTested = lastTestedMap[conn.id];
-                        return (
-                          <tr key={conn.id} className="hover:bg-white/[0.02] transition-colors">
-                            <td className="px-5 py-3.5">
-                              <div className="flex items-center gap-2.5">
-                                <div className="h-7 w-7 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
-                                  {renderDbBrandIcon(conn.db_type)}
-                                </div>
-                                <span className="font-bold text-white">{conn.name}</span>
+                            {conn.db_type !== 'sqlite' && conn.db_type !== 'file' && conn.db_type !== 'api' && (
+                              <div>
+                                <span className="text-xs font-semibold text-slate-400 uppercase tracking-wide block mb-0.5">Port</span>
+                                <span className="text-xs text-slate-700 font-mono">{conn.connection_details?.port || '—'}</span>
                               </div>
-                            </td>
-                            <td className="px-5 py-3.5">
-                              <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold font-mono border uppercase tracking-wider ${getDbBadgeStyles(conn.db_type)}`}>
-                                {conn.db_type}
+                            )}
+                            <div>
+                              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wide block mb-0.5">
+                                {conn.db_type === 'sqlite'
+                                  ? 'Path'
+                                  : conn.db_type === 'file'
+                                  ? 'Folder Path'
+                                  : conn.db_type === 'api'
+                                  ? 'Response Key'
+                                  : conn.db_type === 'oracle'
+                                  ? 'Service'
+                                  : 'Database'}
                               </span>
-                            </td>
-                            <td className="px-5 py-3.5 font-mono text-[10px] text-slate-400">
-                              {conn.connection_details?.host ? `${conn.connection_details.host}:${conn.connection_details.port || '—'}` : '—'}
-                              <span className="block text-slate-600">{conn.connection_details?.database || conn.connection_details?.service_name || '—'}</span>
-                            </td>
-                            <td className="px-5 py-3.5 font-mono text-[10px] text-slate-500">
-                              {conn.connection_details?.username || '—'}
-                            </td>
-                            <td className="px-5 py-3.5">
-                              {lastTested ? (
-                                <span className={`text-[10px] font-bold ${lastTested.status === 'success' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                  {lastTested.status === 'success' ? '✓ Pass' : '✗ Fail'}
+                              <span className="text-xs text-slate-700 font-mono truncate block">
+                                {conn.db_type === 'oracle'
+                                  ? conn.connection_details?.service_name
+                                  : conn.db_type === 'file'
+                                  ? conn.connection_details?.folder_path
+                                  : conn.db_type === 'api'
+                                  ? conn.connection_details?.data_key || '—'
+                                  : conn.connection_details?.database || '—'}
+                              </span>
+                            </div>
+                            {conn.db_type !== 'sqlite' && conn.db_type !== 'file' && conn.db_type !== 'api' && (
+                              <div>
+                                <span className="text-xs font-semibold text-slate-400 uppercase tracking-wide block mb-0.5">User</span>
+                                <span className="text-xs text-slate-700 font-mono truncate block">{conn.connection_details?.username || '—'}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Password/Token row */}
+                          {((conn.db_type !== 'sqlite' && conn.db_type !== 'file' && conn.db_type !== 'api' && conn.connection_details?.password) ||
+                            (conn.db_type === 'api' && conn.connection_details?.token)) && (
+                            <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800">
+                              <div className="flex items-center gap-1.5 text-slate-600">
+                                <Key size={12} className="text-slate-400 shrink-0" />
+                                <span className="text-xs font-mono tracking-wider truncate max-w-[150px]">
+                                  {conn.db_type === 'api'
+                                    ? (showPass ? conn.connection_details.token : '••••••••••')
+                                    : (showPass ? conn.connection_details.password : '••••••••••')}
                                 </span>
-                              ) : (
-                                <span className="text-[10px] text-slate-600">Not tested</span>
-                              )}
-                            </td>
-                            <td className="px-5 py-3.5">
-                              <div className="flex items-center gap-1.5 justify-end">
-                                <button onClick={() => handleTestConnection(conn.id)} disabled={isTesting} title="Test"
-                                  className="p-1.5 rounded-lg bg-white/5 hover:bg-indigo-500/10 text-slate-400 hover:text-indigo-400 border border-white/5 transition-all disabled:opacity-50">
-                                  {isTesting ? <Loader2 size={11} className="animate-spin" /> : <Activity size={11} />}
-                                </button>
-                                {canModify && (<>
-                                  <button type="button" onClick={() => handleOpenQueryRunner(conn)} disabled={isTesting || isDeleting} title="Query runner"
-                                    className="p-1.5 rounded-lg bg-white/5 hover:bg-emerald-500/10 text-slate-400 hover:text-emerald-400 border border-white/5 transition-all disabled:opacity-50">
-                                    <Terminal size={11} />
-                                  </button>
-                                  <button type="button" onClick={() => handleCloneConnection(conn)} disabled={isTesting || isDeleting} title="Clone"
-                                    className="p-1.5 rounded-lg bg-white/5 hover:bg-violet-500/10 text-slate-400 hover:text-violet-400 border border-white/5 transition-all disabled:opacity-50">
-                                    <Copy size={11} />
-                                  </button>
-                                  <button type="button" onClick={() => handleEditConnectionClick(conn)} disabled={isTesting || isDeleting} title="Edit"
-                                    className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white border border-white/5 transition-all disabled:opacity-50">
-                                    <Edit3 size={11} />
-                                  </button>
-                                  <button type="button" onClick={() => handleDeleteConnection(conn.id)} disabled={isDeleting} title="Delete"
-                                    className="p-1.5 rounded-lg bg-white/5 hover:bg-rose-500/10 text-slate-400 hover:text-rose-400 border border-white/5 transition-all disabled:opacity-50">
-                                    {isDeleting ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
-                                  </button>
-                                </>)}
                               </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                              <button
+                                type="button"
+                                onClick={() => togglePasswordVisibility(conn.id)}
+                                className="text-xs text-blue-600 hover:text-blue-700 font-semibold transition-colors"
+                              >
+                                {showPass ? 'Hide' : 'Reveal'}
+                              </button>
+                            </div>
+                          )}
+
+                          {/* File upload block */}
+                          {conn.db_type === 'file' && (
+                            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                              <span className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Upload Dataset</span>
+                              <label className="text-xs text-blue-600 hover:text-blue-700 font-semibold cursor-pointer flex items-center gap-1">
+                                <Plus size={11} /> Select File
+                                <input
+                                  type="file"
+                                  accept=".csv,.json,.xlsx,.xls"
+                                  className="hidden"
+                                  onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    if (!file) return;
+                                    try {
+                                      setTestingId(conn.id);
+                                      const res = await apiService.uploadFileToConnection(conn.id, file);
+                                      setSuccess(res.message || "File uploaded successfully!");
+                                      setTimeout(() => setSuccess(''), 4000);
+                                    } catch (err: any) {
+                                      setError(err.message || "Failed to upload file.");
+                                    } finally {
+                                      setTestingId(null);
+                                    }
+                                  }}
+                                />
+                              </label>
+                            </div>
+                          )}
+
+                          {/* Last tested badge */}
+                          {lastTested && (
+                            <div className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border ${
+                              lastTested.status === 'success'
+                                ? 'bg-green-50 border-green-200 text-green-700'
+                                : 'bg-red-50 border-red-200 text-red-700'
+                            }`}>
+                              <Clock size={11} />
+                              <span>Tested at {new Date(lastTested.at).toLocaleTimeString()}</span>
+                              <span className="ml-auto font-bold uppercase text-xs">
+                                {lastTested.status === 'success' ? 'Pass' : 'Fail'}
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Test result block */}
+                          {testResult && (
+                            <div className={`p-2.5 rounded-lg text-xs border ${
+                              testResult.status === 'success'
+                                ? 'bg-green-50 border-green-200 text-green-700'
+                                : 'bg-red-50 border-red-200 text-red-700 font-mono whitespace-pre-wrap overflow-x-auto'
+                            }`}>
+                              <div className="flex items-center gap-1.5 font-semibold mb-0.5">
+                                {testResult.status === 'success' ? <Check size={12} /> : <ShieldAlert size={12} />}
+                                {testResult.status === 'success' ? 'Connected' : 'Connection Error'}
+                              </div>
+                              <span className="text-xs leading-relaxed">{testResult.message}</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Card Footer */}
+                        <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/50 rounded-b-xl flex items-center gap-2">
+                          <button
+                            onClick={() => handleTestConnection(conn.id)}
+                            disabled={isTesting}
+                            className="flex-1 btn-secondary flex items-center justify-center gap-1.5 text-xs py-2 disabled:opacity-50"
+                          >
+                            {isTesting ? (
+                              <><Loader2 size={12} className="animate-spin" />Testing...</>
+                            ) : (
+                              <><Activity size={12} className="text-blue-500" />Test</>
+                            )}
+                          </button>
+                          {canModify && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenQueryRunner(conn)}
+                                disabled={isTesting || isDeleting}
+                                title="Query Runner"
+                                className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-emerald-600 hover:border-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 transition-all disabled:opacity-50"
+                              >
+                                <Terminal size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleCloneConnection(conn)}
+                                disabled={isTesting || isDeleting}
+                                title="Clone"
+                                className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-purple-600 hover:border-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/20 transition-all disabled:opacity-50"
+                              >
+                                <Copy size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleEditConnectionClick(conn)}
+                                disabled={isTesting || isDeleting}
+                                title="Edit"
+                                className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/20 transition-all disabled:opacity-50"
+                              >
+                                <Edit3 size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteConnection(conn.id)}
+                                disabled={isDeleting}
+                                title="Delete"
+                                className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-red-600 hover:border-red-300 hover:bg-red-50 dark:hover:bg-red-955/20 transition-all disabled:opacity-50"
+                              >
+                                {isDeleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
+              ) : (
+                <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                  <div className="overflow-x-auto border border-slate-100 dark:border-slate-850 rounded-xl">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
+                          {canModify && (
+                            <th className="px-4 py-3 w-10">
+                              <input
+                                type="checkbox"
+                                checked={paginatedConnections.length > 0 && paginatedConnections.every(conn => selectedIds.includes(conn.id))}
+                                onChange={() => toggleSelectAll(paginatedConnections)}
+                                className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                              />
+                            </th>
+                          )}
+                          <th className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => handleSort('name')}
+                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                            >
+                              <span>Connection</span>
+                              <ArrowUpDown size={11} className={sortField === 'name' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                            </button>
+                          </th>
+                          <th className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => handleSort('db_type')}
+                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                            >
+                              <span>Type</span>
+                              <ArrowUpDown size={11} className={sortField === 'db_type' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                            </button>
+                          </th>
+                          <th className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => handleSort('host')}
+                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                            >
+                              <span>Host / Database</span>
+                              <ArrowUpDown size={11} className={sortField === 'host' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                            </button>
+                          </th>
+                          <th className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => handleSort('username')}
+                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                            >
+                              <span>User</span>
+                              <ArrowUpDown size={11} className={sortField === 'username' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                            </button>
+                          </th>
+                          <th className="px-4 py-3 text-slate-400 font-bold uppercase tracking-wider text-[10px]">Last Test</th>
+                          <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {paginatedConnections.map((conn) => {
+                          const isTesting = testingId === conn.id;
+                          const isDeleting = deletingId === conn.id;
+                          const lastTested = lastTestedMap[conn.id];
+                          return (
+                            <tr key={conn.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100/60 dark:border-slate-800/60 transition-colors">
+                              {canModify && (
+                                <td className="px-4 py-3.5">
+                                  <input
+                                    type="checkbox"
+                                    checked={selectedIds.includes(conn.id)}
+                                    onChange={() => toggleSelect(conn.id)}
+                                    className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                                  />
+                                </td>
+                              )}
+                              <td className="px-4 py-3.5">
+                                <div className="flex items-center gap-3">
+                                  <div className="h-8 w-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+                                    {renderDbBrandIcon(conn.db_type)}
+                                  </div>
+                                  <div>
+                                    <span className="text-sm font-semibold text-slate-800 block">{conn.name}</span>
+                                    <span className="text-xs text-slate-400 font-mono">ID #{conn.id}</span>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="px-4 py-3.5">
+                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wider ${getDbBadgeStyles(conn.db_type)}`}>
+                                  {conn.db_type}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3.5">
+                                <span className="text-sm text-slate-700 font-mono block">
+                                  {conn.db_type === 'file'
+                                    ? 'Local Storage'
+                                    : conn.db_type === 'api'
+                                    ? conn.connection_details?.base_url
+                                    : conn.connection_details?.host
+                                    ? `${conn.connection_details.host}:${conn.connection_details.port || '—'}`
+                                    : '—'}
+                                </span>
+                                <span className="text-xs text-slate-400 font-mono">
+                                  {conn.db_type === 'file'
+                                    ? `Folder: ${conn.connection_details?.folder_path || 'test_files'}`
+                                    : conn.db_type === 'api'
+                                    ? `Data Key: ${conn.connection_details?.data_key || '—'}`
+                                    : conn.connection_details?.database || conn.connection_details?.service_name || '—'}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3.5 text-sm text-slate-600 font-mono">
+                                {conn.db_type === 'file' || conn.db_type === 'api'
+                                  ? '—'
+                                  : conn.connection_details?.username || '—'}
+                              </td>
+                              <td className="px-4 py-3.5">
+                                {lastTested ? (
+                                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${
+                                    lastTested.status === 'success'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : 'bg-rose-50 text-rose-700 border-rose-200/60'
+                                  }`}>
+                                    {lastTested.status === 'success' ? <Check size={9} className="text-emerald-500 shrink-0" /> : <X size={9} className="text-red-500 shrink-0" />}
+                                    {lastTested.status === 'success' ? 'Pass' : 'Fail'}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">Not tested</span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3.5">
+                                <div className="flex items-center gap-1.5 justify-end">
+                                  <button
+                                    onClick={() => handleTestConnection(conn.id)}
+                                    disabled={isTesting}
+                                    title="Test connection"
+                                    className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors disabled:opacity-50"
+                                  >
+                                    {isTesting ? <Loader2 size={12} className="animate-spin text-blue-500" /> : <Activity size={12} />}
+                                  </button>
+                                  {conn.db_type === 'file' && canModify && (
+                                    <label className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-450 hover:text-amber-600 flex items-center justify-center shrink-0 shadow-sm transition-colors cursor-pointer" title="Upload file to local directory">
+                                      <Plus size={12} />
+                                      <input
+                                        type="file"
+                                        accept=".csv,.json,.xlsx,.xls"
+                                        className="hidden"
+                                        onChange={async (e) => {
+                                          const file = e.target.files?.[0];
+                                          if (!file) return;
+                                          try {
+                                            setTestingId(conn.id);
+                                            const res = await apiService.uploadFileToConnection(conn.id, file);
+                                            setSuccess(res.message || "File uploaded successfully!");
+                                            setTimeout(() => setSuccess(''), 4000);
+                                          } catch (err: any) {
+                                            setError(err.message || "Failed to upload file.");
+                                          } finally {
+                                            setTestingId(null);
+                                          }
+                                        }}
+                                      />
+                                    </label>
+                                  )}
+                                  {canModify && (
+                                    <>
+                                      <button type="button" onClick={() => handleOpenQueryRunner(conn)} disabled={isTesting || isDeleting} title="Query runner"
+                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-emerald-600 flex items-center justify-center shrink-0 shadow-sm transition-colors disabled:opacity-50">
+                                        <Terminal size={12} />
+                                      </button>
+                                      <button type="button" onClick={() => handleCloneConnection(conn)} disabled={isTesting || isDeleting} title="Clone"
+                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-purple-600 flex items-center justify-center shrink-0 shadow-sm transition-colors disabled:opacity-50">
+                                        <Copy size={12} />
+                                      </button>
+                                      <button type="button" onClick={() => handleEditConnectionClick(conn)} disabled={isTesting || isDeleting} title="Edit"
+                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors disabled:opacity-50">
+                                        <Edit3 size={12} />
+                                      </button>
+                                      <button type="button" onClick={() => handleDeleteConnection(conn.id)} disabled={isDeleting} title="Delete"
+                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-red-50 dark:hover:bg-red-955/20 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-red-505 flex items-center justify-center shrink-0 shadow-sm transition-colors disabled:opacity-50">
+                                        {isDeleting ? <Loader2 size={12} className="animate-spin text-red-500" /> : <Trash2 size={12} />}
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
               )}
 
-              {/* Pagination controls */}
+              {/* Pagination */}
               {totalPages > 1 && (
-                <div className="flex items-center justify-between pt-4 border-t border-white/5 mt-6 px-1">
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                    disabled={currentPage === 1}
-                    className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 disabled:hover:bg-white/5 transition-all flex items-center gap-1.5"
-                  >
-                    <ArrowLeft size={13} /> Prev
-                  </button>
-                  
-                  <span className="text-[10px] text-slate-500 font-mono tracking-wider">
-                    Page <span className="text-white font-bold">{currentPage}</span> of <span className="text-white font-bold">{totalPages}</span>
-                  </span>
-                  
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                    disabled={currentPage === totalPages}
-                    className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 disabled:hover:bg-white/5 transition-all flex items-center gap-1.5"
-                  >
-                    Next <ArrowRight size={13} />
-                  </button>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl shadow-sm mt-4 select-none">
+                  <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
+                    <span>Rows per page:</span>
+                    <div className="relative">
+                      <select
+                        value={itemsPerPage}
+                        onChange={e => {
+                          setItemsPerPage(Number(e.target.value));
+                          setCurrentPage(1);
+                        }}
+                        className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-350"
+                      >
+                        <option value={5}>5</option>
+                        <option value={10}>10</option>
+                        <option value={20}>20</option>
+                        <option value={50}>50</option>
+                      </select>
+                      <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                    </div>
+                    <span className="mx-2 text-slate-200 dark:text-slate-700">|</span>
+                    <span>{(currentPage - 1) * itemsPerPage + 1}–{Math.min(currentPage * itemsPerPage, filteredConnections.length)} of {filteredConnections.length} connections</span>
+                  </div>
+
+                  <div className="flex items-center gap-1 select-none">
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                      disabled={currentPage === 1}
+                      className="h-8 w-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+
+                    {Array.from({ length: totalPages }, (_, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setCurrentPage(i + 1)}
+                        className={`h-8 w-8 rounded-full text-xs font-semibold transition-colors border flex items-center justify-center ${
+                          currentPage === i + 1
+                            ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {i + 1}
+                      </button>
+                    ))}
+
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                      disabled={currentPage === totalPages}
+                      className="h-8 w-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
                 </div>
               )}
             </>
@@ -1080,495 +1495,801 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
         })()
       )}
 
-      {/* 4. Connection Provisioning Modal Overlay */}
-      {modalOpen && (
-        <div className="fixed inset-0 bg-brand-deep/80 backdrop-blur-md flex items-center justify-center z-50 p-4">
-          <div className="glass-panel max-w-md w-full p-8 rounded-3xl border border-white/10 shadow-2xl relative overflow-hidden bg-gradient-to-br from-brand-dark to-brand-deep flex flex-col max-h-[90vh]">
-            {/* Header */}
-            <div className="flex items-center justify-between pb-4 border-b border-white/5 shrink-0">
-              <div className="flex items-center gap-2">
-                <Database size={18} className="text-indigo-400" />
-                <h3 className="text-md font-extrabold text-white">
-                  {isEditingId !== null ? "Edit Data Connection" : "Register Database Connection"}
+      {/* 4. Create / Edit Connection Modal */}
+      {modalOpen && createPortal(
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-lg border border-slate-200 dark:border-slate-800 w-full max-w-lg flex flex-col max-h-[90vh]">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="h-8 w-8 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center">
+                  <Database size={15} className="text-blue-600" />
+                </div>
+                <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">
+                  {isEditingId !== null ? 'Edit Connection' : 'Register Connection'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="Close modal"
-                className="p-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
               >
-                <X size={15} />
+                <X size={16} />
               </button>
             </div>
 
-            {/* Form scroll container */}
-            <form onSubmit={handleCreateConnectionSubmit} className="space-y-4 pt-4 overflow-y-auto flex-1 pr-1">
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Connection Display Name *</label>
-                <input 
-                  type="text" 
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  placeholder="e.g. Sales Production PostgreSQL"
-                  className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors"
-                  required
-                />
-              </div>
+            {/* Modal Form */}
+            <form onSubmit={handleCreateConnectionSubmit} className="flex flex-col flex-1 overflow-hidden">
+              <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
 
-              <div className="grid grid-cols-2 gap-4">
+                {/* Inline error inside modal */}
+                {error && (
+                  <div className="flex items-start gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
+                    <ShieldAlert size={14} className="shrink-0 mt-0.5" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Database Type *</label>
-                  <select
-                    value={formType}
-                    onChange={(e) => handleTypeChange(e.target.value)}
-                    className="w-full bg-brand-dark border border-white/10 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors"
+                  <label className={labelCls}>Connection Name <span className="text-red-500">*</span></label>
+                  <input
+                    type="text"
+                    value={formName}
+                    onChange={(e) => setFormName(e.target.value)}
+                    placeholder="e.g. Sales Production PostgreSQL"
+                    className={inputCls}
                     required
-                  >
-                    <option value="postgresql">PostgreSQL</option>
-                    <option value="mysql">MySQL</option>
-                    <option value="sqlite">SQLite</option>
-                    <option value="snowflake">Snowflake</option>
-                    <option value="oracle">Oracle Database</option>
-                    <option value="bigquery">Google BigQuery</option>
-                    <option value="databricks">Databricks</option>
-                    <option value="mssql">MS SQL Server</option>
-                    <option value="azure_synapse">Azure Synapse</option>
-                    <option value="dbt">dbt Core</option>
-                    <option value="sftp">SFTP Endpoint</option>
-                  </select>
+                  />
                 </div>
 
-                {formType !== 'sqlite' && (
+                <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Port *</label>
-                    <input 
-                      type="text" 
-                      value={formPort}
-                      onChange={(e) => setFormPort(e.target.value)}
-                      placeholder="e.g. 5432"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors font-mono"
+                    {formType === 'file' ? (
+                      <>
+                        <label className={labelCls}>Source Type</label>
+                        <div className="flex items-center justify-between px-3 py-2.5 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 rounded-lg">
+                          <div className="flex items-center gap-2">
+                            {renderDbBrandIcon('file')}
+                            <span className="text-sm font-semibold text-amber-800 dark:text-amber-200">Direct File Upload</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleTypeChange('postgresql')}
+                            className="text-xs text-slate-400 hover:text-blue-600 transition-colors"
+                          >
+                            Change
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <label className={labelCls}>Source Type <span className="text-red-500">*</span></label>
+                        <select
+                          value={formType}
+                          onChange={(e) => handleTypeChange(e.target.value)}
+                          className={inputCls}
+                          required
+                        >
+                          <option value="postgresql">PostgreSQL</option>
+                          <option value="mysql">MySQL</option>
+                          <option value="sqlite">SQLite</option>
+                          <option value="snowflake">Snowflake</option>
+                          <option value="oracle">Oracle Database</option>
+                          <option value="bigquery">Google BigQuery</option>
+                          <option value="databricks">Databricks</option>
+                          <option value="mssql">MS SQL Server</option>
+                          <option value="azure_synapse">Azure Synapse</option>
+                          <option value="dbt">dbt Core</option>
+                          <option value="sftp">SFTP Endpoint</option>
+                          <option value="file">Local File Storage (CSV/JSON/Excel)</option>
+                          <option value="api">REST API Endpoint (JSON)</option>
+                        </select>
+                      </>
+                    )}
+                  </div>
+                  {formType !== 'sqlite' && formType !== 'file' && formType !== 'api' && (
+                    <div>
+                      <label className={labelCls}>Port</label>
+                      <input
+                        type="text"
+                        value={formPort}
+                        onChange={(e) => setFormPort(e.target.value)}
+                        placeholder="e.g. 5432"
+                        className={`${inputCls} font-mono`}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {formType !== 'sqlite' && formType !== 'file' && (
+                  <div>
+                    <label className={labelCls}>
+                      {formType === 'api' ? 'API Base URL' : 'Hostname / Address'} <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={formHost}
+                      onChange={(e) => setFormHost(e.target.value)}
+                      placeholder={formType === 'api' ? 'e.g. https://api.example.com' : 'e.g. db.internal.net or localhost'}
+                      className={`${inputCls} font-mono`}
                       required
                     />
                   </div>
                 )}
-              </div>
 
-              {formType !== 'sqlite' && (
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Hostname / Address *</label>
-                  <input 
-                    type="text" 
-                    value={formHost}
-                    onChange={(e) => setFormHost(e.target.value)}
-                    placeholder="e.g. db.internal.net or localhost"
-                    className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                    required
+                  <label className={labelCls}>
+                    {formType === 'sqlite'
+                      ? 'SQLite File Path'
+                      : formType === 'file'
+                      ? 'Local Folder Path'
+                      : formType === 'api'
+                      ? 'Response Data Key (Optional)'
+                      : formType === 'oracle'
+                      ? 'Service Name'
+                      : 'Database Name'}
+                    {formType !== 'api' && <span className="text-red-500"> *</span>}
+                  </label>
+                  <input
+                    type="text"
+                    value={formDatabase}
+                    onChange={(e) => setFormDatabase(e.target.value)}
+                    placeholder={
+                      formType === 'sqlite'
+                        ? 'e.g. backend/etl_saas.db'
+                        : formType === 'file'
+                        ? 'e.g. /data/uploads or my_folder'
+                        : formType === 'api'
+                        ? 'e.g. users (optional key in JSON response)'
+                        : formType === 'oracle'
+                        ? 'e.g. ORCL'
+                        : 'e.g. production_db'
+                    }
+                    className={`${inputCls} font-mono`}
+                    required={formType !== 'api'}
                   />
                 </div>
-              )}
 
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                  {formType === 'sqlite' ? 'SQLite Database Filepath *' : formType === 'oracle' ? 'Service Name *' : 'Database Name *'}
-                </label>
-                <input 
-                  type="text" 
-                  value={formDatabase}
-                  onChange={(e) => setFormDatabase(e.target.value)}
-                  placeholder={formType === 'sqlite' ? 'e.g. backend/etl_saas.db' : formType === 'oracle' ? 'e.g. ORCL' : 'e.g. production_db'}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                  required
-                />
-              </div>
-
-              {formType !== 'sqlite' && (
-                <div className="grid grid-cols-2 gap-4">
+                {/* File upload zone — only visible when type is "file" */}
+                {formType === 'file' && (
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Username</label>
-                    <input 
-                      type="text" 
-                      value={formUsername}
-                      onChange={(e) => setFormUsername(e.target.value)}
-                      placeholder="e.g. postgres"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Password</label>
-                    <input 
-                      type="password" 
-                      value={formPassword}
-                      onChange={(e) => setFormPassword(e.target.value)}
-                      placeholder="••••••••••••"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {formType === 'mssql' && (
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">SQL Server ODBC Driver</label>
-                  <input 
-                    type="text" 
-                    value={formDriver}
-                    onChange={(e) => setFormDriver(e.target.value)}
-                    placeholder="ODBC Driver 17 for SQL Server"
-                    className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                  />
-                </div>
-              )}
-
-              {formType === 'oracle' && (
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Oracle Service Name Extension</label>
-                  <input 
-                    type="text" 
-                    value={formServiceName}
-                    onChange={(e) => setFormServiceName(e.target.value)}
-                    placeholder="e.g. ORCL"
-                    className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                  />
-                </div>
-              )}
-
-              {formType === 'azure_synapse' && (
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Synapse ODBC Driver</label>
-                  <input 
-                    type="text" 
-                    value={formDriver}
-                    onChange={(e) => setFormDriver(e.target.value)}
-                    placeholder="ODBC Driver 17 for SQL Server"
-                    className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                  />
-                </div>
-              )}
-
-              {/* SSH Tunnel Collapsible Accordion */}
-              {formType !== 'sqlite' && formType !== 'dbt' && (
-                <div className="border border-white/10 rounded-2xl bg-white/5 overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setSshAccordionOpen(!sshAccordionOpen)}
-                    className="w-full flex items-center justify-between p-3.5 text-left text-xs font-bold text-slate-300 hover:bg-white/5 transition-all"
-                  >
-                    <span className="flex items-center gap-2">
-                      <svg className={`w-3.5 h-3.5 text-indigo-400 ${sshEnabled ? 'animate-pulse' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                        <path d="M7 11V7a5 5 0 0110 0v4" />
-                      </svg>
-                      SSH Tunnel Settings {sshEnabled && <span className="text-[9px] bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full font-sans font-bold">ENABLED</span>}
-                    </span>
-                    <span className="text-slate-500 text-[10px]">{sshAccordionOpen ? 'Hide' : 'Show'}</span>
-                  </button>
-                  
-                  {sshAccordionOpen && (
-                    <div className="p-4 border-t border-white/10 bg-brand-deep/30 space-y-3.5">
-                      <div className="flex items-center gap-2">
+                    <label className={labelCls}>
+                      Upload Datasets
+                      <span className="ml-1.5 text-slate-400 font-normal normal-case">
+                        (optional — staged until saved)
+                      </span>
+                    </label>
+                    <div
+                      onDragOver={(e) => { e.preventDefault(); setIsDragOverFileZone(true); }}
+                      onDragLeave={() => setIsDragOverFileZone(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDragOverFileZone(false);
+                        handleModalFileSelect(e.dataTransfer.files);
+                      }}
+                      className={`rounded-xl border-2 border-dashed p-5 flex flex-col items-center gap-2 text-center transition-colors ${
+                        isDragOverFileZone
+                          ? 'border-amber-400 bg-amber-50/70 dark:bg-amber-950/20'
+                          : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30'
+                      }`}
+                    >
+                      <Upload size={20} className={isDragOverFileZone ? 'text-amber-500' : 'text-slate-400 dark:text-slate-500'} />
+                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        {isDragOverFileZone ? 'Release to stage files' : 'Drag & drop files here'}
+                      </span>
+                      <span className="text-[11px] text-slate-400 dark:text-slate-500">.csv · .json · .xlsx supported</span>
+                      <label className="mt-1 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer shadow-sm transition-colors flex items-center gap-1.5">
+                        <Plus size={12} /> Browse Files
                         <input
-                          type="checkbox"
-                          id="sshEnabled"
-                          checked={sshEnabled}
-                          onChange={(e) => setSshEnabled(e.target.checked)}
-                          className="rounded border-white/10 bg-white/5 text-indigo-500 focus:ring-indigo-500/30"
+                          type="file"
+                          accept=".csv,.json,.xlsx,.xls"
+                          multiple
+                          className="hidden"
+                          onChange={(e) => { handleModalFileSelect(e.target.files); e.target.value = ''; }}
                         />
-                        <label htmlFor="sshEnabled" className="text-[10px] font-bold uppercase tracking-wider text-slate-300 cursor-pointer">
-                          Enable SSH Tunnel for this database
-                        </label>
-                      </div>
-                      
-                      {sshEnabled && (
-                        <div className="space-y-3 pt-2">
-                          <div className="grid grid-cols-3 gap-3">
-                            <div className="col-span-2">
-                              <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">SSH Tunnel Host</label>
-                              <input
-                                type="text"
-                                value={sshHost}
-                                onChange={(e) => setSshHost(e.target.value)}
-                                placeholder="e.g. jump.internal.net"
-                                className="w-full bg-white/5 border border-white/10 rounded-xl p-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                                required={sshEnabled}
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">SSH Port</label>
-                              <input
-                                type="text"
-                                value={sshPort}
-                                onChange={(e) => setSshPort(e.target.value)}
-                                placeholder="22"
-                                className="w-full bg-white/5 border border-white/10 rounded-xl p-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                                required={sshEnabled}
-                              />
-                            </div>
-                          </div>
-                          
-                          <div>
-                            <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">SSH Username</label>
-                            <input
-                              type="text"
-                              value={sshUsername}
-                              onChange={(e) => setSshUsername(e.target.value)}
-                              placeholder="e.g. ubuntu"
-                              className="w-full bg-white/5 border border-white/10 rounded-xl p-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                              required={sshEnabled}
-                            />
-                          </div>
-                          
-                          <div>
-                            <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">SSH Authentication Mode</label>
-                            <div className="grid grid-cols-2 gap-2 mt-1">
-                              <button
-                                type="button"
-                                onClick={() => setSshAuthMode('password')}
-                                className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all border ${
-                                  sshAuthMode === 'password'
-                                    ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-400'
-                                    : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
-                                }`}
-                              >
-                                Password
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setSshAuthMode('key')}
-                                className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all border ${
-                                  sshAuthMode === 'key'
-                                    ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-400'
-                                    : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
-                                }`}
-                              >
-                                Private Key (PKEY)
-                              </button>
-                            </div>
-                          </div>
-                          
-                          {sshAuthMode === 'password' ? (
-                            <div>
-                              <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">SSH Password</label>
-                              <input
-                                type="password"
-                                value={sshPassword}
-                                onChange={(e) => setSshPassword(e.target.value)}
-                                placeholder="••••••••••••"
-                                className="w-full bg-white/5 border border-white/10 rounded-xl p-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                                required={sshEnabled && sshAuthMode === 'password'}
-                              />
-                            </div>
-                          ) : (
-                            <div>
-                              <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">SSH Private Key PEM</label>
-                              <textarea
-                                value={sshPkey}
-                                onChange={(e) => setSshPkey(e.target.value)}
-                                rows={3}
-                                placeholder="-----BEGIN RSA PRIVATE KEY-----\n..."
-                                className="w-full bg-white/5 border border-white/10 rounded-xl p-2.5 text-xs text-emerald-400 placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors font-mono resize-none leading-relaxed"
-                                required={sshEnabled && sshAuthMode === 'key'}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      )}
+                      </label>
                     </div>
-                  )}
-                </div>
-              )}
 
-              {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-3 pt-5 border-t border-white/5 mt-6 shrink-0">
+                    {pendingFiles.length > 0 && (
+                      <div className="mt-2.5 space-y-1.5">
+                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide block">
+                          Staged for upload ({pendingFiles.length} file{pendingFiles.length > 1 ? 's' : ''})
+                        </span>
+                        {pendingFiles.map((f, i) => (
+                          <div key={i} className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/40">
+                            <FileText size={12} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                            <span className="text-xs font-mono text-slate-700 dark:text-slate-200 flex-1 truncate">{f.name}</span>
+                            <span className="text-[10px] text-slate-400 shrink-0 font-mono">{(f.size / 1024).toFixed(0)} KB</span>
+                            <button
+                              type="button"
+                              onClick={() => setPendingFiles(prev => prev.filter((_, idx) => idx !== i))}
+                              className="shrink-0 p-0.5 rounded text-slate-400 hover:text-red-500 transition-colors"
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {formType !== 'sqlite' && formType !== 'file' && (
+                  <div className="grid grid-cols-2 gap-4">
+                    {formType !== 'api' && (
+                      <div>
+                        <label className={labelCls}>Username</label>
+                        <input
+                          type="text"
+                          value={formUsername}
+                          onChange={(e) => setFormUsername(e.target.value)}
+                          placeholder="e.g. postgres"
+                          className={`${inputCls} font-mono`}
+                        />
+                      </div>
+                    )}
+                    <div className={formType === 'api' ? 'col-span-2' : ''}>
+                      <label className={labelCls}>
+                        {formType === 'api' ? 'Bearer Auth Token (Optional)' : 'Password'}
+                      </label>
+                      <input
+                        type={formType === 'api' ? 'text' : 'password'}
+                        value={formPassword}
+                        onChange={(e) => setFormPassword(e.target.value)}
+                        placeholder={formType === 'api' ? 'e.g. eyJhbGciOiJIUzI1Ni...' : '••••••••'}
+                        className={`${inputCls} font-mono`}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {formType === 'mssql' && (
+                  <div>
+                    <label className={labelCls}>ODBC Driver</label>
+                    <input
+                      type="text"
+                      value={formDriver}
+                      onChange={(e) => setFormDriver(e.target.value)}
+                      placeholder="ODBC Driver 17 for SQL Server"
+                      className={`${inputCls} font-mono`}
+                    />
+                  </div>
+                )}
+
+                {formType === 'oracle' && (
+                  <div>
+                    <label className={labelCls}>Oracle Service Name Extension</label>
+                    <input
+                      type="text"
+                      value={formServiceName}
+                      onChange={(e) => setFormServiceName(e.target.value)}
+                      placeholder="e.g. ORCL"
+                      className={`${inputCls} font-mono`}
+                    />
+                  </div>
+                )}
+
+                {formType === 'azure_synapse' && (
+                  <div>
+                    <label className={labelCls}>Synapse ODBC Driver</label>
+                    <input
+                      type="text"
+                      value={formDriver}
+                      onChange={(e) => setFormDriver(e.target.value)}
+                      placeholder="ODBC Driver 17 for SQL Server"
+                      className={`${inputCls} font-mono`}
+                    />
+                  </div>
+                )}
+
+                {formType === 'databricks' && (
+                  <div>
+                    <label className={labelCls}>HTTP Path <span className="text-red-500">*</span></label>
+                    <input
+                      type="text"
+                      value={formHttpPath}
+                      onChange={(e) => setFormHttpPath(e.target.value)}
+                      placeholder="e.g. /sql/1.0/warehouses/xxxxxx"
+                      className={`${inputCls} font-mono`}
+                      required
+                    />
+                  </div>
+                )}
+
+                {/* SSH Tunnel Accordion */}
+                {formType !== 'sqlite' && formType !== 'dbt' && formType !== 'file' && formType !== 'api' && (
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setSshAccordionOpen(!sshAccordionOpen)}
+                      className="w-full flex items-center justify-between px-4 py-3 text-left bg-slate-50 hover:bg-slate-100 transition-colors"
+                    >
+                      <span className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                        <svg className="w-4 h-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                          <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                          <path d="M7 11V7a5 5 0 0110 0v4" />
+                        </svg>
+                        SSH Tunnel
+                        {sshEnabled && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-green-50 text-green-700 border border-green-200">
+                            <Check size={10} /> Enabled
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-xs text-slate-500 font-medium">{sshAccordionOpen ? 'Hide' : 'Configure'}</span>
+                    </button>
+
+                    {sshAccordionOpen && (
+                      <div className="px-4 pb-4 pt-3 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 space-y-3.5">
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            id="sshEnabled"
+                            checked={sshEnabled}
+                            onChange={(e) => setSshEnabled(e.target.checked)}
+                            className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                          />
+                          <label htmlFor="sshEnabled" className="text-sm font-medium text-slate-700 dark:text-slate-350 cursor-pointer">
+                            Enable SSH tunnel for this connection
+                          </label>
+                        </div>
+
+                        {sshEnabled && (
+                          <div className="space-y-3 pt-1">
+                            <div className="grid grid-cols-3 gap-3">
+                              <div className="col-span-2">
+                                <label className={labelCls}>SSH Host</label>
+                                <input
+                                  type="text"
+                                  value={sshHost}
+                                  onChange={(e) => setSshHost(e.target.value)}
+                                  placeholder="jump.internal.net"
+                                  className={`${inputCls} font-mono`}
+                                  required={sshEnabled}
+                                  id="modal-ssh-host"
+                                />
+                              </div>
+                              <div>
+                                <label className={labelCls}>SSH Port</label>
+                                <input
+                                  type="text"
+                                  value={sshPort}
+                                  onChange={(e) => setSshPort(e.target.value)}
+                                  placeholder="22"
+                                  className={`${inputCls} font-mono`}
+                                  required={sshEnabled}
+                                  id="modal-ssh-port"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className={labelCls}>SSH Username</label>
+                              <input
+                                type="text"
+                                value={sshUsername}
+                                onChange={(e) => setSshUsername(e.target.value)}
+                                placeholder="e.g. ubuntu"
+                                className={`${inputCls} font-mono`}
+                                required={sshEnabled}
+                                id="modal-ssh-username"
+                              />
+                            </div>
+
+                            <div>
+                              <label className={labelCls}>Authentication Mode</label>
+                              <div className="grid grid-cols-2 gap-2 mt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setSshAuthMode('password')}
+                                  className={`px-3 py-2 rounded-lg text-sm font-medium transition-all border ${
+                                    sshAuthMode === 'password'
+                                      ? 'bg-blue-50 dark:bg-blue-950/20 border-blue-300 dark:border-blue-900/50 text-blue-700 dark:text-blue-450'
+                                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                                  }`}
+                                >
+                                  Password
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSshAuthMode('key')}
+                                  className={`px-3 py-2 rounded-lg text-sm font-medium transition-all border ${
+                                    sshAuthMode === 'key'
+                                      ? 'bg-blue-50 dark:bg-blue-950/20 border-blue-300 dark:border-blue-900/50 text-blue-700 dark:text-blue-450'
+                                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                                  }`}
+                                >
+                                  Private Key
+                                </button>
+                              </div>
+                            </div>
+
+                            {sshAuthMode === 'password' ? (
+                              <div>
+                                <label className={labelCls}>SSH Password</label>
+                                <input
+                                  type="password"
+                                  value={sshPassword}
+                                  onChange={(e) => setSshPassword(e.target.value)}
+                                  placeholder="••••••••"
+                                  className={`${inputCls} font-mono`}
+                                  required={sshEnabled && sshAuthMode === 'password'}
+                                  id="modal-ssh-password"
+                                />
+                              </div>
+                            ) : (
+                              <div>
+                                <label className={labelCls}>Private Key (PEM)</label>
+                                <textarea
+                                  value={sshPkey}
+                                  onChange={(e) => setSshPkey(e.target.value)}
+                                  rows={3}
+                                  placeholder="-----BEGIN RSA PRIVATE KEY-----&#10;..."
+                                  className="w-full px-3 py-2.5 bg-white dark:bg-slate-955 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-350 font-mono placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 transition-colors resize-none leading-relaxed"
+                                  required={sshEnabled && sshAuthMode === 'key'}
+                                  id="modal-ssh-pkey"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 rounded-b-2xl shrink-0">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2.5 text-xs font-semibold rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 transition-colors"
+                  className="btn-secondary"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={loading}
-                  className="flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white transition-all glow-indigo disabled:opacity-50"
+                  disabled={loading || uploadingFiles}
+                  className="btn-primary flex items-center gap-2 disabled:opacity-60"
                 >
-                  {loading ? (
-                    <>
-                      <Loader2 size={13} className="animate-spin" />
-                      {isEditingId !== null ? "Saving Changes..." : "Saving Connection..."}
-                    </>
+                  {uploadingFiles ? (
+                    <><Loader2 size={14} className="animate-spin" />Uploading files...</>
+                  ) : loading ? (
+                    <><Loader2 size={14} className="animate-spin" />{isEditingId !== null ? 'Saving...' : 'Registering...'}</>
                   ) : (
                     <>
-                      <Check size={13} />
-                      {isEditingId !== null ? "Save Changes" : "Register Connection"}
+                      <Check size={14} />
+                      {isEditingId !== null ? 'Save Changes' : 'Register Connection'}
+                      {pendingFiles.length > 0 && (
+                        <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">
+                          +{pendingFiles.length} file{pendingFiles.length > 1 ? 's' : ''}
+                        </span>
+                      )}
                     </>
                   )}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {/* 5. SQL Query Runner Side Drawer/Modal */}
-      {queryRunnerOpen && queryConnection && (
-        <div className="fixed inset-0 bg-brand-deep/80 backdrop-blur-md flex items-center justify-end z-50 p-0">
-          <div className="glass-panel w-full max-w-2xl h-full p-8 border-l border-white/10 shadow-2xl relative overflow-hidden bg-gradient-to-b from-brand-dark to-brand-deep flex flex-col animate-slide-in">
-            {/* Header */}
-            <div className="flex items-center justify-between pb-4 border-b border-white/5 shrink-0">
+      {/* 5. SQL Query Runner Side Panel */}
+      {queryRunnerOpen && queryConnection && createPortal(
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-end animate-in fade-in duration-200">
+          <div className={`bg-white dark:bg-slate-900 w-full ${isPanelExpanded ? 'max-w-5xl' : 'max-w-2xl'} h-full border-l border-slate-200 dark:border-slate-800 shadow-xl flex flex-col transition-all duration-300`}>
+            {/* Panel Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
               <div className="flex items-center gap-3">
-                <div className="h-9 w-9 rounded-xl bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 text-indigo-400">
-                  <Terminal size={18} />
+                <div className="h-9 w-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/50 flex items-center justify-center">
+                  <Terminal size={17} className="text-emerald-600" />
                 </div>
                 <div>
-                  <h3 className="text-md font-extrabold text-white flex items-center gap-2">
+                  <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                     SQL Query Runner
-                    <span className="text-[10px] bg-indigo-500/20 border border-indigo-500/30 text-indigo-400 px-2 py-0.5 rounded-full font-mono uppercase font-bold">
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border uppercase ${getDbBadgeStyles(queryConnection.db_type)}`}>
                       {queryConnection.db_type}
                     </span>
                   </h3>
-                  <p className="text-[10px] text-slate-400 font-sans mt-0.5">Testing connection: {queryConnection.name}</p>
+                  <p className="text-xs text-slate-500 mt-0.5">{queryConnection.name}</p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setQueryRunnerOpen(false)}
-                className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
-              >
-                <X size={15} />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setIsPanelExpanded(!isPanelExpanded)}
+                  title={isPanelExpanded ? "Minimize panel" : "Maximize panel"}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  {isPanelExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQueryRunnerOpen(false);
+                    setIsPanelExpanded(false);
+                    setIsResultExpanded(false);
+                  }}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <X size={16} />
+                </button>
+              </div>
             </div>
 
-            {/* Content Body */}
-            <div className="flex-1 overflow-y-auto space-y-5 pt-5 pr-1 flex flex-col min-h-0">
-              {/* Table Helpers / Pills */}
-              <div className="space-y-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5 font-sans">
-                  <Database size={11} className="text-indigo-400" />
-                  Available Schema Tables Helper
-                </h4>
-                {tablesLoading ? (
-                  <div className="flex items-center gap-2 text-[10px] text-slate-500 font-sans">
-                    <Loader2 size={12} className="animate-spin" />
-                    Introspecting connection tables...
-                  </div>
-                ) : connectionTables.length === 0 ? (
-                  <p className="text-[10px] text-slate-500 italic font-sans">No tables introspected yet. Run connection test first.</p>
-                ) : (
-                  <div className="flex flex-wrap gap-2 max-h-20 overflow-y-auto pr-1">
-                    {connectionTables.map(t => (
+            {/* Panel Body */}
+            <div className="flex-1 overflow-y-auto flex flex-col min-h-0 px-6 py-5 space-y-5">
+
+              {!isResultExpanded && (
+                <>
+                  {/* Available Tables / Uploaded Files */}
+                  {queryConnection.db_type === 'file' ? (
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
+                          <FileText size={12} className="text-slate-400" />
+                          Uploaded Files
+                          {connectionFiles.length > 0 && (
+                            <span className="ml-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold border border-amber-200">
+                              {connectionFiles.length}
+                            </span>
+                          )}
+                        </h4>
+                        <label className="flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer transition-colors">
+                          <Plus size={11} />
+                          Upload File
+                          <input
+                            type="file"
+                            accept=".csv,.json,.xlsx,.xls"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file || !queryConnection) return;
+                              try {
+                                setTablesLoading(true);
+                                await apiService.uploadFileToConnection(queryConnection.id, file);
+                                const files = await apiService.getConnectionFiles(queryConnection.id);
+                                setConnectionFiles(files);
+                                setSuccess(`'${file.name}' uploaded successfully.`);
+                              } catch (err: any) {
+                                setQueryError(err.message || 'Upload failed.');
+                              } finally {
+                                setTablesLoading(false);
+                                e.target.value = '';
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                      {tablesLoading ? (
+                        <div className="flex items-center gap-2 text-xs text-slate-500 py-2">
+                          <Loader2 size={12} className="animate-spin" />
+                          Loading files...
+                        </div>
+                      ) : connectionFiles.length === 0 ? (
+                        <p className="text-xs text-slate-400 italic py-1">No files uploaded yet. Use the Upload button above.</p>
+                      ) : (
+                        <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
+                          {connectionFiles.map(f => (
+                            <div key={f} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/40 group">
+                              <FileText size={12} className="text-amber-600 shrink-0" />
+                              <button
+                                type="button"
+                                onClick={() => setSqlQuery(`SELECT * FROM "${f}" LIMIT 50;`)}
+                                title="Click to query this file"
+                                className="flex-1 text-left text-xs font-mono text-slate-700 dark:text-slate-200 hover:text-blue-600 truncate transition-colors"
+                              >
+                                {f}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteConnectionFile(f)}
+                                title="Delete file"
+                                className="shrink-0 p-0.5 rounded text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+                        <Database size={12} className="text-slate-400" />
+                        Available Tables
+                      </h4>
+                      {tablesLoading ? (
+                        <div className="flex items-center gap-2 text-sm text-slate-500">
+                          <Loader2 size={13} className="animate-spin" />
+                          Introspecting schema...
+                        </div>
+                      ) : connectionTables.length === 0 ? (
+                        <p className="text-xs text-slate-400 italic">No tables found. Run a connection test first.</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
+                          {connectionTables.map(t => (
+                            <button
+                              key={t}
+                              type="button"
+                              onClick={() => handlePillClick(t)}
+                              title="Click to insert into query"
+                              className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-xs font-mono font-medium text-slate-700 border border-slate-200 hover:border-blue-300 transition-all"
+                            >
+                              {t}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* SQL Editor */}
+                  <form onSubmit={handleRunQuery} className="space-y-3">
+                    {/* CRUD template chips */}
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">Quick Templates</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { label: 'SELECT', sql: 'SELECT * FROM table_name LIMIT 50;' },
+                          { label: 'INSERT', sql: 'INSERT INTO table_name (col1, col2)\nVALUES (\'value1\', \'value2\');' },
+                          { label: 'UPDATE', sql: 'UPDATE table_name\nSET col1 = \'new_value\'\nWHERE id = 1;' },
+                          { label: 'DELETE', sql: 'DELETE FROM table_name\nWHERE id = 1;' },
+                          { label: 'CREATE TABLE', sql: 'CREATE TABLE new_table (\n  id SERIAL PRIMARY KEY,\n  name TEXT NOT NULL\n);' },
+                        ].map(tpl => (
+                          <button
+                            key={tpl.label}
+                            type="button"
+                            onClick={() => setSqlQuery(tpl.sql)}
+                            className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-xs font-mono font-semibold text-slate-600 border border-slate-200 hover:border-emerald-300 transition-all"
+                          >
+                            {tpl.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="relative rounded-xl border border-slate-200 bg-slate-950 overflow-hidden focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-400/10 transition-all">
+                      <div className="absolute right-3 top-3 text-xs font-semibold text-slate-600 uppercase tracking-wider pointer-events-none select-none font-mono">
+                        SQL
+                      </div>
+                      <textarea
+                        value={sqlQuery}
+                        onChange={(e) => setSqlQuery(e.target.value)}
+                        rows={6}
+                        placeholder="SELECT * FROM table_name LIMIT 50;"
+                        className="w-full bg-transparent border-0 resize-none text-sm text-emerald-400 font-mono focus:outline-none focus:ring-0 leading-relaxed placeholder-slate-600 px-4 py-3"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-slate-500 flex items-center gap-1.5">
+                        <Terminal size={12} className="text-emerald-500 shrink-0" />
+                        SELECT · INSERT · UPDATE · DELETE · DDL supported
+                      </span>
                       <button
-                        key={t}
-                        type="button"
-                        onClick={() => handlePillClick(t)}
-                        title="Click to insert table name into SQL query"
-                        className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-indigo-500/10 text-[9px] font-mono font-bold text-indigo-400 border border-white/5 hover:border-indigo-500/25 transition-all active:scale-[0.97]"
+                        type="submit"
+                        disabled={queryLoading}
+                        className="btn-primary flex items-center gap-2 disabled:opacity-60"
                       >
-                        {t}
+                        {queryLoading ? (
+                          <><Loader2 size={13} className="animate-spin" />Running...</>
+                        ) : (
+                          <><Play size={13} />Execute SQL</>
+                        )}
                       </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Editor Console */}
-              <form onSubmit={handleRunQuery} className="space-y-3 flex flex-col shrink-0">
-                <div className="relative rounded-2xl border border-white/15 bg-brand-deep/60 p-4 font-mono overflow-hidden focus-within:border-indigo-500 transition-all shadow-inner">
-                  <div className="absolute right-3 top-3 text-[9px] uppercase tracking-wider font-bold text-slate-600 font-sans pointer-events-none select-none">
-                    SQL SHELL
-                  </div>
-                  
-                  <textarea
-                    value={sqlQuery}
-                    onChange={(e) => setSqlQuery(e.target.value)}
-                    rows={4}
-                    placeholder="SELECT * FROM table_name LIMIT 5;"
-                    className="w-full bg-transparent border-0 resize-none text-xs text-emerald-400 font-mono focus:outline-none focus:ring-0 leading-relaxed placeholder-slate-600"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-slate-500 flex items-center gap-1 font-sans">
-                    <ShieldAlert size={11} className="text-amber-400 shrink-0" />
-                    Read-only SELECT / WITH queries permitted.
-                  </span>
-                  
-                  <button
-                    type="submit"
-                    disabled={queryLoading}
-                    className="flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white transition-all shadow-md shadow-indigo-500/20 disabled:opacity-50 active:scale-[0.98] font-sans"
-                  >
-                    {queryLoading ? (
-                      <>
-                        <Loader2 size={13} className="animate-spin" />
-                        Running Query...
-                      </>
-                    ) : (
-                      <>
-                        <Play size={13} />
-                        Execute SQL
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
-
-              {/* Message Feedbacks */}
-              {queryError && (
-                <div className="p-3.5 rounded-xl bg-brand-rose/10 border border-brand-rose/20 text-brand-rose text-xs font-semibold leading-relaxed shrink-0 font-sans font-bold">
-                  {queryError}
-                </div>
+                    </div>
+                  </form>
+                </>
               )}
 
+              {/* Query Feedback */}
+              {queryError && (
+                <div className="flex items-start gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-medium leading-relaxed">
+                  <ShieldAlert size={14} className="shrink-0 mt-0.5 text-red-500" />
+                  <span>{queryError}</span>
+                </div>
+              )}
               {querySuccess && !queryError && (
-                <div className="p-3 rounded-xl bg-brand-emerald/10 border border-brand-emerald/20 text-brand-emerald text-xs font-semibold shrink-0 font-sans">
+                <div className="flex items-center gap-2 p-3 rounded-lg bg-green-50 border border-green-200 text-green-700 text-sm font-medium">
+                  <Check size={14} className="text-green-500" />
                   {querySuccess}
                 </div>
               )}
 
-              {/* Query Result Grid Table */}
-              <div className="flex-1 flex flex-col min-h-0">
+              {/* Results Table */}
+              <div className="flex-1 flex flex-col min-h-0 animate-fade-in">
                 <div className="flex items-center justify-between mb-2">
-                  <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 font-sans">
-                    Results Preview
-                  </h4>
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Results</h4>
+                    {queryResult && (
+                      <button
+                        type="button"
+                        onClick={() => setIsResultExpanded(!isResultExpanded)}
+                        className="text-[10px] font-extrabold uppercase tracking-wider text-blue-600 hover:text-blue-700 bg-blue-50 dark:bg-slate-800 border border-blue-200 dark:border-slate-700 px-2 py-1 rounded-md transition-all flex items-center gap-1 focus:outline-none"
+                      >
+                        {isResultExpanded ? (
+                          <>
+                            <Minimize2 size={10} /> Show Editor
+                          </>
+                        ) : (
+                          <>
+                            <Maximize2 size={10} /> Expand Table
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
                   {queryResult && (
-                    <span className="text-[9px] font-mono text-slate-500">
-                      Elapsed Time: {queryResult.execution_time_ms}ms · Rows: {queryResult.rows.length}/10
+                    <span className="text-xs text-slate-400 font-mono">
+                      {queryResult.rows_affected !== null && queryResult.rows_affected !== undefined
+                        ? `${queryResult.rows_affected} rows affected`
+                        : `${queryResult.rows.length} rows`} · {queryResult.execution_time_ms}ms
                     </span>
                   )}
                 </div>
 
-                <div className="flex-1 border border-white/5 bg-brand-deep/30 rounded-2xl overflow-hidden flex flex-col min-h-0 relative shadow-inner">
+                <div className="flex-1 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 rounded-xl overflow-hidden flex flex-col min-h-0">
                   {!queryResult ? (
-                    <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-slate-500 space-y-2">
-                      <Terminal size={24} className="text-slate-700 animate-pulse" />
-                      <p className="text-xs font-sans">Console Idle. Enter a SELECT query and click Execute SQL to inspect live datastore tables.</p>
+                    <div className="flex-1 flex flex-col items-center justify-center py-16 text-center">
+                      <Terminal size={24} className="text-slate-300 mb-3" />
+                      <p className="text-sm text-slate-500">No results yet</p>
+                      <p className="text-xs text-slate-400 mt-1">Enter a query and click Execute SQL</p>
                     </div>
                   ) : queryResult.columns.length === 0 ? (
-                    <div className="flex-1 flex items-center justify-center p-8 text-slate-500 text-xs italic font-sans">
-                      Query executed successfully but returned no columns or keys.
+                    <div className="flex-1 flex items-center justify-center py-16 text-sm text-slate-500">
+                      Query executed but returned no columns.
                     </div>
                   ) : (
-                    <div className="flex-1 overflow-auto max-h-full">
-                      <table className="w-full text-left border-collapse text-[10px] font-mono">
-                        <thead className="bg-white/5 sticky top-0 backdrop-blur border-b border-white/5 select-none z-10">
+                    <div className="flex-1 overflow-auto">
+                      <table className="min-w-max text-left border-collapse text-xs">
+                        <thead className="bg-slate-50 dark:bg-slate-900 sticky top-0 z-10 border-b border-slate-200 dark:border-slate-800">
                           <tr>
                             {queryResult.columns.map(col => (
-                              <th key={col} className="p-3 text-slate-400 font-bold uppercase tracking-wider border-r border-white/5 last:border-0">
+                              <th key={col} className="px-3 py-2.5 text-xs font-semibold text-slate-500 dark:text-slate-450 uppercase tracking-wide border-r border-slate-100 dark:border-slate-850 last:border-0 whitespace-nowrap">
                                 {col}
                               </th>
                             ))}
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-white/5">
+                        <tbody>
                           {queryResult.rows.map((row, index) => (
-                            <tr key={index} className="hover:bg-white/5 transition-colors duration-150">
-                              {queryResult.columns.map(col => (
-                                <td key={col} className="p-3 text-slate-300 border-r border-white/5 last:border-0 truncate max-w-[150px]" title={String(row[col] ?? '')}>
-                                  {row[col] === null || row[col] === undefined ? <span className="text-slate-600 italic">NULL</span> : String(row[col])}
-                                </td>
-                              ))}
+                            <tr key={index} className="hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-100 dark:border-slate-800 transition-colors">
+                              {queryResult.columns.map(col => {
+                                const valStr = row[col] === null || row[col] === undefined ? '' : String(row[col]);
+                                const isLong = valStr.length > 25;
+                                return (
+                                  <td
+                                    key={col}
+                                    onClick={() => {
+                                      if (row[col] !== null && row[col] !== undefined) {
+                                        setSelectedCell({ columnName: col, value: row[col] });
+                                      }
+                                    }}
+                                    className={`px-3 py-2.5 text-slate-700 dark:text-slate-300 font-mono border-r border-slate-100 dark:border-slate-850 last:border-0 whitespace-nowrap max-w-[260px] overflow-hidden text-ellipsis ${
+                                      row[col] !== null && row[col] !== undefined
+                                        ? 'cursor-pointer hover:bg-slate-100/70 dark:hover:bg-slate-800/70 hover:text-blue-600 dark:hover:text-blue-400 transition-colors group relative'
+                                        : ''
+                                    }`}
+                                    title={row[col] !== null && row[col] !== undefined ? "Click to view full content" : undefined}
+                                  >
+                                    <div className="flex items-center justify-between gap-1 w-full overflow-hidden">
+                                      <span className="truncate flex-1">
+                                        {row[col] === null || row[col] === undefined
+                                          ? <span className="text-slate-400 italic">NULL</span>
+                                          : valStr}
+                                      </span>
+                                      {isLong && (
+                                        <Eye size={12} className="text-slate-400 dark:text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-1" />
+                                      )}
+                                    </div>
+                                  </td>
+                                );
+                              })}
                             </tr>
                           ))}
                         </tbody>
@@ -1579,8 +2300,123 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
+
+      {/* 6. SQL Query Cell Details Modal */}
+      {selectedCell && createPortal(
+        <div className="fixed inset-0 bg-slate-950/65 backdrop-blur-sm z-[60] flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 w-full max-w-2xl flex flex-col max-h-[85vh] overflow-hidden">
+            {/* Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20 shrink-0">
+              <div className="flex items-center gap-2">
+                <div className="h-7 w-7 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/50 flex items-center justify-center text-blue-600">
+                  <Terminal size={14} />
+                </div>
+                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100 font-mono">
+                  Field: {selectedCell.columnName}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCell(null);
+                  setCellCopied(false);
+                }}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-650 dark:hover:text-slate-355 transition-colors"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-6 flex-1 overflow-y-auto min-h-0 space-y-4">
+              <div className="relative rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 p-4 max-h-[55vh] overflow-auto">
+                <pre className="text-xs font-mono text-emerald-400 whitespace-pre-wrap break-all leading-relaxed select-text">
+                  {(() => {
+                    const val = selectedCell.value;
+                    if (typeof val === 'object' && val !== null) {
+                      return JSON.stringify(val, null, 2);
+                    }
+                    if (typeof val === 'string') {
+                      const trimmed = val.trim();
+                      if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+                        try {
+                          return JSON.stringify(JSON.parse(trimmed), null, 2);
+                        } catch (e) {
+                          return val;
+                        }
+                      }
+                    }
+                    return String(val);
+                  })()}
+                </pre>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-between px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 shrink-0">
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                Size: {String(selectedCell.value).length} characters
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    let textToCopy = '';
+                    const val = selectedCell.value;
+                    if (typeof val === 'object' && val !== null) {
+                      textToCopy = JSON.stringify(val, null, 2);
+                    } else if (typeof val === 'string') {
+                      const trimmed = val.trim();
+                      if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+                        try {
+                          textToCopy = JSON.stringify(JSON.parse(trimmed), null, 2);
+                        } catch (e) {
+                          textToCopy = val;
+                        }
+                      } else {
+                        textToCopy = val;
+                      }
+                    } else {
+                      textToCopy = String(val);
+                    }
+                    navigator.clipboard.writeText(textToCopy);
+                    setCellCopied(true);
+                    setTimeout(() => setCellCopied(false), 2000);
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
+                >
+                  {cellCopied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                  {cellCopied ? 'Copied!' : 'Copy Value'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCell(null);
+                    setCellCopied(false);
+                  }}
+                  className="btn-primary px-4 py-2"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Delete Confirmation Modal */}
+      <ConfirmModal
+        isOpen={confirmDialog.isOpen}
+        title={confirmDialog.title}
+        message={confirmDialog.message}
+        confirmText={confirmDialog.confirmText}
+        onConfirm={confirmDialog.onConfirm}
+        onCancel={() => setConfirmDialog(p => ({ ...p, isOpen: false }))}
+      />
     </div>
   );
 };

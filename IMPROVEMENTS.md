@@ -19,9 +19,10 @@
 | System Health | 7 | 7 | 0 |
 | Data Lineage | 7 | 7 | 0 |
 | User Management | 8 | 8 | 0 |
-| Backend / API | 12 | 11 | 1 |
+| Backend / API | 12 | 12 | 0 |
 | New Features | 12 | 12 | 0 |
-| **Total** | **115** | **114** | **1** |
+| Next Gen Roadmap | 57 | 4 | 53 |
+| **Total** | **172** | **119** | **53** |
 
 ---
 
@@ -189,7 +190,7 @@
 | 94 | Pagination on all list endpoints (currently `limit=100` hardcoded) | ✅ Complete | Generic `PaginatedResponse[T]` schema; all list endpoints return `{total, items}`; default limit=50 2026-05-25 |
 | 95 | Soft delete for pipelines and connections (trash + restore) | ✅ Complete | `is_deleted` flag + trash/restore/hard-delete endpoints already implemented on both models 2026-05-25 |
 | 96 | Background task queue (Celery / ARQ) so validation jobs don't block FastAPI | ✅ Complete | `ThreadPoolExecutor`-backed `task_queue.py` (4 workers); graceful drain on shutdown; replaces FastAPI BackgroundTasks 2026-05-25 |
-| 97 | Response caching with Redis for schema / table metadata | ⬜ Pending | In-memory TTL cache already exists in schema_extractor; Redis requires broker infrastructure — deferred |
+| 97 | Response caching with Redis for schema / table metadata | ✅ Complete | Upgraded schema_extractor with Redis client caching and automatic thread-safe in-memory local fallback 2026-05-27 |
 | 98 | Fix `get_llm()` in agents.py — modifies `os.environ` globally (thread-unsafe in async) | ✅ Complete | Now returns crewai.LLM object 2026-05-24 |
 | 99 | Fix CrewAI agent setup — LLM passed as string not object; `analyze_root_cause()` called but not defined in crew.py | ✅ Complete | LLM object returned, method confirmed present 2026-05-24 |
 | 100 | Fix validation_engine fallback — catches all exceptions and silently retries with SQLite | ✅ Complete | Silent fallback removed 2026-05-24 |
@@ -243,3 +244,111 @@ Phase 4 — Infrastructure
 Phase 5 — Security (last)
   Auth & Security: #1–#10
 ```
+
+---
+
+## 🚀 Next Generation Improvement Roadmap
+
+The following list of next-gen improvements covers planned features to advance Aegis ETL to enterprise scale.
+
+### 🔥 Quick Wins (1–2 days each)
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| W1 | Real-time job progress bar (show % complete) | ⬜ Pending | Proposed for `PipelineWizard.tsx` |
+| W2 | Auto-refresh running jobs (poll API every 5s) | ✅ Complete | Integrated in `ValidationHistory.tsx` & `Dashboard.tsx` |
+| W3 | Re-run failed job button from diagnostics drawer | ✅ Complete | Trigger buttons active in job lists and diagnostics drawer |
+| W4 | Job duration estimate ("~3 min remaining") | ⬜ Pending | Calculates from past execution times |
+| W5 | Pipeline last-run badge on Dashboard ("Last run: 2h ago") | ⬜ Pending | Adds run timestamps to dashboard cards |
+| W6 | Keyboard shortcut for Run (`Ctrl+Enter`) | ⬜ Pending | Focus check trigger inside wizard details |
+| W7 | Dismiss/acknowledge anomaly as "known/expected" | ⬜ Pending | Excludes flagged rows from future notifications |
+| W8 | Copy pipeline shareable link (deep-linking) | ⬜ Pending | Generates direct route URL to view details |
+| W9 | Toast notifications for job completion (native browser) | ✅ Complete | HTML5 Notification API permission check & global ToastContainer |
+| W10 | Connection health check on schedule | ⬜ Pending | Scheduled daemon ping alert on failure |
+
+### 📊 Analytics & Reporting
+
+| # | Feature | Status | Notes |
+|---|---|---|---|
+| A1 | Data Quality Score Trend | ⬜ Pending | Quality score trendline graphs |
+| A2 | Anomaly Heatmap Calendar (GitHub-style calendar view) | ⬜ Pending | Density mapping of daily pipeline failures |
+| A3 | Pipeline SLA Dashboard (compliance grid per week) | ⬜ Pending | SLA thresholds verification reports |
+| A4 | Column-level Drift Report | ⬜ Pending | Graph showing min/max/distinct columns drift |
+| A5 | Executive Summary PDF export | ⬜ Pending | Branded print-ready PDF export generator |
+
+### ⚙️ Validation Engine
+
+| # | Feature | Status | Notes |
+|---|---|---|---|
+| V1 | Incremental / delta validation | ⬜ Pending | Watermark tracking (e.g. `updated_at`) comparisons |
+| V2 | Statistical anomaly detection | ⬜ Pending | Z-score and IQR-based discrepancy flagging |
+| V3 | Schema drift detection | ⬜ Pending | Warns on added/removed or type-changed database columns |
+| V4 | Custom SQL assertion rules | ⬜ Pending | Executable custom SQL check rules |
+| V5 | Referential integrity checks | ⬜ Pending | Verifies cross-table foreign key relationships |
+| V6 | Freshness checks | ⬜ Pending | Verifies updates occurred inside expected window |
+| V7 | Parallel check execution | ⬜ Pending | Concurrent pandas assertions within ThreadPoolExecutor |
+| V8 | Checksum-based fast comparison | ⬜ Pending | Row fingerprint MD5 concat fast hashing |
+
+### 🔗 Integrations
+
+| # | Feature | Status | Notes |
+|---|---|---|---|
+| I1 | Microsoft Teams bot | ⬜ Pending | Webhook + Microsoft Bot Framework connector |
+| I2 | Jira ticket auto-creation | ⬜ Pending | Automatic ticket filing on validation failures |
+| I3 | GitHub Actions integration | ⬜ Pending | Build pipeline step failing builds on validation issues |
+| I4 | Databricks Unity Catalog | ⬜ Pending | Direct discovery integration |
+| I5 | Snowflake Dynamic Tables | ⬜ Pending | Trigger validations on tables refresh cycles |
+| I6 | Monte Carlo / dbt Cloud webhook | ⬜ Pending | Runs checks upon receiving completion webhook payloads |
+
+### 🤖 AI Enhancements
+
+| # | Feature | Status | Notes |
+|---|---|---|---|
+| AI1 | Predictive failure alerts | ⬜ Pending | ML classification predicting fail probability |
+| AI2 | Natural language pipeline creation | ⬜ Pending | "Create pipeline matching Snowflake/Redshift..." wizard helper |
+| AI3 | AI-suggested fix actions | ⬜ Pending | Suggested corrective SQL statements based on anomaly reports |
+| AI4 | Anomaly explanation in plain English | ⬜ Pending | User-friendly explanations of value mismatches |
+| AI5 | Smart column mapping suggestions | ⬜ Pending | Semantic embeddings similarity column auto-mapper |
+
+### 🏗️ Infrastructure & Scale
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| S1 | WebSocket live job updates | ⬜ Pending | Replaces HTTP polling with real-time WebSocket frames |
+| S2 | Celery + Redis task queue | ⬜ Pending | Distributed job execution queue |
+| S3 | Kubernetes Helm chart | ⬜ Pending | Configures Aegis stack for production K8s deployment |
+| S4 | Multi-region support | ⬜ Pending | Routes execution query blocks to the nearest region node |
+| S5 | Job queuing & concurrency limits | ⬜ Pending | Enforces tenant pipeline concurrent runtime caps |
+| S6 | Validation result archiving | ⬜ Pending | Auto-archives data results older than 90 days to S3/GCS |
+| S7 | OpenTelemetry tracing | ⬜ Pending | Instruments spans tracking runtime of each check block |
+
+### 🎨 UX & Design Polish
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| UX1 | Drag-and-drop pipeline ordering | ⬜ Pending | Reorder pipeline listings visually |
+| UX2 | Pipeline grouping / folders | ⬜ Pending | Organizing pipelines into domain collections |
+| UX3 | Command palette (Spotlight-style search) | ⬜ Pending | Extend Ctrl+K search to trigger actions |
+| UX4 | Bulk job actions (bulk-delete / bulk-re-run) | ✅ Complete | Integrated checkboxes, select-all toggles, and bulk delete actions across registries |
+| UX5 | Pipeline wizard split view | ⬜ Pending | Side-by-side schema mapping visualization |
+| UX6 | Job timeline view | ⬜ Pending | Visual Gantt chart rendering overlaps and durations |
+| UX7 | Pinned pipelines | ⬜ Pending | Pinned items persisted to localStorage |
+| UX8 | In-app changelog | ⬜ Pending | Release modal showing recent version deployments |
+
+### 🔐 Security Hardening
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| SEC1 | Connection credential vault | ⬜ Pending | Stores credentials in HashiCorp Vault / AWS Secrets Manager |
+| SEC2 | SAML / SSO support | ⬜ Pending | Multi-tenant Okta/OIDC login authentication |
+| SEC3 | IP allowlist per tenant | ⬜ Pending | Throttling requests outside designated range blocks |
+| SEC4 | Audit log tamper protection | ⬜ Pending | Chains log entries cryptographically |
+| SEC5 | PII column masking | ⬜ Pending | Redacts fields marked as sensitive in discrepancy views |
+
+### 📱 Mobile & Accessibility
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| M1 | Progressive Web App (PWA) | ⬜ Pending | Service worker support for offline usage and push triggers |
+| M2 | Full keyboard navigation | ⬜ Pending | Reachable links and actions via tab indexes and shortcuts |
+| M3 | WCAG 2.1 AA compliance audit | ⬜ Pending | Fixes contrast ratios, focus outlines, and screen reader labels |

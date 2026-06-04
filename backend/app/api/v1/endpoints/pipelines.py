@@ -6,10 +6,23 @@ from typing import Any, Dict, List, Optional
 from app.database.session import get_db, SessionLocal
 from app.database import models
 from app.schemas import core as schemas
-from app.services.validation_engine import execute_validation_job
-from app.services.airflow_service import AirflowService
+from app.services.validation_engine import execute_validation_job, request_cancel
+from app.services.scheduler_service import SchedulerService
 from app.api import deps
 from app.core.task_queue import submit_job
+
+
+def _apply_schedule(pipeline) -> None:
+    """Register or update scheduling for a pipeline in APScheduler."""
+    if pipeline.is_scheduled and pipeline.schedule_interval:
+        SchedulerService.schedule_pipeline(
+            pipeline_id=pipeline.id,
+            pipeline_name=pipeline.name,
+            schedule_interval=pipeline.schedule_interval,
+            tenant_id=pipeline.tenant_id,
+        )
+    else:
+        SchedulerService.unschedule_pipeline(pipeline.id)
 
 router = APIRouter()
 
@@ -48,14 +61,7 @@ def create_pipeline(
     ))
     db.commit()
 
-    if db_pipeline.is_scheduled and db_pipeline.schedule_interval:
-        AirflowService.generate_dag_file(
-            pipeline_id=db_pipeline.id,
-            pipeline_name=db_pipeline.name,
-            schedule_interval=db_pipeline.schedule_interval,
-            tenant_id=db_pipeline.tenant_id,
-        )
-
+    _apply_schedule(db_pipeline)
     return db_pipeline
 
 
@@ -106,7 +112,6 @@ def update_pipeline(
         raise HTTPException(status_code=404, detail="Pipeline not found")
     deps.require_resource_tenant(db_pipeline.tenant_id, current_user)
 
-    was_scheduled = db_pipeline.is_scheduled
     changes = {}
     update_data = pipeline_update.model_dump(exclude_unset=True)
     for key, value in update_data.items():
@@ -128,16 +133,7 @@ def update_pipeline(
         ))
         db.commit()
 
-    if db_pipeline.is_scheduled and db_pipeline.schedule_interval:
-        AirflowService.generate_dag_file(
-            pipeline_id=db_pipeline.id,
-            pipeline_name=db_pipeline.name,
-            schedule_interval=db_pipeline.schedule_interval,
-            tenant_id=db_pipeline.tenant_id,
-        )
-    elif was_scheduled:
-        AirflowService.remove_dag_file(db_pipeline.id)
-
+    _apply_schedule(db_pipeline)
     return db_pipeline
 
 
@@ -164,7 +160,7 @@ def delete_pipeline(
     ))
     db_pipeline.is_deleted = True
     db.commit()
-    AirflowService.remove_dag_file(pipeline_id)
+    SchedulerService.unschedule_pipeline(pipeline_id)
     return {"detail": "Pipeline soft-deleted successfully"}
 
 
@@ -215,7 +211,7 @@ def hard_delete_pipeline(
         raise HTTPException(status_code=404, detail="Pipeline not found")
     deps.require_resource_tenant(db_pipeline.tenant_id, current_user)
 
-    AirflowService.remove_dag_file(pipeline_id)
+    SchedulerService.unschedule_pipeline(pipeline_id)
     for job in db.query(models.ValidationJob).filter(models.ValidationJob.pipeline_id == pipeline_id).all():
         db.delete(job)
     db.delete(db_pipeline)
@@ -252,6 +248,71 @@ def run_validation_job(
     return job
 
 
+@router.post("/jobs/{job_id}/cancel")
+def cancel_validation_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    job = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    deps.require_tenant_access(job.tenant_id, current_user)
+    if job.status not in ("pending", "running"):
+        raise HTTPException(status_code=400, detail=f"Cannot cancel job with status '{job.status}'")
+
+    # Signal the running thread to stop at the next checkpoint
+    request_cancel(job_id)
+
+    # Immediately write 'cancelled' to DB so page refreshes see it right away.
+    # The validation thread will also set it when it hits the next checkpoint —
+    # both writes result in the same value so there is no conflict.
+    from datetime import datetime
+    job.status = "cancelled"
+    job.completed_at = datetime.utcnow()
+    db.commit()
+
+    return {"message": f"Cancellation requested for job {job_id}", "job_id": job_id}
+
+
+@router.post("/jobs/{job_id}/rerun", response_model=schemas.ValidationJobResponse)
+def rerun_validation_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    original = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_id).first()
+    if not original:
+        raise HTTPException(status_code=404, detail="Job not found")
+    deps.require_tenant_access(original.tenant_id, current_user)
+    if original.status in ("pending", "running"):
+        raise HTTPException(status_code=400, detail=f"Cannot re-run job with status '{original.status}'")
+
+    job = models.ValidationJob(
+        pipeline_id=original.pipeline_id,
+        tenant_id=original.tenant_id,
+        status="pending",
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    submit_job(_run_job, job.id)
+    return job
+
+
+@router.get("/jobs/{job_id}", response_model=schemas.ValidationJobResponse)
+def get_validation_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    job = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    deps.require_tenant_access(job.tenant_id, current_user)
+    return job
+
+
 @router.get("/jobs/", response_model=schemas.PaginatedResponse[schemas.ValidationJobResponse])
 def get_validation_jobs(
     tenant_id: int = 1,
@@ -265,6 +326,43 @@ def get_validation_jobs(
         models.ValidationJob.tenant_id == tenant_id,
     ).order_by(models.ValidationJob.started_at.desc())
     return {"total": base.count(), "items": base.offset(skip).limit(limit).all()}
+
+
+@router.delete("/jobs/{job_id}", status_code=204)
+def delete_validation_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.require_admin),
+):
+    job = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    deps.require_tenant_access(job.tenant_id, current_user)
+    
+    db.delete(job)
+    db.commit()
+    return None
+
+
+class BulkDeleteRequest(BaseModel):
+    job_ids: List[int]
+
+
+@router.post("/jobs/bulk-delete", status_code=200)
+def bulk_delete_validation_jobs(
+    payload: BulkDeleteRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.require_admin),
+):
+    jobs = db.query(models.ValidationJob).filter(models.ValidationJob.id.in_(payload.job_ids)).all()
+    
+    for job in jobs:
+        deps.require_tenant_access(job.tenant_id, current_user)
+        db.delete(job)
+        
+    db.commit()
+    return {"detail": f"Successfully deleted {len(jobs)} validation runs."}
+
 
 
 # ---------------------------------------------------------------------------
@@ -368,3 +466,7 @@ def import_ge_suite(
         return {"detail": f"Imported {len(rules)} rules from '{suite_name}' into pipeline '{pipeline.name}'", "rules": rules}
 
     return {"detail": f"Parsed {len(rules)} rules from '{suite_name}' (dry-run — no pipeline_id provided)", "rules": rules}
+
+
+# Email delivery is fully handled by the Alerts & Webhooks channel system.
+# Configure an email channel in /notifications to receive pass/fail notifications.

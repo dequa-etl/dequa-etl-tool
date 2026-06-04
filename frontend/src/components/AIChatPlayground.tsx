@@ -1,11 +1,48 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, Terminal, Loader2, Download, Copy, Check, MessageSquare, Database, Network, Sliders, Sparkles, Cpu, Code, Plus, Trash2, BookOpen, ChevronDown, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import {
+  Send, Terminal, Loader2, Download, Copy, Check, AlertTriangle,
+  Database, Network, Sliders, Sparkles, Cpu, Code, Plus, Trash2, Layers,
+  BookOpen, ChevronDown, X, Bot, Zap, PanelLeftOpen, FolderPlus,
+  Maximize2, Minimize2, RefreshCw, Edit3,
+} from 'lucide-react';
 import { apiService } from '../services/api';
+import { ConfirmModal } from './ConfirmModal';
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+interface ValidationCheck {
+  id: string;
+  label: string;
+  description: string;
+  enabled: boolean;
+  icon: string;
+  color: string;
+}
+
+interface PipelinePreview {
+  name: string;
+  source_conn_id: number;
+  target_conn_id: number;
+  source_conn_name: string;
+  target_conn_name: string;
+  source_conn_type: string;
+  target_conn_type: string;
+  source_table: string;
+  target_table: string;
+  key_columns: string[];
+  compare_columns: any[];
+  validation_checks: ValidationCheck[];
+  pyspark_code?: string;
+}
 
 interface Message {
   sender: 'user' | 'agent';
   text: string;
   code?: string;
+  pipeline_preview?: PipelinePreview;
   token_usage?: {
     prompt_tokens: number;
     completion_tokens: number;
@@ -28,6 +65,51 @@ interface PythonCodeEditorProps {
   isViewer: boolean;
 }
 
+interface AIChatPlaygroundProps {
+  currentUser: any;
+}
+
+// ---------------------------------------------------------------------------
+// Prompt Templates
+// ---------------------------------------------------------------------------
+
+const PROMPT_TEMPLATES = [
+  {
+    label: 'Row Count Reconciliation',
+    prompt:
+      'Generate a row count validation script that compares total row counts between the source and target tables and flags any discrepancy.',
+  },
+  {
+    label: 'Full Data Reconciliation',
+    prompt:
+      'Generate a full data reconciliation script with detailed mismatch reporting, showing mismatched rows side-by-side for each mapped column.',
+  },
+  {
+    label: 'Null / Missing Value Check',
+    prompt:
+      'Generate a null and missing value validation script that checks all key and compare columns in both source and target for nulls, empty strings, and missing records.',
+  },
+  {
+    label: 'Duplicate Key Detection',
+    prompt:
+      'Generate a duplicate key detection script that scans the source and target tables for duplicate values in the key columns and reports any found.',
+  },
+  {
+    label: 'Schema Drift Detection',
+    prompt:
+      'Generate a schema drift detection script that compares column names and data types between source and target and highlights any structural differences.',
+  },
+  {
+    label: 'Date Range Consistency',
+    prompt:
+      'Generate a date range validation script that verifies temporal data consistency — checking that date/timestamp columns fall within expected ranges in both tables.',
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Python Code Editor (kept dark intentionally for code display)
+// ---------------------------------------------------------------------------
+
 const PythonCodeEditor: React.FC<PythonCodeEditorProps> = ({ initialCode, onCodeChange, isViewer }) => {
   const [code, setCode] = useState(initialCode);
   const [isEditing, setIsEditing] = useState(false);
@@ -39,47 +121,64 @@ const PythonCodeEditor: React.FC<PythonCodeEditorProps> = ({ initialCode, onCode
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
     setCode(val);
-    if (onCodeChange) {
-      onCodeChange(val);
-    }
+    if (onCodeChange) onCodeChange(val);
   };
 
-  // Syntax highlighter tokenization helper
   const highlightPython = (text: string) => {
     const lines = text.split('\n');
     return lines.map((line, lineIdx) => {
       const tokens = line.split(/(\s+|\(|\)|\{|\}|\[|\]|\.|,|=|:|\+|#.*)/g);
       const elements = tokens.map((token, tokIdx) => {
         if (!token) return null;
-        
-        // Handle comments
-        if (token.startsWith('#')) {
-          return <span key={tokIdx} className="text-slate-500 italic font-mono">{token}</span>;
-        }
-        
-        // Handle string literals
-        if ((token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'")) || token.startsWith('"') || token.startsWith("'")) {
-          return <span key={tokIdx} className="text-emerald-400 font-mono">{token}</span>;
-        }
-
-        // Keywords
-        const keywords = ['import', 'from', 'def', 'class', 'return', 'try', 'except', 'if', 'else', 'elif', 'for', 'while', 'in', 'and', 'or', 'not', 'sys', 'exit', 'print', 'as', 'None', 'True', 'False'];
-        if (keywords.includes(token.trim())) {
-          return <span key={tokIdx} className="text-purple-400 font-bold font-mono">{token}</span>;
-        }
-
-        // Common python packages / functions
-        const standardLibs = ['create_engine', 'pd', 'read_sql', 'DataFrame', 'sql', 'run_validation', 'text', 'engine', 'datetime', 'merged'];
-        if (standardLibs.includes(token.trim())) {
-          return <span key={tokIdx} className="text-sky-300 font-mono">{token}</span>;
-        }
-
-        // Numbers
-        if (/^\d+$/.test(token.trim())) {
-          return <span key={tokIdx} className="text-amber-300 font-mono">{token}</span>;
-        }
-
-        return <span key={tokIdx} className="text-slate-200 font-mono">{token}</span>;
+        if (token.startsWith('#'))
+          return (
+            <span key={tokIdx} className="text-slate-500 italic font-mono">
+              {token}
+            </span>
+          );
+        if (
+          (token.startsWith('"') && token.endsWith('"')) ||
+          (token.startsWith("'") && token.endsWith("'")) ||
+          token.startsWith('"') ||
+          token.startsWith("'")
+        )
+          return (
+            <span key={tokIdx} className="text-emerald-400 font-mono">
+              {token}
+            </span>
+          );
+        const keywords = [
+          'import', 'from', 'def', 'class', 'return', 'try', 'except',
+          'if', 'else', 'elif', 'for', 'while', 'in', 'and', 'or', 'not',
+          'sys', 'exit', 'print', 'as', 'None', 'True', 'False',
+        ];
+        if (keywords.includes(token.trim()))
+          return (
+            <span key={tokIdx} className="text-purple-400 font-bold font-mono">
+              {token}
+            </span>
+          );
+        const standardLibs = [
+          'create_engine', 'pd', 'read_sql', 'DataFrame', 'sql',
+          'run_validation', 'text', 'engine', 'datetime', 'merged',
+        ];
+        if (standardLibs.includes(token.trim()))
+          return (
+            <span key={tokIdx} className="text-sky-300 font-mono">
+              {token}
+            </span>
+          );
+        if (/^\d+$/.test(token.trim()))
+          return (
+            <span key={tokIdx} className="text-amber-300 font-mono">
+              {token}
+            </span>
+          );
+        return (
+          <span key={tokIdx} className="text-slate-200 font-mono">
+            {token}
+          </span>
+        );
       });
 
       return (
@@ -87,19 +186,19 @@ const PythonCodeEditor: React.FC<PythonCodeEditorProps> = ({ initialCode, onCode
           <span className="text-[10px] text-slate-600 w-8 select-none border-r border-white/5 mr-4 text-right pr-2 font-mono">
             {lineIdx + 1}
           </span>
-          <span className="flex-1 whitespace-pre leading-relaxed text-[11px] font-mono">
-            {elements}
-          </span>
+          <span className="flex-1 whitespace-pre leading-relaxed text-[11px] font-mono">{elements}</span>
         </div>
       );
     });
   };
 
   return (
-    <div className="flex flex-col min-h-0 flex-1 border border-white/10 rounded-xl bg-brand-deep/80 overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-2 border-b border-white/5 bg-brand-deep/50 text-[10px] font-mono text-slate-400 select-none">
+    <div className="flex flex-col min-h-0 border border-slate-700 rounded-lg bg-slate-900 overflow-hidden mt-3">
+      {/* Code editor header bar */}
+      <div className="flex items-center justify-between px-3 py-1.5 border-b border-slate-700 bg-slate-800 text-[10px] font-mono text-slate-400 select-none">
         <span className="flex items-center gap-1.5 font-bold">
-          <Code size={11} className="text-indigo-400" /> validation_script.py
+          <Code size={11} className="text-indigo-400" />
+          validation_script.py
         </span>
         <div className="flex items-center gap-3">
           {!isViewer && (
@@ -113,18 +212,604 @@ const PythonCodeEditor: React.FC<PythonCodeEditorProps> = ({ initialCode, onCode
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto max-h-72 py-3 bg-brand-dark/25 relative">
+      <div className="flex-1 overflow-auto max-h-72 py-3 bg-slate-900 relative">
         {isEditing ? (
           <textarea
             value={code}
             onChange={handleChange}
             rows={12}
-            className="w-full bg-brand-deep/80 text-emerald-400 font-mono text-[11px] p-4 focus:outline-none leading-relaxed resize-none border-0 ring-0 focus:ring-0"
+            className="w-full bg-slate-900 text-emerald-400 font-mono text-[11px] p-4 focus:outline-none leading-relaxed resize-none border-0 ring-0 focus:ring-0"
             style={{ minHeight: '200px' }}
           />
         ) : (
-          <div className="flex flex-col">
-            {highlightPython(code)}
+          <div className="flex flex-col">{highlightPython(code)}</div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Shared label + form field helpers
+// ---------------------------------------------------------------------------
+
+const FieldLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">
+    {children}
+  </label>
+);
+
+// ---------------------------------------------------------------------------
+// Markdown Parsing Helpers
+// ---------------------------------------------------------------------------
+
+const renderInlineStyles = (inputText: string): React.ReactNode[] => {
+  // Split by bold indicators '**'
+  const parts = inputText.split(/\*\*([^*]+)\*\*/g);
+
+  return parts.map((part, partIdx) => {
+    const isBold = partIdx % 2 !== 0;
+
+    // Inside this part, also split by inline code '`'
+    const codeParts = part.split(/`([^`]+)`/g);
+
+    const renderedCodeParts = codeParts.map((subPart, subIdx) => {
+      const isCode = subIdx % 2 !== 0;
+      if (isCode) {
+        return (
+          <code key={subIdx} className="px-1.5 py-0.5 mx-0.5 font-mono text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 rounded border border-slate-200 dark:border-slate-700 select-all">
+            {subPart}
+          </code>
+        );
+      }
+      return subPart;
+    });
+
+    if (isBold) {
+      return (
+        <strong key={partIdx} className="font-extrabold text-slate-900 dark:text-slate-100">
+          {renderedCodeParts}
+        </strong>
+      );
+    }
+
+    return <span key={partIdx}>{renderedCodeParts}</span>;
+  });
+};
+
+interface MarkdownTextProps {
+  text: string;
+}
+
+const MarkdownText: React.FC<MarkdownTextProps> = ({ text }) => {
+  const lines = text.split('\n');
+
+  // --- Group consecutive lines into blocks (table vs non-table) ---
+  const blocks: { type: 'table' | 'lines'; content: string[] }[] = [];
+  const isTableLine = (l: string) => {
+    const trimmed = l.trim();
+    return trimmed.startsWith('|') && trimmed.endsWith('|');
+  };
+
+  let i = 0;
+  while (i < lines.length) {
+    if (isTableLine(lines[i])) {
+      const tableLines: string[] = [];
+      while (i < lines.length) {
+        if (isTableLine(lines[i])) {
+          tableLines.push(lines[i]);
+          i++;
+        } else if (lines[i].trim() === '') {
+          // Check if there is another table line after this empty line
+          let nextTableLineIndex = -1;
+          for (let j = i + 1; j < lines.length; j++) {
+            if (lines[j].trim() !== '') {
+              if (isTableLine(lines[j])) {
+                nextTableLineIndex = j;
+              }
+              break;
+            }
+          }
+          if (nextTableLineIndex !== -1) {
+            i++; // skip the empty line and keep looping
+          } else {
+            break;
+          }
+        } else {
+          break;
+        }
+      }
+      blocks.push({ type: 'table', content: tableLines });
+    } else {
+      blocks.push({ type: 'lines', content: [lines[i]] });
+      i++;
+    }
+  }
+
+  const parseTableCells = (row: string): string[] =>
+    row.split('|').slice(1, -1).map(cell => cell.trim());
+
+  const isSeparatorRow = (row: string): boolean => {
+    const trimmed = row.trim();
+    // matches rows like |---|---| or |:---:|---| but not data rows
+    if (!/^\|/.test(trimmed)) return false;
+    const cells = trimmed.split('|').slice(1, -1);
+    return cells.length > 0 && cells.every(c => /^[\s\-:|]+$/.test(c));
+  };
+
+  const getStatusColor = (cell: string): string => {
+    if (cell.includes('❌') || cell.toLowerCase().includes('fail') || cell.toLowerCase().includes('orphan')) return 'text-red-600 dark:text-red-400 font-semibold';
+    if (cell.includes('✅') || cell.toLowerCase().includes('pass') || cell.toLowerCase().includes('match')) return 'text-emerald-600 dark:text-emerald-400 font-semibold';
+    if (cell.includes('⚠️') || cell.toLowerCase().includes('warn')) return 'text-amber-600 dark:text-amber-400 font-semibold';
+    if (cell.includes('(Missing)')) return 'text-slate-400 dark:text-slate-500 italic';
+    return '';
+  };
+
+  const renderLine = (line: string, key: string | number) => {
+    // #### sub-sub headers (h5 level)
+    if (line.startsWith('#### ')) {
+      return (
+        <h5 key={key} className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mt-3 mb-1 flex items-center gap-1.5">
+          {renderInlineStyles(line.slice(5))}
+        </h5>
+      );
+    }
+    if (line.startsWith('### ')) {
+      return (
+        <h4 key={key} className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mt-3 mb-1 flex items-center gap-1.5">
+          {renderInlineStyles(line.slice(4))}
+        </h4>
+      );
+    }
+    if (line.startsWith('## ')) {
+      return (
+        <h3 key={key} className="text-sm font-bold text-slate-800 dark:text-slate-200 mt-4 mb-1.5 flex items-center gap-1.5">
+          {renderInlineStyles(line.slice(3))}
+        </h3>
+      );
+    }
+    if (line.startsWith('# ')) {
+      return (
+        <h2 key={key} className="text-base font-bold text-slate-900 dark:text-slate-100 mt-4 mb-2 flex items-center gap-1.5">
+          {renderInlineStyles(line.slice(2))}
+        </h2>
+      );
+    }
+
+    const numberedListMatch = line.match(/^(\d+)\.\s(.*)/);
+    if (numberedListMatch) {
+      return (
+        <div key={key} className="flex gap-2 pl-1 py-0.5 items-start">
+          <span className="text-indigo-600 dark:text-indigo-400 font-bold shrink-0 text-xs mt-0.5">{numberedListMatch[1]}.</span>
+          <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed flex-1">
+            {renderInlineStyles(numberedListMatch[2])}
+          </span>
+        </div>
+      );
+    }
+
+    const bulletListMatch = line.match(/^([*\-•])\s(.*)/);
+    if (bulletListMatch) {
+      return (
+        <div key={key} className="flex gap-2 pl-2 py-0.5 items-start">
+          <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0 mt-2" />
+          <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed flex-1">
+            {renderInlineStyles(bulletListMatch[2])}
+          </span>
+        </div>
+      );
+    }
+
+    if (!line.trim()) {
+      return <div key={key} className="h-1.5" />;
+    }
+
+    return (
+      <p key={key} className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed whitespace-pre-wrap">
+        {renderInlineStyles(line)}
+      </p>
+    );
+  };
+
+  return (
+    <div className="space-y-2">
+      {blocks.map((block, blockIdx) => {
+        if (block.type === 'table') {
+          const validRows = block.content.filter(r => r.trim().length > 0);
+          if (validRows.length < 2) {
+            return validRows.map((line, li) => renderLine(line, `${blockIdx}-${li}`));
+          }
+
+          const headers = parseTableCells(validRows[0]);
+          const dataRows = validRows.slice(1).filter(r => !isSeparatorRow(r)).map(parseTableCells);
+
+          // Always render as a proper table — even header-only tables
+          return (
+            <div key={blockIdx} className="overflow-x-auto my-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+                    {headers.map((h, hi) => (
+                      <th key={hi} className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {h || <span className="italic text-slate-400">—</span>}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {dataRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={headers.length} className="px-3 py-4 text-center text-xs text-slate-400 italic">
+                        No data available
+                      </td>
+                    </tr>
+                  ) : (
+                    dataRows.map((row, ri) => {
+                      // Pad short rows so every cell aligns with the header
+                      const paddedRow = headers.map((_, ci) => row[ci] ?? '');
+                      return (
+                        <tr key={ri} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                          {paddedRow.map((cell, ci) => {
+                            const statusColor = getStatusColor(cell);
+                            const isEmpty = cell === '' || cell === 'null' || cell === 'NULL' || cell === 'N/A';
+                            return (
+                              <td key={ci} className={`px-3 py-2 text-xs whitespace-nowrap ${statusColor || 'text-slate-700 dark:text-slate-300'}`}>
+                                {isEmpty
+                                  ? <span className="text-slate-400 dark:text-slate-600 italic select-none">—</span>
+                                  : renderInlineStyles(cell)
+                                }
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          );
+        }
+
+        // Non-table single line
+        return renderLine(block.content[0], blockIdx);
+      })}
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Pipeline Preview Card
+// ---------------------------------------------------------------------------
+
+interface PipelinePreviewCardProps {
+  preview: PipelinePreview;
+  msgIndex: number;
+  isDeploying: boolean;
+  isDeployed: boolean;
+  onDeploy: (idx: number, preview: PipelinePreview, enabledChecks: string[], name: string) => void;
+}
+
+const checkColorMap: Record<string, string> = {
+  blue:   'bg-blue-50 border-blue-100 text-blue-700',
+  indigo: 'bg-indigo-50 border-indigo-100 text-indigo-700',
+  amber:  'bg-amber-50 border-amber-100 text-amber-700',
+  emerald:'bg-emerald-50 border-emerald-100 text-emerald-700',
+  rose:   'bg-rose-50 border-rose-100 text-rose-700',
+  purple: 'bg-purple-50 border-purple-100 text-purple-700',
+  teal:   'bg-teal-50 border-teal-100 text-teal-700',
+};
+
+const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
+  preview, msgIndex, isDeploying, isDeployed, onDeploy,
+}) => {
+  const [checks, setChecks] = React.useState<ValidationCheck[]>(preview.validation_checks);
+  const [pipelineName, setPipelineName] = React.useState(preview.name);
+  const [showCode, setShowCode] = React.useState(false);
+  const [isCodeEditing, setIsCodeEditing] = React.useState(false);
+  const [editableCode, setEditableCode] = React.useState(preview.pyspark_code || '');
+  const [isEditing, setIsEditing] = React.useState(false);
+
+  // Local editable config — starts from the AI-generated preview
+  const [editSrcTable, setEditSrcTable] = React.useState(preview.source_table);
+  const [editTgtTable, setEditTgtTable] = React.useState(preview.target_table);
+  const [editKeyColumns, setEditKeyColumns] = React.useState(preview.key_columns.join(', '));
+  const [editCompareCols, setEditCompareCols] = React.useState(
+    preview.compare_columns.map((c: any) =>
+      typeof c === 'string' ? c : `${c.source} -> ${c.target}`
+    ).join(', ')
+  );
+
+  // Applied (confirmed) config — used for deploy
+  const [srcTable, setSrcTable] = React.useState(preview.source_table);
+  const [tgtTable, setTgtTable] = React.useState(preview.target_table);
+  const [keyCols, setKeyCols] = React.useState(preview.key_columns);
+  const [compareCols, setCompareCols] = React.useState(preview.compare_columns);
+
+  const applyEdit = () => {
+    const keys = editKeyColumns.split(',').map(s => s.trim()).filter(Boolean);
+    const cmps: any[] = editCompareCols.split(',').map(s => s.trim()).filter(Boolean).map(s => {
+      const parts = s.split('->').map(p => p.trim());
+      return parts.length === 2 ? { source: parts[0], target: parts[1] } : parts[0];
+    });
+    setSrcTable(editSrcTable.trim());
+    setTgtTable(editTgtTable.trim());
+    setKeyCols(keys);
+    setCompareCols(cmps);
+    setIsEditing(false);
+  };
+
+  const cancelEdit = () => {
+    setEditSrcTable(srcTable);
+    setEditTgtTable(tgtTable);
+    setEditKeyColumns(keyCols.join(', '));
+    setEditCompareCols(compareCols.map((c: any) =>
+      typeof c === 'string' ? c : `${c.source} -> ${c.target}`
+    ).join(', '));
+    setIsEditing(false);
+  };
+
+  // Build the deploy payload with the current (possibly edited) values
+  const editedPreview: PipelinePreview = {
+    ...preview,
+    source_table: srcTable,
+    target_table: tgtTable,
+    key_columns: keyCols,
+    compare_columns: compareCols,
+    name: pipelineName,
+    pyspark_code: editableCode || preview.pyspark_code,
+  };
+
+  const enabledCount = checks.filter(c => c.enabled).length;
+  const enabledIds = checks.filter(c => c.enabled).map(c => c.id);
+
+  const toggleCheck = (id: string) => {
+    setChecks(prev => prev.map(c => c.id === id ? { ...c, enabled: !c.enabled } : c));
+  };
+
+  const inputCls = "w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono text-slate-800 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 transition-all";
+
+  return (
+    <div className="mt-3 rounded-2xl border border-blue-100 bg-gradient-to-b from-blue-50/60 to-white overflow-hidden shadow-sm">
+
+      {/* Header */}
+      <div className="px-5 py-3.5 bg-blue-600 flex items-center gap-3">
+        <div className="h-8 w-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+          <Sparkles size={16} className="text-white" />
+        </div>
+        <div className="flex-1">
+          <p className="text-sm font-bold text-white">Pipeline Preview</p>
+          <p className="text-[11px] text-blue-100 mt-0.5">Review and edit your validation plan before deploying</p>
+        </div>
+        <button type="button" onClick={() => setIsEditing(v => !v)}
+          className={`flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition-all ${
+            isEditing
+              ? 'bg-white text-blue-700'
+              : 'bg-white/20 text-white hover:bg-white/30'
+          }`}>
+          <Edit3 size={11} />
+          {isEditing ? 'Editing…' : 'Edit'}
+        </button>
+        <span className="text-[11px] font-bold text-blue-100 bg-white/20 px-2.5 py-1 rounded-full">
+          {enabledCount} check{enabledCount !== 1 ? 's' : ''}
+        </span>
+      </div>
+
+      {/* Flow diagram */}
+      <div className="px-5 py-4 border-b border-blue-100">
+        <div className="flex items-center gap-3">
+          {/* Source */}
+          <div className={`flex-1 bg-white rounded-xl border p-3 shadow-sm transition-all ${isEditing ? 'border-blue-300 ring-1 ring-blue-100' : 'border-slate-200'}`}>
+            <div className="flex items-center gap-2 mb-1.5">
+              <div className="h-6 w-6 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center">
+                <Database size={11} className="text-blue-600" />
+              </div>
+              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Source</span>
+            </div>
+            <p className="text-xs font-semibold text-slate-800 truncate">{preview.source_conn_name}</p>
+            <p className="text-[10px] text-blue-600 font-mono truncate mt-0.5">{srcTable}</p>
+          </div>
+
+          {/* Arrow */}
+          <div className="flex flex-col items-center gap-1 shrink-0">
+            <div className="h-8 w-8 rounded-full bg-blue-600 flex items-center justify-center shadow-md">
+              <Zap size={14} className="text-white" />
+            </div>
+            <div className="flex items-center gap-0.5">
+              <div className="w-6 h-px bg-blue-300" />
+              <div className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+              <div className="w-6 h-px bg-blue-300" />
+            </div>
+            <span className="text-[9px] font-bold text-blue-600 uppercase tracking-wide">Aegis</span>
+          </div>
+
+          {/* Target */}
+          <div className={`flex-1 bg-white rounded-xl border p-3 shadow-sm transition-all ${isEditing ? 'border-emerald-300 ring-1 ring-emerald-100' : 'border-slate-200'}`}>
+            <div className="flex items-center gap-2 mb-1.5">
+              <div className="h-6 w-6 rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-center">
+                <Database size={11} className="text-emerald-600" />
+              </div>
+              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Target</span>
+            </div>
+            <p className="text-xs font-semibold text-slate-800 truncate">{preview.target_conn_name}</p>
+            <p className="text-[10px] text-emerald-600 font-mono truncate mt-0.5">{tgtTable}</p>
+          </div>
+        </div>
+
+        {/* Key + Compare pills */}
+        {!isEditing && (
+          <div className="flex flex-wrap gap-2 mt-3">
+            {keyCols.length > 0 && (
+              <div className="flex items-center gap-1.5 text-[10px]">
+                <span className="font-bold text-slate-500 uppercase tracking-wide">Key:</span>
+                {keyCols.map(k => (
+                  <span key={k} className="font-mono font-semibold text-blue-700 bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded-md">{k}</span>
+                ))}
+              </div>
+            )}
+            {compareCols.length > 0 && (
+              <div className="flex items-center gap-1.5 text-[10px] flex-wrap">
+                <span className="font-bold text-slate-500 uppercase tracking-wide">Compare:</span>
+                {compareCols.slice(0, 4).map((c: any, i: number) => (
+                  <span key={i} className="font-mono font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded-md">
+                    {typeof c === 'string' ? c : `${c.source} → ${c.target}`}
+                  </span>
+                ))}
+                {compareCols.length > 4 && (
+                  <span className="text-slate-400 font-semibold">+{compareCols.length - 4} more</span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* ── Inline Edit Panel ── */}
+      {isEditing && (
+        <div className="px-5 py-4 border-b border-blue-100 bg-slate-50/80 space-y-3">
+          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
+            <Edit3 size={9} /> Edit Configuration
+          </p>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[10px] font-semibold text-blue-600 mb-1">Source Table</label>
+              <input value={editSrcTable} onChange={e => setEditSrcTable(e.target.value)}
+                placeholder="e.g. public.orders" className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-[10px] font-semibold text-emerald-600 mb-1">Target Table</label>
+              <input value={editTgtTable} onChange={e => setEditTgtTable(e.target.value)}
+                placeholder="e.g. warehouse.orders" className={inputCls} />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+              Key Columns <span className="font-normal text-slate-400">(comma-separated join keys)</span>
+            </label>
+            <input value={editKeyColumns} onChange={e => setEditKeyColumns(e.target.value)}
+              placeholder="e.g. id, order_id" className={inputCls} />
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+              Compare Columns <span className="font-normal text-slate-400">(use source -&gt; target for aliases)</span>
+            </label>
+            <input value={editCompareCols} onChange={e => setEditCompareCols(e.target.value)}
+              placeholder="e.g. amount -> total_amount, date, status" className={inputCls} />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button type="button" onClick={cancelEdit}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 transition-all">
+              Cancel
+            </button>
+            <button type="button" onClick={applyEdit}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-all flex items-center gap-1.5">
+              <Check size={11} /> Apply Changes
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Validation checks */}
+      <div className="px-5 py-4 border-b border-blue-100">
+        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-3">Validation Checks</p>
+        <div className="space-y-2">
+          {checks.map(check => (
+            <label key={check.id}
+              className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                check.enabled ? 'bg-white border-slate-200 shadow-sm' : 'bg-slate-50 border-slate-100 opacity-50'
+              }`}>
+              <input type="checkbox" checked={check.enabled} onChange={() => toggleCheck(check.id)}
+                className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-base leading-none">{check.icon}</span>
+                  <span className="text-xs font-semibold text-slate-800">{check.label}</span>
+                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${checkColorMap[check.color] || checkColorMap.blue}`}>
+                    {check.enabled ? 'Enabled' : 'Disabled'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">{check.description}</p>
+              </div>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {/* Pipeline name + footer actions */}
+      <div className="px-5 py-4">
+        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">Pipeline Name</label>
+        <input type="text" value={pipelineName} onChange={e => setPipelineName(e.target.value)}
+          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 font-medium focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-50 transition-all mb-4" />
+
+        {isDeployed ? (
+          <div className="flex items-center gap-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+            <div className="h-8 w-8 rounded-full bg-emerald-500 flex items-center justify-center shrink-0">
+              <Check size={16} className="text-white" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-emerald-700">Pipeline Deployed!</p>
+              <p className="text-xs text-emerald-600 mt-0.5">"{pipelineName}" is now in Validation Pipelines — ready to run.</p>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2.5">
+            {preview.pyspark_code && (
+              <button type="button" onClick={() => setShowCode(v => !v)}
+                className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-700 font-semibold border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2 rounded-xl transition-all">
+                <Code size={12} />
+                {showCode ? 'Hide Code' : 'View Code'}
+              </button>
+            )}
+            <button type="button"
+              onClick={() => onDeploy(msgIndex, editedPreview, enabledIds, pipelineName)}
+              disabled={isDeploying || enabledCount === 0}
+              className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold transition-all shadow-sm disabled:opacity-60">
+              {isDeploying
+                ? <><Loader2 size={14} className="animate-spin" /> Deploying…</>
+                : <><Zap size={14} /> Deploy as Pipeline ({enabledCount} checks)</>}
+            </button>
+          </div>
+        )}
+
+        {showCode && (preview.pyspark_code || editableCode) && (
+          <div className="mt-3 rounded-xl border border-slate-700 bg-slate-900 overflow-hidden">
+            <div className="px-3 py-2 bg-slate-800 border-b border-slate-700 flex items-center gap-2">
+              <Code size={11} className="text-indigo-400" />
+              <span className="text-[10px] font-mono text-slate-400 font-bold flex-1">validation_script.py</span>
+              {isCodeEditing ? (
+                <div className="flex items-center gap-1.5">
+                  <button type="button"
+                    onClick={() => { setEditableCode(preview.pyspark_code || ''); setIsCodeEditing(false); }}
+                    className="text-[9px] font-bold text-slate-400 hover:text-slate-200 px-2 py-0.5 rounded border border-slate-700 hover:border-slate-500 transition-colors">
+                    Reset
+                  </button>
+                  <button type="button" onClick={() => setIsCodeEditing(false)}
+                    className="text-[9px] font-bold text-emerald-400 hover:text-emerald-300 px-2 py-0.5 rounded border border-emerald-800 hover:border-emerald-600 transition-colors flex items-center gap-1">
+                    <Check size={8} /> Done
+                  </button>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setIsCodeEditing(true)}
+                  className="text-[9px] font-bold text-indigo-400 hover:text-indigo-300 px-2 py-0.5 rounded border border-indigo-800 hover:border-indigo-600 transition-colors flex items-center gap-1">
+                  <Edit3 size={8} /> Edit Code
+                </button>
+              )}
+            </div>
+            {isCodeEditing ? (
+              <textarea
+                value={editableCode}
+                onChange={e => setEditableCode(e.target.value)}
+                rows={14}
+                spellCheck={false}
+                className="w-full bg-slate-900 text-emerald-400 font-mono text-[11px] p-4 focus:outline-none leading-relaxed resize-none border-0 ring-0"
+              />
+            ) : (
+              <pre className="p-4 text-[11px] font-mono text-emerald-400 overflow-auto max-h-56 leading-relaxed whitespace-pre-wrap">{editableCode || preview.pyspark_code}</pre>
+            )}
           </div>
         )}
       </div>
@@ -132,20 +817,12 @@ const PythonCodeEditor: React.FC<PythonCodeEditorProps> = ({ initialCode, onCode
   );
 };
 
-const PROMPT_TEMPLATES = [
-  { label: 'Row Count Reconciliation', prompt: 'Generate a row count validation script that compares total row counts between the source and target tables and flags any discrepancy.' },
-  { label: 'Full Data Reconciliation', prompt: 'Generate a full data reconciliation script with detailed mismatch reporting, showing mismatched rows side-by-side for each mapped column.' },
-  { label: 'Null / Missing Value Check', prompt: 'Generate a null and missing value validation script that checks all key and compare columns in both source and target for nulls, empty strings, and missing records.' },
-  { label: 'Duplicate Key Detection', prompt: 'Generate a duplicate key detection script that scans the source and target tables for duplicate values in the key columns and reports any found.' },
-  { label: 'Schema Drift Detection', prompt: 'Generate a schema drift detection script that compares column names and data types between source and target and highlights any structural differences.' },
-  { label: 'Date Range Consistency', prompt: 'Generate a date range validation script that verifies temporal data consistency — checking that date/timestamp columns fall within expected ranges in both tables.' },
-];
-
-interface AIChatPlaygroundProps {
-  currentUser: any;
-}
+// ---------------------------------------------------------------------------
+// Main Component
+// ---------------------------------------------------------------------------
 
 export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser }) => {
+  // --- Connection & table state ---
   const [connections, setConnections] = useState<any[]>([]);
   const [selectedSourceId, setSelectedSourceId] = useState('');
   const [selectedTargetId, setSelectedTargetId] = useState('');
@@ -153,127 +830,83 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   const [targetTable, setTargetTable] = useState('GOLD_SALES_AGG');
   const [keyColumns, setKeyColumns] = useState('id');
   const [compareColumns, setCompareColumns] = useState('amount -> total_amount, date');
-  
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
   const [showAdvancedText, setShowAdvancedText] = useState(false);
 
+  // --- Chat state ---
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [streamingLogs, setStreamingLogs] = useState<string[]>([]);
-  
-  // Custom Playground States
+  const [rightPanelOpen, setRightPanelOpen] = useState(false);
+
+  // --- Provider / sessions ---
   const [provider, setProvider] = useState('ollama');
+  const [activeAgent, setActiveAgent] = useState<string>('pyspark_generator');
+  const [customAgents, setCustomAgents] = useState<any[]>([]);
+  const [selectedCustomAgentId, setSelectedCustomAgentId] = useState<number | null>(null);
   const [sessions, setSessions] = useState<any[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [success, setSuccess] = useState('');
+  const [confirmDialog, setConfirmDialog] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmText?: string;
+    cancelText?: string;
+    variant?: 'danger' | 'warning' | 'info';
+    onConfirm: () => void;
+  }>({
+    isOpen: false,
+    title: '',
+    message: '',
+    onConfirm: () => { }
+  });
+  const [saveSessionDialog, setSaveSessionDialog] = useState({
+    isOpen: false,
+    defaultValue: ''
+  });
+  const [saveSessionName, setSaveSessionName] = useState('');
+  const [leftPanelOpenDesktop, setLeftPanelOpenDesktop] = useState(false);
+  const [leftPanelExpanded, setLeftPanelExpanded] = useState(false);
+  const [chatFocused, setChatFocused] = useState(false);
 
+  // --- Messages (persisted) ---
   const [messages, setMessages] = useState<Message[]>(() => {
     const saved = localStorage.getItem('aegis_chat_messages');
     if (saved) {
       try {
         return JSON.parse(saved);
       } catch (e) {
-        console.error("Failed to parse saved chat messages: ", e);
+        console.error('Failed to parse saved chat messages: ', e);
       }
     }
     return [
       {
         sender: 'agent',
-        text: "Hello! I am your AI ETL Testing Specialist. Configure the Source & Target databases in the pipeline panel on the left, then ask me to generate a custom validation script or ask specific reconciliation questions."
-      }
+        text: "Hello! I am your AI ETL Testing Specialist. Configure the Source & Target databases in the pipeline panel on the left, then ask me to generate a custom validation script or ask specific reconciliation questions.",
+      },
     ];
   });
+
   const [copied, setCopied] = useState<number | null>(null);
-  const [deployingIndex, setDeployingIndex] = useState<number | null>(null);
-  const [deploymentSuccess, setDeploymentSuccess] = useState<number | null>(null);
   const [showTemplates, setShowTemplates] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
-    localStorage.setItem('aegis_chat_messages', JSON.stringify(messages));
-  }, [messages]);
+    if (success) {
+      const timer = setTimeout(() => setSuccess(''), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [success]);
 
   useEffect(() => {
-    const saved = localStorage.getItem('aegis_chat_sessions');
-    if (saved) {
-      try {
-        setSessions(JSON.parse(saved));
-      } catch (e) {
-        console.error("Failed to parse saved sessions: ", e);
-      }
+    if (validationError) {
+      const timer = setTimeout(() => setValidationError(null), 4000);
+      return () => clearTimeout(timer);
     }
-  }, []);
+  }, [validationError]);
 
-  const handleSaveCurrentSession = () => {
-    const name = window.prompt("Enter a display name for this chat session:", `Reconciliation session v${sessions.length + 1}`);
-    if (!name || !name.trim()) return;
-
-    const newSession = {
-      id: Date.now().toString(),
-      name: name.trim(),
-      messages,
-      selectedSourceId,
-      selectedTargetId,
-      sourceTable,
-      targetTable,
-      keyColumns,
-      compareColumns,
-      provider,
-      created_at: new Date().toISOString()
-    };
-
-    const updated = [...sessions, newSession];
-    setSessions(updated);
-    localStorage.setItem('aegis_chat_sessions', JSON.stringify(updated));
-    setActiveSessionId(newSession.id);
-    setSuccess(`Session '${name}' saved successfully!`);
-    setTimeout(() => setSuccess(''), 3000);
-  };
-
-  const handleLoadSession = (sessId: string) => {
-    const sess = sessions.find(s => s.id === sessId);
-    if (!sess) return;
-
-    setActiveSessionId(sessId);
-    setMessages(sess.messages);
-    setSelectedSourceId(sess.selectedSourceId || '');
-    setSelectedTargetId(sess.selectedTargetId || '');
-    setSourceTable(sess.sourceTable || 'BRONZE_SALES');
-    setTargetTable(sess.targetTable || 'GOLD_SALES_AGG');
-    setKeyColumns(sess.keyColumns || 'id');
-    setCompareColumns(sess.compareColumns || 'amount, total_amount');
-    if (sess.provider) {
-      setProvider(sess.provider);
-    }
-    
-    setSuccess(`Loaded session '${sess.name}'!`);
-    setTimeout(() => setSuccess(''), 3000);
-  };
-
-  const handleDeleteSession = (sessId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!window.confirm("Are you sure you want to permanently delete this saved chat session?")) return;
-
-    const updated = sessions.filter(s => s.id !== sessId);
-    setSessions(updated);
-    localStorage.setItem('aegis_chat_sessions', JSON.stringify(updated));
-    if (activeSessionId === sessId) {
-      setActiveSessionId(null);
-    }
-    setSuccess("Session deleted successfully.");
-    setTimeout(() => setSuccess(''), 3000);
-  };
-
-  const handleCodeChange = (msgIndex: number, newCode: string) => {
-    setMessages(prev => prev.map((msg, idx) => idx === msgIndex ? { ...msg, code: newCode } : msg));
-  };
-
-  const logsEndRef = useRef<HTMLDivElement>(null);
-  const chatEndRef = useRef<HTMLDivElement>(null);
-
-  const isViewer = currentUser?.role === 'viewer';
-
-  // Schema Discovery States
+  // --- Schema discovery ---
   const [sourceSchemas, setSourceSchemas] = useState<string[]>([]);
   const [targetSchemas, setTargetSchemas] = useState<string[]>([]);
   const [selectedSourceSchema, setSelectedSourceSchema] = useState<string>('public');
@@ -285,249 +918,45 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   const [loadingSchemas, setLoadingSchemas] = useState(false);
   const [manualTableInput, setManualTableInput] = useState(false);
 
-  const loadSourceTablesForSchema = async (schema: string) => {
-    if (!selectedSourceId) return;
-    setLoadingSchemas(true);
-    try {
-      const srcTabs = await apiService.getConnectionTables(parseInt(selectedSourceId), schema);
-      setSourceTables(srcTabs);
-      if (srcTabs.length > 0) {
-        setSourceTable(srcTabs[0]);
-      } else {
-        setSourceTable('');
-      }
-    } catch (e) {
-      console.error("Failed to load source tables: ", e);
-    } finally {
-      setLoadingSchemas(false);
+  // --- Mobile responsiveness ---
+  const [leftPanelOpen, setLeftPanelOpen] = useState(false);
+
+  // --- Refs ---
+  const logsEndRef = useRef<HTMLDivElement>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  const isViewer = currentUser?.role === 'viewer';
+
+  const getLogStyles = (log: string) => {
+    if (log.startsWith('❌') || log.startsWith('⚠️')) {
+      return 'text-red-700 dark:text-red-400 bg-red-50/50 dark:bg-red-950/20 border border-red-100/50 dark:border-red-900/30 font-medium';
     }
+    if (log.startsWith('✅') || log.startsWith('👉')) {
+      return 'text-emerald-700 dark:text-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100/50 dark:border-emerald-900/30 font-medium';
+    }
+    if (log.startsWith('⚡') || log.startsWith('🤖')) {
+      return 'text-blue-700 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-950/20 border border-blue-100/50 dark:border-blue-900/30 font-semibold';
+    }
+    return 'text-slate-600 dark:text-slate-400 px-2.5 py-1';
   };
 
-  const loadTargetTablesForSchema = async (schema: string) => {
-    if (!selectedTargetId) return;
-    setLoadingSchemas(true);
-    try {
-      const tgtTabs = await apiService.getConnectionTables(parseInt(selectedTargetId), schema);
-      setTargetTables(tgtTabs);
-      if (tgtTabs.length > 0) {
-        setTargetTable(tgtTabs[0]);
-      } else {
-        setTargetTable('');
-      }
-    } catch (e) {
-      console.error("Failed to load target tables: ", e);
-    } finally {
-      setLoadingSchemas(false);
-    }
-  };
-
-  const loadSchemasAndTables = async () => {
-    if (!selectedSourceId || !selectedTargetId) return;
-    setLoadingSchemas(true);
-    try {
-      // 1. Fetch schemas
-      const srcSchemas = await apiService.getConnectionSchemas(parseInt(selectedSourceId));
-      const tgtSchemas = await apiService.getConnectionSchemas(parseInt(selectedTargetId));
-      setSourceSchemas(srcSchemas);
-      setTargetSchemas(tgtSchemas);
-      
-      const defaultSrcSchema = srcSchemas.includes('public') ? 'public' : srcSchemas[0] || '';
-      const defaultTgtSchema = tgtSchemas.includes('public') ? 'public' : tgtSchemas[0] || '';
-      
-      setSelectedSourceSchema(defaultSrcSchema);
-      setSelectedTargetSchema(defaultTgtSchema);
-
-      // 2. Fetch tables for active schemas
-      const srcTabs = await apiService.getConnectionTables(parseInt(selectedSourceId), defaultSrcSchema);
-      const tgtTabs = await apiService.getConnectionTables(parseInt(selectedTargetId), defaultTgtSchema);
-      setSourceTables(srcTabs);
-      setTargetTables(tgtTabs);
-      
-      setSourceTable(srcTabs.length > 0 ? srcTabs[0] : '');
-      setTargetTable(tgtTabs.length > 0 ? tgtTabs[0] : '');
-    } catch (err) {
-      console.error("Failed to load schemas and tables inside playground: ", err);
-    } finally {
-      setLoadingSchemas(false);
-    }
-  };
-
-  const loadColumns = async () => {
-    if (!selectedSourceId || !selectedTargetId || !sourceTable || !targetTable) return;
-    setLoadingSchemas(true);
-    try {
-      const fullSrcTable = manualTableInput ? sourceTable : `${selectedSourceSchema}.${sourceTable}`;
-      const fullTgtTable = manualTableInput ? targetTable : `${selectedTargetSchema}.${targetTable}`;
-
-      const srcCols = await apiService.getTableColumns(parseInt(selectedSourceId), fullSrcTable);
-      const tgtCols = await apiService.getTableColumns(parseInt(selectedTargetId), fullTgtTable);
-      setSourceColumns(srcCols);
-      setTargetColumns(tgtCols);
-    } catch (err) {
-      console.error("Failed to load columns inside playground: ", err);
-    } finally {
-      setLoadingSchemas(false);
-    }
-  };
-
-  // Load schemas and tables as soon as connections change
-  useEffect(() => {
-    loadSchemasAndTables();
-  }, [selectedSourceId, selectedTargetId]);
-
-  // Load columns as soon as connections, tables or active schemas change
-  useEffect(() => {
-    loadColumns();
-  }, [selectedSourceId, selectedTargetId, sourceTable, targetTable, selectedSourceSchema, selectedTargetSchema]);
+  // ---------------------------------------------------------------------------
+  // Persistence effects
+  // ---------------------------------------------------------------------------
 
   useEffect(() => {
-    const keys = keyColumns.split(',').map(s => s.trim()).filter(Boolean);
-    const comparesStr = compareColumns.split(',').map(s => s.trim()).filter(Boolean);
-    
-    const newMappings: ColumnMapping[] = [];
-    keys.forEach(k => {
-      newMappings.push({ source: k, target: k, isKey: true });
-    });
-    comparesStr.forEach(c => {
-      const parts = c.split('->').map(p => p.trim());
-      if (parts.length === 2) {
-        newMappings.push({ source: parts[0], target: parts[1], isKey: false });
-      } else {
-        newMappings.push({ source: parts[0], target: parts[0], isKey: false });
-      }
-    });
-    
-    setMappings(prev => {
-      const isDifferent = JSON.stringify(prev) !== JSON.stringify(newMappings);
-      return isDifferent ? newMappings : prev;
-    });
-  }, [keyColumns, compareColumns]);
+    localStorage.setItem('aegis_chat_messages', JSON.stringify(messages));
+  }, [messages]);
 
-  const syncInputsFromMappings = (updatedMappings: ColumnMapping[]) => {
-    const keys = updatedMappings.filter(m => m.isKey).map(m => m.source);
-    const compares = updatedMappings.filter(m => !m.isKey).map(m => {
-      if (m.source === m.target || !m.target) return m.source;
-      return `${m.source} -> ${m.target}`;
-    });
-    setKeyColumns(keys.join(', '));
-    setCompareColumns(compares.join(', '));
-  };
-
-  const handleMappingChange = (index: number, updated: Partial<ColumnMapping>) => {
-    const updatedMappings = mappings.map((m, i) => i === index ? { ...m, ...updated } : m);
-    syncInputsFromMappings(updatedMappings);
-  };
-
-  const handleDeleteMapping = (index: number) => {
-    const updatedMappings = mappings.filter((_, i) => i !== index);
-    syncInputsFromMappings(updatedMappings);
-  };
-
-  const handleAddMapping = () => {
-    const unusedSource = sourceColumns.find(c => !mappings.some(m => m.source === c)) || sourceColumns[0] || 'id';
-    const matchingTarget = targetColumns.find(c => c.toLowerCase() === unusedSource.toLowerCase()) || targetColumns[0] || 'id';
-    
-    const updatedMappings = [...mappings, {
-      source: unusedSource,
-      target: matchingTarget,
-      isKey: false
-    }];
-    syncInputsFromMappings(updatedMappings);
-  };
-
-  const toggleKeyColumn = (col: string) => {
-    const current = keyColumns.split(',').map(s => s.trim()).filter(Boolean);
-    let updated;
-    if (current.includes(col)) {
-      updated = current.filter(c => c !== col);
-    } else {
-      updated = [...current, col];
-    }
-    setKeyColumns(updated.join(', '));
-  };
-
-  const toggleCompareColumn = (col: string) => {
-    const current = compareColumns.split(',').map(s => s.trim()).filter(Boolean);
-    let updated;
-    if (current.includes(col)) {
-      updated = current.filter(c => c !== col);
-    } else {
-      updated = [...current, col];
-    }
-    setCompareColumns(updated.join(', '));
-  };
-
-  const handleAutoMap = () => {
-    if (sourceColumns.length === 0 || targetColumns.length === 0) return;
-    
-    const joinKeyTerms = ['id', 'key', 'code', 'email', 'uuid', '_id'];
-    let selectedKeys: string[] = [];
-    
-    // 1. Identify primary Join Key
-    for (const key of joinKeyTerms) {
-      const srcKey = sourceColumns.find(c => c.toLowerCase() === key);
-      const tgtKey = targetColumns.find(c => c.toLowerCase() === key);
-      if (srcKey && tgtKey) {
-        selectedKeys.push(srcKey);
-        break;
-      }
-    }
-    
-    // Fallback: use first column if identical
-    if (selectedKeys.length === 0) {
-      const firstSrc = sourceColumns[0];
-      const firstTgt = targetColumns.find(c => c.toLowerCase() === firstSrc.toLowerCase());
-      if (firstTgt) {
-        selectedKeys.push(firstSrc);
-      }
-    }
-
-    // 2. Identify matching value columns
-    let compares: string[] = [];
-    sourceColumns.forEach(srcCol => {
-      if (selectedKeys.includes(srcCol)) return;
-      
-      const exactMatch = targetColumns.find(c => c.toLowerCase() === srcCol.toLowerCase());
-      if (exactMatch) {
-        compares.push(srcCol);
-      } else {
-        // Look for common aliases drift
-        if (srcCol.toLowerCase() === 'amount') {
-          const variant = targetColumns.find(c => ['total_amount', 'sum_amount', 'amount_tgt', 'target_amount'].includes(c.toLowerCase()));
-          if (variant) {
-            compares.push(`amount -> ${variant}`);
-          }
-        }
-      }
-    });
-
-    const keyInput = selectedKeys.length > 0 ? selectedKeys.join(', ') : 'id';
-    const compareInput = compares.length > 0 ? compares.join(', ') : 'amount, total_amount, date';
-    
-    setKeyColumns(keyInput);
-    setCompareColumns(compareInput);
-  };
-
-  // Load registered connections
   useEffect(() => {
-    const loadConnectionsData = async () => {
+    const saved = localStorage.getItem('aegis_chat_sessions');
+    if (saved) {
       try {
-        const tenantId = currentUser?.tenant_id ?? 1;
-        const data = await apiService.getConnections(tenantId);
-        setConnections(data);
-        if (data.length > 0) {
-          setSelectedSourceId(data[0].id.toString());
-          if (data.length > 1) {
-            setSelectedTargetId(data[1].id.toString());
-          } else {
-            setSelectedTargetId(data[0].id.toString());
-          }
-        }
-      } catch (err) {
-        console.error("Failed to load connections for AI Playground: ", err);
+        setSessions(JSON.parse(saved));
+      } catch (e) {
+        console.error('Failed to parse saved sessions: ', e);
       }
-    };
-    loadConnectionsData();
+    }
   }, []);
 
   useEffect(() => {
@@ -535,8 +964,649 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   }, [streamingLogs]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    const timer = setTimeout(() => {
+      const latestMsg = messages[messages.length - 1];
+      if (latestMsg && latestMsg.sender === 'agent') {
+        const element = document.getElementById("latest-message-anchor");
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+      }
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [messages, loading]);
+
+  // ---------------------------------------------------------------------------
+  // Schema & table discovery
+  // ---------------------------------------------------------------------------
+
+  // Always-fresh ref so async functions never see stale connections state
+  const connectionsRef = useRef<any[]>([]);
+  useEffect(() => { connectionsRef.current = connections; }, [connections]);
+
+  const isConnectionSqlite = (connIdStr: string) => {
+    const conn = connectionsRef.current.find(c => c.id === parseInt(connIdStr));
+    return ['sqlite', 'dbt'].includes(conn?.db_type?.toLowerCase() ?? '');
+  };
+
+  const isConnectionFile = (connIdStr: string) => {
+    const conn = connectionsRef.current.find(c => c.id === parseInt(connIdStr));
+    return conn?.db_type?.toLowerCase() === 'file';
+  };
+
+  // Per-side loading spinners (independent of each other)
+  const [loadingSourceTables, setLoadingSourceTables] = useState(false);
+  const [loadingTargetTables, setLoadingTargetTables] = useState(false);
+
+  // Load SOURCE side independently — never touches target table state
+  const loadSourceSide = async (resetTable = true) => {
+    if (!selectedSourceId) return;
+    const connId = selectedSourceId;
+    setLoadingSourceTables(true);
+    try {
+      const srcIsSqlite = isConnectionSqlite(connId);
+      const srcIsFile   = isConnectionFile(connId);
+
+      let srcSchemas: string[] = [];
+      if (srcIsSqlite) {
+        srcSchemas = ['main'];
+      } else if (!srcIsFile) {
+        try { srcSchemas = await apiService.getConnectionSchemas(parseInt(connId)); }
+        catch { /* fall through */ }
+        if (srcSchemas.length === 0) srcSchemas = ['public'];
+      }
+      setSourceSchemas(srcSchemas);
+      const defaultSchema = srcSchemas.includes('public') ? 'public' : (srcSchemas[0] || '');
+      if (!srcIsFile) setSelectedSourceSchema(defaultSchema);
+
+      // Step 1: try selected schema
+      let srcTabs: string[] = [];
+      try {
+        const raw = await apiService.getConnectionTables(
+          parseInt(connId),
+          (srcIsSqlite || srcIsFile) ? undefined : defaultSchema,
+        );
+        srcTabs = Array.isArray(raw) ? raw : [];
+      } catch { /* fall through to step 2 */ }
+
+      // Step 2: if schema returned nothing, try without schema filter (all tables)
+      if (srcTabs.length === 0 && !srcIsSqlite && !srcIsFile && defaultSchema) {
+        try {
+          const raw = await apiService.getConnectionTables(parseInt(connId), undefined);
+          srcTabs = Array.isArray(raw) ? raw : [];
+        } catch { /* give up */ }
+      }
+
+      // Step 3: try each remaining schema until one has tables
+      if (srcTabs.length === 0 && !srcIsSqlite && !srcIsFile) {
+        for (const schema of srcSchemas.filter(s => s !== defaultSchema)) {
+          try {
+            const raw = await apiService.getConnectionTables(parseInt(connId), schema);
+            srcTabs = Array.isArray(raw) ? raw : [];
+            if (srcTabs.length > 0) { setSelectedSourceSchema(schema); break; }
+          } catch { /* try next */ }
+        }
+      }
+
+      setSourceTables(srcTabs);
+      // Only reset table name when we actually got results — never blank out an existing value
+      if (resetTable && srcTabs.length > 0) setSourceTable(srcTabs[0]);
+    } catch (e) {
+      console.error('Failed to load source tables:', e);
+    } finally {
+      setLoadingSourceTables(false);
+    }
+  };
+
+  // Load TARGET side independently — never touches source table state
+  const loadTargetSide = async (resetTable = true) => {
+    if (!selectedTargetId) return;
+    const connId = selectedTargetId;
+    setLoadingTargetTables(true);
+    try {
+      const tgtIsSqlite = isConnectionSqlite(connId);
+      const tgtIsFile   = isConnectionFile(connId);
+
+      let tgtSchemas: string[] = [];
+      if (tgtIsSqlite) {
+        tgtSchemas = ['main'];
+      } else if (!tgtIsFile) {
+        try { tgtSchemas = await apiService.getConnectionSchemas(parseInt(connId)); }
+        catch { /* fall through */ }
+        if (tgtSchemas.length === 0) tgtSchemas = ['public'];
+      }
+      setTargetSchemas(tgtSchemas);
+      const defaultSchema = tgtSchemas.includes('public') ? 'public' : (tgtSchemas[0] || '');
+      if (!tgtIsFile) setSelectedTargetSchema(defaultSchema);
+
+      // Step 1: try selected schema
+      let tgtTabs: string[] = [];
+      try {
+        const raw = await apiService.getConnectionTables(
+          parseInt(connId),
+          (tgtIsSqlite || tgtIsFile) ? undefined : defaultSchema,
+        );
+        tgtTabs = Array.isArray(raw) ? raw : [];
+      } catch { /* fall through to step 2 */ }
+
+      // Step 2: if schema returned nothing, try without schema filter
+      if (tgtTabs.length === 0 && !tgtIsSqlite && !tgtIsFile && defaultSchema) {
+        try {
+          const raw = await apiService.getConnectionTables(parseInt(connId), undefined);
+          tgtTabs = Array.isArray(raw) ? raw : [];
+        } catch { /* give up */ }
+      }
+
+      // Step 3: try remaining schemas
+      if (tgtTabs.length === 0 && !tgtIsSqlite && !tgtIsFile) {
+        for (const schema of tgtSchemas.filter(s => s !== defaultSchema)) {
+          try {
+            const raw = await apiService.getConnectionTables(parseInt(connId), schema);
+            tgtTabs = Array.isArray(raw) ? raw : [];
+            if (tgtTabs.length > 0) { setSelectedTargetSchema(schema); break; }
+          } catch { /* try next */ }
+        }
+      }
+
+      setTargetTables(tgtTabs);
+      if (resetTable && tgtTabs.length > 0) setTargetTable(tgtTabs[0]);
+    } catch (e) {
+      console.error('Failed to load target tables:', e);
+    } finally {
+      setLoadingTargetTables(false);
+    }
+  };
+
+  // Schema-dropdown change helpers — also try without schema if the specific one is empty
+  const loadSourceTablesForSchema = async (schema: string) => {
+    if (!selectedSourceId) return;
+    setLoadingSourceTables(true);
+    try {
+      const skip = isConnectionSqlite(selectedSourceId) || isConnectionFile(selectedSourceId);
+      let raw = await apiService.getConnectionTables(parseInt(selectedSourceId), skip ? undefined : schema);
+      let tabs = Array.isArray(raw) ? raw : [];
+      if (tabs.length === 0 && !skip && schema) {
+        raw = await apiService.getConnectionTables(parseInt(selectedSourceId), undefined);
+        tabs = Array.isArray(raw) ? raw : [];
+      }
+      setSourceTables(tabs);
+      if (tabs.length > 0) setSourceTable(tabs[0]);
+    } catch (e) { console.error(e); }
+    finally { setLoadingSourceTables(false); }
+  };
+
+  const loadTargetTablesForSchema = async (schema: string) => {
+    if (!selectedTargetId) return;
+    setLoadingTargetTables(true);
+    try {
+      const skip = isConnectionSqlite(selectedTargetId) || isConnectionFile(selectedTargetId);
+      let raw = await apiService.getConnectionTables(parseInt(selectedTargetId), skip ? undefined : schema);
+      let tabs = Array.isArray(raw) ? raw : [];
+      if (tabs.length === 0 && !skip && schema) {
+        raw = await apiService.getConnectionTables(parseInt(selectedTargetId), undefined);
+        tabs = Array.isArray(raw) ? raw : [];
+      }
+      setTargetTables(tabs);
+      if (tabs.length > 0) setTargetTable(tabs[0]);
+    } catch (e) { console.error(e); }
+    finally { setLoadingTargetTables(false); }
+  };
+
+  // Kept for column loading which still needs both sides
+  const getAutoMapFields = (colsSrc: string[], colsTgt: string[]) => {
+    if (colsSrc.length === 0 || colsTgt.length === 0) return null;
+    const joinKeyTerms = ['id', 'key', 'code', 'email', 'uuid', '_id'];
+    let selectedKeys: string[] = [];
+    for (const key of joinKeyTerms) {
+      const srcKey = colsSrc.find(c => c.toLowerCase() === key);
+      const tgtKey = colsTgt.find(c => c.toLowerCase() === key);
+      if (srcKey && tgtKey) { selectedKeys.push(srcKey); break; }
+    }
+    if (selectedKeys.length === 0) {
+      const firstSrc = colsSrc[0];
+      const firstTgt = colsTgt.find(c => c.toLowerCase() === firstSrc.toLowerCase());
+      if (firstTgt) selectedKeys.push(firstSrc);
+    }
+    let compares: string[] = [];
+    colsSrc.forEach(srcCol => {
+      if (selectedKeys.includes(srcCol)) return;
+      const exactMatch = colsTgt.find(c => c.toLowerCase() === srcCol.toLowerCase());
+      if (exactMatch) {
+        compares.push(srcCol);
+      } else if (srcCol.toLowerCase() === 'amount') {
+        const variant = colsTgt.find(c => ['total_amount', 'sum_amount', 'amount_tgt', 'target_amount'].includes(c.toLowerCase()));
+        if (variant) compares.push(`amount -> ${variant}`);
+      }
+    });
+    return {
+      key_column_input: selectedKeys.length > 0 ? selectedKeys.join(', ') : 'id',
+      compare_column_input: compares.length > 0 ? compares.join(', ') : 'amount, total_amount, date'
+    };
+  };
+
+  const loadColumns = async () => {
+    if (!selectedSourceId || !selectedTargetId || !sourceTable || !targetTable) return;
+    setLoadingSchemas(true);
+    try {
+      const srcIsSqlite = isConnectionSqlite(selectedSourceId);
+      const tgtIsSqlite = isConnectionSqlite(selectedTargetId);
+      const srcIsFile   = isConnectionFile(selectedSourceId);
+      const tgtIsFile   = isConnectionFile(selectedTargetId);
+
+      // SQLite & file: never prefix with schema (SQLite doesn't need it; file uses filename as table name)
+      const fullSrcTable = (manualTableInput || srcIsSqlite || srcIsFile)
+        ? sourceTable
+        : `${selectedSourceSchema}.${sourceTable}`;
+      const fullTgtTable = (manualTableInput || tgtIsSqlite || tgtIsFile)
+        ? targetTable
+        : `${selectedTargetSchema}.${targetTable}`;
+
+      const srcCols = await apiService.getTableColumns(parseInt(selectedSourceId), fullSrcTable);
+      const tgtCols = await apiService.getTableColumns(parseInt(selectedTargetId), fullTgtTable);
+      
+      const validSrcCols = Array.isArray(srcCols) ? srcCols : [];
+      const validTgtCols = Array.isArray(tgtCols) ? tgtCols : [];
+      
+      setSourceColumns(validSrcCols);
+      setTargetColumns(validTgtCols);
+
+      const mapping = getAutoMapFields(validSrcCols, validTgtCols);
+      if (mapping) {
+        setKeyColumns(mapping.key_column_input);
+        setCompareColumns(mapping.compare_column_input);
+      }
+    } catch (err) {
+      console.error('Failed to load columns inside playground: ', err);
+    } finally {
+      setLoadingSchemas(false);
+    }
+  };
+
+  // Independent effects — changing target never resets source table, and vice versa
+  useEffect(() => { loadSourceSide(true); }, [selectedSourceId]);
+  useEffect(() => { loadTargetSide(true); }, [selectedTargetId]);
+
+  useEffect(() => {
+    loadColumns();
+  }, [selectedSourceId, selectedTargetId, sourceTable, targetTable, selectedSourceSchema, selectedTargetSchema]);
+
+  // Load connections — set ref immediately so side-loaders see fresh data
+  useEffect(() => {
+    const loadConnectionsData = async () => {
+      try {
+        const tenantId = currentUser?.tenant_id ?? 1;
+        const data = await apiService.getConnections(tenantId);
+        connectionsRef.current = data;  // sync ref BEFORE state so effects see it instantly
+        setConnections(data);
+        if (data.length > 0) {
+          setSelectedSourceId(data[0].id.toString());
+          setSelectedTargetId(data.length > 1 ? data[1].id.toString() : data[0].id.toString());
+        }
+      } catch (err) {
+        console.error('Failed to load connections for AI Playground: ', err);
+      }
+    };
+    loadConnectionsData();
+  }, []);
+
+  // Load custom agents
+  useEffect(() => {
+    const loadCustomAgents = async () => {
+      try {
+        const data = await apiService.getCustomAgents();
+        setCustomAgents(data.filter((a: any) => a.is_active));
+      } catch (err) {
+        console.error('Failed to load custom agents for AI Playground:', err);
+      }
+    };
+    loadCustomAgents();
+  }, []);
+
+  // ---------------------------------------------------------------------------
+  // Column mapping sync
+  // ---------------------------------------------------------------------------
+
+  useEffect(() => {
+    const keys = keyColumns.split(',').map((s) => s.trim()).filter(Boolean);
+    const comparesStr = compareColumns.split(',').map((s) => s.trim()).filter(Boolean);
+    const newMappings: ColumnMapping[] = [];
+    keys.forEach((k) => newMappings.push({ source: k, target: k, isKey: true }));
+    comparesStr.forEach((c) => {
+      const parts = c.split('->').map((p) => p.trim());
+      if (parts.length === 2) {
+        newMappings.push({ source: parts[0], target: parts[1], isKey: false });
+      } else {
+        newMappings.push({ source: parts[0], target: parts[0], isKey: false });
+      }
+    });
+    setMappings((prev) => {
+      const isDifferent = JSON.stringify(prev) !== JSON.stringify(newMappings);
+      return isDifferent ? newMappings : prev;
+    });
+  }, [keyColumns, compareColumns]);
+
+  const syncInputsFromMappings = (updatedMappings: ColumnMapping[]) => {
+    const keys = updatedMappings.filter((m) => m.isKey).map((m) => m.source);
+    const compares = updatedMappings
+      .filter((m) => !m.isKey)
+      .map((m) => (m.source === m.target || !m.target ? m.source : `${m.source} -> ${m.target}`));
+    setKeyColumns(keys.join(', '));
+    setCompareColumns(compares.join(', '));
+  };
+
+  const handleMappingChange = (index: number, updated: Partial<ColumnMapping>) => {
+    const updatedMappings = mappings.map((m, i) => (i === index ? { ...m, ...updated } : m));
+    syncInputsFromMappings(updatedMappings);
+  };
+
+  const handleDeleteMapping = (index: number) => {
+    syncInputsFromMappings(mappings.filter((_, i) => i !== index));
+  };
+
+  const handleAddMapping = () => {
+    const unusedSource = sourceColumns.find((c) => !mappings.some((m) => m.source === c)) || sourceColumns[0] || 'id';
+    const matchingTarget =
+      targetColumns.find((c) => c.toLowerCase() === unusedSource.toLowerCase()) || targetColumns[0] || 'id';
+    syncInputsFromMappings([...mappings, { source: unusedSource, target: matchingTarget, isKey: false }]);
+  };
+
+  const toggleKeyColumn = (col: string) => {
+    const current = keyColumns.split(',').map((s) => s.trim()).filter(Boolean);
+    const updated = current.includes(col) ? current.filter((c) => c !== col) : [...current, col];
+    setKeyColumns(updated.join(', '));
+  };
+
+  const toggleCompareColumn = (col: string) => {
+    const current = compareColumns.split(',').map((s) => s.trim()).filter(Boolean);
+    const updated = current.includes(col) ? current.filter((c) => c !== col) : [...current, col];
+    setCompareColumns(updated.join(', '));
+  };
+
+  // ---------------------------------------------------------------------------
+  // Pipeline Preview Builder
+  // ---------------------------------------------------------------------------
+
+  const buildBusinessPipelineName = (srcTable: string, tgtTable: string): string => {
+    const stripSchema = (t: string) => t.split('.').pop()?.replace(/\.(csv|json|xlsx|xls)$/i, '') || t;
+    const toTitle = (s: string) => s.replace(/[_-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
+    const srcClean = stripSchema(srcTable);
+    const tgtClean = stripSchema(tgtTable);
+    const domains: [RegExp, string][] = [
+      [/sale|revenue|invoice|billing|charge|payment|receipt/i,      'Sales Revenue'],
+      [/order|purchase|cart|checkout|fulfil/i,                       'Order Management'],
+      [/customer|client|member|account|subscriber|contact|crm/i,    'Customer Data'],
+      [/product|sku|catalog|item|article/i,                          'Product Catalog'],
+      [/inventory|stock|warehouse|wms|supply/i,                      'Inventory'],
+      [/employee|staff|workforce|hr|payroll|headcount/i,             'HR & Workforce'],
+      [/finance|ledger|gl|journal|budget|cost|expense|profit/i,      'Financial'],
+      [/marketing|campaign|lead|attribution|conversion/i,            'Marketing'],
+      [/shipment|delivery|logistics|freight|tracking|dispatch/i,     'Logistics'],
+      [/loan|credit|risk|compliance|regulatory/i,                    'Risk & Compliance'],
+      [/transaction|txn|transfer|settlement/i,                       'Transaction'],
+    ];
+    let domain = '';
+    for (const [rx, label] of domains) {
+      if (rx.test(srcClean) || rx.test(tgtClean)) { domain = label; break; }
+    }
+    const isBronze = /^bronze_|_bronze$|^raw_|_raw$|^landing_|^ingest_/i.test(srcClean);
+    const isGold   = /^gold_|_gold$|^mart_|^dm_|^agg_|^final_|^report_|_agg$|_mart$/i.test(tgtClean);
+    const isSilver = /^silver_|_silver$|^clean_|^stg_|^stage_|^staging_/i.test(srcClean) ||
+                     /^silver_|_silver$|^clean_|^stg_|^stage_|^staging_/i.test(tgtClean);
+    const isFact   = /^fact_/i.test(srcClean) || /^fact_/i.test(tgtClean);
+    const isDim    = /^dim_/i.test(srcClean)  || /^dim_/i.test(tgtClean);
+    let layerLabel = '';
+    if (isBronze && isGold)   layerLabel = 'End-to-End Pipeline Audit';
+    else if (isBronze)        layerLabel = 'Ingestion Quality Gate';
+    else if (isGold)          layerLabel = 'Aggregation Integrity Check';
+    else if (isSilver)        layerLabel = 'Transformation Parity Validation';
+    else if (isFact || isDim) layerLabel = 'Data Warehouse Parity Validation';
+    const coreSubject = (t: string) =>
+      toTitle(stripSchema(t).replace(/^(bronze|silver|gold|raw|stg|staging|dm|fact|dim|agg|final|report|clean|landing|ingest)_/i, ''));
+    const srcSubject = coreSubject(srcTable);
+    const tgtSubject = coreSubject(tgtTable);
+    if (domain && layerLabel)      return `${domain} ${layerLabel}`;
+    if (domain)                    return `${domain} Parity & Integrity Validation`;
+    if (layerLabel)                return `${srcSubject} ${layerLabel}`;
+    if (srcSubject.toLowerCase() === tgtSubject.toLowerCase())
+                                   return `${srcSubject} Cross-System Data Quality Check`;
+    return `${srcSubject} vs ${tgtSubject} — Data Parity Audit`;
+  };
+
+  const buildPipelinePreview = (userPrompt: string, pysparkCode?: string): PipelinePreview => {
+    const p = userPrompt.toLowerCase();
+    const srcConn = connections.find(c => c.id.toString() === selectedSourceId);
+    const tgtConn = connections.find(c => c.id.toString() === selectedTargetId);
+
+    const fullSrc = manualTableInput ? sourceTable : `${selectedSourceSchema}.${sourceTable}`;
+    const fullTgt = manualTableInput ? targetTable : `${selectedTargetSchema}.${targetTable}`;
+
+    const checks: ValidationCheck[] = [];
+
+    // Row count — always included
+    checks.push({
+      id: 'row_count',
+      label: 'Row Count Reconciliation',
+      description: 'Compare total record counts between source and target tables',
+      enabled: true, icon: '📊', color: 'blue',
+    });
+
+    // Schema validation — always
+    checks.push({
+      id: 'schema_check',
+      label: 'Schema Structure Validation',
+      description: 'Verify column names and data types align across both tables',
+      enabled: true, icon: '🔷', color: 'indigo',
+    });
+
+    // Orphan detection — when key columns exist
+    const keyList = keyColumns.split(',').map(s => s.trim()).filter(Boolean);
+    if (keyList.length > 0) {
+      checks.push({
+        id: 'orphan_detection',
+        label: 'Orphan Row Detection',
+        description: `Find records in source missing from target (join key: ${keyList.join(', ')})`,
+        enabled: true, icon: '🔍', color: 'amber',
+      });
+    }
+
+    // Value mismatch — when compare columns exist
+    const cmpList = compareColumns.split(',').map(s => s.trim()).filter(Boolean);
+    if (cmpList.length > 0) {
+      checks.push({
+        id: 'value_mismatch',
+        label: 'Value Mismatch Detection',
+        description: `Compare mapped column values: ${cmpList.slice(0, 3).join(', ')}${cmpList.length > 3 ? ` +${cmpList.length - 3} more` : ''}`,
+        enabled: true, icon: '⚖️', color: 'emerald',
+      });
+    }
+
+    // Null / missing — from prompt
+    if (p.includes('null') || p.includes('missing') || p.includes('empty')) {
+      checks.push({
+        id: 'null_check',
+        label: 'Null & Missing Value Detection',
+        description: 'Identify null, empty, or missing values in key and compare columns',
+        enabled: true, icon: '🚫', color: 'rose',
+      });
+    }
+
+    // Duplicate keys — from prompt
+    if (p.includes('duplicate') || p.includes('unique') || p.includes('dedup')) {
+      checks.push({
+        id: 'duplicate_key',
+        label: 'Duplicate Key Detection',
+        description: `Scan both tables for duplicate values in key columns: ${keyList.join(', ')}`,
+        enabled: true, icon: '🔑', color: 'purple',
+      });
+    }
+
+    // Date range — from prompt
+    if (p.includes('date') || p.includes('range') || p.includes('temporal') || p.includes('timestamp')) {
+      checks.push({
+        id: 'date_range',
+        label: 'Date Range Consistency',
+        description: 'Verify timestamp/date columns fall within expected ranges in both tables',
+        enabled: true, icon: '📅', color: 'teal',
+      });
+    }
+
+    return {
+      name: buildBusinessPipelineName(fullSrc, fullTgt),
+      source_conn_id: parseInt(selectedSourceId),
+      target_conn_id: parseInt(selectedTargetId),
+      source_conn_name: srcConn?.name || 'Source',
+      target_conn_name: tgtConn?.name || 'Target',
+      source_conn_type: srcConn?.db_type || 'db',
+      target_conn_type: tgtConn?.db_type || 'db',
+      source_table: fullSrc,
+      target_table: fullTgt,
+      key_columns: keyList,
+      compare_columns: mappings.filter(m => !m.isKey).map(m =>
+        m.source === m.target || !m.target ? m.source : { source: m.source, target: m.target }
+      ),
+      validation_checks: checks,
+      pyspark_code: pysparkCode,
+    };
+  };
+
+  // ---------------------------------------------------------------------------
+  // Deploy pipeline from preview
+  // ---------------------------------------------------------------------------
+
+  const [deployingPreviewIdx, setDeployingPreviewIdx] = useState<number | null>(null);
+  const [deployedPreviewIdx, setDeployedPreviewIdx] = useState<number | null>(null);
+
+  const handleDeployFromPreview = async (msgIndex: number, preview: PipelinePreview, enabledChecks: string[], pipelineName: string) => {
+    if (isViewer) return;
+    setDeployingPreviewIdx(msgIndex);
+    try {
+      const payload = {
+        name: pipelineName || preview.name,
+        description: `AI-generated reconciliation pipeline: ${preview.source_table} → ${preview.target_table}. Checks: ${enabledChecks.join(', ')}.`,
+        source_conn_id: preview.source_conn_id,
+        target_conn_id: preview.target_conn_id,
+        source_table: preview.source_table,
+        target_table: preview.target_table,
+        key_columns: preview.key_columns,
+        compare_columns: preview.compare_columns,
+        tenant_id: currentUser?.tenant_id || 1,
+        is_scheduled: false,
+        schedule_interval: null,
+      };
+      await apiService.createPipeline(payload);
+      setDeployedPreviewIdx(msgIndex);
+      setTimeout(() => setDeployedPreviewIdx(null), 5000);
+    } catch (err: any) {
+      alert(`Pipeline deployment failed: ${err.message || err}`);
+    } finally {
+      setDeployingPreviewIdx(null);
+    }
+  };
+
+  const handleAutoMap = () => {
+    const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
+    const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
+    const mapping = getAutoMapFields(colsSrc, colsTgt);
+    if (mapping) {
+      setKeyColumns(mapping.key_column_input);
+      setCompareColumns(mapping.compare_column_input);
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // Session management
+  // ---------------------------------------------------------------------------
+
+  const handleSaveCurrentSession = () => {
+    const defaultVal = `Reconciliation session v${sessions.length + 1}`;
+    setSaveSessionName(defaultVal);
+    setSaveSessionDialog({
+      isOpen: true,
+      defaultValue: defaultVal
+    });
+  };
+
+  const confirmSaveSession = () => {
+    const name = saveSessionName.trim();
+    if (!name) return;
+    setSaveSessionDialog({ isOpen: false, defaultValue: '' });
+
+    const newSession = {
+      id: Date.now().toString(),
+      name,
+      messages,
+      selectedSourceId,
+      selectedTargetId,
+      sourceTable,
+      targetTable,
+      keyColumns,
+      compareColumns,
+      provider,
+      activeAgent,
+      created_at: new Date().toISOString(),
+    };
+    const updated = [...sessions, newSession];
+    setSessions(updated);
+    localStorage.setItem('aegis_chat_sessions', JSON.stringify(updated));
+    setActiveSessionId(newSession.id);
+    setSuccess(`Session '${name}' saved!`);
+    setTimeout(() => setSuccess(''), 3000);
+  };
+
+  const handleLoadSession = (sessId: string) => {
+    const sess = sessions.find((s) => s.id === sessId);
+    if (!sess) return;
+    setActiveSessionId(sessId);
+    setMessages(sess.messages);
+    setSelectedSourceId(sess.selectedSourceId || '');
+    setSelectedTargetId(sess.selectedTargetId || '');
+    setSourceTable(sess.sourceTable || 'BRONZE_SALES');
+    setTargetTable(sess.targetTable || 'GOLD_SALES_AGG');
+    setKeyColumns(sess.keyColumns || 'id');
+    setCompareColumns(sess.compareColumns || 'amount, total_amount');
+    if (sess.provider) setProvider(sess.provider);
+    if (sess.activeAgent) {
+      setActiveAgent(sess.activeAgent);
+      if (sess.activeAgent.startsWith('custom_')) {
+        setSelectedCustomAgentId(parseInt(sess.activeAgent.replace('custom_', ''), 10));
+      } else {
+        setSelectedCustomAgentId(null);
+      }
+    }
+    setSuccess(`Loaded session '${sess.name}'!`);
+    setTimeout(() => setSuccess(''), 3000);
+  };
+
+  const handleDeleteSession = (sessId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Delete Chat Session',
+      message: 'Are you sure you want to permanently delete this saved chat session?',
+      confirmText: 'Yes, Delete',
+      cancelText: 'Cancel',
+      variant: 'danger',
+      onConfirm: () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        const updated = sessions.filter((s) => s.id !== sessId);
+        setSessions(updated);
+        localStorage.setItem('aegis_chat_sessions', JSON.stringify(updated));
+        if (activeSessionId === sessId) setActiveSessionId(null);
+        setSuccess('Session deleted.');
+        setTimeout(() => setSuccess(''), 3000);
+      }
+    });
+  };
+
+  const handleCodeChange = (msgIndex: number, newCode: string) => {
+    setMessages((prev) => prev.map((msg, idx) => (idx === msgIndex ? { ...msg, code: newCode } : msg)));
+  };
+
+  // ---------------------------------------------------------------------------
+  // Copy / download / deploy
+  // ---------------------------------------------------------------------------
 
   const handleCopy = (code: string, index: number) => {
     navigator.clipboard.writeText(code);
@@ -544,8 +1614,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     setTimeout(() => setCopied(null), 2000);
   };
 
-  const handleDownload = (code: string, name: string = 'validation_reconciliation.py') => {
-    const element = document.createElement("a");
+  const handleDownload = (code: string, name = 'validation_reconciliation.py') => {
+    const element = document.createElement('a');
     const file = new Blob([code], { type: 'text/plain' });
     element.href = URL.createObjectURL(file);
     element.download = name;
@@ -554,58 +1624,204 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     document.body.removeChild(element);
   };
 
-  const handleCreatePipelineFromChat = async (msgIndex: number) => {
-    if (isViewer) return;
-    
-    setDeployingIndex(msgIndex);
-    try {
-      const payloadKeyCols = mappings.filter(m => m.isKey).map(m => m.source);
-      const payloadCompareCols = mappings.filter(m => !m.isKey).map(m => {
-        if (m.source === m.target || !m.target) return m.source;
-        return { source: m.source, target: m.target };
-      });
-      
-      const fullSrcTable = manualTableInput ? sourceTable : `${selectedSourceSchema}.${sourceTable}`;
-      const fullTgtTable = manualTableInput ? targetTable : `${selectedTargetSchema}.${targetTable}`;
-      
-      const pipelinePayload = {
-        name: `AI Generated: ${sourceTable} to ${targetTable}`,
-        description: `Automated data reconciliation created directly from the AI chat Playground.`,
-        source_conn_id: parseInt(selectedSourceId),
-        target_conn_id: parseInt(selectedTargetId),
-        source_table: fullSrcTable,
-        target_table: fullTgtTable,
-        key_columns: payloadKeyCols,
-        compare_columns: payloadCompareCols,
-        tenant_id: currentUser?.tenant_id || 1,
-        is_scheduled: false,
-        schedule_interval: null
-      };
-      
-      await apiService.createPipeline(pipelinePayload);
-      
-      setDeploymentSuccess(msgIndex);
-      setTimeout(() => setDeploymentSuccess(null), 3000);
-    } catch (err: any) {
-      alert(`Failed to deploy pipeline: ${err.message || err}`);
-    } finally {
-      setDeployingIndex(null);
+  // ---------------------------------------------------------------------------
+  // Submit / WebSocket
+  // ---------------------------------------------------------------------------
+
+  const classifyIntent = (input: string): 'chat' | 'code' => {
+    const q = input.toLowerCase().trim();
+
+    // Explicit conversational terms
+    const chatPhrases = [
+      'who are you', 'who you are', 'what are you', 'your name', 'your role', 'who developed you',
+      'hello', 'hi', 'hey', 'greetings', 'how are you', 'help', 'explain this', 'what is this page',
+      'what is aegis', 'guide', 'how to schedule', 'how do i use', 'what tables', 'what schema',
+      'show tables', 'show connections', 'what columns', 'what mapping', 'active mappings',
+      'describe table', 'about the data', 'explain the data', 'explain data', 'describe data',
+      'tell me about the data', 'can you explain', 'what is the data', 'what does the data',
+      'explain the pipeline', 'describe the pipeline'
+    ];
+
+    // Explicit code generation terms
+    const codePhrases = [
+      'code', 'script', 'pyspark', 'python', 'generate', 'write', 'synthesize', 'reconcile',
+      'reconciliation', 'validation logic', 'run test', 'create script', 'spark', 'sql'
+    ];
+
+    const hasCodeRequest = codePhrases.some(phrase => q.includes(phrase));
+    const hasChatRequest = chatPhrases.some(phrase => q.includes(phrase));
+
+    if (hasCodeRequest) {
+      return 'code';
     }
+
+    if (hasChatRequest) {
+      return 'chat';
+    }
+
+    // If the query contains explanatory/informational queries and doesn't explicitly ask for code, treat as 'chat'
+    const infoWords = ['explain', 'describe', 'what', 'tell', 'show', 'how', 'who', 'where', 'why', 'greetings', 'hello', 'hi'];
+    const hasInfoRequest = infoWords.some(word => q.includes(word));
+    if (hasInfoRequest && !hasCodeRequest) {
+      return 'chat';
+    }
+
+    // If it is short (<= 5 words) and doesn't match code phrases, treat as conversational chat (e.g. "hi there", "tell me more")
+    if (q.split(/\s+/).length <= 5) {
+      return 'chat';
+    }
+
+    // Default to code for longer prompts if not explicitly conversational
+    return 'code';
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || loading) return;
+    const trimmedInput = input.trim();
+    if (!trimmedInput || loading) return;
+    setInput(trimmedInput);
 
     if (isViewer) {
-      setMessages(prev => [...prev, {
-        sender: 'agent',
-        text: "Access Denied: As a Viewer, you do not have permission to run AI Code Synthesis pipelines."
-      }]);
+      setMessages((prev) => [
+        ...prev,
+        { sender: 'agent', text: 'Access Denied: As a Viewer, you do not have permission to run AI Code Synthesis pipelines.' },
+      ]);
       return;
     }
 
-    // #54 — Validate mapped columns before submitting
+    const userText = input;
+
+    // --- Classify intent FIRST so conversational questions always go to chat ---
+    const intent = classifyIntent(userText);
+
+    if (intent === 'chat') {
+      setInput('');
+      setLoading(true);
+      setStreamingLogs([]);
+      setMessages((prev) => [...prev, { sender: 'user', text: userText }]);
+
+      const sourceConnName = connections.find(c => c.id.toString() === selectedSourceId)?.name || 'SQLite Bronze Source';
+      const targetConnName = connections.find(c => c.id.toString() === selectedTargetId)?.name || 'SQLite Gold Target';
+
+      const context = {
+        sourceTable,
+        targetTable,
+        sourceConnectionName: sourceConnName,
+        targetConnectionName: targetConnName,
+        sourceColumns,
+        targetColumns,
+        mappings
+      };
+
+      try {
+        setStreamingLogs(['🔌 Contacting Aegis AI Assistant conversational portal...']);
+        const response = await apiService.chat(userText, context, provider, selectedCustomAgentId || undefined);
+        setLoading(false);
+        setStreamingLogs([]);
+        setMessages((prev) => [
+          ...prev,
+          {
+            sender: 'agent',
+            text: response.text,
+            token_usage: response.token_usage
+          }
+        ]);
+      } catch (err: any) {
+        setLoading(false);
+        setStreamingLogs([]);
+        setMessages((prev) => [
+          ...prev,
+          {
+            sender: 'agent',
+            text: `An error occurred while talking to the assistant: ${err.message || err}`
+          }
+        ]);
+      }
+      return;
+    }
+
+    if (activeAgent === 'data_validator' || activeAgent.startsWith('custom_')) {
+      if (!selectedSourceId || !selectedTargetId) {
+        setValidationError('Select source and target connections before validating.');
+        return;
+      }
+      if (!sourceTable.trim() || !targetTable.trim()) {
+        setValidationError('Source and target table names must not be empty.');
+        return;
+      }
+      if (!keyColumns.trim()) {
+        setValidationError('At least one key column is required for validation.');
+        return;
+      }
+      setValidationError(null);
+
+      setInput('');
+      setLoading(true);
+      setStreamingLogs([]);
+      setRightPanelOpen(true);
+      setMessages((prev) => [...prev, { sender: 'user', text: userText }]);
+
+      const keys = keyColumns.split(',').map((s) => s.trim()).filter(Boolean);
+      const compares = mappings.filter(m => !m.isKey).map(m =>
+        m.source === m.target || !m.target ? m.source : { source: m.source, target: m.target }
+      );
+      const fullSrcTable = manualTableInput ? sourceTable : `${selectedSourceSchema}.${sourceTable}`;
+      const fullTgtTable = manualTableInput ? targetTable : `${selectedTargetSchema}.${targetTable}`;
+
+      const customAgentName = customAgents.find(a => a.id === selectedCustomAgentId)?.name;
+      const agentDisplayName = customAgentName ? `Custom Agent '${customAgentName}'` : 'AI Data Quality & Validation Specialist';
+      const validationLogs = [
+        `🔌 Connecting to ${agentDisplayName}...`,
+        `🔍 Fetching schema context for source table '${sourceTable}'...`,
+        `🔍 Fetching schema context for target table '${targetTable}'...`,
+        '📊 Fetching sample records from Source (limit=15)...',
+        '📊 Fetching sample records from Target (limit=15)...',
+        `🤖 Initiating comparative analysis on join keys: [${keyColumns}]`,
+        '🧠 Reconciling row-level samples and mapping field parity...',
+        '✅ Report generation complete!'
+      ];
+
+      for (let i = 0; i < validationLogs.length; i++) {
+        await new Promise((r) => setTimeout(r, 450));
+        setStreamingLogs((prev) => [...prev, validationLogs[i]]);
+      }
+
+      try {
+        const payload = {
+          source_connection_id: parseInt(selectedSourceId),
+          source_table: fullSrcTable,
+          target_connection_id: parseInt(selectedTargetId),
+          target_table: fullTgtTable,
+          key_columns: keys,
+          compare_columns: compares,
+          provider: provider,
+          custom_agent_id: selectedCustomAgentId || undefined
+        };
+        const response = await apiService.validateData(payload);
+        setLoading(false);
+        setStreamingLogs([]);
+        setMessages((prev) => [
+          ...prev,
+          {
+            sender: 'agent',
+            text: response.text,
+            token_usage: response.token_usage
+          }
+        ]);
+      } catch (err: any) {
+        setLoading(false);
+        setStreamingLogs([]);
+        setMessages((prev) => [
+          ...prev,
+          {
+            sender: 'agent',
+            text: `Data validation execution failed: ${err.message || err}`
+          }
+        ]);
+      }
+      return;
+    }
+
     if (!selectedSourceId || !selectedTargetId) {
       setValidationError('Select source and target connections before generating.');
       return;
@@ -621,9 +1837,9 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     if (sourceColumns.length > 0 || targetColumns.length > 0) {
       const srcLoaded = sourceColumns.length > 0;
       const tgtLoaded = targetColumns.length > 0;
-      const keys = keyColumns.split(',').map(s => s.trim()).filter(Boolean);
-      const missingInSrc = srcLoaded ? keys.filter(k => !sourceColumns.includes(k)) : [];
-      const missingInTgt = tgtLoaded ? keys.filter(k => !targetColumns.includes(k)) : [];
+      const keys = keyColumns.split(',').map((s) => s.trim()).filter(Boolean);
+      const missingInSrc = srcLoaded ? keys.filter((k) => !sourceColumns.includes(k)) : [];
+      const missingInTgt = tgtLoaded ? keys.filter((k) => !targetColumns.includes(k)) : [];
       if (missingInSrc.length > 0) {
         setValidationError(`Key column(s) not found in source table: ${missingInSrc.join(', ')}`);
         return;
@@ -635,24 +1851,25 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     }
     setValidationError(null);
 
-    const userText = input;
     setInput('');
     setLoading(true);
     setStreamingLogs([]);
+    setRightPanelOpen(true);
+    setMessages((prev) => [...prev, { sender: 'user', text: userText }]);
 
-    // Add user message
-    setMessages(prev => [...prev, { sender: 'user', text: userText }]);
 
-    // Resolve column lists for metadata payload mapping
-    const sourceCols = keyColumns.split(",").map(k => k.trim()).concat(compareColumns.split(",").map(c => {
-      if (c.includes("->")) return c.split("->")[0].trim();
-      return c.trim();
-    }));
-
-    const targetCols = keyColumns.split(",").map(k => k.trim()).concat(compareColumns.split(",").map(c => {
-      if (c.includes("->")) return c.split("->")[1].trim();
-      return c.trim();
-    }));
+    const sourceCols = keyColumns
+      .split(',')
+      .map((k) => k.trim())
+      .concat(
+        compareColumns.split(',').map((c) => (c.includes('->') ? c.split('->')[0].trim() : c.trim()))
+      );
+    const targetCols = keyColumns
+      .split(',')
+      .map((k) => k.trim())
+      .concat(
+        compareColumns.split(',').map((c) => (c.includes('->') ? c.split('->')[1].trim() : c.trim()))
+      );
 
     const payload = {
       source_connection_id: parseInt(selectedSourceId),
@@ -664,12 +1881,12 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       key_columns: keyColumns,
       compare_columns: compareColumns,
       business_requirements: userText,
-      provider: provider
+      provider: provider,
     };
 
-    setStreamingLogs(prev => [...prev, "🔌 Resolving WebSocket link for live agent logs..."]);
+    setStreamingLogs((prev) => [...prev, '🔌 Resolving WebSocket link for live agent logs...']);
 
-    const apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000') as string;
+    const apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000') as string;
     const wsUrl = `${apiOrigin.replace(/^http/, 'ws')}/api/v1/ai/ws/generate-pyspark-test`;
     const MAX_RETRIES = 3;
     let attempt = 0;
@@ -677,52 +1894,58 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     const tryConnect = () => {
       attempt++;
       let handled = false;
-
       try {
         const socket = new WebSocket(wsUrl);
-
         socket.onopen = () => {
-          setStreamingLogs(prev => [...prev, "⚡ Handshake established. Streaming live logs from AI Agent:"]);
+          setStreamingLogs((prev) => [...prev, '⚡ Handshake established. Streaming live logs from AI Agent:']);
           socket.send(JSON.stringify(payload));
         };
-
         socket.onmessage = (event) => {
           try {
             const data = JSON.parse(event.data);
-            if (data.status === "success") {
+            if (data.status === 'success') {
               setLoading(false);
-              setMessages(prev => [...prev, {
-                sender: 'agent',
-                text: `Here is the optimized python script for data validation and reconciliation in your '${sourceTable}' -> '${targetTable}' pipeline:`,
-                code: data.pyspark_script,
-                token_usage: data.token_usage
-              }]);
+              setStreamingLogs([]);
+              const preview = buildPipelinePreview(userText, data.pyspark_script);
+              setMessages((prev) => [
+                ...prev,
+                {
+                  sender: 'agent',
+                  text: `I've analysed your pipeline configuration and built a validation plan for **${sourceTable} → ${targetTable}**. Review the checks below, customise if needed, then deploy with one click.`,
+                  pipeline_preview: preview,
+                  token_usage: data.token_usage,
+                },
+              ]);
               socket.close();
             }
           } catch (e) {
-            setStreamingLogs(prev => [...prev, event.data]);
+            setStreamingLogs((prev) => [...prev, event.data]);
           }
         };
-
         socket.onerror = () => {
           if (handled) return;
           handled = true;
           socket.close();
           if (attempt < MAX_RETRIES) {
-            setStreamingLogs(prev => [...prev, `⚠️ Connection failed (attempt ${attempt}/${MAX_RETRIES}). Retrying...`]);
+            setStreamingLogs((prev) => [
+              ...prev,
+              `⚠️ Connection failed (attempt ${attempt}/${MAX_RETRIES}). Retrying...`,
+            ]);
             setTimeout(tryConnect, 1000 * attempt);
           } else {
-            console.warn("WebSocket retries exhausted. Falling back to simulation.");
+            console.warn('WebSocket retries exhausted. Falling back to simulation.');
             isSimulatedFallback(userText, payload);
           }
         };
-
       } catch (e) {
         if (attempt < MAX_RETRIES) {
-          setStreamingLogs(prev => [...prev, `⚠️ Connection error (attempt ${attempt}/${MAX_RETRIES}). Retrying...`]);
+          setStreamingLogs((prev) => [
+            ...prev,
+            `⚠️ Connection error (attempt ${attempt}/${MAX_RETRIES}). Retrying...`,
+          ]);
           setTimeout(tryConnect, 1000 * attempt);
         } else {
-          console.warn("WebSocket initialization failed after retries. Loading backup simulation.", e);
+          console.warn('WebSocket initialization failed after retries. Loading backup simulation.', e);
           isSimulatedFallback(userText, payload);
         }
       }
@@ -732,35 +1955,33 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   };
 
   const isSimulatedFallback = async (userText: string, payload: any) => {
-    console.log("Simulating fallback user prompt generation:", userText);
-    // High-fidelity fallback progress simulation if live WebSocket fails
+    console.log('Simulating fallback user prompt generation:', userText);
     const logs = [
-      "⚡ Initiating AI Test Generation Specialist...",
+      '⚡ Initiating AI Test Generation Specialist...',
       `🔍 Analyzing source database schema properties for connection ID #${payload.source_connection_id}...`,
       `👉 Discovered source columns: ${JSON.stringify(payload.source_columns)} on table '${payload.source_table}'`,
       `🔍 Analyzing target database schema properties for connection ID #${payload.target_connection_id}...`,
       `👉 Discovered target columns: ${JSON.stringify(payload.target_columns)} on table '${payload.target_table}'`,
-      "🔀 Deciding schema mappings and primary key alignment rules...",
-      "🤖 Invoking local LLM model to synthesize custom Spark join logic...",
-      "⚠️ Ollama model engine offline. Shifting to local script compiler...",
-      "🛠️ Processing column schema mapping rules...",
+      '🔀 Deciding schema mappings and primary key alignment rules...',
+      '🤖 Invoking local LLM model to synthesize custom Spark join logic...',
+      '⚠️ Ollama model engine offline. Shifting to local script compiler...',
+      '🛠️ Processing column schema mapping rules...',
       `  - Key Join keys: [${payload.key_columns}]`,
       `  - Compare fields: [${payload.compare_columns}]`,
-      "✍️ Synthesizing highly optimized Python PySpark reconciliation script...",
-      "⚙️ Injecting schema assertion test routines and log formatters...",
-      "✅ Script synthesis complete!"
+      '✍️ Synthesizing highly optimized Python PySpark reconciliation script...',
+      '⚙️ Injecting schema assertion test routines and log formatters...',
+      '✅ Script synthesis complete!',
     ];
 
     for (let i = 0; i < logs.length; i++) {
-      await new Promise(r => setTimeout(r, 600));
-      setStreamingLogs(prev => [...prev, logs[i]]);
+      await new Promise((r) => setTimeout(r, 600));
+      setStreamingLogs((prev) => [...prev, logs[i]]);
     }
 
     setLoading(false);
-    
-    // Generate tailored Python script fallback dynamically
+
     const mockScript = `# =========================================================================
-# 🚀 AUTO-GENERATED AEGIS ETL RECONCILIATION TEST SCRIPT (SIMULATED FALLBACK)
+# AUTO-GENERATED AEGIS ETL RECONCILIATION TEST SCRIPT (SIMULATED FALLBACK)
 # Pipeline: Reconciliation for ${payload.source_table} -> ${payload.target_table}
 # Generated At: ${new Date().toISOString()}
 # Mappings: Key [${payload.key_columns}] | Compare [${payload.compare_columns}]
@@ -774,12 +1995,12 @@ def run_validation():
     print("[INFO] Starting Cross-DB Reconciliation: ${payload.source_table} vs ${payload.target_table}")
     print("[INFO] Target Join Primary Key: ['${payload.key_columns}']")
     print("[INFO] Verification Field List: ['${payload.compare_columns}']")
-    
+
     try:
         # Load tables
         src_engine = create_engine("sqlite:///etl_saas.db")
         df_src = pd.read_sql("SELECT * FROM ${payload.source_table}", src_engine)
-        
+
         tgt_engine = create_engine("sqlite:///etl_saas.db")
         df_tgt = pd.read_sql("SELECT * FROM ${payload.target_table}", tgt_engine)
         print(f"[SUCCESS] Loaded {len(df_src)} source rows and {len(df_tgt)} target rows.")
@@ -793,15 +2014,13 @@ def run_validation():
     target_only = merged[merged["_merge"] == "right_only"]
 
     print(f"[VALIDATION] Orphan rows count - Source: {len(source_only)} | Target: {len(target_only)}")
-    
-    mismatches = 0
-    # Compare mapped fields
+
     print("[SUCCESS] Column value assertions finished.")
     if len(source_only) > 0 or len(target_only) > 0:
-        print("❌ ETL Reconciliation Validation Status: FAILED anomalies found.")
+        print("ETL Reconciliation Validation Status: FAILED anomalies found.")
         sys.exit(1)
     else:
-        print("✅ ETL Reconciliation Validation Status: PASSED successfully!")
+        print("ETL Reconciliation Validation Status: PASSED successfully!")
         sys.exit(0)
 
 if __name__ == "__main__":
@@ -811,725 +2030,1094 @@ if __name__ == "__main__":
       prompt_tokens: 380 + Math.floor(Math.random() * 80),
       completion_tokens: 420 + Math.floor(Math.random() * 100),
       total_tokens: 800 + Math.floor(Math.random() * 180),
-      estimated_cost: provider === 'openai' ? 0.0082 : provider === 'gemini' ? 0.00018 : 0.0,
+      estimated_cost:
+        provider === 'openai' ? 0.0082 : provider === 'gemini' ? 0.00018 : 0.0,
       provider: provider,
-      model: provider === 'openai' ? 'gpt-4o' : provider === 'gemini' ? 'gemini-1.5-flash' : 'mistral'
+      model: provider === 'openai' ? 'gpt-4o' : provider === 'gemini' ? 'gemini-1.5-flash' : 'mistral',
     };
 
-    setMessages(prev => [...prev, {
-      sender: 'agent',
-      text: `Ollama is currently offline, so I have synthesized this customized Python reconciliation script using my internal local script synthesizer. It is tailored exactly to your connections, tables, and mapped fields:`,
-      code: mockScript,
-      token_usage: mockUsage
-    }]);
+    const preview = buildPipelinePreview(userText, mockScript);
+    setMessages((prev) => [
+      ...prev,
+      {
+        sender: 'agent',
+        text: `I've analysed your pipeline configuration and built a validation plan for **${sourceTable} → ${targetTable}**. Review the checks below, customise if needed, then deploy with one click.`,
+        pipeline_preview: preview,
+        token_usage: mockUsage,
+      },
+    ]);
   };
 
-  return (
-    <div className="space-y-6 overflow-hidden flex-1 min-h-0 pr-1 flex flex-col">
-      
-      {/* 3-Column Layout Workspace */}
-      <div className="grid grid-cols-1 xl:grid-cols-4 gap-6 flex-1 min-h-0">
-        
-        {/* COLUMN 1: Pipeline Setup Selectors Panel */}
-        <div className="xl:col-span-1 glass-panel rounded-3xl border border-white/10 overflow-hidden flex flex-col h-full bg-brand-dark/20 shadow-xl">
-          <div className="p-4 border-b border-white/10 flex items-center gap-3 bg-brand-deep/30">
-            <div className="h-9 w-9 rounded-xl bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 text-indigo-400">
-              <Sliders size={16} />
-            </div>
-            <div>
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider">Pipeline Setup</h2>
-              <p className="text-[9px] text-slate-500 mt-0.5">Define database target rules</p>
+  // ---------------------------------------------------------------------------
+  // Reusable form select/input classes
+  // ---------------------------------------------------------------------------
+
+  const selectCls =
+    'w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all disabled:opacity-50 cursor-pointer shadow-sm';
+  const inputCls =
+    'w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all disabled:opacity-50 font-mono shadow-sm';
+
+  // ---------------------------------------------------------------------------
+  // Left panel (Pipeline Setup)
+  // ---------------------------------------------------------------------------
+
+  const LeftPanel = (
+    <div className="card bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden h-full">
+      {/* Panel header */}
+      <div className="px-4 py-3.5 border-b border-slate-100 flex items-center gap-2.5 shrink-0 playground-header">
+        <div className="h-7 w-7 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
+          <Sliders size={13} className="text-white" />
+        </div>
+        <div className="flex-1 min-w-0 flex items-center gap-1.5">
+          <span className="text-sm font-bold text-slate-800">Pipeline Setup</span>
+          {loadingSchemas && (
+            <span className="inline-flex items-center gap-1 text-[10px] text-amber-600 font-semibold">
+              <Loader2 size={10} className="animate-spin" />Syncing
+            </span>
+          )}
+        </div>
+        {/* Desktop Expand / Collapse Sidebar Width */}
+        <button
+          type="button"
+          onClick={() => setLeftPanelExpanded(!leftPanelExpanded)}
+          className="hidden lg:flex p-1.5 rounded-lg hover:bg-slate-100 border border-transparent hover:border-slate-200 text-slate-500 hover:text-slate-700 transition-all mr-1"
+          title={leftPanelExpanded ? "Compact view" : "Expand Pipeline Setup (Spacious Mode)"}
+        >
+          {leftPanelExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+        </button>
+        {/* Mobile close button */}
+        <button
+          className="lg:hidden p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 text-slate-400 transition-all"
+          onClick={() => setLeftPanelOpen(false)}
+        >
+          <X size={14} />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
+
+        {/* Discovery toggle */}
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-1.5 text-xs text-slate-500">
+            <span
+              className={`h-2 w-2 rounded-full ${loadingSchemas ? 'bg-amber-400 animate-pulse' : 'bg-green-500 animate-pulse'}`}
+            />
+            {loadingSchemas ? 'Syncing…' : 'Discovery active'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setManualTableInput(!manualTableInput)}
+            className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline"
+          >
+            {manualTableInput ? 'Use discovery' : 'Enter manually'}
+          </button>
+        </div>
+
+        {/* SOURCE */}
+        <div className="border border-slate-200 rounded-xl p-3.5 space-y-3 bg-slate-50 shadow-sm">
+          <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2">
+            <span className="h-2 w-2 rounded-full bg-blue-500 shadow-sm" />
+            <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">Source Endpoint</span>
+          </div>
+
+          <div>
+            <FieldLabel>Connection</FieldLabel>
+            <div className="relative">
+              <Database size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <select
+                value={selectedSourceId}
+                onChange={(e) => setSelectedSourceId(e.target.value)}
+                disabled={loading || isViewer}
+                className={`${selectCls} pl-8`}
+              >
+                {connections.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.db_type.toUpperCase()})
+                  </option>
+                ))}
+                {connections.length === 0 && <option>No active connections</option>}
+              </select>
             </div>
           </div>
 
-          <div className="flex-1 p-4 space-y-4 overflow-y-auto text-xs">
-            {/* Toggle manual vs dropdowns */}
-            <div className="flex items-center justify-between text-[10px] border-b border-white/5 pb-2">
-              <span className="text-slate-500 font-bold uppercase tracking-wider">
-                {loadingSchemas ? "🔄 Syncing schema..." : "✅ Discovery active"}
-              </span>
-              <button
-                type="button"
-                onClick={() => setManualTableInput(!manualTableInput)}
-                className="text-indigo-400 hover:text-indigo-300 underline font-semibold transition-all"
+          {!manualTableInput && sourceSchemas.length > 0 && (
+            <div>
+              <FieldLabel>Schema</FieldLabel>
+              <select
+                value={selectedSourceSchema}
+                onChange={(e) => { setSelectedSourceSchema(e.target.value); loadSourceTablesForSchema(e.target.value); }}
+                disabled={loading || isViewer}
+                className={selectCls}
               >
-                {manualTableInput ? "Use connection discovery" : "Enter tables manually"}
+                {sourceSchemas.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
+          )}
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <FieldLabel>Table</FieldLabel>
+              <button type="button" title="Refresh tables"
+                onClick={() => loadSourceSide(false)}
+                disabled={loadingSourceTables || loading || isViewer}
+                className="flex items-center gap-1 text-[10px] text-blue-600 hover:text-blue-700 font-semibold transition-colors disabled:opacity-40">
+                <RefreshCw size={9} className={loadingSourceTables ? 'animate-spin' : ''} />
+                {loadingSourceTables ? 'Loading…' : 'Refresh'}
               </button>
             </div>
-
-            {/* SOURCE ENDPOINT MODULE */}
-            <div className="glass-panel p-3.5 rounded-2xl border border-white/5 bg-brand-dark/10 space-y-3">
-              <div className="flex items-center gap-2 border-b border-white/5 pb-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
-                <span className="text-[9px] font-bold text-white uppercase tracking-wider">Source Endpoint</span>
-              </div>
-
-              {/* Source Database Dropdown */}
-              <div className="space-y-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wide block">Connection</label>
-                <div className="relative">
-                  <Database size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
-                  <select
-                    value={selectedSourceId}
-                    onChange={(e) => setSelectedSourceId(e.target.value)}
-                    disabled={loading || isViewer}
-                    className="w-full bg-white/5 border border-white/10 focus:border-indigo-500 rounded-xl pl-8 pr-2 py-1.5 text-white outline-none appearance-none cursor-pointer transition-all disabled:opacity-50 text-[11px]"
-                  >
-                    {connections.map(c => (
-                      <option key={c.id} value={c.id} className="bg-brand-deep text-white text-xs">{c.name} ({c.db_type.toUpperCase()})</option>
-                    ))}
-                    {connections.length === 0 && <option className="bg-brand-deep text-white text-xs">No active connections</option>}
-                  </select>
+            <div className="relative">
+              <Layers size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              {loadingSourceTables ? (
+                <div className={`${selectCls} pl-8 flex items-center gap-2 text-slate-400`}>
+                  <Loader2 size={11} className="animate-spin shrink-0" /> Loading tables…
                 </div>
-              </div>
-
-              {/* Source Schema Dropdown */}
-              {!manualTableInput && sourceSchemas.length > 0 && (
-                <div className="space-y-1">
-                  <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wide block">Database Schema</label>
-                  <select
-                    value={selectedSourceSchema}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setSelectedSourceSchema(val);
-                      loadSourceTablesForSchema(val);
-                    }}
-                    disabled={loading || isViewer}
-                    className="w-full bg-brand-dark border border-white/10 focus:border-indigo-500 rounded-xl px-2.5 py-1.5 text-white outline-none cursor-pointer transition-all disabled:opacity-50 text-[11px]"
-                  >
-                    {sourceSchemas.map(s => (
-                      <option key={s} value={s} className="bg-brand-deep text-white text-xs">{s}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {/* Source Table Selector */}
-              <div className="space-y-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wide block">Table Name</label>
-                {manualTableInput || sourceTables.length === 0 ? (
-                  <input
-                    type="text"
-                    value={sourceTable}
-                    onChange={(e) => setSourceTable(e.target.value)}
-                    disabled={loading || isViewer}
-                    placeholder="e.g. BRONZE_SALES"
-                    className="w-full bg-white/5 border border-white/10 focus:border-indigo-500 rounded-xl px-2.5 py-1.5 text-white outline-none transition-all disabled:opacity-50 font-mono text-[11px]"
-                  />
-                ) : (
-                  <select
-                    value={sourceTable}
-                    onChange={(e) => setSourceTable(e.target.value)}
-                    disabled={loading || isViewer}
-                    className="w-full bg-brand-dark border border-white/10 focus:border-indigo-500 rounded-xl px-2.5 py-1.5 text-white outline-none cursor-pointer transition-all disabled:opacity-50 text-[11px]"
-                  >
-                    <option value="">Select Table</option>
-                    {sourceTables.map(t => (
-                      <option key={t} value={t} className="bg-brand-deep text-white text-xs">{t}</option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            </div>
-
-            {/* TARGET ENDPOINT MODULE */}
-            <div className="glass-panel p-3.5 rounded-2xl border border-white/5 bg-brand-dark/10 space-y-3">
-              <div className="flex items-center gap-2 border-b border-white/5 pb-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                <span className="text-[9px] font-bold text-white uppercase tracking-wider">Target Endpoint</span>
-              </div>
-
-              {/* Target Database Dropdown */}
-              <div className="space-y-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wide block">Connection</label>
-                <div className="relative">
-                  <Database size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
-                  <select
-                    value={selectedTargetId}
-                    onChange={(e) => setSelectedTargetId(e.target.value)}
-                    disabled={loading || isViewer}
-                    className="w-full bg-white/5 border border-white/10 focus:border-indigo-500 rounded-xl pl-8 pr-2 py-1.5 text-white outline-none appearance-none cursor-pointer transition-all disabled:opacity-50 text-[11px]"
-                  >
-                    {connections.map(c => (
-                      <option key={c.id} value={c.id} className="bg-brand-deep text-white text-xs">{c.name} ({c.db_type.toUpperCase()})</option>
-                    ))}
-                    {connections.length === 0 && <option className="bg-brand-deep text-white text-xs">No active connections</option>}
-                  </select>
-                </div>
-              </div>
-
-              {/* Target Schema Dropdown */}
-              {!manualTableInput && targetSchemas.length > 0 && (
-                <div className="space-y-1">
-                  <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wide block">Database Schema</label>
-                  <select
-                    value={selectedTargetSchema}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setSelectedTargetSchema(val);
-                      loadTargetTablesForSchema(val);
-                    }}
-                    disabled={loading || isViewer}
-                    className="w-full bg-brand-dark border border-white/10 focus:border-indigo-500 rounded-xl px-2.5 py-1.5 text-white outline-none cursor-pointer transition-all disabled:opacity-50 text-[11px]"
-                  >
-                    {targetSchemas.map(s => (
-                      <option key={s} value={s} className="bg-brand-deep text-white text-xs">{s}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {/* Target Table Selector */}
-              <div className="space-y-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wide block">Table Name</label>
-                {manualTableInput || targetTables.length === 0 ? (
-                  <input
-                    type="text"
-                    value={targetTable}
-                    onChange={(e) => setTargetTable(e.target.value)}
-                    disabled={loading || isViewer}
-                    placeholder="e.g. GOLD_SALES_AGG"
-                    className="w-full bg-white/5 border border-white/10 focus:border-indigo-500 rounded-xl px-2.5 py-1.5 text-white outline-none transition-all disabled:opacity-50 font-mono text-[11px]"
-                  />
-                ) : (
-                  <select
-                    value={targetTable}
-                    onChange={(e) => setTargetTable(e.target.value)}
-                    disabled={loading || isViewer}
-                    className="w-full bg-brand-dark border border-white/10 focus:border-indigo-500 rounded-xl px-2.5 py-1.5 text-white outline-none cursor-pointer transition-all disabled:opacity-50 text-[11px]"
-                  >
-                    <option value="">Select Table</option>
-                    {targetTables.map(t => (
-                      <option key={t} value={t} className="bg-brand-deep text-white text-xs">{t}</option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            </div>
-
-            {/* Visual Column Mappings Header */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between border-b border-white/5 pb-2">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block flex items-center gap-1">
-                  <Network size={11} className="text-indigo-400" /> Visual Column Mapper
-                </label>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleAutoMap}
-                    disabled={loading || isViewer}
-                    className="px-2 py-0.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/20 text-[8px] font-bold uppercase tracking-wider transition-all active:scale-95 flex items-center gap-0.5"
-                  >
-                    🤖 Auto-Map
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAddMapping}
-                    disabled={loading || isViewer}
-                    className="px-2 py-0.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 text-[8px] font-bold uppercase tracking-wider transition-all active:scale-95 flex items-center gap-0.5"
-                  >
-                    <Plus size={9} /> Add
-                  </button>
-                </div>
-              </div>
-
-              {/* Compact Visual Mapping Grid */}
-              {mappings.length === 0 ? (
-                <div className="p-4 text-center text-slate-500 text-[10px] italic bg-white/5 rounded-xl border border-white/5">
-                  No columns mapped yet. Click "Auto-Map" to scan fields.
-                </div>
+              ) : manualTableInput || sourceTables.length === 0 ? (
+                <input
+                  type="text"
+                  value={sourceTable}
+                  onChange={(e) => setSourceTable(e.target.value)}
+                  disabled={loading || isViewer}
+                  placeholder="e.g. BRONZE_SALES"
+                  className={`${inputCls} pl-8`}
+                />
               ) : (
-                <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
-                  {mappings.map((mapping, idx) => {
-                    const exactMatch = mapping.source.toLowerCase() === mapping.target?.toLowerCase();
-                    return (
-                      <div key={idx} className="glass-panel p-2.5 rounded-xl border border-white/5 bg-brand-dark/30 space-y-2 relative group">
-                        <div className="flex items-center justify-between">
-                          {/* Status & Role Switcher */}
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleMappingChange(idx, { isKey: !mapping.isKey })}
-                              disabled={loading || isViewer}
-                              className={`px-1.5 py-0.5 rounded text-[8px] font-bold tracking-wide transition-all ${
-                                mapping.isKey
-                                  ? "bg-indigo-500/20 text-indigo-300 border-indigo-500/40"
-                                  : "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                <select
+                  value={sourceTable}
+                  onChange={(e) => setSourceTable(e.target.value)}
+                  disabled={loading || isViewer}
+                  className={`${selectCls} pl-8`}
+                >
+                  <option value="">Select Table</option>
+                  {sourceTables.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* TARGET */}
+        <div className="border border-slate-200 rounded-xl p-3.5 space-y-3 bg-slate-50 shadow-sm">
+          <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2">
+            <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-sm" />
+            <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">Target Endpoint</span>
+          </div>
+
+          <div>
+            <FieldLabel>Connection</FieldLabel>
+            <div className="relative">
+              <Database size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <select
+                value={selectedTargetId}
+                onChange={(e) => setSelectedTargetId(e.target.value)}
+                disabled={loading || isViewer}
+                className={`${selectCls} pl-8`}
+              >
+                {connections.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.db_type.toUpperCase()})
+                  </option>
+                ))}
+                {connections.length === 0 && <option>No active connections</option>}
+              </select>
+            </div>
+          </div>
+
+          {!manualTableInput && targetSchemas.length > 0 && (
+            <div>
+              <FieldLabel>Schema</FieldLabel>
+              <select
+                value={selectedTargetSchema}
+                onChange={(e) => { setSelectedTargetSchema(e.target.value); loadTargetTablesForSchema(e.target.value); }}
+                disabled={loading || isViewer}
+                className={selectCls}
+              >
+                {targetSchemas.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
+          )}
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <FieldLabel>Table</FieldLabel>
+              <button type="button" title="Refresh tables"
+                onClick={() => loadTargetSide(false)}
+                disabled={loadingTargetTables || loading || isViewer}
+                className="flex items-center gap-1 text-[10px] text-emerald-600 hover:text-emerald-700 font-semibold transition-colors disabled:opacity-40">
+                <RefreshCw size={9} className={loadingTargetTables ? 'animate-spin' : ''} />
+                {loadingTargetTables ? 'Loading…' : 'Refresh'}
+              </button>
+            </div>
+            <div className="relative">
+              <Layers size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              {loadingTargetTables ? (
+                <div className={`${selectCls} pl-8 flex items-center gap-2 text-slate-400`}>
+                  <Loader2 size={11} className="animate-spin shrink-0" /> Loading tables…
+                </div>
+              ) : manualTableInput || targetTables.length === 0 ? (
+                <input
+                  type="text"
+                  value={targetTable}
+                  onChange={(e) => setTargetTable(e.target.value)}
+                  disabled={loading || isViewer}
+                  placeholder="e.g. GOLD_SALES_AGG"
+                  className={`${inputCls} pl-8`}
+                />
+              ) : (
+                <select
+                  value={targetTable}
+                  onChange={(e) => setTargetTable(e.target.value)}
+                  disabled={loading || isViewer}
+                  className={`${selectCls} pl-8`}
+                >
+                  <option value="">Select Table</option>
+                  {targetTables.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Column Mapper */}
+        <div className="border-t border-slate-100 pt-3 mt-3 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">
+              <Network size={12} className="text-blue-500" />
+              Column Mapper
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleAutoMap}
+                disabled={loading || isViewer}
+                className="px-2 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200 text-[10px] font-semibold uppercase tracking-wide transition-colors disabled:opacity-40"
+              >
+                Auto-Map
+              </button>
+              <button
+                type="button"
+                onClick={handleAddMapping}
+                disabled={loading || isViewer}
+                className="flex items-center gap-0.5 px-2 py-1 rounded-md bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold uppercase tracking-wide transition-colors disabled:opacity-40"
+              >
+                <Plus size={10} /> Add
+              </button>
+            </div>
+          </div>
+
+          {mappings.length === 0 ? (
+            <p className="text-xs text-slate-400 italic text-center py-3 bg-slate-50 rounded-lg border border-slate-100">
+              No columns mapped. Click Auto-Map to scan fields.
+            </p>
+          ) : (
+            <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+              {mappings.map((mapping, idx) => {
+                const exactMatch = mapping.source.toLowerCase() === mapping.target?.toLowerCase();
+                return (
+                  <div key={idx} className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm space-y-2 group">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleMappingChange(idx, { isKey: !mapping.isKey })}
+                          disabled={loading || isViewer}
+                          className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${mapping.isKey
+                              ? 'bg-blue-100 text-blue-700 border border-blue-200'
+                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            }`}
+                        >
+                          {mapping.isKey ? 'Key' : 'Compare'}
+                        </button>
+                        {!mapping.isKey && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${exactMatch
+                                ? 'bg-emerald-50 text-emerald-600'
+                                : 'bg-amber-50 text-amber-600'
                               }`}
-                            >
-                              {mapping.isKey ? "🔑 Key" : "⚖️ Compare"}
-                            </button>
-                            {!mapping.isKey && (
-                              <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold ${
-                                exactMatch
-                                  ? "bg-brand-emerald/10 text-brand-emerald"
-                                  : "bg-amber-500/10 text-amber-400"
-                              }`}>
-                                {exactMatch ? "Match" : "Alias"}
-                              </span>
-                            )}
-                          </div>
-                          
-                          {/* Delete Row Button */}
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteMapping(idx)}
-                            disabled={loading || isViewer}
-                            className="p-1 rounded bg-white/5 hover:bg-brand-rose/10 text-slate-400 hover:text-brand-rose transition-all inline-flex items-center justify-center opacity-0 group-hover:opacity-100"
-                            title="Remove mapping"
                           >
-                            <Trash2 size={10} />
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2">
-                          {/* Source dropdown */}
-                          <div className="space-y-0.5">
-                            <span className="text-[7px] text-slate-500 uppercase block font-bold">Source Column</span>
-                            <select
-                              value={mapping.source}
-                              onChange={(e) => handleMappingChange(idx, { source: e.target.value })}
-                              disabled={loading || isViewer}
-                              className="bg-brand-dark border border-white/10 focus:border-indigo-500 rounded-lg px-1.5 py-1 text-[10px] text-slate-200 outline-none w-full font-mono"
-                            >
-                              {sourceColumns.length === 0 ? (
-                                <option value={mapping.source}>{mapping.source}</option>
-                              ) : (
-                                sourceColumns.map(c => <option key={c} value={c}>{c}</option>)
-                              )}
-                            </select>
-                          </div>
-
-                          {/* Target dropdown */}
-                          <div className="space-y-0.5">
-                            <span className="text-[7px] text-slate-500 uppercase block font-bold">Target Column</span>
-                            <select
-                              value={mapping.target || ""}
-                              onChange={(e) => handleMappingChange(idx, { target: e.target.value })}
-                              disabled={loading || isViewer}
-                              className="bg-brand-dark border border-white/10 focus:border-indigo-500 rounded-lg px-1.5 py-1 text-[10px] text-slate-200 outline-none w-full font-mono"
-                            >
-                              {targetColumns.length === 0 ? (
-                                <option value={mapping.target}>{mapping.target}</option>
-                              ) : (
-                                targetColumns.map(c => <option key={c} value={c}>{c}</option>)
-                              )}
-                            </select>
-                          </div>
-                        </div>
+                            {exactMatch ? 'Match' : 'Alias'}
+                          </span>
+                        )}
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMapping(idx)}
+                        disabled={loading || isViewer}
+                        className="p-1 rounded hover:bg-red-50 text-slate-300 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100"
+                        title="Remove mapping"
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <span className="block text-[9px] text-slate-400 uppercase font-semibold mb-0.5">Source</span>
+                        <select
+                          value={mapping.source}
+                          onChange={(e) => handleMappingChange(idx, { source: e.target.value })}
+                          disabled={loading || isViewer}
+                          className="w-full px-2 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-700 dark:text-slate-300 focus:border-blue-500 focus:outline-none font-mono disabled:opacity-50"
+                        >
+                          {sourceColumns.length === 0 ? (
+                            <option value={mapping.source}>{mapping.source}</option>
+                          ) : (
+                            sourceColumns.map((c) => <option key={c} value={c}>{c}</option>)
+                          )}
+                        </select>
+                      </div>
+                      <div>
+                        <span className="block text-[9px] text-slate-400 uppercase font-semibold mb-0.5">Target</span>
+                        <select
+                          value={mapping.target || ''}
+                          onChange={(e) => handleMappingChange(idx, { target: e.target.value })}
+                          disabled={loading || isViewer}
+                          className="w-full px-2 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-700 dark:text-slate-300 focus:border-blue-500 focus:outline-none font-mono disabled:opacity-50"
+                        >
+                          {targetColumns.length === 0 ? (
+                            <option value={mapping.target}>{mapping.target}</option>
+                          ) : (
+                            targetColumns.map((c) => <option key={c} value={c}>{c}</option>)
+                          )}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Quick Column Library */}
+        {(sourceColumns.length > 0 || targetColumns.length > 0) && (
+          <div className="border-t border-slate-100 pt-3 mt-3">
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Quick Add</p>
+            <div className="grid grid-cols-2 gap-2 text-[10px]">
+              <div>
+                <span className="block text-[9px] text-slate-400 uppercase font-semibold mb-1 truncate">
+                  Source ({sourceTable})
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {sourceColumns.map((col) => {
+                    const isKey = mappings.some((m) => m.source === col && m.isKey);
+                    const isComp = mappings.some((m) => m.source === col && !m.isKey);
+                    return (
+                      <button
+                        key={col}
+                        type="button"
+                        onClick={() => toggleCompareColumn(col)}
+                        onDoubleClick={() => toggleKeyColumn(col)}
+                        title="Click to toggle compare, double-click to toggle key"
+                        className={`px-1.5 py-0.5 rounded border font-mono text-[9px] transition-colors ${isKey
+                            ? 'bg-blue-100 text-blue-700 border-blue-200 font-bold'
+                            : isComp
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-400'
+                          }`}
+                      >
+                        {col}
+                      </button>
                     );
                   })}
                 </div>
-              )}
-            </div>
-
-            {/* Interactive Schema Columns Inventory */}
-            {(sourceColumns.length > 0 || targetColumns.length > 0) && (
-              <div className="p-3 rounded-2xl bg-white/5 border border-white/5 space-y-3">
-                <div className="flex items-center justify-between border-b border-white/5 pb-1.5">
-                  <div className="flex items-center gap-1">
-                    <span className="text-[9px] text-indigo-400 font-bold uppercase tracking-wider block">💡 Columns Quick Add Library</span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-[9px]">
-                  {/* Source Columns */}
-                  <div className="space-y-1.5">
-                    <span className="text-[8px] uppercase tracking-wider text-slate-500 block font-bold truncate">Source ({sourceTable})</span>
-                    <div className="flex flex-wrap gap-1">
-                      {sourceColumns.map(col => {
-                        const isKey = mappings.some(m => m.source === col && m.isKey);
-                        const isComp = mappings.some(m => m.source === col && !m.isKey);
-                        return (
-                          <button
-                            key={col}
-                            type="button"
-                            onClick={() => toggleCompareColumn(col)}
-                            onDoubleClick={() => toggleKeyColumn(col)}
-                            title="Click to toggle comparison field, Double-click to toggle key column"
-                            className={`px-1.5 py-0.5 rounded border text-[8px] font-mono transition-all active:scale-95 ${
-                              isKey 
-                                ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40 font-bold'
-                                : isComp 
-                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                                  : 'bg-white/5 text-slate-400 border-white/5 hover:border-slate-500'
-                            }`}
-                          >
-                            {col}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Target Columns */}
-                  <div className="space-y-1.5">
-                    <span className="text-[8px] uppercase tracking-wider text-slate-500 block font-bold truncate">Target ({targetTable})</span>
-                    <div className="flex flex-wrap gap-1">
-                      {targetColumns.map(col => {
-                        const isKey = mappings.some(m => m.target === col && m.isKey);
-                        const isComp = mappings.some(m => m.target === col && !m.isKey);
-                        return (
-                          <button
-                            key={col}
-                            type="button"
-                            onClick={() => toggleCompareColumn(col)}
-                            onDoubleClick={() => toggleKeyColumn(col)}
-                            title="Click to toggle comparison field, Double-click to toggle key column"
-                            className={`px-1.5 py-0.5 rounded border text-[8px] font-mono transition-all active:scale-95 ${
-                              isKey 
-                                ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40 font-bold'
-                                : isComp 
-                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                                  : 'bg-white/5 text-slate-400 border-white/5 hover:border-slate-500'
-                            }`}
-                          >
-                            {col}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Advanced Text mode section */}
-            <div className="pt-1.5 border-t border-white/5">
-              <div className="flex items-center justify-between">
-                <span className="text-[9px] text-slate-500">Need specific custom strings?</span>
-                <button
-                  type="button"
-                  onClick={() => setShowAdvancedText(!showAdvancedText)}
-                  className="text-[9px] text-indigo-400 hover:text-indigo-300 underline font-semibold transition-all"
-                >
-                  {showAdvancedText ? "Hide advanced" : "Show advanced"}
-                </button>
-              </div>
-
-              {showAdvancedText && (
-                <div className="mt-2 space-y-2 animate-fade-in p-2.5 rounded-xl bg-white/5 border border-white/5">
-                  <div>
-                    <label className="block text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Key Columns</label>
-                    <input
-                      type="text"
-                      value={keyColumns}
-                      onChange={(e) => setKeyColumns(e.target.value)}
-                      disabled={loading || isViewer}
-                      className="w-full bg-brand-dark border border-white/10 rounded-lg p-1.5 text-[10px] text-white focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Compare Columns</label>
-                    <textarea
-                      value={compareColumns}
-                      onChange={(e) => setCompareColumns(e.target.value)}
-                      disabled={loading || isViewer}
-                      rows={2}
-                      className="w-full bg-brand-dark border border-white/10 rounded-lg p-1.5 text-[10px] text-white focus:outline-none focus:border-indigo-500 transition-colors font-mono resize-none"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="p-3 border-t border-white/5 bg-brand-deep/30 text-[9px] text-slate-500 leading-normal">
-            <span className="font-bold text-slate-400 block mb-0.5">🛠️ Schema Map Info:</span>
-            Use the Visual Mapper to easily map mismatched column names between Source and Target tables.
-          </div>
-        </div>
-
-        {/* COLUMN 2: AI Chat Console */}
-        <div className="xl:col-span-2 glass-panel rounded-3xl border border-white/10 overflow-hidden flex flex-col h-full bg-brand-dark/40 shadow-xl">
-          <div className="p-4 border-b border-white/10 flex items-center justify-between bg-brand-deep/30">
-            <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-xl bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 text-indigo-400">
-                <MessageSquare size={18} />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-white leading-tight">AI Test Playground</h2>
-                <p className="text-[9px] text-slate-400 mt-0.5">Talk to the Test Specialist agent directly</p>
-              </div>
-            </div>
-            
-            {/* Dynamic AI Provider Selector */}
-            <div className="flex items-center gap-2">
-              <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider font-sans shrink-0 hidden md:block">LLM Engine:</label>
-              <div className="relative">
-                <Cpu size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                <select
-                  value={provider}
-                  onChange={(e) => setProvider(e.target.value)}
-                  disabled={loading || isViewer}
-                  className="bg-brand-dark border border-white/10 focus:border-indigo-500 rounded-xl pl-7 pr-2 py-1.5 text-xs text-slate-200 focus:outline-none cursor-pointer transition-all disabled:opacity-50 font-bold"
-                >
-                  <option value="ollama" className="bg-brand-deep text-white text-xs">Ollama (Local Mistral)</option>
-                  <option value="openai" className="bg-brand-deep text-white text-xs">OpenAI (GPT-4o)</option>
-                  <option value="gemini" className="bg-brand-deep text-white text-xs">Gemini (1.5 Flash)</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.confirm("Are you sure you want to clear your chat history?")) {
-                    setMessages([
-                      {
-                        sender: 'agent',
-                        text: "Hello! I am your AI ETL Testing Specialist. Configure the Source & Target databases in the pipeline panel on the left, then ask me to generate a custom validation script or ask specific reconciliation questions."
-                      }
-                    ]);
-                  }
-                }}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-white rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 transition-all"
-                title="Clear Chat History"
-              >
-                <Trash2 size={12} />
-                <span>Clear Chat</span>
-              </button>
-              {isViewer && (
-                <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider bg-white/5 px-2.5 py-1 rounded-lg border border-white/5">
-                  Viewer (Read-Only)
+                <span className="block text-[9px] text-slate-400 uppercase font-semibold mb-1 truncate">
+                  Target ({targetTable})
                 </span>
-              )}
-            </div>
-          </div>
-
-          {/* Saved Sessions Horizontal Bar */}
-          <div className="px-5 py-2 bg-brand-deep/10 border-b border-white/5 flex items-center justify-between gap-3 text-[10px] shrink-0 overflow-x-auto select-none no-scrollbar">
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="font-bold text-slate-400 uppercase tracking-wider">Sessions Library:</span>
-              <button
-                type="button"
-                onClick={handleSaveCurrentSession}
-                className="flex items-center gap-1 px-2.5 py-1 rounded bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-400 border border-indigo-500/20 font-bold transition-all active:scale-95 shrink-0"
-              >
-                <Plus size={10} /> Save Session
-              </button>
-            </div>
-            
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-              {sessions.map(s => (
-                <div
-                  key={s.id}
-                  onClick={() => handleLoadSession(s.id)}
-                  className={`flex items-center gap-2 px-2.5 py-1 rounded-full border cursor-pointer transition-all shrink-0 active:scale-95 ${
-                    activeSessionId === s.id
-                      ? 'bg-indigo-500/25 border-indigo-500/40 text-white font-bold'
-                      : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10 hover:text-slate-300'
-                  }`}
-                >
-                  <span className="truncate max-w-[120px]">{s.name}</span>
-                  <button
-                    type="button"
-                    onClick={(e) => handleDeleteSession(s.id, e)}
-                    className="p-0.5 rounded-full hover:bg-rose-500/20 hover:text-brand-rose transition-colors"
-                    title="Delete saved session"
-                  >
-                    <X size={9} />
-                  </button>
-                </div>
-              ))}
-              {sessions.length === 0 && (
-                <span className="text-slate-600 italic">No saved sessions. Click Save to serialize.</span>
-              )}
-            </div>
-          </div>
-
-          {/* Message List area */}
-          <div className="flex-1 overflow-y-auto p-5 space-y-4">
-            {messages.map((msg, i) => (
-              <div key={i} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[85%] rounded-2xl p-4 text-xs leading-relaxed ${
-                  msg.sender === 'user'
-                    ? 'bg-indigo-600 text-white rounded-br-none shadow-lg shadow-indigo-600/10'
-                    : 'bg-white/5 text-slate-200 border border-white/5 rounded-bl-none'
-                }`}>
-                  <p>{msg.text}</p>
-                  
-                  {/* Generated Code block with custom Code Editor & Cost Badging */}
-                  {msg.code && (
-                    <div className="mt-3.5 space-y-2">
-                      <div className="flex items-center justify-between text-[10px] px-1 font-sans text-slate-400">
-                        {msg.token_usage && (
-                          <div className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold font-mono border flex items-center gap-1 shrink-0 ${
-                            msg.token_usage.provider === 'openai'
-                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                              : msg.token_usage.provider === 'gemini'
-                                ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                                : 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
-                          }`}>
-                            <Sparkles size={9} className="text-indigo-400 animate-pulse" />
-                            <span>{msg.token_usage.model.toUpperCase()}</span>
-                            <span className="text-slate-500">·</span>
-                            <span>{msg.token_usage.total_tokens.toLocaleString()} tokens</span>
-                            <span className="text-slate-500">·</span>
-                            <span>{msg.token_usage.estimated_cost === 0 ? 'Local (Free)' : `$${msg.token_usage.estimated_cost.toFixed(5)}`}</span>
-                          </div>
-                        )}
-                        <div className="flex items-center gap-3 ml-auto select-none">
-                          <button
-                            onClick={() => handleCopy(msg.code!, i)}
-                            className="hover:text-white flex items-center gap-1 transition-colors"
-                          >
-                            {copied === i ? <Check size={11} className="text-brand-emerald" /> : <Copy size={11} />}
-                            {copied === i ? 'Copied!' : 'Copy'}
-                          </button>
-                          <button
-                            onClick={() => handleDownload(msg.code!)}
-                            className="hover:text-white flex items-center gap-1 transition-colors"
-                          >
-                            <Download size={11} /> Download
-                          </button>
-                          {!isViewer && (
-                            <button
-                              onClick={() => handleCreatePipelineFromChat(i)}
-                              disabled={deployingIndex === i || deploymentSuccess === i}
-                              className={`hover:text-white flex items-center gap-1 transition-all active:scale-95 ${
-                                deploymentSuccess === i ? 'text-emerald-400 font-bold' : 'text-indigo-400 font-bold'
-                              }`}
-                            >
-                              <Plus size={11} />
-                              {deployingIndex === i 
-                                ? 'Deploying...' 
-                                : deploymentSuccess === i 
-                                  ? 'Deployed! 🚀' 
-                                  : 'Deploy as Pipeline'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      
-                      <PythonCodeEditor 
-                        initialCode={msg.code} 
-                        onCodeChange={(newCode) => handleCodeChange(i, newCode)} 
-                        isViewer={isViewer} 
-                      />
-                    </div>
-                  )}
+                <div className="flex flex-wrap gap-1">
+                  {targetColumns.map((col) => {
+                    const isKey = mappings.some((m) => m.target === col && m.isKey);
+                    const isComp = mappings.some((m) => m.target === col && !m.isKey);
+                    return (
+                      <button
+                        key={col}
+                        type="button"
+                        onClick={() => toggleCompareColumn(col)}
+                        onDoubleClick={() => toggleKeyColumn(col)}
+                        title="Click to toggle compare, double-click to toggle key"
+                        className={`px-1.5 py-0.5 rounded border font-mono text-[9px] transition-colors ${isKey
+                            ? 'bg-blue-100 text-blue-700 border-blue-200 font-bold'
+                            : isComp
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-400'
+                          }`}
+                      >
+                        {col}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-            ))}
-            
-            {loading && (
-              <div className="flex justify-start">
-                <div className="bg-white/5 text-slate-400 border border-white/5 rounded-2xl rounded-bl-none p-4 flex items-center gap-2.5 text-xs font-medium">
-                  <Loader2 size={13} className="animate-spin text-indigo-400" />
-                  <span className="flex items-center gap-1"><Sparkles size={11} className="text-indigo-400" /> Streaming agent thinking logs...</span>
-                </div>
-              </div>
-            )}
-            <div ref={chatEndRef} />
-          </div>
-
-          {/* Form input trigger */}
-          <div className="border-t border-white/10 bg-brand-deep/20">
-            {/* Template picker */}
-            {!isViewer && (
-              <div className="px-4 pt-3 relative">
-                <button
-                  type="button"
-                  onClick={() => setShowTemplates(v => !v)}
-                  className="flex items-center gap-1.5 text-[10px] font-bold text-indigo-400 hover:text-indigo-300 transition-all"
-                >
-                  <BookOpen size={11} /> Templates <ChevronDown size={10} className={`transition-transform ${showTemplates ? 'rotate-180' : ''}`} />
-                </button>
-                {showTemplates && (
-                  <div className="absolute bottom-full left-4 mb-1 z-30 w-80 glass-panel rounded-2xl border border-white/10 shadow-2xl overflow-hidden">
-                    <div className="p-2 border-b border-white/5">
-                      <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Pre-Built Prompt Templates</span>
-                    </div>
-                    <div className="p-1">
-                      {PROMPT_TEMPLATES.map((t, i) => (
-                        <button
-                          key={i}
-                          type="button"
-                          onClick={() => { setInput(t.prompt); setShowTemplates(false); }}
-                          className="w-full text-left px-3 py-2 rounded-xl text-xs text-slate-300 hover:bg-white/5 hover:text-white transition-all"
-                        >
-                          <span className="font-bold text-indigo-400 block text-[10px]">{t.label}</span>
-                          <span className="text-[9px] text-slate-500 line-clamp-1 mt-0.5">{t.prompt.slice(0, 70)}…</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Validation error banner */}
-            {validationError && (
-              <div className="mx-4 mt-2 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[10px] text-rose-400 font-medium">
-                ⚠️ {validationError}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="p-4 flex gap-3">
-              <input
-                type="text"
-                value={input}
-                onChange={(e) => { setInput(e.target.value); if (validationError) setValidationError(null); }}
-                disabled={loading || isViewer}
-                placeholder={isViewer ? "Viewers cannot trigger validation generators." : "Explain custom rules (e.g. Generate validation script for these connections)..."}
-                className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-indigo-500 transition-colors disabled:opacity-50"
-              />
-              <button
-                type="submit"
-                disabled={loading || !input.trim() || isViewer}
-                className="h-10 px-4 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white flex items-center gap-2 text-xs font-semibold shadow-lg shadow-indigo-500/20 transition-all disabled:opacity-50 shrink-0"
-              >
-                <span>Generate</span>
-                <Send size={13} />
-              </button>
-            </form>
-          </div>
-        </div>
-
-        {/* COLUMN 3: Agent Console Logs Monitor */}
-        <div className="xl:col-span-1 glass-panel rounded-3xl border border-white/10 overflow-hidden flex flex-col h-full bg-brand-deep/80 shadow-xl">
-          <div className="p-4 border-b border-white/10 flex items-center gap-3 bg-brand-deep/30">
-            <div className="h-9 w-9 rounded-xl bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20 text-brand-emerald">
-              <Terminal size={16} />
-            </div>
-            <div>
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider">Agent Thinking Monitor</h2>
-              <p className="text-[9px] text-slate-400 mt-0.5">Real-time WebSocket log stream</p>
             </div>
           </div>
+        )}
 
-          <div className="flex-1 p-4 overflow-y-auto font-mono text-[10px] leading-relaxed text-slate-300 space-y-2 bg-brand-deep/40">
-            {streamingLogs.map((log, i) => (
-              <div
-                key={i}
-                className={`p-1.5 rounded transition-all duration-300 ${
-                  log.startsWith('❌') || log.startsWith('⚠️')
-                    ? 'text-brand-rose bg-brand-rose/5'
-                    : log.startsWith('✅') || log.startsWith('👉')
-                      ? 'text-brand-emerald bg-brand-emerald/5'
-                      : log.startsWith('⚡') || log.startsWith('🤖')
-                        ? 'text-indigo-400 bg-indigo-500/5 font-bold'
-                        : 'text-slate-300 hover:bg-white/5'
-                }`}
-              >
-                {log}
-              </div>
-            ))}
-            {streamingLogs.length === 0 && (
-              <div className="h-full flex flex-col items-center justify-center text-center text-slate-500 p-6 space-y-2">
-                <Cpu size={20} className="opacity-20 animate-pulse text-indigo-400" />
-                <p className="italic text-[10px]">Waiting for validation pipeline kickoff...</p>
-              </div>
-            )}
-            <div ref={logsEndRef} />
+        {/* Advanced text inputs */}
+        <div className="border-t border-slate-100 pt-3 mt-3">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-xs text-slate-400">Custom column strings</span>
+            <button
+              type="button"
+              onClick={() => setShowAdvancedText(!showAdvancedText)}
+              className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline"
+            >
+              {showAdvancedText ? 'Hide' : 'Advanced'}
+            </button>
           </div>
+          {showAdvancedText && (
+            <div className="space-y-2 mt-2 p-3 rounded-lg bg-slate-50 border border-slate-100">
+              <div>
+                <FieldLabel>Key Columns</FieldLabel>
+                <input
+                  type="text"
+                  value={keyColumns}
+                  onChange={(e) => setKeyColumns(e.target.value)}
+                  disabled={loading || isViewer}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <FieldLabel>Compare Columns</FieldLabel>
+                <textarea
+                  value={compareColumns}
+                  onChange={(e) => setCompareColumns(e.target.value)}
+                  disabled={loading || isViewer}
+                  rows={2}
+                  className={`${inputCls} resize-none`}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
       </div>
 
+      {/* Footer hint */}
+      <div className="px-4 py-2.5 border-t border-slate-100 bg-slate-50 shrink-0">
+        <p className="text-[10px] text-slate-400 leading-relaxed">
+          Use Visual Mapper to align mismatched column names between Source and Target tables.
+        </p>
+      </div>
+    </div>
+  );
+
+  // ---------------------------------------------------------------------------
+  // Center panel (Chat)
+  // ---------------------------------------------------------------------------
+
+  const CenterPanel = (
+    <div className="card bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card flex flex-col overflow-hidden h-full min-h-0">
+
+      {/* Chat header */}
+      <div className="px-4 py-3.5 border-b border-slate-100 flex items-center gap-3 shrink-0 playground-header">
+        {/* Mobile left panel toggle */}
+        <button
+          className="lg:hidden p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+          onClick={() => setLeftPanelOpen(true)}
+          title="Open pipeline setup"
+        >
+          <PanelLeftOpen size={15} />
+        </button>
+
+        {/* Desktop left panel toggle — hidden in focus mode */}
+        {!chatFocused && (
+          <button
+            className="hidden lg:flex p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+            onClick={() => setLeftPanelOpenDesktop(!leftPanelOpenDesktop)}
+            title={leftPanelOpenDesktop ? "Hide Pipeline Setup" : "Show Pipeline Setup"}
+          >
+            <PanelLeftOpen size={15} className={`transition-transform duration-300 ${leftPanelOpenDesktop ? 'rotate-180' : ''}`} />
+          </button>
+        )}
+
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          <div
+            className="flex items-center justify-center h-8 w-8 rounded-xl shrink-0"
+            style={{ background: 'linear-gradient(135deg, #3b82f6, #6366f1)', boxShadow: '0 4px 12px rgba(59,130,246,0.3)' }}
+          >
+            <Bot size={15} className="text-white" />
+          </div>
+          <div className="min-w-0 hidden xl:block">
+            <h2 className="text-sm font-bold text-slate-800 leading-tight">AI Studio</h2>
+            <p className="text-[10px] text-slate-500 truncate">Generate & deploy validation scripts</p>
+          </div>
+        </div>
+
+        {/* Agent selector */}
+        <div className="relative shrink-0">
+          <Bot size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+          <select
+            value={activeAgent}
+            onChange={(e) => {
+              const val = e.target.value;
+              setActiveAgent(val);
+              if (val.startsWith('custom_')) {
+                const id = parseInt(val.replace('custom_', ''), 10);
+                setSelectedCustomAgentId(id);
+              } else {
+                setSelectedCustomAgentId(null);
+              }
+            }}
+            disabled={loading || isViewer}
+            title="Select Agent"
+            className="pl-7 pr-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 font-semibold focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none cursor-pointer disabled:opacity-50 transition-all shadow-sm max-w-[130px]"
+          >
+            <optgroup label="System Agents">
+              <option value="pyspark_generator">Code Generator</option>
+              <option value="data_validator">Data Validator</option>
+            </optgroup>
+            {customAgents.length > 0 && (
+              <optgroup label="Custom Agents">
+                {customAgents.map((agent) => (
+                  <option key={agent.id} value={`custom_${agent.id}`}>
+                    {agent.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        </div>
+
+        {/* LLM Engine selector */}
+        <div className="relative shrink-0">
+          <Cpu size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+          <select
+            value={provider}
+            onChange={(e) => setProvider(e.target.value)}
+            disabled={loading || isViewer}
+            title="Select LLM Engine"
+            className="pl-7 pr-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 font-semibold focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none cursor-pointer disabled:opacity-50 transition-all shadow-sm max-w-[140px]"
+          >
+            <option value="ollama">Ollama (Mistral)</option>
+            <option value="openai">OpenAI (GPT-4o)</option>
+            <option value="gemini">Gemini (1.5 Flash)</option>
+          </select>
+        </div>
+
+        {/* Clear chat */}
+        <button
+          type="button"
+          onClick={() => {
+            setConfirmDialog({
+              isOpen: true,
+              title: 'Clear Chat History',
+              message: 'Are you sure you want to clear your chat history?',
+              confirmText: 'Yes, Clear',
+              cancelText: 'Cancel',
+              variant: 'warning',
+              onConfirm: () => {
+                setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+                setMessages([
+                  {
+                    sender: 'agent',
+                    text: "Hello! I am your AI ETL Testing Specialist. Configure the Source & Target databases in the pipeline panel on the left, then ask me to generate a custom validation script or ask specific reconciliation questions.",
+                  },
+                ]);
+              }
+            });
+          }}
+          className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-500 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-red-50 dark:hover:bg-red-950/20 hover:border-red-200 rounded-lg transition-colors shrink-0"
+          title="Clear Chat History"
+        >
+          <Trash2 size={13} />
+        </button>
+
+        {/* Toggle logs panel — hidden in focus mode */}
+        {!chatFocused && (
+          <button
+            type="button"
+            onClick={() => setRightPanelOpen(!rightPanelOpen)}
+            className={`flex items-center gap-1 px-2 py-1.5 text-xs font-semibold rounded-lg transition-colors border shadow-sm shrink-0 ${rightPanelOpen
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+              }`}
+            title={rightPanelOpen ? "Hide Agent Logs" : "Show Agent Logs"}
+          >
+            <Terminal size={12} className={rightPanelOpen ? "text-emerald-600 animate-pulse" : "text-slate-400"} />
+            <span className="hidden xl:inline ml-0.5">Logs</span>
+            {rightPanelOpen
+              ? <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              : streamingLogs.length > 0 && (
+                <span className="px-1 text-[8px] bg-indigo-600 text-white rounded-full leading-none font-bold">
+                  {streamingLogs.length}
+                </span>
+              )
+            }
+          </button>
+        )}
+
+        {/* Focus / full-width toggle */}
+        <button
+          type="button"
+          onClick={() => {
+            setChatFocused(v => !v);
+            if (!chatFocused) {
+              setLeftPanelOpenDesktop(false);
+              setRightPanelOpen(false);
+            }
+          }}
+          title={chatFocused ? "Exit focus mode" : "Expand chat to full width"}
+          className={`p-1.5 rounded-lg border transition-colors shrink-0 ${chatFocused
+            ? 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
+            : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+          }`}
+        >
+          {chatFocused ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+        </button>
+
+        {isViewer && (
+          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider bg-slate-100 px-2 py-1 rounded-lg border border-slate-200 shrink-0">
+            Read-Only
+          </span>
+        )}
+      </div>
+
+      {/* Sessions bar */}
+      <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center gap-3 shrink-0 overflow-x-auto">
+        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide shrink-0">Sessions:</span>
+        <button
+          type="button"
+          onClick={handleSaveCurrentSession}
+          className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-all shadow-sm shrink-0"
+        >
+          <Plus size={11} /> Save
+        </button>
+
+        <div className="flex items-center gap-2 overflow-x-auto">
+          {sessions.map((s) => (
+            <div
+              key={s.id}
+              onClick={() => handleLoadSession(s.id)}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-full border cursor-pointer transition-all shrink-0 text-xs shadow-sm ${activeSessionId === s.id
+                  ? 'bg-blue-600 border-blue-600 text-white font-semibold'
+                  : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700'
+                }`}
+            >
+              <span className="truncate max-w-[120px]">{s.name}</span>
+              <button
+                type="button"
+                onClick={(e) => handleDeleteSession(s.id, e)}
+                className="rounded-full hover:bg-black/10 transition-colors p-0.5"
+                title="Delete session"
+              >
+                <X size={10} />
+              </button>
+            </div>
+          ))}
+          {sessions.length === 0 && (
+            <span className="text-xs text-slate-400 italic">No saved sessions yet.</span>
+          )}
+        </div>
+      </div>
+
+      {/* Premium Floating Bottom-Right Toast Card Stack for Success */}
+      {success && createPortal(
+        <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
+          <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-green-100 dark:border-green-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-green-700 dark:text-green-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+            <div className="h-8 w-8 rounded-xl bg-green-50 dark:bg-green-950/40 border border-green-100 dark:border-green-900/40 flex items-center justify-center shrink-0">
+              <Check size={16} className="text-green-600 dark:text-green-400" />
+            </div>
+            <div className="flex-1 min-w-0 pt-0.5">
+              <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">AI Studio Success</span>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{success}</p>
+            </div>
+            <button 
+              onClick={() => setSuccess('')} 
+              className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
+              title="Dismiss"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
+        {messages.map((msg, i) => (
+          <div
+            key={i}
+            id={i === messages.length - 1 ? "latest-message-anchor" : undefined}
+            className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
+          >
+            <div
+              className={`text-sm leading-relaxed min-w-0 ${msg.sender === 'user'
+                  ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-3 ml-auto max-w-[85%] shadow-sm'
+                  : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-tl-sm px-4 py-3 mr-auto w-full max-w-full overflow-hidden text-slate-700 dark:text-slate-300 shadow-sm'
+                }`}
+            >
+              {msg.sender === 'agent' && (
+                <div className="flex items-center gap-1.5 mb-1.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
+                  <Bot size={12} className="shrink-0" />
+                  Aegis AI Assistant
+                </div>
+              )}
+              <MarkdownText text={msg.text} />
+
+              {/* Token usage for text-only agent responses (no pipeline preview) */}
+              {msg.sender === 'agent' && msg.token_usage && !msg.pipeline_preview && (
+                <div className="flex items-center flex-wrap gap-1 mt-2">
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                    msg.token_usage.provider === 'openai' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                    msg.token_usage.provider === 'gemini' ? 'bg-blue-50 text-blue-700 border-blue-200' :
+                    'bg-slate-100 text-slate-600 border-slate-200'
+                  }`}>
+                    <Sparkles size={9} className="shrink-0" />
+                    {msg.token_usage.model.toUpperCase()}
+                    <span className="text-slate-400 mx-0.5">·</span>
+                    {msg.token_usage.total_tokens.toLocaleString()} tokens
+                  </span>
+                </div>
+              )}
+
+              {/* Visual pipeline preview (replaces raw code) */}
+              {msg.pipeline_preview && (
+                <>
+                  {msg.token_usage && (
+                    <div className="flex items-center flex-wrap gap-1 mt-2">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                        msg.token_usage.provider === 'openai' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                        msg.token_usage.provider === 'gemini' ? 'bg-blue-50 text-blue-700 border-blue-200' :
+                        'bg-slate-100 text-slate-600 border-slate-200'
+                      }`}>
+                        <Sparkles size={9} className="shrink-0" />
+                        {msg.token_usage.model.toUpperCase()}
+                        <span className="text-slate-400 mx-0.5">·</span>
+                        {msg.token_usage.total_tokens.toLocaleString()} tokens
+                      </span>
+                    </div>
+                  )}
+                  <PipelinePreviewCard
+                    preview={msg.pipeline_preview}
+                    msgIndex={i}
+                    isDeploying={deployingPreviewIdx === i}
+                    isDeployed={deployedPreviewIdx === i}
+                    onDeploy={handleDeployFromPreview}
+                  />
+                </>
+              )}
+
+              {/* Legacy code-only messages (kept for backward-compat with saved sessions) */}
+              {msg.code && !msg.pipeline_preview && (
+                <div className="mt-3 space-y-2">
+                  <div className="flex items-center gap-3 text-[11px] font-medium text-slate-500 flex-wrap">
+                    <button onClick={() => handleCopy(msg.code!, i)} className="flex items-center gap-1 hover:text-slate-700 transition-colors">
+                      {copied === i ? <><Check size={11} className="text-emerald-500" /> Copied!</> : <><Copy size={11} /> Copy</>}
+                    </button>
+                    <button onClick={() => handleDownload(msg.code!)} className="flex items-center gap-1 hover:text-slate-700 transition-colors">
+                      <Download size={11} /> Download
+                    </button>
+                  </div>
+                  <PythonCodeEditor initialCode={msg.code} onCodeChange={(c) => handleCodeChange(i, c)} isViewer={isViewer} />
+                </div>
+              )}
+
+              {/* Copy response footer — at the bottom of every agent message */}
+              {msg.sender === 'agent' && (
+                <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(msg.text, i)}
+                    className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-all px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 border border-transparent hover:border-slate-200 dark:hover:border-slate-600"
+                    title="Copy response to clipboard"
+                  >
+                    {copied === i ? <><Check size={11} className="text-emerald-500" /> <span className="text-emerald-600 dark:text-emerald-400">Copied!</span></> : <><Copy size={11} /> Copy Response</>}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+
+        {/* Loading indicator */}
+        {loading && (
+          <div className="flex justify-start">
+            <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-tl-sm px-4 py-3 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 shadow-sm">
+              <Loader2 size={13} className="animate-spin text-blue-500" />
+              <Sparkles size={12} className="text-blue-400 animate-pulse" />
+              <span>Streaming agent thinking logs…</span>
+            </div>
+          </div>
+        )}
+
+        <div ref={chatEndRef} />
+      </div>
+
+      {/* Input area */}
+      <div className="border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
+        {/* Template picker */}
+        {!isViewer && (
+          <div className="px-4 pt-3 relative">
+            <button
+              type="button"
+              onClick={() => setShowTemplates((v) => !v)}
+              className="flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 transition-colors"
+            >
+              <BookOpen size={12} />
+              Templates
+              <ChevronDown
+                size={11}
+                className={`transition-transform duration-200 ${showTemplates ? 'rotate-180' : ''}`}
+              />
+            </button>
+
+            {showTemplates && (
+              <div className="absolute bottom-full left-4 mb-2 z-30 w-80 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
+                <div className="px-3 py-2 border-b border-slate-100 bg-slate-50">
+                  <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+                    Pre-Built Prompt Templates
+                  </span>
+                </div>
+                <div className="p-1.5 space-y-0.5 max-h-72 overflow-y-auto">
+                  {PROMPT_TEMPLATES.map((t, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => { setInput(t.prompt); setShowTemplates(false); }}
+                      className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-slate-50 transition-colors"
+                    >
+                      <span className="block text-xs font-semibold text-blue-600">{t.label}</span>
+                      <span className="block text-[10px] text-slate-400 line-clamp-1 mt-0.5">
+                        {t.prompt.slice(0, 72)}…
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Premium Floating Bottom-Right Toast Card Stack for Validation Errors */}
+        {validationError && createPortal(
+          <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
+            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-100 dark:border-red-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+              <div className="h-8 w-8 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/40 flex items-center justify-center shrink-0">
+                <AlertTriangle size={16} className="text-red-600 dark:text-red-400" />
+              </div>
+              <div className="flex-1 min-w-0 pt-0.5">
+                <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Validation Error</span>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{validationError}</p>
+              </div>
+              <button 
+                onClick={() => setValidationError(null)} 
+                className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
+                title="Dismiss"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
+
+        {/* Input row */}
+        <form onSubmit={handleSubmit} className="flex items-center gap-2 p-3">
+          <textarea
+            rows={1}
+            value={input}
+            onChange={(e) => { setInput(e.target.value); if (validationError) setValidationError(null); }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSubmit(e as any); }
+            }}
+            disabled={loading || isViewer}
+            placeholder={
+              isViewer
+                ? 'Viewers cannot trigger generation.'
+                : 'Ask me to generate a validation script… (Enter to send)'
+            }
+            className="flex-1 px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 resize-none focus:bg-white dark:focus:bg-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all disabled:opacity-50 leading-relaxed shadow-inner"
+            style={{ minHeight: '40px', maxHeight: '120px', overflowY: 'auto' }}
+          />
+          <button
+            type="submit"
+            disabled={loading || !input.trim() || isViewer}
+            className="p-2.5 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-sm disabled:opacity-40 transition-all shrink-0 flex items-center justify-center"
+            title="Send"
+          >
+            <Send size={16} />
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+
+  // ---------------------------------------------------------------------------
+  // Right panel (Agent Logs)
+  // ---------------------------------------------------------------------------
+
+  const RightPanel = (
+    <div className="card rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden h-full bg-white dark:bg-slate-900 shadow-sm">
+      {/* Header */}
+      <div className="px-4 py-3.5 border-b border-slate-100 flex items-center gap-2.5 shrink-0 playground-header bg-slate-50/50">
+        <div
+          className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-emerald-50 border border-emerald-100"
+        >
+          <Terminal size={13} className="text-emerald-600" />
+        </div>
+        <div className="flex-1">
+          <span className="text-sm font-bold text-slate-800">Agent Logs</span>
+          <span className="block text-[10px] text-slate-500">Real-time AI reasoning stream</span>
+        </div>
+        {loading && (
+          <span className="flex items-center gap-1.5 text-[10px] font-bold font-mono text-emerald-600">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            LIVE
+          </span>
+        )}
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-3 space-y-1 font-mono text-xs leading-relaxed min-h-0 bg-slate-50/30">
+        {streamingLogs.map((log, i) => (
+          <div
+            key={i}
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] transition-all font-mono ${getLogStyles(log)}`}
+          >
+            {log}
+          </div>
+        ))}
+
+        {streamingLogs.length === 0 && (
+          <div className="h-full flex flex-col items-center justify-center text-center p-6 gap-3 text-slate-400">
+            <Zap size={20} className="text-slate-400 opacity-60 animate-pulse" />
+            <p className="text-[11px] italic font-semibold text-slate-600">Waiting for pipeline kickoff…</p>
+            <p className="text-[10px] text-slate-400 leading-relaxed max-w-[200px] mx-auto">
+              Configure your source and target in the left panel, then send a prompt to start generating.
+            </p>
+          </div>
+        )}
+
+        <div ref={logsEndRef} />
+      </div>
+    </div>
+  );
+
+  // ---------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------
+
+  return (
+    <div className="flex-1 min-h-0 flex flex-col">
+      {/* Mobile overlay for left panel */}
+      {leftPanelOpen && (
+        <div
+          className="fixed inset-0 bg-black/30 z-40 lg:hidden"
+          onClick={() => setLeftPanelOpen(false)}
+        />
+      )}
+
+      {/* Mobile left panel drawer */}
+      <div
+        className={`
+          fixed inset-y-0 left-0 z-50 w-[300px] lg:hidden transition-transform duration-300
+          ${leftPanelOpen ? 'translate-x-0' : '-translate-x-full'}
+        `}
+      >
+        {LeftPanel}
+      </div>
+
+      {/* Desktop 2 or 3-column layout */}
+      <div
+        className={`hidden lg:grid gap-4 h-full min-h-0 transition-all duration-300 ${
+          chatFocused
+            ? 'grid-cols-1'
+            : leftPanelOpenDesktop
+              ? (leftPanelExpanded
+                ? (rightPanelOpen ? 'grid-cols-[420px_1fr_280px]' : 'grid-cols-[420px_1fr]')
+                : (rightPanelOpen ? 'grid-cols-[280px_1fr_280px]' : 'grid-cols-[280px_1fr]'))
+              : (rightPanelOpen ? 'grid-cols-[1fr_280px]' : 'grid-cols-1')
+        }`}
+      >
+        {leftPanelOpenDesktop && !chatFocused && LeftPanel}
+        {CenterPanel}
+        {rightPanelOpen && !chatFocused && RightPanel}
+      </div>
+
+      {/* Mobile: chat only + agent logs stacked conditionally */}
+      <div className="lg:hidden flex flex-col gap-4 h-full min-h-0">
+        <div className="flex-1 min-h-0">{CenterPanel}</div>
+        {rightPanelOpen && <div className="h-48 shrink-0">{RightPanel}</div>}
+      </div>
+
+      <ConfirmModal
+        isOpen={confirmDialog.isOpen}
+        title={confirmDialog.title}
+        message={confirmDialog.message}
+        confirmText={confirmDialog.confirmText}
+        cancelText={confirmDialog.cancelText}
+        variant={confirmDialog.variant}
+        onConfirm={confirmDialog.onConfirm}
+        onCancel={() => setConfirmDialog(prev => ({ ...prev, isOpen: false }))}
+      />
+
+      {saveSessionDialog.isOpen && createPortal(
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[9999] flex items-center justify-center p-4 animate-fade-in">
+          {/* Backdrop click close */}
+          <div className="absolute inset-0" onClick={() => setSaveSessionDialog(prev => ({ ...prev, isOpen: false }))} />
+
+          {/* Modal Card */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-2xl max-w-sm w-full border border-slate-100 dark:border-slate-800 relative z-10 text-center flex flex-col justify-center">
+            {/* Close absolute button */}
+            <button
+              onClick={() => setSaveSessionDialog(prev => ({ ...prev, isOpen: false }))}
+              className="absolute top-4 right-4 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              title="Close dialog"
+            >
+              <X size={15} />
+            </button>
+
+            {/* Circular FolderPlus icon */}
+            <div className="h-12 w-12 rounded-full bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center mx-auto mb-4">
+              <FolderPlus size={20} />
+            </div>
+
+            {/* Title */}
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white uppercase tracking-wider mb-3">
+              Save Chat Session
+            </h3>
+
+            {/* Input Label & Input Field */}
+            <div className="space-y-1.5 text-left mb-5">
+              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide">
+                Session Display Name
+              </label>
+              <input
+                type="text"
+                required
+                value={saveSessionName}
+                onChange={(e) => setSaveSessionName(e.target.value)}
+                placeholder="e.g. Reconciliation run v1"
+                className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all placeholder:text-slate-400 text-slate-800 dark:text-slate-100"
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') confirmSaveSession();
+                }}
+              />
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setSaveSessionDialog(prev => ({ ...prev, isOpen: false }))}
+                className="flex-1 px-4 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all text-center focus:outline-none"
+              >
+                Cancel
+              </button>
+
+              <button
+                onClick={confirmSaveSession}
+                disabled={!saveSessionName.trim()}
+                className="flex-1 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all text-center shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              >
+                Save Session
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 };

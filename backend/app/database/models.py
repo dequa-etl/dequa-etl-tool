@@ -148,6 +148,13 @@ class Pipeline(TenantAwareBase):
     alert_threshold_percent = Column(Float, default=0.0, nullable=False)
     parent_pipeline_id = Column(Integer, ForeignKey("pipelines.id", ondelete="SET NULL"), nullable=True)
     is_deleted = Column(Boolean, default=False, nullable=False)
+    # Persisted pause state — survives container restarts
+    is_paused = Column(Boolean, default=False, nullable=False)
+    
+    # Incremental / Delta Validation options
+    is_incremental = Column(Boolean, default=False, nullable=False)
+    watermark_column = Column(String, nullable=True)
+    last_watermark_value = Column(String, nullable=True)
     
     tenant = relationship("Tenant", back_populates="pipelines")
     jobs = relationship("ValidationJob", back_populates="pipeline")
@@ -279,6 +286,25 @@ class PipelineAuditLog(TenantAwareBase):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     pipeline = relationship("Pipeline", backref="audit_logs")
+
+
+class CustomAgent(TenantAwareBase):
+    """
+    Stores user-defined custom AI agents for validations or general assistance.
+    """
+    __tablename__ = "custom_agents"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    role = Column(String, nullable=False)
+    goal = Column(String, nullable=False)
+    backstory = Column(Text, nullable=False)
+    llm_provider = Column(String, default="gemini", nullable=False) # gemini, openai, ollama
+    model_name = Column(String, nullable=True) # e.g. gemini-1.5-flash
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    tenant = relationship("Tenant")
+
 
 
 

@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CalendarClock, Plus, Trash2, Send, Edit3, ToggleLeft, ToggleRight,
-  Loader2, CheckCircle, AlertCircle, Mail, Clock, ChevronDown, X, ArrowLeft, ArrowRight, LayoutGrid, List, Search,
+  Loader2, CheckCircle, AlertCircle, Mail, Clock, ChevronDown, X, ArrowLeft, ArrowRight, LayoutGrid, List, Search, ChevronLeft, ChevronRight, Check, ArrowUpDown
 } from 'lucide-react';
 import { apiService } from '../services/api';
+import { ConfirmModal } from './ConfirmModal';
 
 interface ScheduledReport {
   id: number;
@@ -54,8 +56,50 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
   const [saving, setSaving] = useState(false);
   const [sendingId, setSendingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmText?: string;
+    cancelText?: string;
+    onConfirm: () => void;
+  }>({
+    isOpen: false,
+    title: '',
+    message: '',
+    onConfirm: () => {}
+  });
   const [reportPage, setReportPage] = useState(1);
+  const [reportsPerPage, setReportsPerPage] = useState(10);
+  const [sortField, setSortField] = useState<string>('name');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
   const [reportViewMode, setReportViewMode] = useState<'card' | 'table'>('table');
+
+  useEffect(() => {
+    if (success) {
+      const timer = setTimeout(() => setSuccess(''), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [success]);
+
+  useEffect(() => {
+    if (error) {
+      const timer = setTimeout(() => setError(''), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [error]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -73,16 +117,38 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
   const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { setReportPage(1); }, [reports, searchTerm]);
+  useEffect(() => { setReportPage(1); }, [reports, searchTerm, reportsPerPage]);
 
   const filteredReports = reports.filter(r =>
     r.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     r.recipients.some(email => email.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
-  const REPORTS_PER_PAGE = 10;
-  const totalReportPages = Math.ceil(filteredReports.length / REPORTS_PER_PAGE);
-  const pagedReports = filteredReports.slice((reportPage - 1) * REPORTS_PER_PAGE, reportPage * REPORTS_PER_PAGE);
+  const sortedReports = [...filteredReports].sort((a, b) => {
+    let valA = (a as any)[sortField];
+    let valB = (b as any)[sortField];
+
+    if (sortField === 'created_at') {
+      valA = a.created_at || '';
+      valB = b.created_at || '';
+    } else if (sortField === 'last_sent_at') {
+      valA = a.last_sent_at || '';
+      valB = b.last_sent_at || '';
+    } else if (sortField === 'next_send_at') {
+      valA = a.next_send_at || '';
+      valB = b.next_send_at || '';
+    }
+
+    if (typeof valA === 'string') valA = valA.toLowerCase();
+    if (typeof valB === 'string') valB = valB.toLowerCase();
+
+    if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
+    if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
+
+  const totalReportPages = Math.ceil(filteredReports.length / reportsPerPage);
+  const pagedReports = sortedReports.slice((reportPage - 1) * reportsPerPage, reportPage * reportsPerPage);
 
   const flash = (msg: string) => {
     setSuccess(msg);
@@ -159,17 +225,69 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
     }
   };
 
-  const handleDelete = async (r: ScheduledReport) => {
-    setDeletingId(r.id);
-    try {
-      await apiService.deleteScheduledReport(r.id);
-      flash(`Report "${r.name}" deleted.`);
-      load();
-    } catch (e: any) {
-      setError(e.message || 'Delete failed');
-    } finally {
-      setDeletingId(null);
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = (pagedReps: ScheduledReport[]) => {
+    const pagedIds = pagedReps.map(r => r.id);
+    const allSelectedOnPage = pagedIds.every(id => selectedIds.includes(id));
+    if (allSelectedOnPage) {
+      setSelectedIds(prev => prev.filter(id => !pagedIds.includes(id)));
+    } else {
+      setSelectedIds(prev => Array.from(new Set([...prev, ...pagedIds])));
     }
+  };
+
+  const handleDelete = (r: ScheduledReport) => {
+    if (currentUser?.role === 'viewer') return;
+    setConfirmDialog({
+      isOpen: true,
+      title: "Delete Scheduled Report",
+      message: `"${r.name}" scheduled report will be permanently deleted. This cannot be undone.`,
+      confirmText: "Yes, Delete",
+      onConfirm: async () => {
+        setConfirmDialog(p => ({ ...p, isOpen: false }));
+        setDeletingId(r.id);
+        try {
+          await apiService.deleteScheduledReport(r.id);
+          flash(`Report "${r.name}" deleted.`);
+          setSelectedIds(prev => prev.filter(id => id !== r.id));
+          load();
+        } catch (e: any) {
+          setError(e.message || 'Delete failed');
+        } finally {
+          setDeletingId(null);
+        }
+      }
+    });
+  };
+
+  const handleBulkDeleteReports = () => {
+    if (currentUser?.role === 'viewer') return;
+    setConfirmDialog({
+      isOpen: true,
+      title: "Bulk Delete Reports",
+      message: `Are you sure you want to permanently delete the ${selectedIds.length} selected scheduled reports? This cannot be undone.`,
+      confirmText: "Yes, Delete All",
+      onConfirm: async () => {
+        setConfirmDialog(p => ({ ...p, isOpen: false }));
+        setBulkDeleting(true);
+        setError('');
+        try {
+          await Promise.all(selectedIds.map(id => apiService.deleteScheduledReport(id)));
+          flash(`Successfully deleted ${selectedIds.length} reports.`);
+          setSelectedIds([]);
+          load();
+        } catch (e: any) {
+          setError(e.message || 'Bulk delete failed');
+        } finally {
+          setBulkDeleting(false);
+        }
+      }
+    });
   };
 
   const handleSendNow = async (r: ScheduledReport) => {
@@ -185,74 +303,93 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-indigo-500/15 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
-            <CalendarClock size={20} />
-          </div>
-          <div>
-            <h2 className="text-lg font-extrabold text-white uppercase tracking-wider">Scheduled Reports</h2>
-            <p className="text-xs text-slate-500">Automated pipeline health email digests</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={openCreate}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-bold uppercase tracking-wider transition-all shadow-lg shadow-indigo-500/20 active:scale-[0.97]"
-          >
-            <Plus size={14} /> New Report
-          </button>
-        </div>
-      </div>
+    <div className="flex-1 flex flex-col min-h-0 space-y-5">
 
-      {/* Flash messages */}
-      {success && (
-        <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-xs font-semibold">
-          <CheckCircle size={14} /> {success}
-        </div>
+      {/* Premium Floating Bottom-Right Toast Card Stack */}
+      {(error || success) && createPortal(
+        <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
+          {error && (
+            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-100 dark:border-red-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+              <div className="h-8 w-8 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/40 flex items-center justify-center shrink-0">
+                <AlertCircle size={16} className="text-red-600 dark:text-red-400" />
+              </div>
+              <div className="flex-1 min-w-0 pt-0.5">
+                <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Operational Error</span>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{error}</p>
+              </div>
+              <button 
+                onClick={() => setError('')} 
+                className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
+                title="Dismiss"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+          {success && (
+            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-green-100 dark:border-green-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-green-700 dark:text-green-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+              <div className="h-8 w-8 rounded-xl bg-green-50 dark:bg-green-950/40 border border-green-100 dark:border-green-900/40 flex items-center justify-center shrink-0">
+                <CheckCircle size={16} className="text-green-600 dark:text-green-400" />
+              </div>
+              <div className="flex-1 min-w-0 pt-0.5">
+                <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Action Complete</span>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{success}</p>
+              </div>
+              <button 
+                onClick={() => setSuccess('')} 
+                className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
+                title="Dismiss"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+        </div>,
+        document.body
       )}
-      {error && (
-        <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-400 text-xs font-semibold">
-          <AlertCircle size={14} /> {error}
-          <button className="ml-auto" onClick={() => setError('')}><X size={12} /></button>
-        </div>
-      )}
 
-      {/* Operations Panel */}
-      <div className="glass-panel p-5 rounded-2xl border border-white/5 bg-brand-dark/20 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-xl bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 text-indigo-400">
-            <CalendarClock size={18} />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-white uppercase tracking-wider">Reports Catalog</h2>
-            <p className="text-[10px] text-slate-400 mt-0.5">List of configured automated email digests</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          {/* Search */}
+      {/* Control Toolbar */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm px-4 py-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          {/* LEFT: search */}
           <div className="relative w-full sm:w-64">
-            <Search size={14} className="absolute left-3.5 text-slate-500 pointer-events-none top-1/2 -translate-y-1/2" />
+            <Search size={13} className="absolute left-3 text-slate-400 pointer-events-none top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search reports or recipients..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 focus:border-indigo-500 focus:bg-indigo-500/5 rounded-xl pl-10 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none transition-all"
+              className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg text-sm focus:border-blue-500 focus:outline-none transition-all placeholder:text-slate-400"
             />
           </div>
-          {/* View toggle */}
-          <div className="flex items-center gap-0.5 p-1 rounded-xl bg-white/5 border border-white/5 shrink-0">
-            <button type="button" onClick={() => setReportViewMode('card')} title="Card view"
-              className={`p-1.5 rounded-lg transition-all ${reportViewMode === 'card' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
-              <LayoutGrid size={13} />
-            </button>
-            <button type="button" onClick={() => setReportViewMode('table')} title="Table view"
-              className={`p-1.5 rounded-lg transition-all ${reportViewMode === 'table' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
-              <List size={13} />
+
+           {/* RIGHT: view toggle + new report */}
+          <div className="flex items-center gap-2 ml-auto flex-wrap">
+            {selectedIds.length > 0 && currentUser?.role !== 'viewer' && (
+              <button
+                onClick={handleBulkDeleteReports}
+                disabled={bulkDeleting}
+                className="flex items-center gap-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all shadow-sm"
+              >
+                {bulkDeleting ? <Loader2 size={13} className="animate-spin text-red-500" /> : <Trash2 size={13} />}
+                Delete Selected ({selectedIds.length})
+              </button>
+            )}
+            <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
+              <button type="button" onClick={() => setReportViewMode('card')} title="Card view"
+                className={`p-1.5 rounded-md transition-all ${reportViewMode === 'card' ? 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-800' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
+                <LayoutGrid size={13} />
+              </button>
+              <button type="button" onClick={() => setReportViewMode('table')} title="Table view"
+                className={`p-1.5 rounded-md transition-all ${reportViewMode === 'table' ? 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-800' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
+                <List size={13} />
+              </button>
+            </div>
+            <button
+              onClick={openCreate}
+              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold transition-all shadow-sm"
+            >
+              <Plus size={14} /> New Report
             </button>
           </div>
         </div>
@@ -260,87 +397,116 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
 
       {/* Report list */}
       {loading ? (
-        <div className="flex items-center justify-center flex-1 gap-2 text-slate-500 text-sm">
-          <Loader2 size={18} className="animate-spin" /> Loading scheduled reports...
+        <div className="space-y-3">
+          {[0,1,2,3].map(i => (
+            <div key={i} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+              <div className="flex items-start gap-3 flex-1 min-w-0">
+                <div className="skeleton mt-1.5 h-2.5 w-2.5 rounded-full" />
+                <div className="flex-1 space-y-2">
+                  <div className="skeleton h-4 w-48" />
+                  <div className="flex items-center gap-2">
+                    <div className="skeleton h-5 w-16 rounded-full" />
+                    <div className="skeleton h-4 w-24" />
+                  </div>
+                  <div className="skeleton h-3 w-56" />
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {[0,1,2,3].map(j => <div key={j} className="skeleton h-9 w-9 rounded-lg" />)}
+              </div>
+            </div>
+          ))}
         </div>
       ) : reports.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center">
-          <div className="h-16 w-16 rounded-2xl bg-white/5 border border-white/5 flex items-center justify-center text-slate-600">
-            <CalendarClock size={28} />
+        <div className="flex flex-col items-center py-12 text-center bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="h-14 w-14 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 dark:text-slate-500 mb-4">
+            <CalendarClock size={26} />
           </div>
-          <div>
-            <p className="text-white font-bold">No scheduled reports yet</p>
-            <p className="text-slate-500 text-xs mt-1">Create a report to receive automatic pipeline health digests by email.</p>
-          </div>
+          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">No scheduled reports yet</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Create a report to receive automatic pipeline health digests by email.</p>
           <button
             onClick={openCreate}
-            className="px-4 py-2.5 rounded-xl bg-indigo-500/15 border border-indigo-500/25 text-indigo-400 text-xs font-bold uppercase tracking-wider hover:bg-indigo-500/20 transition-all"
+            className="mt-4 flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/50 text-blue-700 dark:text-blue-400 text-sm font-semibold hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-all"
           >
-            <Plus size={12} className="inline mr-1.5" />Create First Report
+            <Plus size={13} /> Create First Report
           </button>
         </div>
       ) : filteredReports.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center p-8">
-          <div className="h-16 w-16 rounded-2xl bg-white/5 border border-white/5 flex items-center justify-center text-slate-600">
-            <Search size={28} className="animate-pulse" />
+        <div className="flex flex-col items-center py-12 text-center bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="h-14 w-14 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 dark:text-slate-500 mb-4">
+            <Search size={26} />
           </div>
-          <div>
-            <p className="text-white font-bold">No matching reports found</p>
-            <p className="text-slate-500 text-xs mt-1">We couldn't find any configured reports matching "{searchTerm}".</p>
-          </div>
+          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">No matching reports found</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">We couldn't find any configured reports matching "{searchTerm}".</p>
           <button
             onClick={() => setSearchTerm('')}
-            className="px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 text-xs font-bold uppercase tracking-wider hover:bg-white/10 transition-all"
+            className="mt-4 px-4 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold transition-all"
           >
             Clear Search Filter
           </button>
         </div>
       ) : reportViewMode === 'card' ? (
-        <div className="space-y-3 flex-1 pr-1">
+        <div className="space-y-3 flex-1">
           {pagedReports.map(r => (
             <div
               key={r.id}
-              className="glass-panel rounded-2xl border border-white/8 bg-brand-dark/60 p-5 flex flex-col sm:flex-row sm:items-center gap-4"
+              className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 flex flex-col sm:flex-row sm:items-center gap-4 hover:shadow-md transition-all"
             >
-              {/* Left: status dot + info */}
               <div className="flex items-start gap-3 flex-1 min-w-0">
-                <span className={`mt-1 h-2.5 w-2.5 rounded-full shrink-0 ${r.is_active ? 'bg-emerald-500' : 'bg-slate-600'}`} />
+                {currentUser?.role !== 'viewer' && (
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.includes(r.id)}
+                    onChange={() => toggleSelect(r.id)}
+                    className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0 mt-1"
+                  />
+                )}
+                <span className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${r.is_active ? 'bg-emerald-500' : 'bg-slate-300'}`} />
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-white truncate">{r.name}</p>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
-                    <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${r.frequency === 'daily' ? 'bg-indigo-500/10 border-indigo-500/25 text-indigo-400' : 'bg-purple-500/10 border-purple-500/25 text-purple-400'}`}>
+                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{r.name}</p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-1.5">
+                    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
+                      r.frequency === 'daily'
+                        ? 'bg-blue-100 border-blue-200 text-blue-700'
+                        : 'bg-violet-100 border-violet-200 text-violet-700'
+                    }`}>
                       <Clock size={9} /> {r.frequency}
                     </span>
                     {r.include_failed_only && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/25 text-rose-400">
+                      <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-red-100 border border-red-200 text-red-700">
                         Failed only
                       </span>
                     )}
-                    <span className="flex items-center gap-1 text-[10px] text-slate-500">
-                      <Mail size={9} /> {r.recipients.length} recipient{r.recipients.length !== 1 ? 's' : ''}
+                    <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                      <Mail size={10} /> {r.recipients.length} recipient{r.recipients.length !== 1 ? 's' : ''}
                     </span>
                   </div>
-                  <p className="text-[10px] text-slate-600 mt-1.5">
-                    Last sent: <span className="text-slate-500">{fmtDate(r.last_sent_at)}</span>
+                  <p className="text-xs text-slate-400 dark:text-slate-500 mt-2">
+                    Last sent: <span className="text-slate-600 dark:text-slate-300">{fmtDate(r.last_sent_at)}</span>
                     {' · '}
-                    Next: <span className="text-slate-500">{fmtDate(r.next_send_at)}</span>
+                    Next: <span className="text-slate-600 dark:text-slate-300">{fmtDate(r.next_send_at)}</span>
                   </p>
                 </div>
               </div>
 
-              {/* Right: actions */}
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   onClick={() => handleToggleActive(r)}
                   title={r.is_active ? 'Pause report' : 'Resume report'}
-                  className={`p-2 rounded-lg border transition-all ${r.is_active ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 hover:bg-emerald-500/20' : 'bg-white/5 border-white/10 text-slate-500 hover:text-slate-300 hover:bg-white/10'}`}
+                  aria-label={r.is_active ? `Pause report "${r.name}"` : `Resume report "${r.name}"`}
+                  className={`p-2 rounded-lg border transition-all ${
+                    r.is_active
+                      ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50 text-emerald-600 dark:text-emerald-450 hover:bg-emerald-100 dark:hover:bg-emerald-900/30'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
                 >
                   {r.is_active ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
                 </button>
                 <button
                   onClick={() => openEdit(r)}
                   title="Edit report"
-                  className="p-2 rounded-lg border border-white/10 bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 transition-all"
+                  aria-label={`Edit report "${r.name}"`}
+                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
                 >
                   <Edit3 size={13} />
                 </button>
@@ -348,7 +514,8 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                   onClick={() => handleSendNow(r)}
                   disabled={sendingId === r.id}
                   title="Send now"
-                  className="p-2 rounded-lg border border-indigo-500/20 bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20 transition-all disabled:opacity-50"
+                  aria-label={`Send report "${r.name}" now`}
+                  className="p-2 rounded-lg border border-blue-200 dark:border-blue-900/50 bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-all disabled:opacity-50"
                 >
                   {sendingId === r.id ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
                 </button>
@@ -356,7 +523,8 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                   onClick={() => handleDelete(r)}
                   disabled={deletingId === r.id}
                   title="Delete report"
-                  className="p-2 rounded-lg border border-rose-500/20 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 transition-all disabled:opacity-50"
+                  aria-label={`Delete report "${r.name}"`}
+                  className="p-2 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 transition-all disabled:opacity-50"
                 >
                   {deletingId === r.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
                 </button>
@@ -365,73 +533,158 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
           ))}
 
           {totalReportPages > 1 && (
-            <div className="flex items-center justify-between pt-4 border-t border-white/5 mt-2 px-1">
+            <div className="flex items-center justify-between pt-4 border-t border-slate-200 dark:border-slate-800 mt-2">
               <button type="button" onClick={() => setReportPage(p => Math.max(1, p - 1))} disabled={reportPage === 1}
-                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 transition-all flex items-center gap-1.5">
+                className="px-3.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold disabled:opacity-30 transition-all flex items-center gap-1.5">
                 <ArrowLeft size={13} /> Prev
               </button>
-              <span className="text-[10px] text-slate-500 font-mono tracking-wider">
-                Page <span className="text-white font-bold">{reportPage}</span> of <span className="text-white font-bold">{totalReportPages}</span>
-                <span className="ml-2 text-slate-600">({reports.length} total)</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Page <span className="font-semibold text-slate-800 dark:text-slate-200">{reportPage}</span> of <span className="font-semibold text-slate-800 dark:text-slate-200">{totalReportPages}</span>
+                <span className="ml-2 text-slate-400 dark:text-slate-500">({reports.length} total)</span>
               </span>
               <button type="button" onClick={() => setReportPage(p => Math.min(totalReportPages, p + 1))} disabled={reportPage === totalReportPages}
-                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 transition-all flex items-center gap-1.5">
+                className="px-3.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold disabled:opacity-30 transition-all flex items-center gap-1.5">
                 Next <ArrowRight size={13} />
               </button>
             </div>
           )}
         </div>
       ) : (
-        <div className="glass-panel rounded-3xl border border-white/10 overflow-hidden bg-brand-dark/40">
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-white/5 text-[9px] uppercase tracking-widest text-slate-500 font-bold bg-white/[0.02]">
-                  <th className="px-5 py-3.5">Name</th>
-                  <th className="px-5 py-3.5">Frequency</th>
-                  <th className="px-5 py-3.5">Recipients</th>
-                  <th className="px-5 py-3.5">Last Sent</th>
-                  <th className="px-5 py-3.5">Next Send</th>
-                  <th className="px-5 py-3.5">Active</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
+                <tr className="border-b border-slate-200/80 dark:border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none bg-white dark:bg-slate-900">
+                  {currentUser?.role !== 'viewer' && (
+                    <th className="px-4 py-3 w-10">
+                      <input
+                        type="checkbox"
+                        checked={pagedReports.length > 0 && pagedReports.every(r => selectedIds.includes(r.id))}
+                        onChange={() => toggleSelectAll(pagedReports)}
+                        className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                      />
+                    </th>
+                  )}
+                  <th className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('name')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Name</span>
+                      <ArrowUpDown size={11} className={sortField === 'name' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('frequency')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Frequency</span>
+                      <ArrowUpDown size={11} className={sortField === 'frequency' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider text-[10px]">Recipients</th>
+                  <th className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('last_sent_at')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Last Sent</span>
+                      <ArrowUpDown size={11} className={sortField === 'last_sent_at' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('next_send_at')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Next Send</span>
+                      <ArrowUpDown size={11} className={sortField === 'next_send_at' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('is_active')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Status</span>
+                      <ArrowUpDown size={11} className={sortField === 'is_active' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5 text-xs">
+              <tbody className="divide-y divide-slate-100/60 dark:divide-slate-800/60 text-xs">
                 {pagedReports.map(r => (
-                  <tr key={r.id} className="hover:bg-white/[0.02] transition-colors">
-                    <td className="px-5 py-3.5 font-bold text-white">{r.name}</td>
-                    <td className="px-5 py-3.5">
-                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase border ${r.frequency === 'daily' ? 'bg-indigo-500/10 border-indigo-500/25 text-indigo-400' : 'bg-purple-500/10 border-purple-500/25 text-purple-400'}`}>
+                  <tr key={r.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 transition-colors duration-150">
+                    {currentUser?.role !== 'viewer' && (
+                      <td className="px-4 py-3.5">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(r.id)}
+                          onChange={() => toggleSelect(r.id)}
+                          className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                        />
+                      </td>
+                    )}
+                    <td className="px-4 py-3.5 font-semibold text-slate-800 dark:text-slate-200 text-sm">{r.name}</td>
+                    <td className="px-4 py-3.5">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border ${
+                        r.frequency === 'daily'
+                          ? 'bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-900/40'
+                          : 'bg-violet-50 dark:bg-violet-950/20 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-900/40'
+                      }`}>
                         {r.frequency}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 text-slate-400">
-                      <span className="flex items-center gap-1"><Mail size={10} className="text-slate-500" />{r.recipients.length} recipient{r.recipients.length !== 1 ? 's' : ''}</span>
-                    </td>
-                    <td className="px-5 py-3.5 font-mono text-[10px] text-slate-500">{fmtDate(r.last_sent_at)}</td>
-                    <td className="px-5 py-3.5 font-mono text-[10px] text-slate-500">{fmtDate(r.next_send_at)}</td>
-                    <td className="px-5 py-3.5">
-                      <span className={`text-[9px] font-bold uppercase ${r.is_active ? 'text-emerald-400' : 'text-slate-500'}`}>
-                        {r.is_active ? '● Active' : '○ Paused'}
+                    <td className="px-4 py-3.5 text-slate-600 dark:text-slate-350 font-medium">
+                      <span className="flex items-center gap-1 text-xs">
+                        <Mail size={11} className="text-slate-400 dark:text-slate-500" />
+                        {r.recipients.length} recipient{r.recipients.length !== 1 ? 's' : ''}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400">{fmtDate(r.last_sent_at)}</td>
+                    <td className="px-4 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400">{fmtDate(r.next_send_at)}</td>
+                    <td className="px-4 py-3.5">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border flex items-center gap-1 w-fit ${
+                        r.is_active
+                          ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-450 border-slate-200 dark:border-slate-700'
+                      }`}>
+                        {r.is_active && <Check size={9} className="text-emerald-500 shrink-0" />}
+                        {r.is_active ? 'Active' : 'Paused'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5" onClick={e => e.stopPropagation()}>
                       <div className="flex items-center gap-1.5 justify-end">
                         <button onClick={() => handleToggleActive(r)} title={r.is_active ? 'Pause' : 'Resume'}
-                          className={`p-1.5 rounded-lg border transition-all ${r.is_active ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-white/5 border-white/10 text-slate-500'}`}>
-                          {r.is_active ? <ToggleRight size={13} /> : <ToggleLeft size={13} />}
+                          aria-label={r.is_active ? `Pause report "${r.name}"` : `Resume report "${r.name}"`}
+                          className={`h-7 w-7 rounded-full border flex items-center justify-center shadow-sm transition-colors shrink-0 ${
+                            r.is_active
+                              ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100/50 hover:border-emerald-300'
+                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                          }`}>
+                          {r.is_active ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
                         </button>
                         <button onClick={() => openEdit(r)} title="Edit"
-                          className="p-1.5 rounded-lg bg-white/5 border border-white/10 text-slate-400 hover:text-white transition-all">
-                          <Edit3 size={11} />
+                          aria-label={`Edit report "${r.name}"`}
+                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-blue-600 flex items-center justify-center shadow-sm transition-colors shrink-0">
+                          <Edit3 size={12} />
                         </button>
                         <button onClick={() => handleSendNow(r)} disabled={sendingId === r.id} title="Send now"
-                          className="p-1.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 hover:bg-indigo-500/20 transition-all disabled:opacity-50">
-                          {sendingId === r.id ? <Loader2 size={11} className="animate-spin" /> : <Send size={11} />}
+                          aria-label={`Send report "${r.name}" now`}
+                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-green-600 flex items-center justify-center shadow-sm transition-colors shrink-0 disabled:opacity-50">
+                          {sendingId === r.id ? <Loader2 size={12} className="animate-spin text-green-500" /> : <Send size={12} />}
                         </button>
                         <button onClick={() => handleDelete(r)} disabled={deletingId === r.id} title="Delete"
-                          className="p-1.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400 hover:bg-rose-500/20 transition-all disabled:opacity-50">
-                          {deletingId === r.id ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
+                          aria-label={`Delete report "${r.name}"`}
+                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-red-500 hover:border-red-200 hover:bg-red-50/50 flex items-center justify-center shadow-sm transition-colors shrink-0 disabled:opacity-50">
+                          {deletingId === r.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
                         </button>
                       </div>
                     </td>
@@ -440,115 +693,169 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
               </tbody>
             </table>
           </div>
-          {totalReportPages > 1 && (
-            <div className="flex items-center justify-between px-5 py-3 border-t border-white/5">
-              <button type="button" onClick={() => setReportPage(p => Math.max(1, p - 1))} disabled={reportPage === 1}
-                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 transition-all flex items-center gap-1.5">
-                <ArrowLeft size={13} /> Prev
-              </button>
-              <span className="text-[10px] text-slate-500 font-mono">
-                Page <span className="text-white font-bold">{reportPage}</span> of <span className="text-white font-bold">{totalReportPages}</span>
-              </span>
-              <button type="button" onClick={() => setReportPage(p => Math.min(totalReportPages, p + 1))} disabled={reportPage === totalReportPages}
-                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 disabled:opacity-30 transition-all flex items-center gap-1.5">
-                Next <ArrowRight size={13} />
-              </button>
+          
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 select-none">
+            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
+              <span>Rows per page:</span>
+              <div className="relative">
+                <select
+                  value={reportsPerPage}
+                  onChange={e => {
+                    setReportsPerPage(Number(e.target.value));
+                    setReportPage(1);
+                  }}
+                  className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-350"
+                >
+                  <option value={5}>5</option>
+                  <option value={10}>10</option>
+                  <option value={20}>20</option>
+                  <option value={50}>50</option>
+                </select>
+                <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              </div>
+              <span className="mx-2 text-slate-200 dark:text-slate-700">|</span>
+              <span>{(reportPage - 1) * reportsPerPage + 1}–{Math.min(reportPage * reportsPerPage, filteredReports.length)} of {filteredReports.length} reports</span>
             </div>
-          )}
+
+            {totalReportPages > 1 && (
+              <div className="flex items-center gap-1 select-none">
+                <button
+                  type="button"
+                  onClick={() => setReportPage(p => Math.max(1, p - 1))}
+                  disabled={reportPage === 1}
+                  className="h-8 w-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+
+                {Array.from({ length: totalReportPages }, (_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setReportPage(i + 1)}
+                    className={`h-8 w-8 rounded-full text-xs font-semibold transition-colors border flex items-center justify-center ${
+                      reportPage === i + 1
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {i + 1}
+                  </button>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={() => setReportPage(p => Math.min(totalReportPages, p + 1))}
+                  disabled={reportPage === totalReportPages}
+                  className="h-8 w-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
       {/* Create / Edit modal */}
-      {showForm && (
-        <div className="fixed inset-0 z-50 bg-brand-deep/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-lg glass-panel rounded-3xl border border-white/10 bg-brand-dark/95 p-8 shadow-2xl relative">
+      {showForm && createPortal(
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl p-6 relative animate-in fade-in zoom-in-95 duration-205">
             <button
               onClick={() => setShowForm(false)}
-              className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-500 hover:text-white hover:bg-white/10 transition-all"
+              className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
             >
               <X size={16} />
             </button>
 
-            <h3 className="text-base font-extrabold text-white uppercase tracking-wider mb-6">
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 mb-5">
               {editingId !== null ? 'Edit Report' : 'New Scheduled Report'}
             </h3>
 
             <form onSubmit={handleSave} className="space-y-4">
               {/* Name */}
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 ml-1">Report Name</label>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide mb-1.5">Report Name</label>
                 <input
                   type="text" required
                   value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                   placeholder="Weekly Pipeline Digest"
-                  className="w-full bg-white/5 border border-white/10 focus:border-indigo-500/50 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none transition-all placeholder:text-slate-600"
+                  className="w-full px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:border-blue-500 focus:outline-none transition-all placeholder:text-slate-400"
                 />
               </div>
 
               {/* Frequency */}
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 ml-1">Frequency</label>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide mb-1.5">Frequency</label>
                 <div className="relative">
                   <select
                     value={form.frequency}
                     onChange={e => setForm(f => ({ ...f, frequency: e.target.value as 'daily' | 'weekly' }))}
-                    className="w-full appearance-none bg-white/5 border border-white/10 focus:border-indigo-500/50 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none transition-all pr-10"
+                    className="w-full appearance-none px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:border-blue-500 focus:outline-none transition-all pr-10"
                   >
                     <option value="weekly">Weekly (every Monday at 08:00 UTC)</option>
                     <option value="daily">Daily (every day at 08:00 UTC)</option>
                   </select>
-                  <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+                  <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 </div>
               </div>
 
               {/* Recipients */}
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 ml-1">Recipients (comma-separated emails)</label>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide mb-1.5">Recipients (comma-separated emails)</label>
                 <textarea
                   required
                   value={form.recipientsRaw}
                   onChange={e => setForm(f => ({ ...f, recipientsRaw: e.target.value }))}
                   placeholder="admin@company.com, oncall@company.com"
                   rows={3}
-                  className="w-full bg-white/5 border border-white/10 focus:border-indigo-500/50 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none transition-all placeholder:text-slate-600 resize-none"
+                  className="w-full px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:border-blue-500 focus:outline-none transition-all placeholder:text-slate-400 resize-none"
                 />
               </div>
 
               {/* Failed only toggle */}
-              <label className="flex items-center gap-3 cursor-pointer select-none group">
+              <label className="flex items-center gap-3 cursor-pointer select-none">
                 <div
                   onClick={() => setForm(f => ({ ...f, include_failed_only: !f.include_failed_only }))}
-                  className={`relative w-9 h-5 rounded-full transition-all ${form.include_failed_only ? 'bg-rose-500' : 'bg-white/10'}`}
+                  className={`relative w-9 h-5 rounded-full transition-all ${form.include_failed_only ? 'bg-red-500' : 'bg-slate-200 dark:bg-slate-700'}`}
                 >
                   <span className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${form.include_failed_only ? 'translate-x-4' : 'translate-x-0'}`} />
                 </div>
-                <span className="text-xs text-slate-300 group-hover:text-white transition-colors">
-                  Include failed pipelines only
-                </span>
+                <span className="text-sm text-slate-700 dark:text-slate-300">Include failed pipelines only</span>
               </label>
 
               {error && (
-                <p className="text-xs text-rose-400 font-semibold">{error}</p>
+                <p className="text-sm text-red-600 font-semibold">{error}</p>
               )}
 
-              <div className="flex gap-3 pt-2">
+              <div className="flex gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button" onClick={() => setShowForm(false)}
-                  className="flex-1 h-11 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-xs font-bold uppercase tracking-wider transition-all"
+                  className="flex-1 h-10 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-305 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold transition-all"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit" disabled={saving}
-                  className="flex-1 h-11 rounded-xl bg-indigo-500 hover:bg-indigo-600 disabled:opacity-60 text-white text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2"
+                  className="flex-1 h-10 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold transition-all flex items-center justify-center gap-2"
                 >
                   {saving ? <><Loader2 size={13} className="animate-spin" />Saving...</> : (editingId !== null ? 'Update Report' : 'Create Report')}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
+      <ConfirmModal
+        isOpen={confirmDialog.isOpen}
+        title={confirmDialog.title}
+        message={confirmDialog.message}
+        confirmText={confirmDialog.confirmText}
+        cancelText={confirmDialog.cancelText}
+        onConfirm={confirmDialog.onConfirm}
+        onCancel={() => setConfirmDialog(p => ({ ...p, isOpen: false }))}
+      />
     </div>
   );
 };

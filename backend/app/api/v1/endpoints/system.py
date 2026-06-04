@@ -6,6 +6,7 @@ Also exposes:
   POST /system/digest/trigger  — trigger a weekly pipeline health email digest
   POST /slack/events           — Slack slash-command receiver (/aegis status|run)
 """
+import asyncio
 import time
 import threading
 import logging
@@ -17,9 +18,13 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 from app.database.session import get_db
 from app.core.config import settings
+from app.api import deps
+from app.database import models
+
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
 
 
 async def _ping_ai_provider() -> dict:
@@ -87,22 +92,49 @@ def _ping_database(db: Session) -> dict:
     try:
         db.execute(text("SELECT 1"))
         latency_ms = round((time.monotonic() - start) * 1000)
-        return {
-            "status": "healthy",
-            "latency_ms": latency_ms
-        }
+        return {"status": "healthy", "latency_ms": latency_ms}
     except Exception as e:
+        return {"status": "unreachable", "latency_ms": None, "error": str(e)}
+
+
+
+
+def _probe_apscheduler() -> dict:
+    """Probe the in-process APScheduler instance."""
+    start = time.monotonic()
+    try:
+        from app.services.scheduler_service import SchedulerService
+        running = SchedulerService.is_running()
+        jobs = SchedulerService.get_all_jobs() if running else []
+        latency_ms = round((time.monotonic() - start) * 1000)
+        next_run = None
+        for j in jobs:
+            if j.get("next_run_time"):
+                if next_run is None or j["next_run_time"] < next_run:
+                    next_run = j["next_run_time"]
+        return {
+            "status": "healthy" if running else "degraded",
+            "latency_ms": latency_ms,
+            "error": None if running else "Scheduler not running — restart the backend.",
+            "metadata": {
+                "engine": "APScheduler 3.x",
+                "running": "yes" if running else "no",
+                "job_count": str(len(jobs)),
+                "next_run": next_run,
+                "jobstore": "PostgreSQL (persistent)",
+            },
+        }
+    except Exception as exc:
         return {
             "status": "unreachable",
             "latency_ms": None,
-            "error": str(e)
+            "error": str(exc),
+            "metadata": {"engine": "APScheduler 3.x"},
         }
 
 
-
-
 @router.get("/health", summary="Aggregate health status of all services")
-async def system_health(db: Session = Depends(get_db)):
+async def system_health(db: Session = Depends(get_db), current_user: models.User = Depends(deps.require_admin)):
     """
     Returns live health status for every internal service:
     - FastAPI Backend (self)
@@ -110,8 +142,13 @@ async def system_health(db: Session = Depends(get_db)):
     - LLM Inference Provider (Ollama/OpenAI/Gemini)
     """
     api_start = time.monotonic()
-    db_status = _ping_database(db)
-    ai_status = await _ping_ai_provider()
+
+    db_status, ai_status, scheduler_status = await asyncio.gather(
+        asyncio.to_thread(_ping_database, db),
+        _ping_ai_provider(),
+        asyncio.to_thread(_probe_apscheduler),
+    )
+
     api_latency_ms = round((time.monotonic() - api_start) * 1000)
 
     services = [
@@ -121,7 +158,7 @@ async def system_health(db: Session = Depends(get_db)):
             "status": "healthy",
             "latency_ms": api_latency_ms,
             "description": "Core REST API & WebSocket server",
-            "version": "1.0.0"
+            "version": "1.0.0",
         },
         {
             "name": "PostgreSQL Database",
@@ -129,32 +166,40 @@ async def system_health(db: Session = Depends(get_db)):
             "status": db_status["status"],
             "latency_ms": db_status.get("latency_ms"),
             "description": "Primary relational data store",
-            "error": db_status.get("error")
+            "error": db_status.get("error"),
         },
         {
             "name": f"AI Inference ({settings.LLM_PROVIDER.upper()})",
-            "key": "ollama", # Retaining 'ollama' key so the React SPA frontend immediately renders the Bot icon
+            "key": "ollama",
             "status": ai_status["status"],
             "latency_ms": ai_status.get("latency_ms"),
             "description": f"AI Engine running on {settings.LLM_PROVIDER.upper()}",
-            "error": ai_status.get("error")
-        }
+            "error": ai_status.get("error"),
+        },
+        {
+            "name": "APScheduler",
+            "key": "apscheduler",
+            "status": scheduler_status["status"],
+            "latency_ms": scheduler_status.get("latency_ms"),
+            "description": "Built-in pipeline scheduler — no extra container needed",
+            "error": scheduler_status.get("error"),
+            "metadata": scheduler_status.get("metadata", {}),
+        },
     ]
 
-
-    # Overall system status: healthy only if all critical services are up
     critical_statuses = [s["status"] for s in services if s["key"] in ("backend", "postgres")]
     overall = "healthy" if all(s == "healthy" for s in critical_statuses) else "degraded"
 
     return {
         "overall_status": overall,
         "checked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "services": services
+        "services": services,
+        "scheduler_engine": "apscheduler",
     }
 
 
 @router.get("/metrics", summary="System resource utilization metrics")
-def system_metrics():
+def system_metrics(current_user: models.User = Depends(deps.require_admin)):
     """
     Returns CPU, memory, and disk utilization via psutil.
     Falls back to zeros gracefully if psutil is unavailable.
@@ -249,22 +294,11 @@ def _send_digest_email(summary: dict) -> dict:
             logger.info("=== WEEKLY HEALTH DIGEST ===\n%s", summary)
             return {"status": "skipped", "reason": "SMTP not configured", "summary": summary}
 
-        html_body = f"""
-        <html><body style="font-family:sans-serif;background:#0f172a;color:#e2e8f0;padding:24px">
-        <h2 style="color:#6366f1">🛡️ Aegis ETL — Weekly Health Digest</h2>
-        <table style="width:100%;border-collapse:collapse;margin:16px 0">
-          <tr><td style="padding:8px;color:#94a3b8">Total Pipelines</td><td style="padding:8px;font-weight:bold">{summary['total_pipelines']}</td></tr>
-          <tr><td style="padding:8px;color:#94a3b8">Total Runs</td><td style="padding:8px">{summary['total_jobs']}</td></tr>
-          <tr><td style="padding:8px;color:#94a3b8">Pass Rate</td><td style="padding:8px;color:#10b981;font-weight:bold">{summary['pass_rate']}%</td></tr>
-          <tr><td style="padding:8px;color:#94a3b8">Failed Runs</td><td style="padding:8px;color:#f43f5e">{summary['failed_jobs']}</td></tr>
-        </table>
-        {'<h3 style="color:#f59e0b">⚠️ Top Failing Pipelines</h3><ul>' + ''.join(f'<li>{p}</li>' for p in summary['top_failing']) + '</ul>' if summary['top_failing'] else ''}
-        <p style="color:#64748b;font-size:12px">Generated by Aegis ETL SaaS — {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}</p>
-        </body></html>
-        """
+        from app.services.email_template_service import build_system_digest_html
+        html_body = build_system_digest_html(summary)
 
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"[Aegis ETL] Weekly Health Digest — {summary['pass_rate']}% Pass Rate"
+        msg["Subject"] = f"Aegis ETL — Weekly Health Digest — {summary['pass_rate']}% Pass Rate"
         msg["From"] = from_email
         msg["To"] = to_email
         msg.attach(MIMEText(html_body, "html"))
@@ -282,7 +316,7 @@ def _send_digest_email(summary: dict) -> dict:
 
 
 @router.post("/digest/trigger", summary="Trigger weekly pipeline health digest email")
-def trigger_digest(background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+def trigger_digest(background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: models.User = Depends(deps.require_admin)):
     """
     Computes a pipeline health summary and dispatches it as an email digest.
     The email is sent asynchronously in a background task so the endpoint

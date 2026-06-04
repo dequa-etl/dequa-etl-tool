@@ -63,72 +63,32 @@ class ScheduledReportResponse(BaseModel):
 def _next_send(frequency: str) -> datetime:
     now = datetime.utcnow()
     if frequency == "daily":
-        return (now + timedelta(days=1)).replace(hour=8, minute=0, second=0, microsecond=0)
+        today_eight_am = now.replace(hour=8, minute=0, second=0, microsecond=0)
+        if now < today_eight_am:
+            return today_eight_am
+        else:
+            return today_eight_am + timedelta(days=1)
+    
     # weekly — next Monday at 08:00 UTC
-    days_until_monday = (7 - now.weekday()) % 7 or 7
-    return (now + timedelta(days=days_until_monday)).replace(hour=8, minute=0, second=0, microsecond=0)
+    if now.weekday() == 0:  # Monday
+        today_eight_am = now.replace(hour=8, minute=0, second=0, microsecond=0)
+        if now < today_eight_am:
+            return today_eight_am
+
+    days_until_monday = (0 - now.weekday()) % 7
+    if days_until_monday == 0:
+        days_until_monday = 7
+
+    next_monday = now + timedelta(days=days_until_monday)
+    return next_monday.replace(hour=8, minute=0, second=0, microsecond=0)
 
 
-def _build_report_html(pipelines, jobs, include_failed_only: bool) -> str:
-    rows = ""
-    for p in pipelines:
-        pipeline_jobs = [j for j in jobs if j.pipeline_id == p.id]
-        last_job = pipeline_jobs[0] if pipeline_jobs else None
-        status_str = last_job.status if last_job else "never_run"
-        if include_failed_only and status_str not in ("failed", "never_run"):
-            continue
-        color = {"passed": "#10b981", "failed": "#f43f5e", "running": "#6366f1", "pending": "#f59e0b"}.get(status_str, "#64748b")
-        rows += (
-            f"<tr>"
-            f"<td style='padding:8px 12px;border-bottom:1px solid #1e293b'>{p.name}</td>"
-            f"<td style='padding:8px 12px;border-bottom:1px solid #1e293b;color:{color};font-weight:bold'>{status_str.upper()}</td>"
-            f"<td style='padding:8px 12px;border-bottom:1px solid #1e293b'>"
-            f"{last_job.started_at.strftime('%Y-%m-%d %H:%M') if last_job and last_job.started_at else '—'}"
-            f"</td></tr>"
-        )
-    if not rows:
-        rows = "<tr><td colspan='3' style='padding:12px;text-align:center;color:#64748b'>No pipelines to report.</td></tr>"
-
-    passed = sum(1 for j in jobs if j.status == "passed")
-    failed = sum(1 for j in jobs if j.status == "failed")
-    total = len(jobs)
-
-    return f"""
-    <div style='font-family:sans-serif;max-width:680px;margin:0 auto;background:#0b0f19;color:#e2e8f0;padding:32px;border-radius:16px'>
-      <h2 style='color:#6366f1;margin:0 0 8px'>Aegis ETL — Pipeline Health Report</h2>
-      <p style='color:#64748b;font-size:13px;margin:0 0 24px'>{datetime.utcnow().strftime('%A, %B %d %Y')}</p>
-      <div style='display:flex;gap:16px;margin-bottom:24px'>
-        <div style='flex:1;background:#0f172a;padding:16px;border-radius:12px;text-align:center'>
-          <div style='font-size:28px;font-weight:bold;color:#10b981'>{passed}</div>
-          <div style='font-size:12px;color:#64748b;margin-top:4px'>PASSED</div>
-        </div>
-        <div style='flex:1;background:#0f172a;padding:16px;border-radius:12px;text-align:center'>
-          <div style='font-size:28px;font-weight:bold;color:#f43f5e'>{failed}</div>
-          <div style='font-size:12px;color:#64748b;margin-top:4px'>FAILED</div>
-        </div>
-        <div style='flex:1;background:#0f172a;padding:16px;border-radius:12px;text-align:center'>
-          <div style='font-size:28px;font-weight:bold;color:#6366f1'>{total}</div>
-          <div style='font-size:12px;color:#64748b;margin-top:4px'>TOTAL RUNS</div>
-        </div>
-      </div>
-      <table style='width:100%;border-collapse:collapse;background:#0f172a;border-radius:12px;overflow:hidden'>
-        <thead>
-          <tr style='background:#1e293b'>
-            <th style='padding:10px 12px;text-align:left;font-size:11px;text-transform:uppercase;color:#94a3b8'>Pipeline</th>
-            <th style='padding:10px 12px;text-align:left;font-size:11px;text-transform:uppercase;color:#94a3b8'>Status</th>
-            <th style='padding:10px 12px;text-align:left;font-size:11px;text-transform:uppercase;color:#94a3b8'>Last Run</th>
-          </tr>
-        </thead>
-        <tbody>{rows}</tbody>
-      </table>
-      <p style='color:#475569;font-size:11px;margin-top:24px;text-align:center'>
-        You are receiving this because you are subscribed to Aegis ETL scheduled reports.<br>
-        To unsubscribe, remove your email from the report settings in the platform.
-      </p>
-    </div>"""
+def _build_report_html(pipelines, jobs, report: models.ScheduledReport) -> str:
+    from app.services.email_template_service import build_scheduled_report_html
+    return build_scheduled_report_html(pipelines, jobs, report)
 
 
-def send_report(report: models.ScheduledReport, db: Session) -> None:
+def send_report(report: models.ScheduledReport, db: Session, raise_on_error: bool = False) -> None:
     """Generate and dispatch the health digest email for a scheduled report."""
     pipelines = db.query(models.Pipeline).filter(
         models.Pipeline.tenant_id == report.tenant_id,
@@ -138,29 +98,56 @@ def send_report(report: models.ScheduledReport, db: Session) -> None:
         models.ValidationJob.tenant_id == report.tenant_id,
     ).order_by(models.ValidationJob.started_at.desc()).limit(200).all()
 
-    html = _build_report_html(pipelines, jobs, report.include_failed_only)
+    html = _build_report_html(pipelines, jobs, report)
     subject = f"Aegis ETL — {'Daily' if report.frequency == 'daily' else 'Weekly'} Pipeline Health Report"
 
+    tenant = db.query(models.Tenant).filter(models.Tenant.id == report.tenant_id).first()
+    global_smtp = {}
+    if tenant and tenant.branding_config:
+        global_smtp = tenant.branding_config.get("smtp_settings", {})
+
+    smtp_host = global_smtp.get("smtp_host") or settings.SMTP_HOST
+    smtp_port = global_smtp.get("smtp_port") or settings.SMTP_PORT
+    smtp_username = global_smtp.get("smtp_username") or settings.SMTP_USERNAME
+    smtp_password = global_smtp.get("smtp_password") or settings.SMTP_PASSWORD
+    smtp_from_email = global_smtp.get("smtp_from_email") or settings.SMTP_FROM_EMAIL or "alerts@aegis-etl.io"
+    smtp_use_tls = global_smtp.get("smtp_use_tls") if "smtp_use_tls" in global_smtp else settings.SMTP_USE_TLS
+
+    send_error = None
     try:
         msg = MIMEMultipart("alternative")
         msg["Subject"] = subject
-        msg["From"] = settings.SMTP_FROM_EMAIL
+        msg["From"] = smtp_from_email
         msg["To"] = ", ".join(report.recipients)
         msg.attach(MIMEText(html, "html"))
 
-        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as smtp:
-            if settings.SMTP_USE_TLS:
+        try:
+            smtp_port_int = int(smtp_port) if smtp_port else 587
+        except ValueError:
+            smtp_port_int = 587
+
+        if not smtp_host:
+            raise RuntimeError("SMTP host is not configured. Please configure it in SMTP settings.")
+
+        with smtplib.SMTP(smtp_host, smtp_port_int) as smtp:
+            if smtp_use_tls:
                 smtp.starttls()
-            if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
-                smtp.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
-            smtp.sendmail(settings.SMTP_FROM_EMAIL, report.recipients, msg.as_string())
+            if smtp_username and smtp_password:
+                smtp.login(smtp_username, smtp_password)
+            smtp.sendmail(smtp_from_email, report.recipients, msg.as_string())
 
         report.last_sent_at = datetime.utcnow()
-        report.next_send_at = _next_send(report.frequency)
-        db.commit()
         logger.info("Scheduled report '%s' sent to %s", report.name, report.recipients)
     except Exception as e:
+        send_error = e
         logger.error("Failed to send scheduled report '%s': %s", report.name, e)
+    finally:
+        # Always update next_send_at so we don't get stuck in an infinite retry loop
+        report.next_send_at = _next_send(report.frequency)
+        db.commit()
+
+    if send_error and raise_on_error:
+        raise send_error
 
 
 # ---------------------------------------------------------------------------
@@ -246,5 +233,8 @@ def send_report_now(
     if not db_report:
         raise HTTPException(status_code=404, detail="Scheduled report not found")
     deps.require_resource_tenant(db_report.tenant_id, current_user)
-    send_report(db_report, db)
+    try:
+        send_report(db_report, db, raise_on_error=True)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to send email: {str(e)}")
     return {"detail": f"Report '{db_report.name}' dispatched to {len(db_report.recipients)} recipient(s)"}

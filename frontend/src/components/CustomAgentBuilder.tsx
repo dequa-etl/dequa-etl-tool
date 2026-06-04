@@ -1,0 +1,555 @@
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { Cpu, Sparkles, Plus, Trash2, Edit3, Loader2, X, Check, AlertTriangle, Save, Search } from 'lucide-react';
+import { apiService } from '../services/api';
+
+export const CustomAgentBuilder: React.FC = () => {
+  const [agents, setAgents] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  
+  // Modal & Form State
+  const [modalOpen, setModalOpen] = useState(false);
+  const [isEditingId, setIsEditingId] = useState<number | null>(null);
+  const [name, setName] = useState('');
+  const [role, setRole] = useState('');
+  const [goal, setGoal] = useState('');
+  const [backstory, setBackstory] = useState('');
+  const [llmProvider, setLlmProvider] = useState('gemini');
+  const [modelName, setModelName] = useState('gemini-1.5-flash');
+  const [isActive, setIsActive] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+
+  // Confirm delete dialog
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  useEffect(() => {
+    loadAgents();
+  }, []);
+
+  useEffect(() => {
+    if (success) {
+      const timer = setTimeout(() => setSuccess(''), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [success]);
+
+  useEffect(() => {
+    if (error) {
+      const timer = setTimeout(() => setError(''), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [error]);
+
+  const loadAgents = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await apiService.getCustomAgents();
+      setAgents(data || []);
+    } catch (err: any) {
+      setError(err.message || 'Failed to retrieve custom agents.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleOpenCreateModal = () => {
+    setIsEditingId(null);
+    setName('');
+    setRole('');
+    setGoal('');
+    setBackstory('');
+    setLlmProvider('gemini');
+    setModelName('gemini-1.5-flash');
+    setIsActive(true);
+    setError('');
+    setSuccess('');
+    setModalOpen(true);
+  };
+
+  const handleEditAgentClick = (agent: any) => {
+    setIsEditingId(agent.id);
+    setName(agent.name);
+    setRole(agent.role);
+    setGoal(agent.goal);
+    setBackstory(agent.backstory);
+    setLlmProvider(agent.llm_provider || 'gemini');
+    setModelName(agent.model_name || '');
+    setIsActive(agent.is_active !== false);
+    setError('');
+    setSuccess('');
+    setModalOpen(true);
+  };
+
+  const handleProviderChange = (provider: string) => {
+    setLlmProvider(provider);
+    if (provider === 'gemini') {
+      setModelName('gemini-1.5-flash');
+    } else if (provider === 'openai') {
+      setModelName('gpt-4o');
+    } else {
+      setModelName('mistral');
+    }
+  };
+
+  const handleFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name || !role || !goal || !backstory) {
+      setError('Please fill in all required fields.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    try {
+      const payload = {
+        name,
+        role,
+        goal,
+        backstory,
+        llm_provider: llmProvider,
+        model_name: modelName || null,
+        is_active: isActive
+      };
+
+      if (isEditingId !== null) {
+        await apiService.updateCustomAgent(isEditingId, payload);
+        setSuccess(`Custom agent "${name}" updated successfully!`);
+      } else {
+        await apiService.createCustomAgent(payload);
+        setSuccess(`Custom agent "${name}" created successfully!`);
+      }
+      setModalOpen(false);
+      loadAgents();
+    } catch (err: any) {
+      setError(err.message || 'Failed to save custom agent.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = (pagedAgents: any[]) => {
+    const pagedIds = pagedAgents.map(a => a.id);
+    const allSelectedOnPage = pagedIds.every(id => selectedIds.includes(id));
+    if (allSelectedOnPage) {
+      setSelectedIds(prev => prev.filter(id => !pagedIds.includes(id)));
+    } else {
+      setSelectedIds(prev => Array.from(new Set([...prev, ...pagedIds])));
+    }
+  };
+
+  const handleDeleteAgent = async (id: number) => {
+    setActionLoading(id);
+    setError('');
+    try {
+      await apiService.deleteCustomAgent(id);
+      setSuccess('Custom agent deleted successfully.');
+      setDeleteConfirmId(null);
+      setSelectedIds(prev => prev.filter(x => x !== id));
+      loadAgents();
+    } catch (err: any) {
+      setError(err.message || 'Failed to delete custom agent.');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleBulkDeleteAgents = async () => {
+    setBulkDeleting(true);
+    setError('');
+    try {
+      await Promise.all(selectedIds.map(id => apiService.deleteCustomAgent(id)));
+      setSuccess('Selected custom agents deleted successfully.');
+      setSelectedIds([]);
+      setDeleteConfirmId(null);
+      loadAgents();
+    } catch (err: any) {
+      setError(err.message || 'Failed to delete selected custom agents.');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };  const filteredAgents = agents.filter(agent =>
+    agent.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    agent.role.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    agent.goal.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  return (
+    <div className="space-y-6">
+      {/* Control Toolbar */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card px-4 py-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          {/* LEFT: Search */}
+          <div className="relative w-full sm:w-72">
+            <Search size={14} className="absolute left-3 text-slate-400 pointer-events-none top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Search custom agents..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-350 placeholder-slate-400 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/10 transition-colors"
+            />
+          </div>
+
+          {/* RIGHT: Create Action */}
+          <div className="flex items-center gap-3 ml-auto flex-wrap">
+            {filteredAgents.length > 0 && (
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={filteredAgents.length > 0 && filteredAgents.every(a => selectedIds.includes(a.id))}
+                  onChange={() => toggleSelectAll(filteredAgents)}
+                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                />
+                Select All
+              </label>
+            )}
+            {selectedIds.length > 0 && (
+              <button
+                onClick={() => setDeleteConfirmId(-1)}
+                disabled={bulkDeleting}
+                className="flex items-center gap-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all shadow-sm"
+              >
+                {bulkDeleting ? <Loader2 size={13} className="animate-spin text-red-500" /> : <Trash2 size={13} />}
+                Delete Selected ({selectedIds.length})
+              </button>
+            )}
+            <button
+              onClick={handleOpenCreateModal}
+              className="btn-primary flex items-center gap-2 py-2"
+            >
+              <Plus size={14} />
+              New Custom Agent
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Grid of Agents */}
+      {loading && agents.length === 0 ? (
+        <div className="py-20 flex flex-col items-center justify-center text-slate-400 gap-3">
+          <Loader2 size={32} className="animate-spin text-indigo-500" />
+          <p className="text-sm">Loading custom agents...</p>
+        </div>
+      ) : filteredAgents.length === 0 ? (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-16 flex flex-col items-center justify-center text-center shadow-sm">
+          <div className="h-12 w-12 rounded-full bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 flex items-center justify-center mb-4">
+            <Cpu size={20} className="text-slate-400" />
+          </div>
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+            {searchTerm ? 'No results found' : 'No Custom Agents'}
+          </h3>
+          <p className="text-xs text-slate-500 max-w-sm mt-1 leading-relaxed">
+            {searchTerm
+              ? `No custom agents match "${searchTerm}". Try a different query.`
+              : 'You haven\'t defined any custom AI personas yet. Get started by clicking "New Custom Agent" above.'}
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredAgents.map((agent) => (
+            <div
+              key={agent.id}
+              className={`bg-white dark:bg-slate-900 border ${agent.is_active ? 'border-slate-200 dark:border-slate-800' : 'border-slate-200 dark:border-slate-800 opacity-60'} rounded-2xl shadow-sm hover:shadow-md transition-all flex flex-col justify-between overflow-hidden relative group`}
+            >
+              {/* Top Banner Accent */}
+              <div className={`h-1.5 w-full ${agent.llm_provider === 'openai' ? 'bg-emerald-500' : agent.llm_provider === 'gemini' ? 'bg-indigo-500' : 'bg-amber-500'}`} />
+
+              <div className="p-5 flex-1 flex flex-col gap-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.includes(agent.id)}
+                      onChange={() => toggleSelect(agent.id)}
+                      className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 truncate" title={agent.name}>{agent.name}</h3>
+                      <p className="text-[10px] font-mono text-slate-400 mt-0.5">ID #{agent.id} · Mapped per Tenant</p>
+                    </div>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ${
+                    agent.llm_provider === 'openai' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
+                    agent.llm_provider === 'gemini' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' :
+                    'bg-amber-50 text-amber-700 border border-amber-200'
+                  }`}>
+                    {agent.llm_provider} {agent.model_name ? `(${agent.model_name})` : ''}
+                  </span>
+                </div>
+
+                {/* Persona Specs */}
+                <div className="space-y-2.5 flex-1">
+                  <div>
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Role</span>
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-350">{agent.role}</span>
+                  </div>
+                  <div>
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Goal</span>
+                    <span className="text-xs text-slate-600 dark:text-slate-400 leading-normal block">{agent.goal}</span>
+                  </div>
+                  <div>
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Backstory</span>
+                    <p className="text-xs text-slate-400 leading-normal italic line-clamp-3" title={agent.backstory}>
+                      "{agent.backstory}"
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20 flex items-center justify-between shrink-0">
+                <span className={`text-[10px] font-bold uppercase ${agent.is_active ? 'text-green-600' : 'text-slate-400'}`}>
+                  {agent.is_active ? 'Active' : 'Disabled'}
+                </span>
+                
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => handleEditAgentClick(agent)}
+                    className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors"
+                    title="Edit agent"
+                  >
+                    <Edit3 size={11} />
+                  </button>
+                  <button
+                    onClick={() => setDeleteConfirmId(agent.id)}
+                    className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-red-500 flex items-center justify-center shrink-0 shadow-sm transition-colors"
+                    title="Delete agent"
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {/* CREATE/EDIT AGENT MODAL */}
+      {modalOpen && createPortal(
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl relative flex flex-col my-8 animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
+            <header className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-950/20 shrink-0">
+              <div className="flex items-center gap-2">
+                <Sparkles size={16} className="text-indigo-500" />
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+                  {isEditingId !== null ? 'Configure Custom Agent' : 'Create Custom AI Agent'}
+                </h3>
+              </div>
+              <button
+                onClick={() => setModalOpen(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-650 dark:hover:text-slate-200 rounded-lg transition-colors"
+              >
+                <X size={15} />
+              </button>
+            </header>
+
+            <form onSubmit={handleFormSubmit} className="flex-1 overflow-y-auto p-6 space-y-4 max-h-[70vh]">
+              {/* Agent Name */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Agent Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Finance Reconciliation Auditor"
+                  value={name}
+                  onChange={e => setName(e.target.value)}
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all"
+                />
+              </div>
+
+              {/* CrewAI Role */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Persona Role *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Senior Decimal Precision Expert"
+                  value={role}
+                  onChange={e => setRole(e.target.value)}
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all"
+                />
+              </div>
+
+              {/* Goal */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Agent Goal *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Verify that transactions reconcile exactly and decimal rounding aligns."
+                  value={goal}
+                  onChange={e => setGoal(e.target.value)}
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all"
+                />
+              </div>
+
+              {/* Backstory */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Agent Backstory *</label>
+                <textarea
+                  required
+                  rows={4}
+                  placeholder="You are an audit agent that looks at numeric values in financial tables. You compare source float values and target decimals, isolating rounding mismatches..."
+                  value={backstory}
+                  onChange={e => setBackstory(e.target.value)}
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2.5 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all resize-none"
+                />
+              </div>
+
+              {/* Model selection */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">LLM Provider</label>
+                  <div className="relative">
+                    <select
+                      value={llmProvider}
+                      onChange={e => handleProviderChange(e.target.value)}
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl pl-3 pr-8 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none focus:border-indigo-400 appearance-none cursor-pointer"
+                    >
+                      <option value="gemini">Gemini</option>
+                      <option value="openai">OpenAI (GPT)</option>
+                      <option value="ollama">Ollama (Local)</option>
+                    </select>
+                    <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Model Name</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. gemini-1.5-flash"
+                    value={modelName}
+                    onChange={e => setModelName(e.target.value)}
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all"
+                  />
+                </div>
+              </div>
+
+              {/* Status Switch */}
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div className="space-y-0.5">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Agent Active State</span>
+                  <span className="text-xs text-slate-500">Enable or disable this agent inside the AI Studio selector</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsActive(!isActive)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none cursor-pointer ${isActive ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-800'}`}
+                >
+                  <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${isActive ? 'translate-x-5' : 'translate-x-0'}`} />
+                </button>
+              </div>
+            </form>
+
+            <footer className="px-6 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20 flex items-center justify-end gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                onClick={handleFormSubmit}
+                className="btn-primary flex items-center gap-1.5 py-2"
+              >
+                <Save size={13} /> Save Agent
+              </button>
+            </footer>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* DELETE CONFIRMATION MODAL */}
+      {deleteConfirmId !== null && createPortal(
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[1000] flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center gap-3 text-red-500">
+              <AlertTriangle size={22} className="text-red-500 shrink-0" />
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+                {deleteConfirmId === -1 ? "Delete Custom Agents" : "Delete Custom Agent"}
+              </h3>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              {deleteConfirmId === -1
+                ? `Are you sure you want to permanently delete the ${selectedIds.length} selected custom AI agents? This action cannot be undone.`
+                : "Are you sure you want to permanently delete this custom AI agent? This action cannot be undone, and the persona will immediately be removed from the AI Studio Playground."}
+            </p>
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmId(null)}
+                className="btn-secondary"
+                disabled={actionLoading !== null || bulkDeleting}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteConfirmId === -1 ? handleBulkDeleteAgents() : handleDeleteAgent(deleteConfirmId)}
+                className="btn-danger flex items-center gap-1"
+                disabled={actionLoading !== null || bulkDeleting}
+              >
+                {(actionLoading !== null || bulkDeleting) ? <Loader2 size={13} className="animate-spin mr-1" /> : null}
+                Yes, Delete
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Toast Notification Portal */}
+      {(error || success) && createPortal(
+        <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
+          {error && (
+            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-150 dark:border-red-950/60 shadow-dropdown text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 fade-in duration-300">
+              <AlertTriangle size={16} className="text-red-500 mt-0.5 shrink-0" />
+              <div className="flex-1 min-w-0">
+                <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-0.5">Error</span>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal">{error}</p>
+              </div>
+              <button onClick={() => setError('')} className="shrink-0 p-1 text-slate-400 hover:text-slate-600 transition-colors">
+                <X size={14} />
+              </button>
+            </div>
+          )}
+          {success && (
+            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-green-150 dark:border-green-950/60 shadow-dropdown text-green-700 dark:text-green-400 text-sm font-medium animate-in slide-in-from-bottom-5 fade-in duration-300">
+              <Check size={16} className="text-green-500 mt-0.5 shrink-0" />
+              <div className="flex-1 min-w-0">
+                <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-0.5">Success</span>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal">{success}</p>
+              </div>
+              <button onClick={() => setSuccess('')} className="shrink-0 p-1 text-slate-400 hover:text-slate-600 transition-colors">
+                <X size={14} />
+              </button>
+            </div>
+          )}
+        </div>,
+        document.body
+      )}
+    </div>
+  );
+};
+
+// Helper chevron down
+const ChevronDown: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = "" }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="m6 9 6 6 6-6"/>
+  </svg>
+);

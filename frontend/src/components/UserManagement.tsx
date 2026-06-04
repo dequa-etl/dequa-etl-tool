@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, UserPlus, Trash2, Loader2, Search, X, Check, Edit3, Mail, Copy, Globe, Monitor, Key, AlertTriangle, Calendar, Activity, LayoutGrid, List } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ShieldCheck, UserPlus, Trash2, Loader2, Search, X, Check, Edit3, Mail, Copy, Globe, Monitor, Key, AlertTriangle, Calendar, Activity, LayoutGrid, List, Users, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, TrendingUp, TrendingDown } from 'lucide-react';
 import { apiService } from '../services/api';
+import { ConfirmModal } from './ConfirmModal';
 
-const ITEMS_PER_PAGE = 10;
+
 
 const getPasswordStrength = (pwd: string) => {
   if (!pwd) return { score: 0, label: '', colorClass: '' };
@@ -12,17 +14,51 @@ const getPasswordStrength = (pwd: string) => {
   if (/[0-9]/.test(pwd)) score++;
   if (/[^A-Za-z0-9]/.test(pwd)) score++;
   const levels = [
-    { label: 'Too short', colorClass: 'bg-rose-500 text-rose-400' },
-    { label: 'Weak',      colorClass: 'bg-rose-500 text-rose-400' },
-    { label: 'Fair',      colorClass: 'bg-amber-400 text-amber-400' },
-    { label: 'Good',      colorClass: 'bg-indigo-400 text-indigo-400' },
-    { label: 'Strong',    colorClass: 'bg-emerald-400 text-emerald-400' },
+    { label: 'Too short', colorClass: 'bg-red-500 text-red-600' },
+    { label: 'Weak', colorClass: 'bg-red-500 text-red-600' },
+    { label: 'Fair', colorClass: 'bg-amber-400 text-amber-600' },
+    { label: 'Good', colorClass: 'bg-blue-500 text-blue-600' },
+    { label: 'Strong', colorClass: 'bg-green-500 text-green-600' },
   ];
   return { score, ...levels[score] };
 };
 
+function getRoleBadgeClass(role: string) {
+  switch (role) {
+    case 'superadmin': return 'bg-indigo-50 text-indigo-700 border border-indigo-200';
+    case 'tenant_admin': return 'bg-blue-50 text-blue-700 border border-blue-200';
+    case 'data_engineer': return 'bg-teal-50 text-teal-700 border border-teal-200';
+    default: return 'bg-slate-100 text-slate-600 border border-slate-200';
+  }
+}
+
+function getAvatarClass(role: string) {
+  switch (role) {
+    case 'superadmin': return 'bg-indigo-600';
+    case 'tenant_admin': return 'bg-blue-600';
+    case 'data_engineer': return 'bg-teal-600';
+    default: return 'bg-slate-400';
+  }
+}
+
 export const UserManagement: React.FC = () => {
   const [users, setUsers] = useState<any[]>([]);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmText?: string;
+    cancelText?: string;
+    variant?: 'danger' | 'warning' | 'info';
+    onConfirm: () => void;
+  }>({
+    isOpen: false,
+    title: '',
+    message: '',
+    onConfirm: () => { }
+  });
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState<number | null>(null);
   const [error, setError] = useState('');
@@ -30,7 +66,11 @@ export const UserManagement: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [viewMode, setViewMode] = useState<'card' | 'table'>('table');
+  const [roleFilter, setRoleFilter] = useState<string>('all');
+  const [sortField, setSortField] = useState<string>('email');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const currentUser = apiService.getCurrentUser();
+  const [itemsPerPage, setItemsPerPage] = useState(10);
 
   // Modal State
   const [modalOpen, setModalOpen] = useState(false);
@@ -49,6 +89,20 @@ export const UserManagement: React.FC = () => {
     { id: '3', email: 'engineer@aegis.com', device: 'Firefox v125 on Ubuntu Linux', ip: '198.51.100.74', location: 'London, UK', activeSince: '1 day ago', isCurrent: false },
     { id: '4', email: 'viewer@aegis.com', device: 'Edge v123 on macOS Sonoma', ip: '203.0.113.195', location: 'Berlin, DE', activeSince: '3 days ago', isCurrent: false }
   ]);
+
+  useEffect(() => {
+    if (success) {
+      const timer = setTimeout(() => setSuccess(''), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [success]);
+
+  useEffect(() => {
+    if (error) {
+      const timer = setTimeout(() => setError(''), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [error]);
 
   const handleOpenCreateModal = () => {
     setIsEditingId(null);
@@ -115,33 +169,102 @@ export const UserManagement: React.FC = () => {
     }
   };
 
-  const handleDeleteUser = async (userId: number) => {
-    if (!window.confirm("Are you sure you want to permanently delete this user account?")) return;
+  const handleDeleteUser = (userId: number, email: string) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Delete User Account',
+      message: `Are you sure you want to permanently delete the user account for ${email}? This cannot be undone.`,
+      confirmText: 'Yes, Delete',
+      cancelText: 'Cancel',
+      variant: 'danger',
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setActionLoading(userId);
+        setError('');
+        setSuccess('');
+        try {
+          await apiService.deleteUser(userId);
+          setSuccess(`User account deleted successfully!`);
+          setSelectedIds(prev => prev.filter(id => id !== userId));
+          setTimeout(() => setSuccess(''), 3000);
+          loadUsers();
+        } catch (err: any) {
+          setError(err.message || 'Failed to delete user.');
+        } finally {
+          setActionLoading(null);
+        }
+      }
+    });
+  };
+
+  const toggleSelect = (id: number) => {
+    if (id === currentUser?.id) return;
+    setSelectedIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = (pagedUsers: any[]) => {
+    const selectableUsers = pagedUsers.filter(u => u.id !== currentUser?.id);
+    const selectableIds = selectableUsers.map(u => u.id);
+    const allSelectedOnPage = selectableIds.length > 0 && selectableIds.every(id => selectedIds.includes(id));
     
-    setActionLoading(userId);
-    setError('');
-    setSuccess('');
-    try {
-      await apiService.deleteUser(userId);
-      setSuccess(`User account deleted successfully!`);
-      setTimeout(() => setSuccess(''), 3000);
-      loadUsers();
-    } catch (err: any) {
-      setError(err.message || 'Failed to delete user.');
-    } finally {
-      setActionLoading(null);
+    if (allSelectedOnPage) {
+      setSelectedIds(prev => prev.filter(id => !selectableIds.includes(id)));
+    } else {
+      setSelectedIds(prev => Array.from(new Set([...prev, ...selectableIds])));
     }
   };
 
+  const handleBulkDeleteUsers = () => {
+    const idsToDelete = selectedIds.filter(id => id !== currentUser?.id);
+    if (idsToDelete.length === 0) return;
+
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Delete Multiple Users',
+      message: `Are you sure you want to permanently delete the ${idsToDelete.length} selected user accounts? This cannot be undone.`,
+      confirmText: 'Yes, Delete All',
+      cancelText: 'Cancel',
+      variant: 'danger',
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setBulkDeleting(true);
+        setError('');
+        setSuccess('');
+        try {
+          await Promise.all(idsToDelete.map(id => apiService.deleteUser(id)));
+          setSuccess(`Successfully deleted ${idsToDelete.length} user accounts.`);
+          setSelectedIds([]);
+          loadUsers();
+        } catch (err: any) {
+          setError(err.message || 'Failed to delete selected users.');
+        } finally {
+          setBulkDeleting(false);
+        }
+      }
+    });
+  };
+
   const handleRevokeSession = (sessionId: string, email: string) => {
-    if (!window.confirm(`Are you sure you want to terminate all active credentials and force logout ${email}?`)) return;
-    setActionLoading(Number(sessionId));
-    setTimeout(() => {
-      setActiveSessions(prev => prev.filter(s => s.id !== sessionId));
-      setActionLoading(null);
-      setSuccess(`Active remote session terminated for ${email}!`);
-      setTimeout(() => setSuccess(''), 3000);
-    }, 800);
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Revoke Device Session',
+      message: `Are you sure you want to terminate all active credentials and force logout ${email}?`,
+      confirmText: 'Yes, Revoke',
+      cancelText: 'Cancel',
+      variant: 'warning',
+      onConfirm: () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setActionLoading(Number(sessionId));
+        setTimeout(() => {
+          setActiveSessions(prev => prev.filter(s => s.id !== sessionId));
+          setActionLoading(null);
+          setSuccess(`Active remote session terminated for ${email}!`);
+          setTimeout(() => setSuccess(''), 3000);
+        }, 800);
+      }
+    });
   };
 
   const handleCreateUserSubmit = async (e: React.FormEvent) => {
@@ -172,10 +295,7 @@ export const UserManagement: React.FC = () => {
     setSuccess('');
     try {
       if (isEditingId !== null) {
-        const payload: any = {
-          email: newEmail,
-          role: newRole,
-        };
+        const payload: any = { email: newEmail, role: newRole };
         if (newPassword.trim() !== '') {
           payload.password = newPassword;
         }
@@ -190,25 +310,16 @@ export const UserManagement: React.FC = () => {
         loadUsers();
       } else {
         if (provisionMode === 'invite') {
-          // Generate setup invite link
           const setupToken = `aegis_inv_${Math.random().toString(36).substring(2, 8)}${Math.random().toString(36).substring(2, 8)}`;
           const inviteUrl = `http://aegis-etl.io/setup-account?token=${setupToken}`;
-          
-          // Create the user as "invited"
           await apiService.createUser({
             email: newEmail,
             password: `INVITE_TEMP_PWD_${setupToken}`,
             role: newRole,
             is_active: false,
-            tenant_id: 1
+            tenant_id: currentUser?.tenant_id ?? 1
           });
-          
-          setGeneratedInvite({
-            email: newEmail,
-            role: newRole,
-            url: inviteUrl
-          });
-          
+          setGeneratedInvite({ email: newEmail, role: newRole, url: inviteUrl });
           setSuccess(`Setup invitation link successfully generated!`);
           loadUsers();
         } else {
@@ -217,7 +328,7 @@ export const UserManagement: React.FC = () => {
             password: newPassword,
             role: newRole,
             is_active: true,
-            tenant_id: 1 // Default dev
+            tenant_id: currentUser?.tenant_id ?? 1
           });
           setSuccess(`User account created for ${newEmail}!`);
           setTimeout(() => setSuccess(''), 4000);
@@ -236,12 +347,38 @@ export const UserManagement: React.FC = () => {
     }
   };
 
-  const filteredUsers = users.filter(u =>
-    u.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    u.role.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-  const totalPages = Math.ceil(filteredUsers.length / ITEMS_PER_PAGE);
-  const paginatedUsers = filteredUsers.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
+  const filteredUsers = users.filter(u => {
+    const matchesSearch = u.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      u.role.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesRole = roleFilter === 'all' || u.role === roleFilter;
+    return matchesSearch && matchesRole;
+  });
+
+  const sortedUsers = [...filteredUsers].sort((a, b) => {
+    let valA = a[sortField];
+    let valB = b[sortField];
+    if (sortField === 'is_active') {
+      valA = a.is_active ? 1 : 0;
+      valB = b.is_active ? 1 : 0;
+    }
+    if (typeof valA === 'string') valA = valA.toLowerCase();
+    if (typeof valB === 'string') valB = valB.toLowerCase();
+    if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
+    if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
+
+  const totalPages = Math.ceil(sortedUsers.length / itemsPerPage);
+  const paginatedUsers = sortedUsers.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   const handleCopyLink = (url: string) => {
     navigator.clipboard.writeText(url);
@@ -250,59 +387,147 @@ export const UserManagement: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 overflow-y-auto flex-1 min-h-0 pr-1">
-      
-      {/* Overview Head section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight font-sans">User Management Dashboard</h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Provision developer access, toggle security status, and update Role-Based Access Control matrix.
-          </p>
-        </div>
-        <button
-          onClick={handleOpenCreateModal}
-          className="flex items-center gap-2 px-4 py-2.5 text-xs rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-semibold transition-all shadow-lg shadow-indigo-500/20 active:scale-[0.98] self-start sm:self-auto"
-        >
-          <UserPlus size={15} />
-          Provision Account
-        </button>
+    <div className="space-y-6">
+
+
+      {/* KPI Stats */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        {[
+          {
+            label: 'Total Registry',
+            value: users.length,
+            sub: `${users.filter(u => u.status === 'active').length} active, ${users.filter(u => u.status === 'invited').length} invited`,
+            accent: 'border-l-blue-500',
+            icon: Users,
+            iconBg: 'bg-blue-50/50 border border-blue-100',
+            iconColor: 'text-blue-600',
+            glow: 'icon-glow-blue',
+            trend: { dir: 'up' as const, text: `${users.filter(u => u.is_active).length} enabled` }
+          },
+          {
+            label: 'Active Users',
+            value: users.filter(u => u.is_active && u.status !== 'invited').length,
+            sub: 'Authorized active workspace members',
+            accent: 'border-l-green-500',
+            icon: Check,
+            iconBg: 'bg-green-50/50 border border-green-150',
+            iconColor: 'text-green-600',
+            glow: 'icon-glow-green',
+            trend: { dir: 'up' as const, text: 'Active now' }
+          },
+          {
+            label: 'Pending Invites',
+            value: users.filter(u => u.status === 'invited').length,
+            sub: 'Outstanding invitations',
+            accent: 'border-l-orange-500',
+            icon: Mail,
+            iconBg: 'bg-orange-50/50 border border-orange-100',
+            iconColor: 'text-orange-500',
+            glow: 'icon-glow-amber',
+            trend: { dir: 'neutral' as const, text: `${users.filter(u => u.status === 'invited').length} pending` }
+          },
+          {
+            label: 'Administrators',
+            value: users.filter(u => u.role === 'superadmin' || u.role === 'tenant_admin').length,
+            sub: 'With tenant admin privileges',
+            accent: 'border-l-purple-500',
+            icon: ShieldCheck,
+            iconBg: 'bg-purple-50/50 border border-purple-100',
+            iconColor: 'text-purple-600',
+            glow: 'icon-glow-purple',
+            trend: { dir: 'up' as const, text: 'Full access' }
+          },
+        ].map(({ label, value, sub, accent, icon: Icon, iconBg, iconColor, glow, trend }) => (
+          <div
+            key={label}
+            className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-l-4 ${accent} rounded-2xl p-4 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-300`}
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{label}</p>
+                <p className="text-2xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight mt-1 leading-none">{loading ? '—' : value}</p>
+                <p className="text-[11px] text-slate-400 mt-1.5 leading-snug">{sub}</p>
+                {trend && (
+                  <div className={`flex items-center gap-1 mt-2 text-xs font-semibold ${(trend.dir as string) === 'up' ? 'text-green-600' : (trend.dir as string) === 'down' ? 'text-red-500' : 'text-slate-400'}`}>
+                    {(trend.dir as string) === 'up' ? <TrendingUp size={12} /> : (trend.dir as string) === 'down' ? <TrendingDown size={12} /> : null}
+                    <span>{trend.text}</span>
+                  </div>
+                )}
+              </div>
+              <div className={`h-10 w-10 rounded-xl ${iconBg} flex items-center justify-center shrink-0 shadow-md ${glow}`}>
+                <Icon size={18} className={iconColor} />
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
 
-      {error && (
-        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-semibold animate-in fade-in duration-200">
-          {error}
-        </div>
+      {/* Premium Floating Bottom-Right Toast Card Stack */}
+      {(error || success) && createPortal(
+        <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
+          {error && (
+            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-100 dark:border-red-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+              <div className="h-8 w-8 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/40 flex items-center justify-center shrink-0">
+                <AlertTriangle size={16} className="text-red-600 dark:text-red-400" />
+              </div>
+              <div className="flex-1 min-w-0 pt-0.5">
+                <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Operational Error</span>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{error}</p>
+              </div>
+              <button 
+                onClick={() => setError('')} 
+                className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
+                title="Dismiss"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+          {success && (
+            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-green-100 dark:border-green-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-green-700 dark:text-green-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+              <div className="h-8 w-8 rounded-xl bg-green-50 dark:bg-green-950/40 border border-green-100 dark:border-green-900/40 flex items-center justify-center shrink-0">
+                <Check size={16} className="text-green-600 dark:text-green-400" />
+              </div>
+              <div className="flex-1 min-w-0 pt-0.5">
+                <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Action Complete</span>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{success}</p>
+              </div>
+              <button 
+                onClick={() => setSuccess('')} 
+                className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
+                title="Dismiss"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+        </div>,
+        document.body
       )}
 
-      {success && (
-        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold flex items-center gap-2 animate-pulse animate-in fade-in duration-200">
-          <Check size={14} />
-          {success}
-        </div>
-      )}
-
-      {/* 📊 Section Tabs */}
-      <div className="flex gap-1.5 p-1 rounded-2xl bg-white/5 border border-white/5 max-w-xs select-none">
+      {/* Section Tabs */}
+      <div className="flex gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 max-w-xs">
         <button
           type="button"
           onClick={() => setActiveTab('users')}
-          className={`flex-1 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 ${
-            activeTab === 'users' ? 'bg-indigo-500 text-white shadow-lg' : 'text-slate-400 hover:text-white'
-          }`}
+          className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${activeTab === 'users'
+              ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
+              : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+            }`}
         >
           <ShieldCheck size={12} /> Users
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('sessions')}
-          className={`flex-1 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 ${
-            activeTab === 'sessions' ? 'bg-indigo-500 text-white shadow-lg' : 'text-slate-400 hover:text-white'
-          }`}
+          className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${activeTab === 'sessions'
+              ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
+              : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+            }`}
         >
           <Monitor size={12} /> Sessions
           {activeSessions.length > 0 && (
-            <span className="h-4 px-1.5 rounded-full bg-white/20 text-[8px] font-bold font-mono text-white flex items-center justify-center">
+            <span className="h-4 px-1.5 rounded-full bg-blue-100 text-blue-700 text-[9px] font-bold flex items-center justify-center">
               {activeSessions.length}
             </span>
           )}
@@ -310,338 +535,473 @@ export const UserManagement: React.FC = () => {
       </div>
 
       {activeTab === 'users' ? (
-        /* Main Panel Content Card */
-        <div className="glass-panel rounded-3xl border border-white/10 overflow-hidden shadow-2xl bg-brand-dark/40 animate-in fade-in duration-200">
-          
-          {/* Table Operations bar */}
-          <div className="p-5 border-b border-white/5 bg-brand-deep/30 flex flex-col sm:flex-row items-center justify-between gap-4">
+        /* Users Panel */
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+
+          {/* Toolbar */}
+          <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col lg:flex-row items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-xl bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 text-indigo-400">
-                <ShieldCheck size={18} />
+              <div className="h-9 w-9 rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/50 flex items-center justify-center">
+                <ShieldCheck size={16} className="text-blue-600 dark:text-blue-450" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-white uppercase tracking-wider">Tenant Users Registry</h2>
-                <p className="text-[10px] text-slate-400 mt-0.5">Manage user authorization and access tokens</p>
+                <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Tenant Users Registry</h2>
+                <p className="text-xs text-slate-500 mt-0.5">Manage user authorization and access tokens</p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              {/* Search bar filter */}
-              <div className="relative w-full sm:w-64">
-                <Search size={14} className="absolute left-3.5 text-slate-500 pointer-events-none top-1/2 -translate-y-1/2" />
+            <div className="flex flex-col sm:flex-row items-center gap-2 w-full lg:w-auto">
+              <div className="relative w-full sm:w-52">
+                <Search size={13} className="absolute left-3 text-slate-400 pointer-events-none top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Search user profile..."
+                  placeholder="Search users..."
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 focus:border-indigo-500 focus:bg-indigo-500/5 rounded-xl pl-10 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none transition-all"
+                  onChange={e => setSearchTerm(e.target.value)}
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-blue-400 focus:ring-1 focus:ring-blue-100 rounded-lg pl-9 pr-4 py-2 text-xs text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:outline-none transition-all"
                 />
               </div>
+
+              {/* Role Filter */}
+              <div className="relative w-full sm:w-40 shrink-0">
+                <select
+                  value={roleFilter}
+                  onChange={e => setRoleFilter(e.target.value)}
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg pl-3 pr-8 py-2 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 transition-all appearance-none cursor-pointer font-medium"
+                >
+                  <option value="all">All Roles</option>
+                  <option value="superadmin">Super Admin</option>
+                  <option value="tenant_admin">Tenant Admin</option>
+                  <option value="data_engineer">Data Engineer</option>
+                  <option value="viewer">Viewer</option>
+                </select>
+                <ChevronDown size={11} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              </div>
+
               {/* View toggle */}
-              <div className="flex items-center gap-0.5 p-1 rounded-xl bg-white/5 border border-white/5 shrink-0">
+              <div className="flex items-center gap-0.5 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shrink-0 w-full sm:w-auto justify-center sm:justify-start">
                 <button type="button" onClick={() => setViewMode('card')} title="Card view"
-                  className={`p-1.5 rounded-lg transition-all ${viewMode === 'card' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
+                  className={`p-1.5 rounded-md transition-all ${viewMode === 'card' ? 'bg-blue-600 text-white' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-350'}`}>
                   <LayoutGrid size={13} />
                 </button>
                 <button type="button" onClick={() => setViewMode('table')} title="Table view"
-                  className={`p-1.5 rounded-lg transition-all ${viewMode === 'table' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
+                  className={`p-1.5 rounded-md transition-all ${viewMode === 'table' ? 'bg-blue-600 text-white' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-350'}`}>
                   <List size={13} />
                 </button>
               </div>
+
+              {/* Delete Selected Button */}
+              {selectedIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleBulkDeleteUsers}
+                  disabled={bulkDeleting}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-red-650 hover:bg-red-750 text-white text-xs font-semibold shadow-sm transition-all active:scale-95 hover:shadow-md shrink-0 focus:outline-none disabled:opacity-50"
+                >
+                  {bulkDeleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                  Delete Selected ({selectedIds.length})
+                </button>
+              )}
+
+              {/* Add User Button */}
+              <button
+                type="button"
+                onClick={handleOpenCreateModal}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-all active:scale-95 hover:shadow-md shrink-0"
+              >
+                <UserPlus size={13} /> Provision User
+              </button>
             </div>
           </div>
 
-          {/* User Accounts list */}
+          {/* Content */}
           {loading ? (
-            <div className="p-12 text-center text-slate-500 flex flex-col items-center justify-center space-y-3">
-              <Loader2 size={30} className="animate-spin text-indigo-500" />
-              <p className="text-xs font-semibold">Retrieving authorization records...</p>
+            <div className="p-16 flex flex-col items-center justify-center text-slate-400 gap-3">
+              <Loader2 size={28} className="animate-spin text-blue-500" />
+              <p className="text-sm">Loading users...</p>
             </div>
           ) : viewMode === 'card' ? (
-            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {paginatedUsers.map((user) => {
+            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 animate-fade-in">
+              {paginatedUsers.length === 0 ? (
+                <div className="col-span-full flex flex-col items-center py-16 text-center">
+                  <ShieldCheck size={32} className="text-slate-300 mb-3" />
+                  <p className="text-sm text-slate-400">No matching users found.</p>
+                </div>
+              ) : paginatedUsers.map(user => {
                 const isAdminSelf = currentUser?.id === user.id;
                 return (
-                  <div key={user.id} className="glass-panel rounded-2xl border border-white/10 bg-brand-dark/40 p-4 flex flex-col gap-3 hover:border-white/20 transition-all">
-                    <div className="flex items-center gap-3">
-                      <div className={`h-10 w-10 rounded-full flex items-center justify-center font-bold text-sm uppercase shadow shrink-0 ${
-                        user.role === 'superadmin' ? 'bg-gradient-to-tr from-purple-500 to-indigo-600 text-white'
-                        : user.role === 'tenant_admin' ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                        : user.role === 'data_engineer' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                        : 'bg-white/5 text-slate-400 border border-white/5'
-                      }`}>{user.email.substring(0, 2)}</div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-white truncate">{user.email}</p>
-                        <p className="text-[9px] font-mono text-slate-500 mt-0.5">ID: #{user.id}</p>
+                  <div key={user.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-3.5 flex flex-col gap-2.5 hover:border-slate-350 dark:hover:border-slate-700 hover:shadow-md transition-all">
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className={`h-8 w-8 rounded-full flex items-center justify-center text-white text-xs font-bold uppercase shrink-0 ${getAvatarClass(user.role)}`}>
+                          {user.email.substring(0, 2)}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate" title={user.email}>{user.email}</p>
+                          <p className="text-[10px] text-slate-400 font-mono mt-0.5">ID #{user.id}</p>
+                        </div>
                       </div>
+                      {!isAdminSelf && (
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(user.id)}
+                          onChange={() => toggleSelect(user.id)}
+                          className="h-3.5 w-3.5 rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0"
+                        />
+                      )}
                     </div>
+
                     <div className="flex items-center justify-between">
-                      <span className={`px-2.5 py-1 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider border ${
-                        user.role === 'superadmin' ? 'bg-purple-500/15 text-purple-400 border-purple-500/30'
-                        : user.role === 'tenant_admin' ? 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30'
-                        : user.role === 'data_engineer' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                        : 'bg-slate-500/15 text-slate-400 border-slate-500/20'
-                      }`}>{user.role}</span>
-                      <span className={`text-[9px] font-bold uppercase tracking-wider ${user.is_active ? 'text-emerald-400' : 'text-slate-500'}`}>
-                        {user.status === 'invited' ? '⏳ Invited' : user.is_active ? '● Active' : '○ Inactive'}
+                      <span className={`rounded-full px-2 py-0.5 text-[9px] font-bold tracking-wide uppercase ${getRoleBadgeClass(user.role)}`}>
+                        {user.role}
                       </span>
+                      {user.status === 'invited' ? (
+                        <span className="rounded-full px-2 py-0.5 text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                          Invited
+                        </span>
+                      ) : (
+                        <span className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${user.is_active
+                            ? 'bg-green-50 text-green-700 border border-green-200'
+                            : 'bg-slate-100 text-slate-500'
+                          }`}>
+                          {user.is_active ? 'Active' : 'Inactive'}
+                        </span>
+                      )}
                     </div>
-                    <div className="text-[9px] font-mono text-slate-600">
-                      Login: {user.last_login_at ? new Date(user.last_login_at).toLocaleDateString() : 'Never'}
+
+                    <div className="text-[10px] text-slate-400">
+                      Last login: {user.last_login_at ? new Date(user.last_login_at).toLocaleDateString() : 'Never'}
                     </div>
-                    <div className="flex items-center gap-2 pt-2 border-t border-white/5">
-                      <button onClick={() => handleEditUserClick(user)} disabled={actionLoading === user.id} title="Edit"
-                        className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-white/5 hover:bg-indigo-500/10 text-slate-400 hover:text-indigo-400 border border-white/5 text-[10px] font-bold transition-all disabled:opacity-50">
+
+                    <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <button
+                        onClick={() => handleEditUserClick(user)}
+                        disabled={actionLoading === user.id}
+                        className="flex-1 flex items-center justify-center gap-1 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-semibold transition-colors disabled:opacity-50"
+                      >
                         <Edit3 size={11} /> Edit
                       </button>
-                      <button onClick={() => handleDeleteUser(user.id)} disabled={isAdminSelf || actionLoading === user.id} title="Delete"
-                        className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-white/5 hover:bg-rose-500/10 text-slate-400 hover:text-rose-400 border border-white/5 text-[10px] font-bold transition-all ${isAdminSelf ? 'opacity-30 cursor-not-allowed' : ''}`}>
-                        {actionLoading === user.id ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />} Delete
+                      <button
+                        onClick={() => handleDeleteUser(user.id, user.email)}
+                        disabled={isAdminSelf || actionLoading === user.id}
+                        className={`flex-1 flex items-center justify-center gap-1 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-red-50 dark:hover:bg-red-950/30 hover:border-red-200 text-slate-600 dark:text-slate-300 hover:text-red-600 text-[11px] font-semibold transition-colors ${isAdminSelf ? 'opacity-30 cursor-not-allowed' : ''}`}
+                      >
+                        {actionLoading === user.id ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
+                        Delete
                       </button>
                     </div>
                   </div>
                 );
               })}
-              {filteredUsers.length === 0 && (
-                <div className="col-span-3 p-10 text-center text-slate-500 italic text-xs">No matching user registry profiles found.</div>
-              )}
             </div>
           ) : (
-          <div className="overflow-x-auto">
+            /* Table view */
+            <div className="overflow-x-auto border border-slate-150 dark:border-slate-800 rounded-xl">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-white/5 text-[9px] uppercase tracking-widest text-slate-500 font-bold bg-white/[0.02]">
-                    <th className="p-5">User Profile Info</th>
-                    <th className="p-5">Security Role</th>
-                    <th className="p-5">Account Status</th>
-                    <th className="p-5 text-right">Actions</th>
+                  <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
+                    <th className="px-4 py-3 w-10">
+                      <input
+                        type="checkbox"
+                        checked={paginatedUsers.length > 0 && paginatedUsers.filter(u => u.id !== currentUser?.id).every(u => selectedIds.includes(u.id))}
+                        onChange={() => toggleSelectAll(paginatedUsers)}
+                        className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                      />
+                    </th>
+                    <th className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('email')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      >
+                        <span>User Registry</span>
+                        <ArrowUpDown size={11} className={sortField === 'email' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      </button>
+                    </th>
+                    <th className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('role')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      >
+                        <span>Role</span>
+                        <ArrowUpDown size={11} className={sortField === 'role' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      </button>
+                    </th>
+                    <th className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('is_active')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      >
+                        <span>Status</span>
+                        <ArrowUpDown size={11} className={sortField === 'is_active' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5 text-slate-300 text-xs">
-                  {paginatedUsers.map((user) => {
+                <tbody>
+                  {paginatedUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan={5}>
+                        <div className="flex flex-col items-center py-16 text-center">
+                          <ShieldCheck size={32} className="text-slate-300 mb-3" />
+                          <p className="text-sm text-slate-400 font-medium">No matching users found.</p>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : paginatedUsers.map(user => {
                     const isAdminSelf = currentUser?.id === user.id;
-
                     return (
-                      <tr key={user.id} className="hover:bg-white/[0.02] transition-colors">
-                        {/* Column 1: Info */}
-                        <td className="p-5">
+                      <tr key={user.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 transition-colors">
+                        <td className="px-4 py-3.5 w-10">
+                          {!isAdminSelf && (
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.includes(user.id)}
+                              onChange={() => toggleSelect(user.id)}
+                              className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                            />
+                          )}
+                        </td>
+                        {/* User info */}
+                        <td className="px-4 py-3.5 text-slate-700">
                           <div className="flex items-center gap-3">
-                            <div className={`h-9 w-9 rounded-full flex items-center justify-center font-bold text-xs uppercase shadow ${
-                              user.role === 'superadmin' ? 'bg-gradient-to-tr from-purple-500 to-indigo-600 text-white'
-                              : user.role === 'tenant_admin' ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                              : user.role === 'data_engineer' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                              : 'bg-white/5 text-slate-400 border border-white/5'
-                            }`}>
+                            <div className={`h-8 w-8 rounded-full flex items-center justify-center text-white text-sm font-bold uppercase shrink-0 ${getAvatarClass(user.role)}`}>
                               {user.email.substring(0, 2)}
                             </div>
                             <div>
                               <div className="flex items-center gap-2">
-                                <span className="font-semibold text-white block text-xs">{user.email}</span>
+                                <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">{user.email}</span>
                                 {user.status === 'invited' && (
-                                  <span className="px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-[7px] text-amber-400 font-bold uppercase tracking-wider flex items-center gap-1 select-none">
+                                  <span className="rounded-full px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold flex items-center gap-1">
                                     <Mail size={8} /> Invited
                                   </span>
                                 )}
                               </div>
-                              <div className="flex items-center gap-3 mt-1.5 select-none">
-                                <span className="text-[8px] font-mono text-slate-500 font-bold uppercase">
-                                  ID: #{user.id} | Joined {user.created_at ? new Date(user.created_at).toLocaleDateString() : 'N/A'}
-                                </span>
-                                <span className="h-2 w-[1px] bg-white/5" />
-                                <span className="text-[8px] font-mono text-indigo-400 font-bold uppercase flex items-center gap-0.5">
-                                  <Calendar size={8} /> Login: {user.last_login_at ? new Date(user.last_login_at).toLocaleDateString() + ' ' + new Date(user.last_login_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'Never'}
+                              <div className="flex items-center gap-3 mt-1 flex-wrap font-medium">
+                                <span className="text-[10px] text-slate-400 font-mono">ID #{user.id}</span>
+                                {user.created_at && (
+                                  <span className="text-[10px] text-slate-400">
+                                    Joined {new Date(user.created_at).toLocaleDateString()}
+                                  </span>
+                                )}
+                                <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                                  <Calendar size={10} />
+                                  {user.last_login_at
+                                    ? new Date(user.last_login_at).toLocaleDateString()
+                                    : 'Never'}
                                 </span>
                                 {user.last_action && (
-                                  <>
-                                    <span className="h-2 w-[1px] bg-white/5" />
-                                    <span className="text-[8px] font-mono text-slate-400 font-bold uppercase flex items-center gap-0.5 max-w-[12rem] truncate" title={user.last_action}>
-                                      <Activity size={8} /> {user.last_action}
-                                    </span>
-                                  </>
+                                  <span className="text-[10px] text-slate-400 flex items-center gap-1 max-w-48 truncate" title={user.last_action}>
+                                    <Activity size={10} /> {user.last_action}
+                                  </span>
                                 )}
                               </div>
                             </div>
                           </div>
                         </td>
 
-                        {/* Column 2: Role */}
-                        <td className="p-5">
-                          <span className={`px-2.5 py-1 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider border ${
-                            user.role === 'superadmin' ? 'bg-purple-500/15 text-purple-400 border-purple-500/30'
-                            : user.role === 'tenant_admin' ? 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30'
-                            : user.role === 'data_engineer' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                            : 'bg-slate-500/15 text-slate-400 border-slate-500/20'
-                          }`}>
+                        {/* Role badge */}
+                        <td className="px-4 py-3.5">
+                          <span className={`rounded-full px-2.5 py-0.5 text-[9px] font-bold tracking-wide uppercase ${getRoleBadgeClass(user.role)}`}>
                             {user.role}
                           </span>
                         </td>
 
-                        {/* Column 3: Status Toggle */}
-                        <td className="p-5">
+                        {/* Status toggle */}
+                        <td className="px-4 py-3.5 text-slate-700">
                           {user.status === 'invited' ? (
-                            <div className="flex items-center gap-2 select-none">
-                              <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
-                              <span className="text-[9px] font-bold text-amber-400 uppercase tracking-wider">
-                                Pending Setup
-                              </span>
+                            <div className="flex items-center gap-2">
+                              <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+                              <span className="text-xs font-semibold text-amber-600">Pending Setup</span>
                             </div>
                           ) : (
                             <div className="flex items-center gap-2">
                               <button
                                 onClick={() => !isAdminSelf && handleToggleStatus(user.id, user.is_active)}
                                 disabled={isAdminSelf || actionLoading === user.id}
-                                className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                                  user.is_active ? 'bg-emerald-500' : 'bg-white/10'
-                                } ${isAdminSelf ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                className={`relative inline-flex h-5 w-10 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${user.is_active ? 'bg-green-500' : 'bg-slate-200'
+                                  } ${isAdminSelf ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
                               >
-                                <span
-                                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                                    user.is_active ? 'translate-x-5' : 'translate-x-0'
-                                  }`}
-                                />
+                                <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${user.is_active ? 'translate-x-5' : 'translate-x-0'
+                                  }`} />
                               </button>
-                              <span className={`text-[10px] font-bold uppercase tracking-wider ${user.is_active ? 'text-brand-emerald' : 'text-slate-500'}`}>
+                              <span className={`text-[10px] font-bold uppercase ${user.is_active ? 'text-green-600' : 'text-slate-400'}`}>
                                 {user.is_active ? 'Active' : 'Inactive'}
                               </span>
                             </div>
                           )}
                         </td>
 
-                        {/* Column 4: Actions */}
-                        <td className="p-5 text-right">
-                          <div className="flex items-center justify-end gap-2">
+                        {/* Actions */}
+                        <td className="px-4 py-3.5 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {/* Circular Edit Button */}
                             <button
                               onClick={() => handleEditUserClick(user)}
                               disabled={actionLoading === user.id}
-                              title="Edit user profile/role"
-                              className="p-2 rounded-xl bg-white/5 hover:bg-indigo-500/10 text-slate-400 hover:text-indigo-400 border border-white/5 hover:border-indigo-500/20 transition-all active:scale-95 disabled:opacity-50 shrink-0"
+                              title="Edit user"
+                              className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors disabled:opacity-50"
                             >
-                              <Edit3 size={13} />
+                              <Edit3 size={12} />
                             </button>
+
+                            {/* Circular Delete Button */}
                             <button
-                              onClick={() => handleDeleteUser(user.id)}
+                              onClick={() => handleDeleteUser(user.id, user.email)}
                               disabled={isAdminSelf || actionLoading === user.id}
-                              title={isAdminSelf ? "Cannot delete your own active session" : "Delete user account"}
-                              className={`p-2 rounded-xl bg-white/5 hover:bg-rose-500/10 text-slate-400 hover:text-brand-rose border border-white/5 hover:border-brand-rose/20 transition-all ${
-                                isAdminSelf ? 'opacity-30 cursor-not-allowed' : 'active:scale-95'
-                              }`}
+                              title={isAdminSelf ? "Cannot delete your own account" : "Delete user"}
+                              className={`h-7 w-7 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 flex items-center justify-center shrink-0 shadow-sm transition-colors ${isAdminSelf ? 'opacity-30 cursor-not-allowed' : 'hover:bg-red-50 dark:hover:bg-red-950/30 hover:border-red-200 hover:text-red-500'
+                                }`}
                             >
-                              {actionLoading === user.id ? (
-                                <Loader2 size={13} className="animate-spin" />
-                              ) : (
-                                <Trash2 size={13} />
-                              )}
+                              {actionLoading === user.id
+                                ? <Loader2 size={12} className="animate-spin" />
+                                : <Trash2 size={12} />}
                             </button>
                           </div>
                         </td>
                       </tr>
                     );
                   })}
-
-                  {filteredUsers.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="p-10 text-center text-slate-500 italic">
-                        No matching user registry profiles found.
-                      </td>
-                    </tr>
-                  )}
                 </tbody>
               </table>
-          </div>
+            </div>
           )}
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between px-5 py-3 border-t border-white/5 bg-brand-deep/20">
-              <button
-                type="button"
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-300 disabled:opacity-30 transition-all"
-              >
-                ← Prev
-              </button>
-              <span className="text-[10px] text-slate-500 font-mono">
-                Page <span className="text-white font-bold">{currentPage}</span> of <span className="text-white font-bold">{totalPages}</span>
-                {' '}·{' '}<span className="text-slate-400">{filteredUsers.length} users</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-300 disabled:opacity-30 transition-all"
-              >
-                Next →
-              </button>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-250 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-b-2xl">
+              <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+                <span>Rows per page:</span>
+                <div className="relative">
+                  <select
+                    value={itemsPerPage}
+                    onChange={e => {
+                      setItemsPerPage(Number(e.target.value));
+                      setCurrentPage(1);
+                    }}
+                    className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-350"
+                  >
+                    <option value={5}>5</option>
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                  </select>
+                  <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                </div>
+                <span className="mx-2 text-slate-200">|</span>
+                <span>{(currentPage - 1) * itemsPerPage + 1}–{Math.min(currentPage * itemsPerPage, filteredUsers.length)} of {filteredUsers.length} users</span>
+              </div>
+
+              <div className="flex items-center gap-1 select-none">
+                <button type="button" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}
+                  className="p-1.5 rounded-full border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8 bg-white dark:bg-slate-900">
+                  <ChevronLeft size={14} />
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => (
+                  <button
+                    key={i}
+                    onClick={() => setCurrentPage(i + 1)}
+                    className={`h-8 w-8 rounded-full text-xs font-semibold transition-colors border flex items-center justify-center ${currentPage === i + 1 ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 bg-white dark:bg-slate-900'}`}
+                  >
+                    {i + 1}
+                  </button>
+                ))}
+                <button type="button" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}
+                  className="p-1.5 rounded-full border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8 bg-white dark:bg-slate-900">
+                  <ChevronRight size={14} />
+                </button>
+              </div>
             </div>
           )}
         </div>
       ) : (
-        /* Active Sessions Panel Tab */
-        <div className="glass-panel rounded-3xl border border-white/10 overflow-hidden shadow-2xl bg-brand-dark/40 animate-in fade-in duration-200">
-          <div className="p-5 border-b border-white/5 bg-brand-deep/30 flex items-center justify-between">
+        /* Sessions Panel */
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-xl bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 text-indigo-400">
-                <Monitor size={18} />
+              <div className="h-9 w-9 rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/50 flex items-center justify-center">
+                <Monitor size={16} className="text-blue-600 dark:text-blue-450" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-white uppercase tracking-wider">Active Device Sessions</h2>
-                <p className="text-[10px] text-slate-400 mt-0.5">Audit logged-in operating systems, IPs and locations</p>
+                <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Active Device Sessions</h2>
+                <p className="text-xs text-slate-500 mt-0.5">Audit logged-in devices, IPs and locations</p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-[9px] font-mono font-bold text-indigo-400 uppercase tracking-wider">
-              {activeSessions.length} Devices Online
+            <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-900/50">
+              {activeSessions.length} Online
             </span>
           </div>
+
 
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-white/5 text-[9px] uppercase tracking-widest text-slate-500 font-bold bg-white/[0.02]">
-                  <th className="p-5">Device OS & Browser</th>
-                  <th className="p-5">Logged User</th>
-                  <th className="p-5">Network target IP</th>
-                  <th className="p-5">Location</th>
-                  <th className="p-5 text-right">Revocation</th>
+                <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
+                  <th className="px-4 py-3">Device &amp; Browser</th>
+                  <th className="px-4 py-3">User</th>
+                  <th className="px-4 py-3">IP Address</th>
+                  <th className="px-4 py-3">Location</th>
+                  <th className="px-4 py-3 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5 text-slate-300 text-xs font-mono">
-                {activeSessions.map((session) => (
-                  <tr key={session.id} className="hover:bg-white/[0.02] transition-colors">
-                    <td className="p-5 flex items-center gap-3 font-sans">
-                      <div className={`h-8 w-8 rounded-lg flex items-center justify-center border ${
-                        session.isCurrent ? 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400' : 'bg-white/5 border-white/5 text-slate-500'
-                      }`}>
-                        <Monitor size={14} />
-                      </div>
-                      <div>
-                        <span className="font-semibold text-white block text-xs">{session.device}</span>
-                        <span className="text-[8px] text-slate-500 font-bold block uppercase tracking-wider mt-0.5">
-                          Active {session.activeSince} {session.isCurrent && "· (Current)"}
-                        </span>
+              <tbody>
+                {activeSessions.map(session => (
+                  <tr key={session.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 transition-colors">
+                    <td className="px-4 py-3.5 text-slate-700">
+                      <div className="flex items-center gap-3">
+                        <div className="relative">
+                          <div className={`h-8 w-8 rounded-lg flex items-center justify-center border ${session.isCurrent
+                              ? 'bg-blue-50 border-blue-200 text-blue-600'
+                              : 'bg-slate-50 border-slate-200 text-slate-400'
+                            }`}>
+                            <Monitor size={14} />
+                          </div>
+                          {session.isCurrent && (
+                            <span className="absolute -top-1 -right-1 flex h-2 w-2">
+                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                              <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="text-sm font-semibold text-slate-800 block">{session.device}</span>
+                          <span className="text-xs text-slate-400 block mt-0.5">
+                            Active {session.activeSince}{session.isCurrent && ' · Current session'}
+                          </span>
+                        </div>
                       </div>
                     </td>
-                    <td className="p-5 font-sans font-bold text-slate-300">{session.email}</td>
-                    <td className="p-5 text-indigo-400">{session.ip}</td>
-                    <td className="p-5 flex items-center gap-1 font-sans text-xs text-slate-400">
-                      <Globe size={11} className="text-slate-500 shrink-0" />
-                      {session.location}
+                    <td className="px-4 py-3.5 text-slate-700">
+                      <span className="text-sm font-medium text-slate-700">{session.email}</span>
                     </td>
-                    <td className="p-5 text-right">
+                    <td className="px-4 py-3.5 text-slate-700">
+                      <span className="text-sm font-mono text-blue-600">{session.ip}</span>
+                    </td>
+                    <td className="px-4 py-3.5 text-slate-700">
+                      <span className="text-sm text-slate-600 flex items-center gap-1.5">
+                        <Globe size={12} className="text-slate-400 shrink-0" />
+                        {session.location}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-right">
                       {session.isCurrent ? (
-                        <span className="px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/20 text-[7px] font-bold font-sans text-indigo-400 uppercase tracking-widest">
-                          Active Self
+                        <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-green-50 text-green-700 border border-green-200">
+                          Current
                         </span>
                       ) : (
                         <button
                           type="button"
                           onClick={() => handleRevokeSession(session.id, session.email)}
                           disabled={actionLoading === Number(session.id)}
-                          className="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-[9px] font-sans font-bold text-rose-400 uppercase tracking-wider transition-all active:scale-95 disabled:opacity-50"
+                          className="bg-red-500 hover:bg-red-600 text-white rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5"
                         >
-                          {actionLoading === Number(session.id) ? (
-                            <Loader2 size={10} className="animate-spin inline mr-1" />
-                          ) : "Revoke"}
+                          {actionLoading === Number(session.id)
+                            ? <Loader2 size={11} className="animate-spin" />
+                            : null}
+                          Revoke
                         </button>
                       )}
                     </td>
@@ -653,199 +1013,225 @@ export const UserManagement: React.FC = () => {
         </div>
       )}
 
-      {/* Creation Modal dialog */}
-      {modalOpen && (
-        <div className="fixed inset-0 bg-brand-deep/80 backdrop-blur-md z-50 flex items-center justify-center p-6 animate-fade-in select-none">
-          <div className="w-full max-w-md glass-panel p-8 rounded-3xl border border-white/10 shadow-2xl relative overflow-hidden bg-brand-dark/95">
-            <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-indigo-500/0 via-indigo-500/40 to-purple-500/0" />
-            
-            <div className="flex items-center justify-between mb-6">
+      <ConfirmModal
+        isOpen={confirmDialog.isOpen}
+        title={confirmDialog.title}
+        message={confirmDialog.message}
+        confirmText={confirmDialog.confirmText}
+        cancelText={confirmDialog.cancelText}
+        variant={confirmDialog.variant}
+        onConfirm={confirmDialog.onConfirm}
+        onCancel={() => setConfirmDialog(prev => ({ ...prev, isOpen: false }))}
+      />
+
+      {/* Create / Edit Modal */}
+      {modalOpen && createPortal(
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden">
+
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-3">
-                <div className="h-9 w-9 rounded-xl bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 text-indigo-400">
-                  <UserPlus size={18} />
+                <div className="h-9 w-9 rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/50 flex items-center justify-center">
+                  <UserPlus size={16} className="text-blue-600 dark:text-blue-450" />
                 </div>
                 <div>
-                  <h3 className="text-md font-bold text-white leading-tight">
-                    {isEditingId !== null ? "Edit User Account" : "Provision User Account"}
+                  <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                    {isEditingId !== null ? 'Edit User Account' : 'Provision User Account'}
                   </h3>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    {isEditingId !== null ? "Update account credentials and access privileges" : "Establish database role permissions"}
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {isEditingId !== null ? 'Update credentials and access privileges' : 'Establish role permissions'}
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
               >
-                <X size={15} />
+                <X size={16} />
               </button>
             </div>
 
-            {/* Direct Provision vs Invite Mode Selector Tabs */}
-            {isEditingId === null && !generatedInvite && (
-              <div className="flex gap-1 p-1 rounded-xl bg-white/5 border border-white/5 mb-4">
-                <button
-                  type="button"
-                  onClick={() => setProvisionMode('direct')}
-                  className={`flex-1 py-1 text-[9px] font-bold uppercase tracking-wider rounded-lg transition-all ${
-                    provisionMode === 'direct' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'
-                  }`}
-                >
-                  Direct Provision
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setProvisionMode('invite')}
-                  className={`flex-1 py-1 text-[9px] font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                    provisionMode === 'invite' ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'
-                  }`}
-                >
-                  <Mail size={10} /> Setup Invite Link
-                </button>
-              </div>
-            )}
-
-            {generatedInvite ? (
-              /* Upgraded Invitation setup card overlay */
-              <div className="space-y-5 animate-in fade-in duration-200">
-                <div className="p-4 rounded-2xl bg-indigo-500/5 border border-indigo-500/20 text-center space-y-2">
-                  <div className="h-10 w-10 rounded-full bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center mx-auto text-indigo-400 animate-bounce">
-                    <Key size={18} />
-                  </div>
-                  <h4 className="text-xs font-bold text-white uppercase tracking-wider">Setup Invitation Link Generated!</h4>
-                  <p className="text-[9px] text-slate-400 leading-normal max-w-xs mx-auto">
-                    A secure one-time invite has been successfully generated for <span className="font-bold text-indigo-300">{generatedInvite.email}</span>. Share the setup link below so they can establish their credentials.
-                  </p>
+            <div className="p-5">
+              {/* Provision Mode Tabs */}
+              {isEditingId === null && !generatedInvite && (
+                <div className="flex gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 mb-4">
+                  <button
+                    type="button"
+                    onClick={() => setProvisionMode('direct')}
+                    className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all ${provisionMode === 'direct'
+                        ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                      }`}
+                  >
+                    Direct Provision
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProvisionMode('invite')}
+                    className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${provisionMode === 'invite'
+                        ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                      }`}
+                  >
+                    <Mail size={11} /> Invite Link
+                  </button>
                 </div>
+              )}
 
-                <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 ml-1">Setup URL (One-Time Link)</label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      readOnly
-                      value={generatedInvite.url}
-                      className="w-full bg-white/3 border border-white/5 rounded-xl p-2.5 text-[10px] text-indigo-300 font-mono focus:outline-none select-all"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleCopyLink(generatedInvite.url)}
-                      className="px-3.5 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-semibold flex items-center justify-center transition-all shrink-0 active:scale-95"
-                      title="Copy Setup Link"
-                    >
-                      <Copy size={13} />
-                    </button>
-                  </div>
+              {/* Modal error */}
+              {error && (
+                <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
+                  <AlertTriangle size={13} className="shrink-0" />
+                  {error}
                 </div>
+              )}
 
-                <div className="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/10 text-emerald-400 text-[9px] flex items-center gap-2">
-                  <Mail size={12} className="shrink-0" />
-                  <span>SMTP Validate Confirm: Transmitted invite code email to {generatedInvite.email}.</span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-300 transition-colors uppercase tracking-wider"
-                >
-                  Close & Refresh Registry
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleCreateUserSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 ml-1">Email Address</label>
-                  <input
-                    type="email"
-                    required
-                    value={newEmail}
-                    onChange={(e) => setNewEmail(e.target.value)}
-                    placeholder="e.g. engineer@aegis.com"
-                    className="w-full bg-white/5 border border-white/10 focus:border-indigo-500 focus:bg-indigo-500/5 rounded-xl p-3 text-sm text-white focus:outline-none transition-all placeholder:text-slate-600"
-                  />
-                </div>
-
-                {provisionMode === 'direct' && (
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 ml-1">
-                      Password {isEditingId !== null && "(Optional)"}
-                    </label>
-                    <input
-                      type="password"
-                      required={isEditingId === null}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder={isEditingId !== null ? "•••••••• (Leave blank to keep unchanged)" : "••••••••"}
-                      className="w-full bg-white/5 border border-white/10 focus:border-indigo-500 focus:bg-indigo-500/5 rounded-xl p-3 text-sm text-white focus:outline-none transition-all placeholder:text-slate-600"
-                    />
-                    {newPassword && (() => {
-                      const s = getPasswordStrength(newPassword);
-                      const barColor = s.score <= 1 ? 'bg-rose-500' : s.score === 2 ? 'bg-amber-400' : s.score === 3 ? 'bg-indigo-400' : 'bg-emerald-400';
-                      const txtColor = s.score <= 1 ? 'text-rose-400' : s.score === 2 ? 'text-amber-400' : s.score === 3 ? 'text-indigo-400' : 'text-emerald-400';
-                      return (
-                        <div className="mt-2 space-y-1.5">
-                          <div className="flex gap-1">
-                            {[1, 2, 3, 4].map(i => (
-                              <div key={i} className={`h-1 flex-1 rounded-full transition-all ${i <= s.score ? barColor : 'bg-white/10'}`} />
-                            ))}
-                          </div>
-                          <p className={`text-[9px] font-bold uppercase tracking-wider ${txtColor}`}>{s.label}</p>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                )}
-
-                {provisionMode === 'invite' && (
-                  <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/10 text-amber-400 text-[10px] space-y-1.5">
-                    <span className="font-bold uppercase tracking-wider block font-sans">🔑 Shared Setup Invitation Mode</span>
-                    <p className="leading-normal text-slate-400 text-[9px] font-sans">
-                      The user will establish their password via their unique, copyable Setup link. You do not need to assign one now. Aegis will simulate an SMTP invite.
+              {generatedInvite ? (
+                /* Invite link generated state */
+                <div className="space-y-4">
+                  <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-center space-y-2">
+                    <div className="h-10 w-10 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center mx-auto text-blue-600">
+                      <Key size={18} />
+                    </div>
+                    <h4 className="text-sm font-semibold text-slate-800">Invitation Link Generated</h4>
+                    <p className="text-xs text-slate-500 leading-relaxed max-w-xs mx-auto">
+                      Share the setup link below with{' '}
+                      <span className="font-semibold text-blue-600">{generatedInvite.email}</span>{' '}
+                      so they can establish their credentials.
                     </p>
                   </div>
-                )}
 
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 ml-1">
-                    Assigned Security Role
-                    {isEditingId === currentUser?.id && (
-                      <span className="ml-2 text-amber-400 normal-case font-normal">(cannot change own role)</span>
-                    )}
-                  </label>
-                  <select
-                    value={newRole}
-                    onChange={(e) => setNewRole(e.target.value)}
-                    disabled={isEditingId === currentUser?.id}
-                    className="w-full bg-brand-dark border border-white/10 focus:border-indigo-500 focus:bg-indigo-500/5 rounded-xl p-3 text-sm text-slate-200 focus:outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <option value="viewer">Viewer (Read-Only access)</option>
-                    <option value="data_engineer">Data Engineer (Create/Edit Validation)</option>
-                    <option value="tenant_admin">Tenant Admin (Full tenant privileges)</option>
-                    <option value="superadmin">Super Admin (Global orchestration)</option>
-                  </select>
-                </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-slate-600">Setup URL (One-Time Link)</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={generatedInvite.url}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs text-blue-600 font-mono focus:outline-none select-all"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleCopyLink(generatedInvite.url)}
+                        className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3 py-2 flex items-center justify-center transition-colors shrink-0"
+                        title="Copy link"
+                      >
+                        <Copy size={14} />
+                      </button>
+                    </div>
+                  </div>
 
-                <div className="flex items-center gap-3 pt-4 border-t border-white/5 mt-6">
+                  <div className="p-3 rounded-lg bg-green-50 border border-green-200 text-green-700 text-xs flex items-center gap-2">
+                    <Mail size={12} className="shrink-0" />
+                    <span>Invite code sent to {generatedInvite.email} via SMTP.</span>
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => setModalOpen(false)}
-                    className="flex-1 px-4 py-2.5 text-xs rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 transition-colors font-semibold"
+                    className="w-full py-2.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-sm font-semibold text-slate-700 transition-colors"
                   >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="flex-1 px-4 py-2.5 text-xs rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-semibold shadow-lg shadow-indigo-500/20 active:scale-95 transition-all flex items-center justify-center gap-1.5"
-                  >
-                    {loading && <Loader2 size={13} className="animate-spin" />}
-                    {isEditingId !== null ? "Save Changes" : "Save Credentials"}
+                    Close
                   </button>
                 </div>
-              </form>
-            )}
+              ) : (
+                <form onSubmit={handleCreateUserSubmit} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Email Address</label>
+                    <input
+                      type="email"
+                      required
+                      value={newEmail}
+                      onChange={e => setNewEmail(e.target.value)}
+                      placeholder="e.g. engineer@company.com"
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-blue-400 focus:ring-1 focus:ring-blue-100 rounded-lg p-3 text-sm text-slate-800 dark:text-slate-100 focus:outline-none transition-all placeholder:text-slate-400"
+                    />
+                  </div>
+
+                  {provisionMode === 'direct' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
+                        Password {isEditingId !== null && <span className="font-normal text-slate-400">(optional)</span>}
+                      </label>
+                      <input
+                        type="password"
+                        required={isEditingId === null}
+                        value={newPassword}
+                        onChange={e => setNewPassword(e.target.value)}
+                        placeholder={isEditingId !== null ? 'Leave blank to keep current password' : '••••••••'}
+                        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-blue-400 focus:ring-1 focus:ring-blue-100 rounded-lg p-3 text-sm text-slate-800 dark:text-slate-100 focus:outline-none transition-all placeholder:text-slate-400"
+                      />
+                      {newPassword && (() => {
+                        const s = getPasswordStrength(newPassword);
+                        const barColor = s.score <= 1 ? 'bg-red-500' : s.score === 2 ? 'bg-amber-400' : s.score === 3 ? 'bg-blue-500' : 'bg-green-500';
+                        const txtColor = s.score <= 1 ? 'text-red-600' : s.score === 2 ? 'text-amber-600' : s.score === 3 ? 'text-blue-600' : 'text-green-600';
+                        return (
+                          <div className="mt-2 space-y-1.5">
+                            <div className="flex gap-1">
+                              {[1, 2, 3, 4].map(i => (
+                                <div key={i} className={`h-1 flex-1 rounded-full transition-all ${i <= s.score ? barColor : 'bg-slate-200'}`} />
+                              ))}
+                            </div>
+                            <p className={`text-xs font-semibold ${txtColor}`}>{s.label}</p>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
+
+                  {provisionMode === 'invite' && (
+                    <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-xs space-y-1">
+                      <span className="font-semibold block">Invite Link Mode</span>
+                      <p className="text-slate-500 leading-relaxed">
+                        The user will set their password via a unique setup link. No password required now.
+                      </p>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
+                      Security Role
+                      {isEditingId === currentUser?.id && (
+                        <span className="ml-2 text-amber-600 font-normal">(cannot change own role)</span>
+                      )}
+                    </label>
+                    <select
+                      value={newRole}
+                      onChange={e => setNewRole(e.target.value)}
+                      disabled={isEditingId === currentUser?.id}
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-blue-400 focus:ring-1 focus:ring-blue-100 rounded-lg p-3 text-sm text-slate-700 dark:text-slate-200 focus:outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <option value="viewer">Viewer (Read-Only access)</option>
+                      <option value="data_engineer">Data Engineer (Create/Edit Validation)</option>
+                      <option value="tenant_admin">Tenant Admin (Full tenant privileges)</option>
+                      <option value="superadmin">Super Admin (Global orchestration)</option>
+                    </select>
+                  </div>
+
+                  <div className="flex items-center gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setModalOpen(false)}
+                      className="flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg px-4 py-2 text-sm font-semibold flex items-center gap-2 justify-center transition-colors"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="flex-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2 text-sm font-semibold flex items-center gap-2 justify-center transition-colors disabled:opacity-60"
+                    >
+                      {loading && <Loader2 size={13} className="animate-spin" />}
+                      {isEditingId !== null ? 'Save Changes' : 'Save Credentials'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
