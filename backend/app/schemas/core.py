@@ -134,6 +134,9 @@ class ValidationJobResponse(ValidationJobBase):
     completed_at: Optional[datetime] = None
     results: Optional[list[ValidationResultResponse]] = []
     mismatch_samples: Optional[List[Dict[str, Any]]] = None
+    progress_percent: Optional[int] = 0
+    current_step: Optional[str] = None
+    estimated_duration_seconds: Optional[int] = None
     class Config:
         from_attributes = True
 
@@ -310,6 +313,25 @@ class CustomAgentResponse(CustomAgentBase):
     id: int
     tenant_id: int
     created_at: datetime
+    class Config:
+        from_attributes = True
+
+
+class AcknowledgedAnomalyBase(BaseModel):
+    key_value: str
+    column_name: Optional[str] = None
+    reason: Optional[str] = None
+
+class AcknowledgedAnomalyCreate(AcknowledgedAnomalyBase):
+    pass
+
+class AcknowledgedAnomalyResponse(AcknowledgedAnomalyBase):
+    id: int
+    pipeline_id: int
+    tenant_id: int
+    acknowledged_by: Optional[str] = None
+    created_at: datetime
+
     class Config:
         from_attributes = True
 

@@ -155,6 +155,9 @@ class Pipeline(TenantAwareBase):
     is_incremental = Column(Boolean, default=False, nullable=False)
     watermark_column = Column(String, nullable=True)
     last_watermark_value = Column(String, nullable=True)
+
+    # V8: Checksum-based fast comparison mode
+    checksum_mode = Column(Boolean, default=False, nullable=False, server_default="0")
     
     tenant = relationship("Tenant", back_populates="pipelines")
     jobs = relationship("ValidationJob", back_populates="pipeline")
@@ -175,6 +178,9 @@ class ValidationJob(TenantAwareBase):
     results = relationship("ValidationResult", back_populates="job", cascade="all, delete-orphan")
     insights = relationship("AIInsight", back_populates="job", cascade="all, delete-orphan")
     mismatch_samples = Column(JSON, nullable=True) # discrepancy previews
+    progress_percent = Column(Integer, default=0, nullable=False)
+    current_step = Column(String, nullable=True)
+    estimated_duration_seconds = Column(Integer, nullable=True)
 
 class ValidationResult(TenantAwareBase):
     """
@@ -304,6 +310,22 @@ class CustomAgent(TenantAwareBase):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     tenant = relationship("Tenant")
+
+
+class AcknowledgedAnomaly(TenantAwareBase):
+    """
+    Ignored / Acknowledged anomalies per pipeline to exclude them from future run failures.
+    """
+    __tablename__ = "acknowledged_anomalies"
+    id = Column(Integer, primary_key=True, index=True)
+    pipeline_id = Column(Integer, ForeignKey("pipelines.id", ondelete="CASCADE"), nullable=False, index=True)
+    key_value = Column(String, nullable=False, index=True)
+    column_name = Column(String, nullable=True) # None means dismiss all column anomalies for this key
+    reason = Column(String, nullable=True)
+    acknowledged_by = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    pipeline = relationship("Pipeline", backref="acknowledged_anomalies")
 
 
 

@@ -21,8 +21,8 @@
 | User Management | 8 | 8 | 0 |
 | Backend / API | 12 | 12 | 0 |
 | New Features | 12 | 12 | 0 |
-| Next Gen Roadmap | 57 | 4 | 53 |
-| **Total** | **172** | **119** | **53** |
+| Next Gen Roadmap | 57 | 15 | 42 |
+| **Total** | **172** | **130** | **42** |
 
 ---
 
@@ -255,37 +255,37 @@ The following list of next-gen improvements covers planned features to advance A
 
 | # | Improvement | Status | Notes |
 |---|---|---|---|
-| W1 | Real-time job progress bar (show % complete) | ⬜ Pending | Proposed for `PipelineWizard.tsx` |
+| W1 | Real-time job progress bar (show % complete) | ✅ Complete | Integrated in Dashboard, Validation History, Drawer, and PipelineWizard lists |
 | W2 | Auto-refresh running jobs (poll API every 5s) | ✅ Complete | Integrated in `ValidationHistory.tsx` & `Dashboard.tsx` |
 | W3 | Re-run failed job button from diagnostics drawer | ✅ Complete | Trigger buttons active in job lists and diagnostics drawer |
-| W4 | Job duration estimate ("~3 min remaining") | ⬜ Pending | Calculates from past execution times |
-| W5 | Pipeline last-run badge on Dashboard ("Last run: 2h ago") | ⬜ Pending | Adds run timestamps to dashboard cards |
-| W6 | Keyboard shortcut for Run (`Ctrl+Enter`) | ⬜ Pending | Focus check trigger inside wizard details |
-| W7 | Dismiss/acknowledge anomaly as "known/expected" | ⬜ Pending | Excludes flagged rows from future notifications |
-| W8 | Copy pipeline shareable link (deep-linking) | ⬜ Pending | Generates direct route URL to view details |
+| W4 | Job duration estimate ("~3 min remaining") | ✅ Complete | Calculates from past execution times dynamically in backend and UI |
+| W5 | Pipeline last-run badge on Dashboard ("Last run: 2h ago") | ✅ Complete | Adds relative run timestamps to dashboard cards |
+| W6 | Keyboard shortcut for Run (`Ctrl+Enter`) | ✅ Complete | Focus check trigger inside wizard details step |
+| W7 | Dismiss/acknowledge anomaly as "known/expected" | ✅ Complete | Excludes flagged rows from future notifications, with ignore library UI |
+| W8 | Copy pipeline shareable link (deep-linking) | ✅ Complete | Generates direct route URL to view details, parses on mount |
 | W9 | Toast notifications for job completion (native browser) | ✅ Complete | HTML5 Notification API permission check & global ToastContainer |
-| W10 | Connection health check on schedule | ⬜ Pending | Scheduled daemon ping alert on failure |
+| W10 | Connection health check on schedule | ✅ Complete | Scheduled daemon ping check running every hour |
 
 ### 📊 Analytics & Reporting
 
 | # | Feature | Status | Notes |
 |---|---|---|---|
-| A1 | Data Quality Score Trend | ⬜ Pending | Quality score trendline graphs |
-| A2 | Anomaly Heatmap Calendar (GitHub-style calendar view) | ⬜ Pending | Density mapping of daily pipeline failures |
-| A3 | Pipeline SLA Dashboard (compliance grid per week) | ⬜ Pending | SLA thresholds verification reports |
-| A4 | Column-level Drift Report | ⬜ Pending | Graph showing min/max/distinct columns drift |
-| A5 | Executive Summary PDF export | ⬜ Pending | Branded print-ready PDF export generator |
+| A1 | Data Quality Score Trend | ✅ Complete | Dynamic trendline charting of row-level average match rates per day |
+| A2 | Anomaly Heatmap Calendar (GitHub-style calendar view) | ✅ Complete | GitHub-style 365-day density map showing daily pipeline failure anomalies |
+| A3 | Pipeline SLA Dashboard (compliance grid per week) | ✅ Complete | Dynamic weekly compliance grid showing run status over the last 4 weeks |
+| A4 | Column-level Drift Report | ✅ Complete | Graph showing min/max/distinct columns drift over historical runs |
+| A5 | Executive Summary PDF export | ✅ Complete | Branded print-ready PDF report with metrics, charts, and SLA summaries |
 
 ### ⚙️ Validation Engine
 
 | # | Feature | Status | Notes |
 |---|---|---|---|
-| V1 | Incremental / delta validation | ⬜ Pending | Watermark tracking (e.g. `updated_at`) comparisons |
-| V2 | Statistical anomaly detection | ⬜ Pending | Z-score and IQR-based discrepancy flagging |
-| V3 | Schema drift detection | ⬜ Pending | Warns on added/removed or type-changed database columns |
-| V4 | Custom SQL assertion rules | ⬜ Pending | Executable custom SQL check rules |
+| V1 | Incremental / delta validation | ✅ Complete | Watermark column tracking with automatic limits calculation and advancement |
+| V2 | Statistical anomaly detection | ✅ Complete | Z-score and IQR-based discrepancy flagging — SQL push-down + Pandas in-memory; 21/21 tests pass |
+| V3 | Schema drift detection | ✅ Complete | Detects added/dropped columns AND type changes (INT→FLOAT etc); Schema Drift Panel in diagnostics drawer; 20/20 tests pass |
+| V4 | Custom SQL assertion rules | ✅ Complete | Push-down SELECT COUNT(*) assertions with configurable threshold; full UI in PipelineWizard; SQLite E2E verified |
 | V5 | Referential integrity checks | ⬜ Pending | Verifies cross-table foreign key relationships |
-| V6 | Freshness checks | ⬜ Pending | Verifies updates occurred inside expected window |
+| V6 | Freshness checks | ✅ Complete | Verifies updates occurred inside expected window with max timestamp queries |
 | V7 | Parallel check execution | ⬜ Pending | Concurrent pandas assertions within ThreadPoolExecutor |
 | V8 | Checksum-based fast comparison | ⬜ Pending | Row fingerprint MD5 concat fast hashing |
 

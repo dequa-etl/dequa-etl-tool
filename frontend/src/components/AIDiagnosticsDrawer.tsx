@@ -1,6 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter, Power, RotateCcw, Maximize2, Minimize2 } from 'lucide-react';
+import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter, Power, RotateCcw, Maximize2, Minimize2, EyeOff, Trash2, ShieldCheck, AlertCircle } from 'lucide-react';
+import { apiService } from '../services/api';
 
 interface Metric {
   metric_name: string;
@@ -15,6 +16,7 @@ interface MismatchSample {
   source_value: string;
   target_value: string;
   type: string;
+  is_acknowledged?: boolean;
 }
 
 interface Job {
@@ -26,6 +28,9 @@ interface Job {
   ai_root_cause_analysis: string | null;
   results: Metric[];
   mismatch_samples?: MismatchSample[] | null;
+  progress_percent?: number;
+  current_step?: string | null;
+  estimated_duration_seconds?: number | null;
 }
 
 interface DrawerProps {
@@ -39,6 +44,90 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
   const [copied, setCopied] = React.useState(false);
   const [showMetrics, setShowMetrics] = React.useState(true);
   const [isExpanded, setIsExpanded] = React.useState(false);
+  const [secondsTick, setSecondsTick] = React.useState(0);
+
+  // W7 states
+  const [acknowledgedAnomalies, setAcknowledgedAnomalies] = React.useState<any[]>([]);
+  const [isAckLoading, setIsAckLoading] = React.useState(false);
+  const [ackModalOpen, setAckModalOpen] = React.useState(false);
+  const [selectedSample, setSelectedSample] = React.useState<MismatchSample | null>(null);
+  const [reasonText, setReasonText] = React.useState('');
+
+  const fetchAcknowledgedAnomalies = React.useCallback(async () => {
+    if (!job?.pipeline_id) return;
+    setIsAckLoading(true);
+    try {
+      const data = await apiService.getAcknowledgedAnomalies(job.pipeline_id);
+      setAcknowledgedAnomalies(data);
+    } catch (err) {
+      console.error("Failed to fetch acknowledged anomalies", err);
+    } finally {
+      setIsAckLoading(false);
+    }
+  }, [job?.pipeline_id]);
+
+  React.useEffect(() => {
+    if (job?.pipeline_id) {
+      fetchAcknowledgedAnomalies();
+    } else {
+      setAcknowledgedAnomalies([]);
+    }
+  }, [job?.pipeline_id, fetchAcknowledgedAnomalies]);
+
+  const handleAcknowledgeSubmit = async () => {
+    if (!job?.pipeline_id || !selectedSample) return;
+    try {
+      await apiService.acknowledgeAnomaly(job.pipeline_id, {
+        key_value: selectedSample.key,
+        column_name: selectedSample.column || undefined,
+        reason: reasonText.trim() || undefined,
+      });
+      fetchAcknowledgedAnomalies();
+      setAckModalOpen(false);
+      setSelectedSample(null);
+      setReasonText('');
+    } catch (err) {
+      console.error("Failed to acknowledge anomaly", err);
+      alert("Failed to acknowledge anomaly. Please try again.");
+    }
+  };
+
+  const handleRevoke = async (anomalyId: number) => {
+    if (!job?.pipeline_id) return;
+    if (!confirm("Are you sure you want to revoke this acknowledgement? This will re-enable alerts/failures for this row in future runs.")) return;
+    try {
+      await apiService.revokeAcknowledgedAnomaly(job.pipeline_id, anomalyId);
+      fetchAcknowledgedAnomalies();
+    } catch (err) {
+      console.error("Failed to revoke anomaly", err);
+      alert("Failed to revoke acknowledgement.");
+    }
+  };
+
+  const isSampleAcknowledged = (sample: MismatchSample) => {
+    if (sample.is_acknowledged) return true;
+    return acknowledgedAnomalies.some(
+      a => String(a.key_value) === String(sample.key) && 
+           (a.column_name === sample.column || a.column_name === null)
+    );
+  };
+
+  React.useEffect(() => {
+    if (!job || (job.status !== 'running' && job.status !== 'pending')) return;
+    const interval = setInterval(() => {
+      setSecondsTick(prev => prev + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [job]);
+
+  const getRemainingTimeText = () => {
+    if (!job || !job.started_at) return 'Estimating...';
+    const estimated = job.estimated_duration_seconds || 15;
+    const elapsed = (Date.now() - new Date(job.started_at).getTime()) / 1000;
+    const remaining = Math.max(0, estimated - elapsed);
+    if (remaining <= 0) return 'Almost done...';
+    return `~${Math.round(remaining)}s remaining`;
+  };
 
   if (!job) return null;
 
@@ -485,6 +574,43 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
             </div>
           </div>
 
+          {/* Real-time Job Progress & Duration Estimate */}
+          {(job.status === 'running' || job.status === 'pending') && (
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/20 dark:to-indigo-950/20 rounded-xl border border-blue-100 dark:border-blue-900/40 p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
+                  </span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+                    Execution Progress
+                  </span>
+                </div>
+                <span className="text-xs font-semibold text-blue-750 dark:text-blue-405">
+                  {getRemainingTimeText()}
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    {job.current_step || 'Initializing environment...'}
+                  </span>
+                  <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
+                    {job.progress_percent ?? 0}%
+                  </span>
+                </div>
+                <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-2 overflow-hidden shadow-inner">
+                  <div 
+                    className="bg-gradient-to-r from-blue-500 to-indigo-600 h-2 rounded-full transition-all duration-500 ease-out animate-pulse" 
+                    style={{ width: `${job.progress_percent ?? 0}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Granular Reconciliation Results */}
           <div>
             <button
@@ -772,6 +898,79 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                     </div>
                   )}
 
+                  {/* ── Schema Drift Panel (V3) ───────────────────────── */}
+                  {(() => {
+                    const driftMs = results.filter(m => m.metric_name.startsWith('schema_drift_'));
+                    if (driftMs.length === 0) return null;
+
+                    const dropped  = driftMs.find(m => m.metric_name === 'schema_drift_source_only_columns');
+                    const added    = driftMs.find(m => m.metric_name === 'schema_drift_target_only_columns');
+                    const typeChng = driftMs.find(m => m.metric_name === 'schema_drift_type_changed');
+
+                    const DriftRow = ({ label, value, color }: { label: string; value: string; color: string }) => (
+                      <div className={`flex items-start gap-3 px-3.5 py-2.5 rounded-xl border text-xs ${color}`}>
+                        <span className="font-semibold shrink-0 min-w-[110px]">{label}</span>
+                        <span className="font-mono text-[11px] break-all">{value}</span>
+                      </div>
+                    );
+
+                    return (
+                      <div>
+                        <div className="flex items-center gap-2 mb-2">
+                          <AlertCircle size={12} className="text-orange-400" />
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Schema Drift Detected</span>
+                          <span className="px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-950/30 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-900/40 text-[9px] font-bold">{driftMs.length} issue{driftMs.length > 1 ? 's' : ''}</span>
+                        </div>
+                        <div className="space-y-1.5">
+                          {dropped && (
+                            <DriftRow
+                              label="🔴 Dropped cols"
+                              value={dropped.source_value}
+                              color="bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/40 text-red-800 dark:text-red-300"
+                            />
+                          )}
+                          {added && (
+                            <DriftRow
+                              label="🟡 Added cols"
+                              value={added.target_value}
+                              color="bg-yellow-50 dark:bg-yellow-950/20 border-yellow-200 dark:border-yellow-900/40 text-yellow-800 dark:text-yellow-300"
+                            />
+                          )}
+                          {typeChng && (
+                            <div className="rounded-xl border border-orange-200 dark:border-orange-900/40 overflow-hidden">
+                              <div className="px-3 py-1.5 bg-orange-50 dark:bg-orange-950/30 border-b border-orange-200 dark:border-orange-900/40 flex items-center gap-2">
+                                <span className="text-[9px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">🟠 Type-changed columns</span>
+                              </div>
+                              <table className="w-full text-left border-collapse">
+                                <thead>
+                                  <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[9px] uppercase font-bold tracking-wider text-slate-400">
+                                    <th className="px-3 py-2">Column</th>
+                                    <th className="px-3 py-2">Source Type</th>
+                                    <th className="px-3 py-2">Target Type</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                  {typeChng.source_value.split('; ').map((entry, idx) => {
+                                    const [col, srcType] = entry.split(':');
+                                    const tgtEntry = typeChng.target_value.split('; ')[idx] || '';
+                                    const [, tgtType] = tgtEntry.split(':');
+                                    return (
+                                      <tr key={idx} className="text-xs hover:bg-orange-50/50 dark:hover:bg-orange-950/10 transition-colors">
+                                        <td className="px-3 py-2 font-mono font-bold text-slate-700 dark:text-slate-300">{col}</td>
+                                        <td className="px-3 py-2 font-mono text-red-600 dark:text-red-400">{srcType}</td>
+                                        <td className="px-3 py-2 font-mono text-orange-600 dark:text-orange-400">{tgtType}</td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {results.length === 0 && (
                     <p className="text-xs text-slate-400 italic text-center py-6">No metrics captured for this run.</p>
                   )}
@@ -799,21 +998,44 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                         <th className="p-3">Drifted Column</th>
                         <th className="p-3 text-center">Source</th>
                         <th className="p-3 text-center">Destination</th>
-                        <th className="p-3 text-right">Failure Mode</th>
+                        <th className="p-3 text-center">Failure Mode</th>
+                        <th className="p-3 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono">
-                      {job.mismatch_samples.map((sample, i) => (
-                        <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
-                          <td className="p-3 font-semibold text-slate-600 dark:text-slate-400">{sample.key}</td>
-                          <td className="p-3 text-indigo-600 font-bold">{sample.column}</td>
-                          <td className="p-3 text-center text-red-600 bg-red-50/50 font-bold">{sample.source_value}</td>
-                          <td className="p-3 text-center text-emerald-600 bg-emerald-50/50 font-bold">{sample.target_value}</td>
-                          <td className="p-3 text-right text-slate-500 dark:text-slate-400 text-[10px] uppercase font-sans font-semibold">
-                            {sample.type || 'Value Drift'}
-                          </td>
-                        </tr>
-                      ))}
+                      {job.mismatch_samples.map((sample, i) => {
+                        const isAcked = isSampleAcknowledged(sample);
+                        return (
+                          <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+                            <td className="p-3 font-semibold text-slate-600 dark:text-slate-400">{sample.key}</td>
+                            <td className="p-3 text-indigo-600 font-bold">{sample.column}</td>
+                            <td className="p-3 text-center text-red-600 bg-red-50/50 font-bold">{sample.source_value}</td>
+                            <td className="p-3 text-center text-emerald-600 bg-emerald-50/50 font-bold">{sample.target_value}</td>
+                            <td className="p-3 text-center text-slate-500 dark:text-slate-400 text-[10px] uppercase font-sans font-semibold">
+                              {sample.type || 'Value Drift'}
+                            </td>
+                            <td className="p-3 text-right font-sans">
+                              {isAcked ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-205/20">
+                                  <ShieldCheck size={11} />
+                                  Acknowledged
+                                </span>
+                              ) : (
+                                <button
+                                  onClick={() => {
+                                    setSelectedSample(sample);
+                                    setAckModalOpen(true);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-semibold rounded bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/30 text-slate-700 dark:text-slate-300 hover:text-indigo-650 dark:hover:text-indigo-400 border border-slate-200 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-900 transition-all"
+                                >
+                                  <EyeOff size={11} />
+                                  Dismiss
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -821,6 +1043,74 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
               <p className="text-[10px] text-slate-500 dark:text-slate-400 italic mt-1.5 leading-normal">
                 💡 Red denotes Source values; Green denotes Destination values where value drift occurred.
               </p>
+
+              {/* Acknowledged Ignore Library */}
+              <div className="mt-4 border-t border-slate-200 dark:border-slate-700/60 pt-4">
+                <div className="flex items-center justify-between mb-3 font-sans">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                    🛡️ Acknowledged Ignore Library
+                    {acknowledgedAnomalies.length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-650 dark:text-slate-350 border border-slate-200 dark:border-slate-700">
+                        {acknowledgedAnomalies.length}
+                      </span>
+                    )}
+                  </h4>
+                  {isAckLoading && <span className="text-[10px] text-slate-400 italic animate-pulse font-sans">Loading ignore list...</span>}
+                </div>
+
+                {acknowledgedAnomalies.length === 0 ? (
+                  <div className="p-4 bg-slate-50 dark:bg-slate-800/30 rounded-xl border border-slate-150 dark:border-slate-700/50 text-center font-sans">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      No anomalies currently ignored for this pipeline. Dismiss discrepant keys above to exclude them from alerts.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-card max-h-48 overflow-y-auto">
+                    <table className="w-full text-left border-collapse text-[11px] font-sans font-sans">
+                      <thead>
+                        <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[9px] uppercase font-bold text-slate-500 dark:text-slate-400">
+                          <th className="p-2.5">Key Value</th>
+                          <th className="p-2.5">Column</th>
+                          <th className="p-2.5">Reason</th>
+                          <th className="p-2.5">By</th>
+                          <th className="p-2.5 text-right">Revoke</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-sans">
+                        {acknowledgedAnomalies.map((ack) => (
+                          <tr key={ack.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30 transition-colors">
+                            <td className="p-2.5 font-mono font-semibold text-slate-700 dark:text-slate-350">{ack.key_value}</td>
+                            <td className="p-2.5 font-sans">
+                              {ack.column_name ? (
+                                <code className="px-1 py-0.5 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900 rounded font-mono text-[10px]">
+                                  {ack.column_name}
+                                </code>
+                              ) : (
+                                <span className="text-[10px] text-slate-400 italic">All Columns</span>
+                              )}
+                            </td>
+                            <td className="p-2.5 text-slate-650 dark:text-slate-300 max-w-[200px] truncate font-sans" title={ack.reason}>
+                              {ack.reason || <span className="text-[10px] text-slate-400 italic">No reason provided</span>}
+                            </td>
+                            <td className="p-2.5 text-slate-500 dark:text-slate-400 text-[10px] font-sans">
+                              {ack.acknowledged_by}
+                            </td>
+                            <td className="p-2.5 text-right font-sans">
+                              <button
+                                onClick={() => handleRevoke(ack.id)}
+                                className="p-1 rounded text-red-500 hover:text-red-750 hover:bg-red-50 dark:hover:bg-red-950/20 transition-all"
+                                title="Revoke ignore rule"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -862,6 +1152,71 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
               </div>
             </div>
           )}
+
+      {/* Acknowledge Reason Dialog Modal */}
+      {ackModalOpen && selectedSample && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in font-sans">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full border border-slate-200 dark:border-slate-700 shadow-2xl p-6 transform scale-100 transition-all">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="h-10 w-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900 flex items-center justify-center text-indigo-650 dark:text-indigo-400">
+                <AlertCircle size={20} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">Dismiss Row Anomaly</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Flag this discrepant row as known or expected.</p>
+              </div>
+            </div>
+
+            <div className="space-y-3.5 mb-5">
+              <div className="p-3 bg-slate-50 dark:bg-slate-900/55 rounded-xl border border-slate-200 dark:border-slate-800 text-[11px] font-mono space-y-1">
+                <div className="flex justify-between text-slate-500">
+                  <span>Primary Key:</span>
+                  <span className="font-bold text-slate-700 dark:text-slate-300">{selectedSample.key}</span>
+                </div>
+                <div className="flex justify-between text-slate-500">
+                  <span>Drifted Column:</span>
+                  <span className="font-bold text-indigo-650 dark:text-indigo-400">{selectedSample.column}</span>
+                </div>
+                <div className="flex justify-between text-slate-500">
+                  <span>Discrepancy:</span>
+                  <span className="text-red-500 dark:text-red-400 font-semibold">{selectedSample.source_value} (Src) vs {selectedSample.target_value} (Dest)</span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-650 dark:text-slate-350 mb-1.5 uppercase tracking-wider">
+                  Acknowledge Reason (Optional)
+                </label>
+                <textarea
+                  value={reasonText}
+                  onChange={(e) => setReasonText(e.target.value)}
+                  placeholder="e.g., Expected rounding drift, customer deleted in sandbox, etc."
+                  className="w-full text-xs p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all resize-none h-20"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2.5">
+              <button
+                onClick={() => {
+                  setAckModalOpen(false);
+                  setSelectedSample(null);
+                  setReasonText('');
+                }}
+                className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleAcknowledgeSubmit}
+                className="px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white dark:bg-indigo-500 dark:hover:bg-indigo-600 shadow-md hover:shadow-lg transition-all"
+              >
+                Acknowledge & Ignore
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
         </div>
       </div>

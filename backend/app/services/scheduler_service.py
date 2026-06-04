@@ -137,6 +137,19 @@ class SchedulerService:
         except Exception as e:
             logger.error("[Scheduler] Failed to register scheduled reports job: %s", e)
 
+        # Add background check for connection health (every 60 minutes)
+        try:
+            cls._scheduler.add_job(
+                func=cls._run_connections_health_check,
+                trigger="interval",
+                minutes=60,
+                id="connections_health_check",
+                replace_existing=True,
+            )
+            logger.info("[Scheduler] Registered connection health check job (60 min interval)")
+        except Exception as e:
+            logger.error("[Scheduler] Failed to register connection health check job: %s", e)
+
         logger.info("[Scheduler] APScheduler started — %d job(s) loaded from DB",
                     len(cls._scheduler.get_jobs()))
 
@@ -285,5 +298,40 @@ class SchedulerService:
                         logger.error("[Scheduler] Failed to dispatch scheduled report ID %d: %s", report.id, e)
         except Exception as e:
             logger.exception("[Scheduler] Error in scheduled reports check background task")
+        finally:
+            db.close()
+
+    @classmethod
+    def _run_connections_health_check(cls) -> None:
+        """Scheduled background task to test the health of active connections."""
+        from app.database.session import SessionLocal
+        from app.database import models
+        from app.services.connection_tester import test_database_connection
+        
+        db = SessionLocal()
+        try:
+            logger.info("[Scheduler] Executing connection health check daemon...")
+            conns = db.query(models.DataConnection).filter(
+                models.DataConnection.is_deleted == False
+            ).all()
+            
+            for conn in conns:
+                try:
+                    result = test_database_connection(conn.db_type, conn.connection_details)
+                    # Update DB record with health outcomes
+                    details = dict(conn.connection_details) if conn.connection_details else {}
+                    details["last_test"] = {
+                        "status": result["status"],
+                        "message": result["message"],
+                        "at": datetime.utcnow().isoformat() + "Z"
+                    }
+                    conn.connection_details = details
+                    db.add(conn)
+                    logger.info("[Scheduler] Health checked connection '%s' (ID: %d) -> %s", conn.name, conn.id, result["status"])
+                except Exception as ex:
+                    logger.error("[Scheduler] Failed to check connection %d: %s", conn.id, ex)
+            db.commit()
+        except Exception as e:
+            logger.exception("[Scheduler] Error running connection health check background job")
         finally:
             db.close()

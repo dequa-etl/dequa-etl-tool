@@ -27,13 +27,22 @@ interface Job {
   completed_at: string | null;
   ai_root_cause_analysis: string | null;
   results: any[];
+  progress_percent?: number;
+  current_step?: string | null;
+  estimated_duration_seconds?: number | null;
 }
 
 interface Props {
   currentUser: any;
+  initialJobId?: number | null;
+  onClearInitialJob?: () => void;
 }
 
-export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
+export const ValidationHistory: React.FC<Props> = ({ 
+  currentUser,
+  initialJobId,
+  onClearInitialJob
+}) => {
   const tenantId = currentUser?.tenant_id ?? 1;
   const isAdmin = currentUser?.role === 'superadmin' || currentUser?.role === 'tenant_admin' || currentUser?.role === 'admin';
 
@@ -121,6 +130,18 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (initialJobId && jobs.length > 0) {
+      const match = jobs.find(j => j.id === initialJobId);
+      if (match) {
+        handleInspectJob(match);
+      }
+      if (onClearInitialJob) {
+        onClearInitialJob();
+      }
+    }
+  }, [initialJobId, jobs, onClearInitialJob]);
 
   // Poll every 5 s while any job is active; stop automatically when all complete
   useEffect(() => {
@@ -542,6 +563,20 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                         <p className="text-[10px] text-slate-400 font-mono uppercase tracking-wide">
                           Run ID #{job.id} · {new Date(job.started_at).toLocaleString()}
                         </p>
+                        {isRunning && (
+                          <div className="pt-1.5 space-y-1">
+                            <div className="flex items-center justify-between text-[10px] text-slate-500 font-medium">
+                              <span className="truncate max-w-[150px]">{job.current_step || 'Initializing...'}</span>
+                              <span>{job.progress_percent ?? 0}%</span>
+                            </div>
+                            <div className="w-full bg-slate-100 dark:bg-slate-805 rounded-full h-1.5 overflow-hidden">
+                              <div 
+                                className="bg-blue-500 h-1.5 rounded-full transition-all duration-500 ease-out" 
+                                style={{ width: `${job.progress_percent ?? 0}%` }}
+                              />
+                            </div>
+                          </div>
+                        )}
                         <div className="flex flex-wrap items-center gap-2 pt-1">
                           <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
                             {job.results?.length || 0} assertions
@@ -763,10 +798,24 @@ export const ValidationHistory: React.FC<Props> = ({ currentUser }) => {
                           const isInterrupted = job.status === 'failed' && !!job.ai_root_cause_analysis?.includes('interrupted');
                           if (isRunning) {
                             return (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse">
-                                <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0 animate-ping" />
-                                Running
-                              </span>
+                              <div className="flex flex-col gap-1.5 min-w-[130px] max-w-[180px]">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse w-fit">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0" />
+                                  Running
+                                </span>
+                                <div className="space-y-0.5">
+                                  <div className="flex justify-between text-[9px] text-slate-450 dark:text-slate-400">
+                                    <span className="truncate max-w-[100px]">{job.current_step || 'Processing...'}</span>
+                                    <span>{job.progress_percent ?? 0}%</span>
+                                  </div>
+                                  <div className="w-full bg-slate-100 dark:bg-slate-805 rounded-full h-1 overflow-hidden">
+                                    <div 
+                                      className="bg-blue-500 h-1 rounded-full transition-all duration-500 ease-out" 
+                                      style={{ width: `${job.progress_percent ?? 0}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              </div>
                             );
                           }
                           if (isInterrupted) {

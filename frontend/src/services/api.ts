@@ -84,7 +84,70 @@ Detailed row-level analysis detected specific data mismatches on compared column
       { metric_name: "schema_columns_count", source_value: "3", target_value: "3", is_anomaly: false },
       { metric_name: "row_count", source_value: "4", target_value: "3", is_anomaly: true },
       { metric_name: "missing_in_target_row_count", source_value: "1", target_value: "0", is_anomaly: true },
-      { metric_name: "mismatch_amount_vs_total_amount", source_value: "Matches", target_value: "1 mismatches", is_anomaly: true }
+      { metric_name: "mismatch_amount_vs_total_amount", source_value: "Matches", target_value: "1 mismatches", is_anomaly: true },
+      { metric_name: "source_col_amount_min", source_value: "1200", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_max", source_value: "9500", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_distinct", source_value: "5", target_value: "N/A", is_anomaly: false },
+      { metric_name: "target_col_total_amount_min", source_value: "N/A", target_value: "1200", is_anomaly: false },
+      { metric_name: "target_col_total_amount_max", source_value: "N/A", target_value: "9500", is_anomaly: false },
+      { metric_name: "target_col_total_amount_distinct", source_value: "N/A", target_value: "4", is_anomaly: false },
+    ]
+  },
+  {
+    id: 103,
+    pipeline_id: 1,
+    status: "passed",
+    started_at: getRelativeISOString(3, 1),
+    completed_at: getRelativeISOString(3, 0.9),
+    tenant_id: 1,
+    ai_root_cause_analysis: null,
+    results: [
+      { metric_name: "schema_columns_count", source_value: "3", target_value: "3", is_anomaly: false },
+      { metric_name: "row_count", source_value: "5", target_value: "5", is_anomaly: false },
+      { metric_name: "source_col_amount_min", source_value: "1000", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_max", source_value: "8000", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_distinct", source_value: "5", target_value: "N/A", is_anomaly: false },
+      { metric_name: "target_col_total_amount_min", source_value: "N/A", target_value: "1000", is_anomaly: false },
+      { metric_name: "target_col_total_amount_max", source_value: "N/A", target_value: "8000", is_anomaly: false },
+      { metric_name: "target_col_total_amount_distinct", source_value: "N/A", target_value: "5", is_anomaly: false },
+    ]
+  },
+  {
+    id: 104,
+    pipeline_id: 1,
+    status: "passed",
+    started_at: getRelativeISOString(4, 2),
+    completed_at: getRelativeISOString(4, 1.9),
+    tenant_id: 1,
+    ai_root_cause_analysis: null,
+    results: [
+      { metric_name: "schema_columns_count", source_value: "3", target_value: "3", is_anomaly: false },
+      { metric_name: "row_count", source_value: "6", target_value: "6", is_anomaly: false },
+      { metric_name: "source_col_amount_min", source_value: "950", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_max", source_value: "7500", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_distinct", source_value: "6", target_value: "N/A", is_anomaly: false },
+      { metric_name: "target_col_total_amount_min", source_value: "N/A", target_value: "950", is_anomaly: false },
+      { metric_name: "target_col_total_amount_max", source_value: "N/A", target_value: "7500", is_anomaly: false },
+      { metric_name: "target_col_total_amount_distinct", source_value: "N/A", target_value: "6", is_anomaly: false },
+    ]
+  },
+  {
+    id: 105,
+    pipeline_id: 1,
+    status: "passed",
+    started_at: getRelativeISOString(5, 4),
+    completed_at: getRelativeISOString(5, 3.9),
+    tenant_id: 1,
+    ai_root_cause_analysis: null,
+    results: [
+      { metric_name: "schema_columns_count", source_value: "3", target_value: "3", is_anomaly: false },
+      { metric_name: "row_count", source_value: "6", target_value: "6", is_anomaly: false },
+      { metric_name: "source_col_amount_min", source_value: "900", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_max", source_value: "7000", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_distinct", source_value: "6", target_value: "N/A", is_anomaly: false },
+      { metric_name: "target_col_total_amount_min", source_value: "N/A", target_value: "900", is_anomaly: false },
+      { metric_name: "target_col_total_amount_max", source_value: "N/A", target_value: "7000", is_anomaly: false },
+      { metric_name: "target_col_total_amount_distinct", source_value: "N/A", target_value: "6", is_anomaly: false },
     ]
   },
   {
@@ -99,7 +162,9 @@ Detailed row-level analysis detected specific data mismatches on compared column
       { metric_name: "schema_columns_count", source_value: "6", target_value: "6", is_anomaly: false },
       { metric_name: "row_count", source_value: "10500", target_value: "10500", is_anomaly: false },
       { metric_name: "mismatch_first_name", source_value: "Matches", target_value: "Matches", is_anomaly: false },
-      { metric_name: "mismatch_last_name", source_value: "Matches", target_value: "Matches", is_anomaly: false }
+      { metric_name: "mismatch_last_name", source_value: "Matches", target_value: "Matches", is_anomaly: false },
+      { metric_name: "source_col_first_name_distinct", source_value: "1500", target_value: "N/A", is_anomaly: false },
+      { metric_name: "target_col_first_name_distinct", source_value: "N/A", target_value: "1500", is_anomaly: false }
     ]
   }
 ];
@@ -209,6 +274,8 @@ let mockAuditLogs: Record<number, any[]> = {
     }
   ]
 };
+
+let mockAcknowledgedAnomalies: any[] = [];
 
 // Helper to determine if we should fallback to simulation
 let isSimulated = false;
@@ -1147,6 +1214,74 @@ export const apiService = {
       headers: getAuthHeaders()
     });
     if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.detail || `Failed to re-run job ${jobId}`); }
+    return res.json();
+  },
+
+  // --- W7: Acknowledged / Ignore Anomalies ---
+  acknowledgeAnomaly: async (pipelineId: number, anomaly: { key_value: string; column_name?: string; reason?: string }) => {
+    if (isSimulated) {
+      const existing = mockAcknowledgedAnomalies.find(
+        a => a.pipeline_id === pipelineId && a.key_value === anomaly.key_value && a.column_name === (anomaly.column_name || null)
+      );
+      if (existing) return existing;
+
+      const newAnomaly = {
+        id: mockAcknowledgedAnomalies.length + 1,
+        pipeline_id: pipelineId,
+        key_value: anomaly.key_value,
+        column_name: anomaly.column_name || null,
+        reason: anomaly.reason || null,
+        acknowledged_by: "super@aegis.com",
+        created_at: new Date().toISOString(),
+        tenant_id: 1
+      };
+      mockAcknowledgedAnomalies.push(newAnomaly);
+      return newAnomaly;
+    }
+
+    const res = await fetch(`${BASE_API_URL}/pipelines/${pipelineId}/anomalies/acknowledge`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(anomaly)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Failed to acknowledge anomaly: ${res.status}`);
+    }
+    return res.json();
+  },
+
+  getAcknowledgedAnomalies: async (pipelineId: number) => {
+    if (isSimulated) {
+      return mockAcknowledgedAnomalies.filter(a => a.pipeline_id === pipelineId);
+    }
+
+    const res = await fetch(`${BASE_API_URL}/pipelines/${pipelineId}/anomalies/acknowledged`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Failed to fetch acknowledged anomalies: ${res.status}`);
+    }
+    return res.json();
+  },
+
+  revokeAcknowledgedAnomaly: async (pipelineId: number, anomalyId: number) => {
+    if (isSimulated) {
+      mockAcknowledgedAnomalies = mockAcknowledgedAnomalies.filter(
+        a => !(a.id === anomalyId && a.pipeline_id === pipelineId)
+      );
+      return { detail: "Ignored anomaly revoked successfully" };
+    }
+
+    const res = await fetch(`${BASE_API_URL}/pipelines/${pipelineId}/anomalies/acknowledged/${anomalyId}`, {
+      method: "DELETE",
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Failed to revoke acknowledged anomaly: ${res.status}`);
+    }
     return res.json();
   },
 

@@ -470,3 +470,91 @@ def import_ge_suite(
 
 # Email delivery is fully handled by the Alerts & Webhooks channel system.
 # Configure an email channel in /notifications to receive pass/fail notifications.
+
+
+# ---------------------------------------------------------------------------
+# W7 — Acknowledged / Ignore Anomalies
+# ---------------------------------------------------------------------------
+
+@router.post("/{pipeline_id}/anomalies/acknowledge", response_model=schemas.AcknowledgedAnomalyResponse)
+def acknowledge_anomaly(
+    pipeline_id: int,
+    anomaly: schemas.AcknowledgedAnomalyCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    pipeline = db.query(models.Pipeline).filter(
+        models.Pipeline.id == pipeline_id,
+        models.Pipeline.is_deleted == False
+    ).first()
+    if not pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    deps.require_resource_tenant(pipeline.tenant_id, current_user)
+
+    # Check if this anomaly is already acknowledged
+    existing = db.query(models.AcknowledgedAnomaly).filter(
+        models.AcknowledgedAnomaly.pipeline_id == pipeline_id,
+        models.AcknowledgedAnomaly.key_value == anomaly.key_value,
+        models.AcknowledgedAnomaly.column_name == anomaly.column_name,
+    ).first()
+    if existing:
+        return existing
+
+    db_anomaly = models.AcknowledgedAnomaly(
+        pipeline_id=pipeline_id,
+        tenant_id=pipeline.tenant_id,
+        key_value=anomaly.key_value,
+        column_name=anomaly.column_name,
+        reason=anomaly.reason,
+        acknowledged_by=current_user.email,
+    )
+    db.add(db_anomaly)
+    db.commit()
+    db.refresh(db_anomaly)
+    return db_anomaly
+
+
+@router.get("/{pipeline_id}/anomalies/acknowledged", response_model=List[schemas.AcknowledgedAnomalyResponse])
+def get_acknowledged_anomalies(
+    pipeline_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    pipeline = db.query(models.Pipeline).filter(
+        models.Pipeline.id == pipeline_id,
+        models.Pipeline.is_deleted == False
+    ).first()
+    if not pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    deps.require_resource_tenant(pipeline.tenant_id, current_user)
+
+    return db.query(models.AcknowledgedAnomaly).filter(
+        models.AcknowledgedAnomaly.pipeline_id == pipeline_id
+    ).all()
+
+
+@router.delete("/{pipeline_id}/anomalies/acknowledged/{anomaly_id}")
+def revoke_acknowledged_anomaly(
+    pipeline_id: int,
+    anomaly_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    pipeline = db.query(models.Pipeline).filter(
+        models.Pipeline.id == pipeline_id,
+        models.Pipeline.is_deleted == False
+    ).first()
+    if not pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    deps.require_resource_tenant(pipeline.tenant_id, current_user)
+
+    db_anomaly = db.query(models.AcknowledgedAnomaly).filter(
+        models.AcknowledgedAnomaly.id == anomaly_id,
+        models.AcknowledgedAnomaly.pipeline_id == pipeline_id
+    ).first()
+    if not db_anomaly:
+        raise HTTPException(status_code=404, detail="Acknowledged anomaly not found")
+
+    db.delete(db_anomaly)
+    db.commit()
+    return {"detail": "Ignored anomaly revoked successfully"}

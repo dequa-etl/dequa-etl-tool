@@ -121,6 +121,43 @@ const App: React.FC = () => {
   const envCfg = ENV_STYLES[environment];
   const isAdmin = currentUser?.role === 'superadmin' || currentUser?.role === 'tenant_admin';
 
+  const [initialPipelineId, setInitialPipelineId] = useState<number | null>(null);
+  const [initialJobId, setInitialJobId] = useState<number | null>(null);
+
+  // Hash parameters parser for deep-linking
+  const parseHashParams = useCallback(() => {
+    const hash = window.location.hash;
+    if (!hash || !hash.startsWith('#')) return;
+    
+    const params = new URLSearchParams(hash.substring(1));
+    const tab = params.get('tab') as Tab;
+    if (tab) {
+      setActiveTab(tab);
+      localStorage.setItem('aegis_active_tab', tab);
+      
+      const id = params.get('id');
+      if (id) {
+        setInitialPipelineId(Number(id));
+      } else {
+        setInitialPipelineId(null);
+      }
+      
+      const jobId = params.get('jobId');
+      if (jobId) {
+        setInitialJobId(Number(jobId));
+      } else {
+        setInitialJobId(null);
+      }
+    }
+  }, []);
+
+  // Listen to window location hash updates
+  useEffect(() => {
+    parseHashParams();
+    window.addEventListener('hashchange', parseHashParams);
+    return () => window.removeEventListener('hashchange', parseHashParams);
+  }, [parseHashParams]);
+
   // Error handlers
   useEffect(() => {
     const onError = (e: ErrorEvent) => setGlobalError(e.error?.stack || e.message);
@@ -515,9 +552,22 @@ const App: React.FC = () => {
           {activeTab !== 'playground' && (
             <div key={activeTab} className="animate-fade-in h-auto">
               {activeTab === 'dashboard' && <Dashboard onCreatePipelineClick={() => setActiveTab('pipelines')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} />}
-              {activeTab === 'history' && <ValidationHistory currentUser={currentUser} />}
+              {activeTab === 'history' && (
+                <ValidationHistory 
+                  currentUser={currentUser} 
+                  initialJobId={initialJobId}
+                  onClearInitialJob={() => setInitialJobId(null)}
+                />
+              )}
               {activeTab === 'connections' && <DataConnections currentUser={currentUser} />}
-              {activeTab === 'pipelines' && <PipelineWizard currentUser={currentUser} onClose={() => setActiveTab('dashboard')} />}
+              {activeTab === 'pipelines' && (
+                <PipelineWizard 
+                  currentUser={currentUser} 
+                  onClose={() => setActiveTab('dashboard')} 
+                  initialPipelineId={initialPipelineId}
+                  onClearInitialPipeline={() => setInitialPipelineId(null)}
+                />
+              )}
               {activeTab === 'alerts' && <AlertSettings currentUser={currentUser} />}
               {activeTab === 'reports' && <ScheduledReports currentUser={currentUser} />}
               {activeTab === 'health' && <SystemHealth />}

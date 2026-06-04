@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square, Settings } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link } from 'lucide-react';
 import { apiService } from '../services/api';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
 import { ConfirmModal } from './ConfirmModal';
+import { toast } from '../utils/toast';
 
 interface Connection {
   id: number;
@@ -38,11 +39,15 @@ interface Job {
   completed_at: string | null;
   ai_root_cause_analysis: string | null;
   results: any[];
+  progress_percent?: number;
+  current_step?: string | null;
 }
 
 interface WizardProps {
   currentUser: any;
   onClose?: () => void;
+  initialPipelineId?: number | null;
+  onClearInitialPipeline?: () => void;
 }
 
 export interface ColumnMapping {
@@ -94,7 +99,12 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
   }
 }
 
-export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) => {
+export const PipelineWizard: React.FC<WizardProps> = ({ 
+  currentUser, 
+  onClose,
+  initialPipelineId,
+  onClearInitialPipeline
+}) => {
   const [mode, setMode] = useState<'list' | 'create' | 'edit'>('list');
   const [stepReady, setStepReady] = useState(true);
   const stepReadyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -833,6 +843,43 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
 
   useEffect(() => { loadData(); }, []);
 
+  useEffect(() => {
+    if (initialPipelineId && pipelines.length > 0 && connections.length > 0) {
+      const match = pipelines.find(p => p.id === initialPipelineId);
+      if (match) {
+        handleEditClick(match);
+      }
+      if (onClearInitialPipeline) {
+        onClearInitialPipeline();
+      }
+    }
+  }, [initialPipelineId, pipelines, connections, onClearInitialPipeline]);
+
+  useEffect(() => {
+    if (mode === 'list') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        if (step < 4) {
+          handleNext();
+        } else {
+          handleSubmit();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mode, step, formData, validationRules, formTagInput, loadingColumns, stepReady]);
+
+  const handleCopyShareableLink = (pipeId: number) => {
+    const url = `${window.location.origin}${window.location.pathname}#tab=pipelines&id=${pipeId}`;
+    navigator.clipboard.writeText(url).then(() => {
+      toast.success('Shareable Link Copied', `Pipeline #${pipeId} URL copied to clipboard.`);
+    }).catch(err => {
+      toast.error('Copy Failed', err.message || String(err));
+    });
+  };
+
   const handleQuickScheduleOpen = (pipe: Pipeline) => {
     const cron = pipe.schedule_interval || '0 0 * * *';
     const preset = detectPreset(cron);
@@ -1106,8 +1153,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
     });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (isViewer) return;
     if (loadingColumns || !stepReady) return;
     if (formData.is_scheduled) {
@@ -1685,6 +1732,20 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                                 ))}
                               </div>
                             )}
+                            {isPipeRunning && lastJob && (
+                              <div className="mb-3 mt-2 bg-slate-50 dark:bg-slate-900/40 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-850 font-sans">
+                                <div className="flex items-center justify-between text-[10px] font-bold mb-1 text-slate-550 dark:text-slate-450">
+                                  <span className="truncate max-w-[150px]">{lastJob.current_step || 'Initializing...'}</span>
+                                  <span>{lastJob.progress_percent ?? 0}%</span>
+                                </div>
+                                <div className="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
+                                  <div
+                                    className="bg-blue-600 h-full rounded-full transition-all duration-500 ease-out"
+                                    style={{ width: `${lastJob.progress_percent ?? 0}%` }}
+                                  />
+                                </div>
+                              </div>
+                            )}
                             {(() => {
                               const inScheduler = pipe.id in nextRunMap;
                               const nextRun = nextRunMap[pipe.id];
@@ -1748,6 +1809,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                                   <History size={12} /> ({pipeJobs.length})
                                 </button>
                               )}
+                              <button type="button" onClick={() => handleCopyShareableLink(pipe.id)} title="Copy shareable link"
+                                className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700 font-semibold transition-colors">
+                                <Link size={12} /> Copy Link
+                              </button>
                             </div>
                             <div className="flex items-center gap-1">
                               {!isViewer && (<>
@@ -1918,9 +1983,25 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                                      const hasAnomalies = lastJob && Array.isArray(lastJob.results) && lastJob.results.some((r: any) => r.is_anomaly);
                                      if (isPipeRunning) {
                                        return (
-                                         <span className="bg-blue-50 text-blue-700 border border-blue-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit animate-pulse">
-                                           <Loader2 size={10} className="animate-spin text-blue-500 shrink-0" /> Running
-                                         </span>
+                                         <div className="flex flex-col gap-1.5 min-w-[120px] font-sans">
+                                           <span className="bg-blue-50 text-blue-700 border border-blue-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit animate-pulse">
+                                             <Loader2 size={10} className="animate-spin text-blue-500 shrink-0" /> Running
+                                           </span>
+                                           {lastJob && (
+                                             <div className="w-full">
+                                               <div className="flex justify-between text-[9px] text-slate-400 font-semibold mb-0.5">
+                                                 <span className="truncate max-w-[70px]" title={lastJob.current_step}>{lastJob.current_step || 'Running'}</span>
+                                                 <span>{lastJob.progress_percent ?? 0}%</span>
+                                               </div>
+                                               <div className="w-full bg-slate-200 dark:bg-slate-700 h-1 rounded-full overflow-hidden">
+                                                 <div
+                                                   className="bg-blue-600 h-full rounded-full transition-all duration-300"
+                                                   style={{ width: `${lastJob.progress_percent ?? 0}%` }}
+                                                 />
+                                               </div>
+                                             </div>
+                                           )}
+                                         </div>
                                        );
                                      }
                                      if (lastJob?.status === 'passed') {
@@ -2086,6 +2167,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                                         <Eye size={12} />
                                       </button>
                                     )}
+                                    {/* Circular Copy Link Button */}
+                                    <button type="button" onClick={() => handleCopyShareableLink(pipe.id)} title="Copy shareable link"
+                                      className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                                      <Link size={12} />
+                                    </button>
                                     {!isViewer && (<>
                                       {/* Circular Edit Button */}
                                       <button type="button" onClick={() => handleEditClick(pipe)} title="Edit"
@@ -3198,6 +3284,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                           <option value="min_value">Min Value</option>
                           <option value="max_value">Max Value</option>
                           <option value="regex">Regex Match</option>
+                          <option value="z_score">Z-Score Outlier (σ threshold)</option>
+                          <option value="iqr">IQR Outlier (fence multiplier)</option>
+                          <option value="freshness">Freshness (e.g. 24h)</option>
                         </select>
                       </div>
                       <div>
