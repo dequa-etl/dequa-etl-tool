@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.logging_config import setup_logging
-from app.core.middleware import RequestIDMiddleware, RateLimitMiddleware
+from app.core.middleware import RequestIDMiddleware, RateLimitMiddleware, IPAllowlistMiddleware
 from app.api.router import api_router
 from app.database.session import engine
 from app.database import models
@@ -49,9 +49,13 @@ try:
                 ("is_incremental", "BOOLEAN DEFAULT FALSE"),
                 ("watermark_column", "VARCHAR"),
                 ("last_watermark_value", "VARCHAR"),
+                ("checksum_mode", "BOOLEAN DEFAULT FALSE"),
             ]),
             ("validation_jobs", [
                 ("mismatch_samples", "JSON"),
+                ("progress_percent", "INTEGER DEFAULT 0"),
+                ("current_step", "VARCHAR"),
+                ("estimated_duration_seconds", "INTEGER"),
             ]),
             ("data_connections", [
                 ("is_deleted", "BOOLEAN DEFAULT 0"),
@@ -92,6 +96,7 @@ app = FastAPI(
 
 # Middleware stack (outermost → innermost, i.e. first added = last to execute on request)
 app.add_middleware(RateLimitMiddleware, max_requests=200, window_seconds=60.0)
+app.add_middleware(IPAllowlistMiddleware)
 app.add_middleware(RequestIDMiddleware)
 app.add_middleware(
     CORSMiddleware,
@@ -162,8 +167,60 @@ def seed_db():
         db.close()
 
 
+def seed_sqlite_db():
+    import sqlite3
+    db_file = "etl_saas.db"
+    try:
+        conn = sqlite3.connect(db_file)
+        cursor = conn.cursor()
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='BRONZE_SALES'")
+        has_bronze = cursor.fetchone()
+        
+        if not has_bronze:
+            print("[Startup] Seeding SQLite database 'etl_saas.db' with test tables...")
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS BRONZE_SALES (
+                id INTEGER PRIMARY KEY,
+                amount REAL,
+                date TEXT
+            );
+            """)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS GOLD_SALES_AGG (
+                id INTEGER PRIMARY KEY,
+                total_amount REAL,
+                date TEXT
+            );
+            """)
+            cursor.execute("DELETE FROM BRONZE_SALES;")
+            cursor.execute("DELETE FROM GOLD_SALES_AGG;")
+            
+            cursor.execute("INSERT INTO BRONZE_SALES (id, amount, date) VALUES (1, 100.50, '2026-05-15');")
+            cursor.execute("INSERT INTO BRONZE_SALES (id, amount, date) VALUES (2, 200.75, '2026-05-15');")
+            cursor.execute("INSERT INTO BRONZE_SALES (id, amount, date) VALUES (3, 300.00, '2026-05-15');")
+            cursor.execute("INSERT INTO BRONZE_SALES (id, amount, date) VALUES (4, 150.25, '2026-05-15');")
+            
+            cursor.execute("INSERT INTO GOLD_SALES_AGG (id, total_amount, date) VALUES (1, 100.50, '2026-05-15');")
+            cursor.execute("INSERT INTO GOLD_SALES_AGG (id, total_amount, date) VALUES (2, 200.75, '2026-05-15');")
+            cursor.execute("INSERT INTO GOLD_SALES_AGG (id, total_amount, date) VALUES (3, 250.00, '2026-05-15');")
+            
+            conn.commit()
+            print("[Startup] SQLite database 'etl_saas.db' successfully seeded.")
+        conn.close()
+    except Exception as e:
+        print(f"[Startup] Failed to seed SQLite database: {e}")
+
+
 @app.on_event("startup")
 def on_startup():
+    # Capture running event loop for WebSocket ConnectionManager
+    try:
+        import asyncio
+        from app.core.websocket import manager
+        manager.loop = asyncio.get_running_loop()
+    except Exception as exc:
+        print(f"Failed to capture main event loop for WS manager: {exc}")
+
     # Guaranteed migration for is_paused — runs every startup, idempotent
     try:
         with engine.connect() as conn:
@@ -177,6 +234,7 @@ def on_startup():
             pass
 
     seed_db()
+    seed_sqlite_db()
 
     db = SessionLocal()
     try:

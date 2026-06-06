@@ -51,6 +51,12 @@ interface Message {
     provider: string;
     model: string;
   };
+  recommendation?: {
+    sourceConn?: any;
+    targetConn?: any;
+    sourceTable?: string;
+    targetTable?: string;
+  };
 }
 
 interface ColumnMapping {
@@ -921,6 +927,226 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   // --- Mobile responsiveness ---
   const [leftPanelOpen, setLeftPanelOpen] = useState(false);
 
+  // --- Autocomplete state ---
+  type SuggestionItem = {
+    label: string;
+    value: string;
+    kind: 'connection' | 'schema' | 'table' | 'column';
+    icon: string;
+    detail?: string;
+  };
+  const [acQuery, setAcQuery] = useState('');
+  const [acVisible, setAcVisible] = useState(false);
+  const [acIndex, setAcIndex] = useState(0);
+  const [acCursorWord, setAcCursorWord] = useState({ start: 0, end: 0 });
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Build unified suggestion list from all loaded data
+  const buildSuggestions = (query: string): SuggestionItem[] => {
+    if (!query || query.length < 1) return [];
+    const q = query.toLowerCase();
+    const results: SuggestionItem[] = [];
+    const seen = new Set<string>();
+
+    // Connections
+    connections.forEach(c => {
+      const label = c.name;
+      if (label.toLowerCase().includes(q) && !seen.has(`conn:${label}`)) {
+        seen.add(`conn:${label}`);
+        results.push({ label, value: label, kind: 'connection', icon: '🔌', detail: c.db_type?.toUpperCase() });
+      }
+    });
+
+    // Schemas
+    [...sourceSchemas, ...targetSchemas].forEach(s => {
+      if (s.toLowerCase().includes(q) && !seen.has(`schema:${s}`)) {
+        seen.add(`schema:${s}`);
+        results.push({ label: s, value: s, kind: 'schema', icon: '📁', detail: 'Schema' });
+      }
+    });
+
+    // Tables
+    [...sourceTables, ...targetTables].forEach(t => {
+      if (t.toLowerCase().includes(q) && !seen.has(`table:${t}`)) {
+        seen.add(`table:${t}`);
+        const isSource = sourceTables.includes(t);
+        results.push({ label: t, value: t, kind: 'table', icon: '📊', detail: isSource ? 'Source Table' : 'Target Table' });
+      }
+    });
+
+    // Columns
+    [...sourceColumns, ...targetColumns].forEach(c => {
+      if (c.toLowerCase().includes(q) && !seen.has(`col:${c}`)) {
+        seen.add(`col:${c}`);
+        const isSource = sourceColumns.includes(c);
+        results.push({ label: c, value: c, kind: 'column', icon: '📋', detail: isSource ? 'Source Column' : 'Target Column' });
+      }
+    });
+
+    return results.slice(0, 12);
+  };
+
+  // Get the current word being typed at cursor position
+  const getWordAtCursor = (text: string, cursorPos: number): { word: string; start: number; end: number } => {
+    let start = cursorPos;
+    let end = cursorPos;
+    while (start > 0 && !/\s/.test(text[start - 1])) start--;
+    while (end < text.length && !/\s/.test(text[end])) end++;
+    let word = text.slice(start, end);
+    // Strip leading @ trigger character
+    const rawStart = start;
+    if (word.startsWith('@')) {
+      word = word.slice(1);
+      start += 1;
+    }
+    return { word, start: rawStart, end };
+  };
+
+  // Handle autocomplete input changes
+  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    setInput(val);
+    if (validationError) setValidationError(null);
+
+    const cursorPos = e.target.selectionStart ?? val.length;
+    const { word, start, end } = getWordAtCursor(val, cursorPos);
+    setAcCursorWord({ start, end });
+
+    // Check if we should show autocomplete
+    const rawWord = val.slice(start, end);
+    if (rawWord.startsWith('@') && word.length >= 0) {
+      // Explicit @ trigger — show all if empty, filter if typing
+      const suggestions = word.length === 0 ? buildSuggestions(' ') : buildSuggestions(word);
+      if (word.length === 0) {
+        // Show everything
+        const all: SuggestionItem[] = [];
+        const seen = new Set<string>();
+        connections.forEach(c => {
+          if (!seen.has(`conn:${c.name}`)) { seen.add(`conn:${c.name}`); all.push({ label: c.name, value: c.name, kind: 'connection', icon: '🔌', detail: c.db_type?.toUpperCase() }); }
+        });
+        [...sourceSchemas, ...targetSchemas].forEach(s => {
+          if (!seen.has(`schema:${s}`)) { seen.add(`schema:${s}`); all.push({ label: s, value: s, kind: 'schema', icon: '📁', detail: 'Schema' }); }
+        });
+        [...sourceTables, ...targetTables].forEach(t => {
+          if (!seen.has(`table:${t}`)) { seen.add(`table:${t}`); all.push({ label: t, value: t, kind: 'table', icon: '📊', detail: sourceTables.includes(t) ? 'Source Table' : 'Target Table' }); }
+        });
+        [...sourceColumns, ...targetColumns].forEach(c => {
+          if (!seen.has(`col:${c}`)) { seen.add(`col:${c}`); all.push({ label: c, value: c, kind: 'column', icon: '📋', detail: sourceColumns.includes(c) ? 'Source Column' : 'Target Column' }); }
+        });
+        setAcQuery(word);
+        setAcVisible(all.length > 0);
+        setAcIndex(0);
+        return;
+      }
+      setAcQuery(word);
+      setAcVisible(suggestions.length > 0);
+      setAcIndex(0);
+    } else if (word.length >= 2) {
+      // Implicit match — only if word matches loaded data
+      const suggestions = buildSuggestions(word);
+      setAcQuery(word);
+      setAcVisible(suggestions.length > 0);
+      setAcIndex(0);
+    } else {
+      setAcVisible(false);
+    }
+  };
+
+  // Accept a suggestion
+  const acceptSuggestion = (suggestion: SuggestionItem) => {
+    const { start, end } = acCursorWord;
+    const before = input.slice(0, start);
+    const after = input.slice(end);
+    const newInput = before + suggestion.value + ' ' + after;
+    setInput(newInput);
+    setAcVisible(false);
+
+    // Auto-sync state based on suggestion type
+    if (suggestion.kind === 'connection') {
+      const conn = connections.find(c => c.name === suggestion.value);
+      if (conn) {
+        // If no source is selected yet, set as source; otherwise set as target
+        if (!selectedSourceId || selectedSourceId === conn.id.toString()) {
+          setSelectedSourceId(conn.id.toString());
+        } else {
+          setSelectedTargetId(conn.id.toString());
+        }
+      }
+    } else if (suggestion.kind === 'table') {
+      if (sourceTables.includes(suggestion.value)) {
+        setSourceTable(suggestion.value);
+      } else if (targetTables.includes(suggestion.value)) {
+        setTargetTable(suggestion.value);
+      }
+    } else if (suggestion.kind === 'schema') {
+      if (sourceSchemas.includes(suggestion.value)) {
+        setSelectedSourceSchema(suggestion.value);
+      } else if (targetSchemas.includes(suggestion.value)) {
+        setSelectedTargetSchema(suggestion.value);
+      }
+    }
+
+    // Refocus textarea
+    setTimeout(() => {
+      if (inputRef.current) {
+        inputRef.current.focus();
+        const newPos = before.length + suggestion.value.length + 1;
+        inputRef.current.setSelectionRange(newPos, newPos);
+      }
+    }, 0);
+  };
+
+  // Compute current suggestions
+  const acSuggestions = acVisible ? (
+    acQuery.length === 0
+      ? (() => {
+          const all: SuggestionItem[] = [];
+          const seen = new Set<string>();
+          connections.forEach(c => { if (!seen.has(`conn:${c.name}`)) { seen.add(`conn:${c.name}`); all.push({ label: c.name, value: c.name, kind: 'connection', icon: '🔌', detail: c.db_type?.toUpperCase() }); } });
+          [...sourceSchemas, ...targetSchemas].forEach(s => { if (!seen.has(`schema:${s}`)) { seen.add(`schema:${s}`); all.push({ label: s, value: s, kind: 'schema', icon: '📁', detail: 'Schema' }); } });
+          [...sourceTables, ...targetTables].forEach(t => { if (!seen.has(`table:${t}`)) { seen.add(`table:${t}`); all.push({ label: t, value: t, kind: 'table', icon: '📊', detail: sourceTables.includes(t) ? 'Source Table' : 'Target Table' }); } });
+          [...sourceColumns, ...targetColumns].forEach(c => { if (!seen.has(`col:${c}`)) { seen.add(`col:${c}`); all.push({ label: c, value: c, kind: 'column', icon: '📋', detail: sourceColumns.includes(c) ? 'Source Column' : 'Target Column' }); } });
+          return all.slice(0, 12);
+        })()
+      : buildSuggestions(acQuery)
+  ) : [];
+
+  // Parse user message for table/connection mentions to generate recommendations
+  const detectRecommendation = (userText: string): Message['recommendation'] | undefined => {
+    const words = userText.split(/[\s,]+/).filter(Boolean);
+    let srcTable: string | undefined;
+    let tgtTable: string | undefined;
+    let srcConn: any;
+    let tgtConn: any;
+
+    const allTables = [...new Set([...sourceTables, ...targetTables])];
+    const mentionedTables: string[] = [];
+
+    for (const word of words) {
+      const clean = word.replace(/['"]/g, '');
+      const match = allTables.find(t => t.toLowerCase() === clean.toLowerCase());
+      if (match && !mentionedTables.includes(match)) mentionedTables.push(match);
+    }
+
+    if (mentionedTables.length >= 1) {
+      srcTable = mentionedTables[0];
+      if (mentionedTables.length >= 2) tgtTable = mentionedTables[1];
+    }
+
+    // Try to find matching connections
+    if (srcTable && sourceTables.includes(srcTable)) {
+      srcConn = connections.find(c => c.id.toString() === selectedSourceId);
+    }
+    if (tgtTable && targetTables.includes(tgtTable)) {
+      tgtConn = connections.find(c => c.id.toString() === selectedTargetId);
+    }
+
+    if (srcTable || tgtTable) {
+      return { sourceConn: srcConn, targetConn: tgtConn, sourceTable: srcTable, targetTable: tgtTable };
+    }
+    return undefined;
+  };
+
   // --- Refs ---
   const logsEndRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -1696,9 +1922,13 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
     if (intent === 'chat') {
       setInput('');
+      setAcVisible(false);
       setLoading(true);
       setStreamingLogs([]);
       setMessages((prev) => [...prev, { sender: 'user', text: userText }]);
+
+      // Detect if user mentioned tables/connections for recommendations
+      const recommendation = detectRecommendation(userText);
 
       const sourceConnName = connections.find(c => c.id.toString() === selectedSourceId)?.name || 'SQLite Bronze Source';
       const targetConnName = connections.find(c => c.id.toString() === selectedTargetId)?.name || 'SQLite Gold Target';
@@ -1723,7 +1953,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
           {
             sender: 'agent',
             text: response.text,
-            token_usage: response.token_usage
+            token_usage: response.token_usage,
+            recommendation
           }
         ]);
       } catch (err: any) {
@@ -1733,7 +1964,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
           ...prev,
           {
             sender: 'agent',
-            text: `An error occurred while talking to the assistant: ${err.message || err}`
+            text: `An error occurred while talking to the assistant: ${err.message || err}`,
+            recommendation
           }
         ]);
       }
@@ -1756,6 +1988,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       setValidationError(null);
 
       setInput('');
+      setAcVisible(false);
       setLoading(true);
       setStreamingLogs([]);
       setRightPanelOpen(true);
@@ -1852,6 +2085,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     setValidationError(null);
 
     setInput('');
+    setAcVisible(false);
     setLoading(true);
     setStreamingLogs([]);
     setRightPanelOpen(true);
@@ -2756,6 +2990,67 @@ if __name__ == "__main__":
               )}
               <MarkdownText text={msg.text} />
 
+              {/* Intelligent Recommendation Card */}
+              {msg.sender === 'agent' && msg.recommendation && (msg.recommendation.sourceTable || msg.recommendation.targetTable) && (
+                <div className="mt-3 rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-gradient-to-br from-indigo-50/80 to-blue-50/80 dark:from-indigo-950/30 dark:to-blue-950/30 overflow-hidden shadow-sm">
+                  <div className="px-4 py-2.5 bg-indigo-600 flex items-center gap-2">
+                    <Sparkles size={13} className="text-white" />
+                    <span className="text-[11px] font-bold text-white uppercase tracking-wide">Detected Configuration</span>
+                  </div>
+                  <div className="px-4 py-3 space-y-2">
+                    {msg.recommendation.sourceTable && (
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="h-5 w-5 rounded-md bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center shrink-0">
+                          <Database size={10} className="text-blue-600 dark:text-blue-400" />
+                        </span>
+                        <span className="font-semibold text-slate-500 dark:text-slate-400 uppercase text-[10px] tracking-wide w-14 shrink-0">Source</span>
+                        <span className="font-mono font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded-md border border-blue-200 dark:border-blue-800">
+                          {msg.recommendation.sourceTable}
+                        </span>
+                        {msg.recommendation.sourceConn && (
+                          <span className="text-[10px] text-slate-400">via {msg.recommendation.sourceConn.name}</span>
+                        )}
+                      </div>
+                    )}
+                    {msg.recommendation.targetTable && (
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="h-5 w-5 rounded-md bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center shrink-0">
+                          <Database size={10} className="text-emerald-600 dark:text-emerald-400" />
+                        </span>
+                        <span className="font-semibold text-slate-500 dark:text-slate-400 uppercase text-[10px] tracking-wide w-14 shrink-0">Target</span>
+                        <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800">
+                          {msg.recommendation.targetTable}
+                        </span>
+                        {msg.recommendation.targetConn && (
+                          <span className="text-[10px] text-slate-400">via {msg.recommendation.targetConn.name}</span>
+                        )}
+                      </div>
+                    )}
+                    <div className="pt-2 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (msg.recommendation?.sourceTable) setSourceTable(msg.recommendation.sourceTable);
+                          if (msg.recommendation?.targetTable) setTargetTable(msg.recommendation.targetTable);
+                          if (msg.recommendation?.sourceConn) setSelectedSourceId(msg.recommendation.sourceConn.id.toString());
+                          if (msg.recommendation?.targetConn) setSelectedTargetId(msg.recommendation.targetConn.id.toString());
+                          // Trigger auto-map after a short delay
+                          setTimeout(() => handleAutoMap(), 600);
+                          setSuccess('Configuration applied from chat recommendation!');
+                        }}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition-all shadow-sm"
+                      >
+                        <Zap size={11} />
+                        Apply Configuration
+                      </button>
+                      <span className="text-[10px] text-slate-400 dark:text-slate-500 italic">
+                        Auto-fills Pipeline Setup panel
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Token usage for text-only agent responses (no pipeline preview) */}
               {msg.sender === 'agent' && msg.token_usage && !msg.pipeline_preview && (
                 <div className="flex items-center flex-wrap gap-1 mt-2">
@@ -2914,23 +3209,104 @@ if __name__ == "__main__":
         )}
 
         {/* Input row */}
-        <form onSubmit={handleSubmit} className="flex items-center gap-2 p-3">
-          <textarea
-            rows={1}
-            value={input}
-            onChange={(e) => { setInput(e.target.value); if (validationError) setValidationError(null); }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSubmit(e as any); }
-            }}
-            disabled={loading || isViewer}
-            placeholder={
-              isViewer
-                ? 'Viewers cannot trigger generation.'
-                : 'Ask me to generate a validation script… (Enter to send)'
-            }
-            className="flex-1 px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 resize-none focus:bg-white dark:focus:bg-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all disabled:opacity-50 leading-relaxed shadow-inner"
-            style={{ minHeight: '40px', maxHeight: '120px', overflowY: 'auto' }}
-          />
+        <form onSubmit={handleSubmit} className="relative flex items-center gap-2 p-3">
+          {/* Autocomplete dropdown */}
+          {acVisible && acSuggestions.length > 0 && (
+            <div
+              className="absolute bottom-full left-3 right-16 mb-1 z-50 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden backdrop-blur-sm"
+              style={{ maxHeight: '280px' }}
+            >
+              <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between">
+                <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  Suggestions
+                </span>
+                <span className="text-[9px] text-slate-400 dark:text-slate-500 font-mono">
+                  ↑↓ Navigate · Enter Select · Esc Close
+                </span>
+              </div>
+              <div className="overflow-y-auto" style={{ maxHeight: '240px' }}>
+                {acSuggestions.map((s, idx) => {
+                  const kindColors: Record<string, string> = {
+                    connection: 'bg-purple-50 dark:bg-purple-950/30 text-purple-600 dark:text-purple-400 border-purple-200 dark:border-purple-800',
+                    schema: 'bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800',
+                    table: 'bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800',
+                    column: 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800',
+                  };
+                  return (
+                    <button
+                      key={`${s.kind}-${s.value}-${idx}`}
+                      type="button"
+                      onMouseDown={(e) => { e.preventDefault(); acceptSuggestion(s); }}
+                      className={`w-full text-left px-3 py-2 flex items-center gap-2.5 transition-all ${
+                        idx === acIndex
+                          ? 'bg-blue-50 dark:bg-blue-950/30 border-l-2 border-l-blue-500'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 border-l-2 border-l-transparent'
+                      }`}
+                    >
+                      <span className="text-base leading-none shrink-0">{s.icon}</span>
+                      <div className="flex-1 min-w-0">
+                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block truncate">
+                          {s.label}
+                        </span>
+                      </div>
+                      <span className={`text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded border shrink-0 ${kindColors[s.kind] || ''}`}>
+                        {s.kind}
+                      </span>
+                      {s.detail && (
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0 font-medium">
+                          {s.detail}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          <div className="flex-1 relative">
+            <textarea
+              ref={inputRef}
+              rows={1}
+              value={input}
+              onChange={handleInputChange}
+              onKeyDown={(e) => {
+                // Autocomplete navigation
+                if (acVisible && acSuggestions.length > 0) {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setAcIndex(prev => (prev + 1) % acSuggestions.length);
+                    return;
+                  }
+                  if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setAcIndex(prev => (prev - 1 + acSuggestions.length) % acSuggestions.length);
+                    return;
+                  }
+                  if (e.key === 'Enter' || e.key === 'Tab') {
+                    e.preventDefault();
+                    acceptSuggestion(acSuggestions[acIndex]);
+                    return;
+                  }
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setAcVisible(false);
+                    return;
+                  }
+                }
+                // Normal submit
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSubmit(e as any); }
+              }}
+              onBlur={() => { setTimeout(() => setAcVisible(false), 150); }}
+              disabled={loading || isViewer}
+              placeholder={
+                isViewer
+                  ? 'Viewers cannot trigger generation.'
+                  : 'Ask me to generate a validation script… Type @ to browse schemas & tables (Enter to send)'
+              }
+              className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 resize-none focus:bg-white dark:focus:bg-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all disabled:opacity-50 leading-relaxed shadow-inner"
+              style={{ minHeight: '40px', maxHeight: '120px', overflowY: 'auto' }}
+            />
+          </div>
           <button
             type="submit"
             disabled={loading || !input.trim() || isViewer}

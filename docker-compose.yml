@@ -154,6 +154,8 @@ services:
       FULL_RECON_CHUNK: ${FULL_RECON_CHUNK:-100000}
       SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-4g}
       HOME: /app
+    volumes:
+      - ./test_files:/app/test_files
     depends_on:
       postgres:
         condition: service_healthy

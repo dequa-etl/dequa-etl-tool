@@ -17,7 +17,8 @@ let mockPipelines = [
     tenant_id: 1,
     status: "active",
     is_scheduled: false,
-    schedule_interval: null
+    schedule_interval: null,
+    folder: "Finance"
   },
   {
     id: 2,
@@ -32,7 +33,8 @@ let mockPipelines = [
     tenant_id: 1,
     status: "active",
     is_scheduled: false,
-    schedule_interval: null
+    schedule_interval: null,
+    folder: "Marketing"
   }
 ];
 
@@ -91,6 +93,15 @@ Detailed row-level analysis detected specific data mismatches on compared column
       { metric_name: "target_col_total_amount_min", source_value: "N/A", target_value: "1200", is_anomaly: false },
       { metric_name: "target_col_total_amount_max", source_value: "N/A", target_value: "9500", is_anomaly: false },
       { metric_name: "target_col_total_amount_distinct", source_value: "N/A", target_value: "4", is_anomaly: false },
+    ],
+    step_log: [
+      { step: "Initializing connection & schema check", timestamp: getRelativeISOString(2, 3) },
+      { step: "Executing schema validation", timestamp: getRelativeISOString(2, 2.98) },
+      { step: "Executing row count reconciliation", timestamp: getRelativeISOString(2, 2.96) },
+      { step: "Performing key column quality checks", timestamp: getRelativeISOString(2, 2.94) },
+      { step: "Reconciling column aggregates", timestamp: getRelativeISOString(2, 2.92) },
+      { step: "Running row-level comparison & diagnostics", timestamp: getRelativeISOString(2, 2.91) },
+      { step: "Failed", timestamp: getRelativeISOString(2, 2.9) }
     ]
   },
   {
@@ -110,6 +121,15 @@ Detailed row-level analysis detected specific data mismatches on compared column
       { metric_name: "target_col_total_amount_min", source_value: "N/A", target_value: "1000", is_anomaly: false },
       { metric_name: "target_col_total_amount_max", source_value: "N/A", target_value: "8000", is_anomaly: false },
       { metric_name: "target_col_total_amount_distinct", source_value: "N/A", target_value: "5", is_anomaly: false },
+    ],
+    step_log: [
+      { step: "Initializing connection & schema check", timestamp: getRelativeISOString(3, 1) },
+      { step: "Executing schema validation", timestamp: getRelativeISOString(3, 0.98) },
+      { step: "Executing row count reconciliation", timestamp: getRelativeISOString(3, 0.96) },
+      { step: "Performing key column quality checks", timestamp: getRelativeISOString(3, 0.94) },
+      { step: "Reconciling column aggregates", timestamp: getRelativeISOString(3, 0.92) },
+      { step: "Running row-level comparison & diagnostics", timestamp: getRelativeISOString(3, 0.91) },
+      { step: "Completed", timestamp: getRelativeISOString(3, 0.9) }
     ]
   },
   {
@@ -129,6 +149,15 @@ Detailed row-level analysis detected specific data mismatches on compared column
       { metric_name: "target_col_total_amount_min", source_value: "N/A", target_value: "950", is_anomaly: false },
       { metric_name: "target_col_total_amount_max", source_value: "N/A", target_value: "7500", is_anomaly: false },
       { metric_name: "target_col_total_amount_distinct", source_value: "N/A", target_value: "6", is_anomaly: false },
+    ],
+    step_log: [
+      { step: "Initializing connection & schema check", timestamp: getRelativeISOString(4, 2) },
+      { step: "Executing schema validation", timestamp: getRelativeISOString(4, 1.98) },
+      { step: "Executing row count reconciliation", timestamp: getRelativeISOString(4, 1.96) },
+      { step: "Performing key column quality checks", timestamp: getRelativeISOString(4, 1.94) },
+      { step: "Reconciling column aggregates", timestamp: getRelativeISOString(4, 1.92) },
+      { step: "Running row-level comparison & diagnostics", timestamp: getRelativeISOString(4, 1.91) },
+      { step: "Completed", timestamp: getRelativeISOString(4, 1.9) }
     ]
   },
   {
@@ -148,6 +177,15 @@ Detailed row-level analysis detected specific data mismatches on compared column
       { metric_name: "target_col_total_amount_min", source_value: "N/A", target_value: "900", is_anomaly: false },
       { metric_name: "target_col_total_amount_max", source_value: "N/A", target_value: "7000", is_anomaly: false },
       { metric_name: "target_col_total_amount_distinct", source_value: "N/A", target_value: "6", is_anomaly: false },
+    ],
+    step_log: [
+      { step: "Initializing connection & schema check", timestamp: getRelativeISOString(5, 4) },
+      { step: "Executing schema validation", timestamp: getRelativeISOString(5, 3.98) },
+      { step: "Executing row count reconciliation", timestamp: getRelativeISOString(5, 3.96) },
+      { step: "Performing key column quality checks", timestamp: getRelativeISOString(5, 3.94) },
+      { step: "Reconciling column aggregates", timestamp: getRelativeISOString(5, 3.92) },
+      { step: "Running row-level comparison & diagnostics", timestamp: getRelativeISOString(5, 3.91) },
+      { step: "Completed", timestamp: getRelativeISOString(5, 3.9) }
     ]
   },
   {
@@ -165,6 +203,15 @@ Detailed row-level analysis detected specific data mismatches on compared column
       { metric_name: "mismatch_last_name", source_value: "Matches", target_value: "Matches", is_anomaly: false },
       { metric_name: "source_col_first_name_distinct", source_value: "1500", target_value: "N/A", is_anomaly: false },
       { metric_name: "target_col_first_name_distinct", source_value: "N/A", target_value: "1500", is_anomaly: false }
+    ],
+    step_log: [
+      { step: "Initializing connection & schema check", timestamp: getRelativeISOString(4, 5) },
+      { step: "Executing schema validation", timestamp: getRelativeISOString(4, 4.98) },
+      { step: "Executing row count reconciliation", timestamp: getRelativeISOString(4, 4.96) },
+      { step: "Performing key column quality checks", timestamp: getRelativeISOString(4, 4.94) },
+      { step: "Reconciling column aggregates", timestamp: getRelativeISOString(4, 4.92) },
+      { step: "Running row-level comparison & diagnostics", timestamp: getRelativeISOString(4, 4.91) },
+      { step: "Completed", timestamp: getRelativeISOString(4, 4.9) }
     ]
   }
 ];
@@ -1059,7 +1106,6 @@ export const apiService = {
 
 
 
-  // --- Pipelines ---
   getPipelines: async (tenantId: number = 1) => {
     if (isSimulated) return mockPipelines;
     const res = await fetch(`${BASE_API_URL}/pipelines/?tenant_id=${tenantId}`, {
@@ -1069,6 +1115,152 @@ export const apiService = {
     const data = await res.json();
     return Array.isArray(data) ? data : (data.items ?? []);
   },
+
+  suggestMapping: async (sourceCols: string[], targetCols: string[], provider?: string) => {
+    if (isSimulated) {
+      const keyTerms = ['id', 'pk', 'key', 'uuid', 'uid', 'code'];
+      const synonyms = [
+        ["id", "uuid", "uid", "pk", "key", "code"],
+        ["amount", "total", "price", "sum", "cost", "value", "total_amount", "gross_amount", "net_amount"],
+        ["date", "timestamp", "created_at", "created_date", "updated_at", "updated_date", "time"]
+      ];
+
+      const mappings = sourceCols.map(src => {
+        const exact = targetCols.find(t => t.toLowerCase() === src.toLowerCase());
+        if (exact) {
+          return {
+            source: src,
+            target: exact,
+            confidence: 1.0,
+            is_key: keyTerms.includes(src.toLowerCase()),
+            reason: "Exact case-insensitive match (Simulated)"
+          };
+        }
+
+        let bestTgt = targetCols[0] || "";
+        let bestConf = 0.5;
+        let bestReason = "Fuzzy match (Simulated)";
+        for (const tgt of targetCols) {
+          const inSameSet = synonyms.some(set => 
+            set.some(s => src.toLowerCase().includes(s)) && 
+            set.some(s => tgt.toLowerCase().includes(s))
+          );
+          if (inSameSet) {
+            bestTgt = tgt;
+            bestConf = 0.85;
+            bestReason = "Semantic synonyms match (Simulated)";
+            break;
+          }
+        }
+        return {
+          source: src,
+          target: bestTgt,
+          confidence: bestConf,
+          is_key: keyTerms.includes(src.toLowerCase()) || keyTerms.includes(bestTgt.toLowerCase()),
+          reason: bestReason
+        };
+      });
+      return { mappings };
+    }
+
+    const res = await fetch(`${BASE_API_URL}/pipelines/suggest-mapping`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        source_columns: sourceCols,
+        target_columns: targetCols,
+        provider: provider
+      })
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || `Failed to get mapping suggestions: ${res.status}`);
+    }
+    return res.json();
+  },
+
+  nlpSuggestPipeline: async (prompt: string, tenantId: number = 1, provider?: string) => {
+    if (isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      const pLower = prompt.toLowerCase();
+      
+      let source_conn_id = 1;
+      let target_conn_id = 2;
+      
+      if (pLower.includes("oracle")) source_conn_id = 3;
+      if (pLower.includes("snowflake")) target_conn_id = 4;
+      
+      let source_table = "BRONZE_SALES";
+      let target_table = "GOLD_SALES_AGG";
+      
+      if (pLower.includes("customer")) {
+        source_table = "MOCK_CUSTOMERS";
+        target_table = "MOCK_CUSTOMERS";
+      } else if (pLower.includes("marketing")) {
+        source_table = "MOCK_MARKETING";
+        target_table = "MOCK_MARKETING";
+      }
+      
+      const key_columns = pLower.includes("customer_id") ? ["customer_id"] : ["id"];
+      const compare_columns = pLower.includes("customer_id") ? ["email", "status"] : ["amount", "date"];
+      
+      const validation_rules = [];
+      if (pLower.includes("row count") || pLower.includes("rowcount") || pLower.includes("count")) {
+        validation_rules.push({ rule_type: "row_count", threshold: 0.0 });
+      }
+      if (pLower.includes("null") || pLower.includes("not null")) {
+        validation_rules.push({ rule_type: "not_null", columns: [...key_columns, ...compare_columns] });
+      }
+      if (pLower.includes("unique") || pLower.includes("uniqueness")) {
+        validation_rules.push({ rule_type: "unique", columns: key_columns });
+      }
+      
+      if (validation_rules.length === 0) {
+        validation_rules.push({ rule_type: "row_count", threshold: 0.0 });
+      }
+      
+      const is_scheduled = pLower.includes("schedule") || pLower.includes("hourly") || pLower.includes("every") || pLower.includes("cron");
+      let schedule_interval = "0 0 * * *";
+      if (is_scheduled) {
+        if (pLower.includes("hourly")) schedule_interval = "0 * * * *";
+        else if (pLower.includes("weekly")) schedule_interval = "0 0 * * 1";
+      }
+      
+      return {
+        name: `NLP Pipeline: ${source_table} to ${target_table}`,
+        description: `Auto-generated from prompt: "${prompt}"`,
+        source_conn_id,
+        target_conn_id,
+        source_table,
+        target_table,
+        key_columns,
+        compare_columns,
+        is_scheduled,
+        schedule_interval,
+        validation_rules,
+        is_incremental: pLower.includes("incremental") || pLower.includes("delta"),
+        watermark_column: pLower.includes("incremental") || pLower.includes("delta") ? "date" : null,
+        checksum_mode: pLower.includes("checksum") || pLower.includes("fast")
+      };
+    }
+    
+    const res = await fetch(`${BASE_API_URL}/pipelines/nlp-suggest`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        prompt: prompt,
+        tenant_id: tenantId,
+        provider: provider
+      })
+    });
+    
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || `Failed to parse prompt with AI: ${res.status}`);
+    }
+    return res.json();
+  },
+
 
   createPipeline: async (payload: any) => {
     if (isSimulated) {
@@ -1138,15 +1330,21 @@ export const apiService = {
   runPipeline: async (pipelineId: number, tenantId: number = 1) => {
     if (isSimulated) {
       const job_id = mockJobs.length + 101;
+      const baseTime = new Date();
+      const formatTime = (offsetMs: number) => new Date(baseTime.getTime() + offsetMs).toISOString();
+
       const newJob: any = {
         id: job_id,
         pipeline_id: pipelineId,
         status: "pending",
-        started_at: new Date().toISOString(),
+        started_at: baseTime.toISOString(),
         completed_at: null,
         tenant_id: tenantId,
         ai_root_cause_analysis: null,
-        results: [] as any[]
+        results: [] as any[],
+        step_log: [
+          { step: "Initializing connection & schema check", timestamp: baseTime.toISOString() }
+        ]
       };
       
       mockJobs.unshift(newJob);
@@ -1157,6 +1355,16 @@ export const apiService = {
         if (job) {
           job.status = pipelineId === 1 ? "failed" : "passed";
           job.completed_at = new Date().toISOString();
+          
+          job.step_log = [
+            { step: "Initializing connection & schema check", timestamp: formatTime(0) },
+            { step: "Executing schema validation", timestamp: formatTime(300) },
+            { step: "Executing row count reconciliation", timestamp: formatTime(600) },
+            { step: "Performing key column quality checks", timestamp: formatTime(900) },
+            { step: "Reconciling column aggregates", timestamp: formatTime(1200) },
+            { step: "Running row-level comparison & diagnostics", timestamp: formatTime(1500) },
+            { step: job.status === "failed" ? "Failed" : "Completed", timestamp: job.completed_at }
+          ];
           
           if (pipelineId === 1) {
             job.ai_root_cause_analysis = mockJobs[1].ai_root_cause_analysis; // Reuse diagnostic

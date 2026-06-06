@@ -3,7 +3,8 @@ from .agents import (
     create_test_generation_agent,
     create_root_cause_analyzer_agent,
     create_general_assistant_agent,
-    create_data_validator_agent
+    create_data_validator_agent,
+    create_schema_mapper_agent
 )
 
 def task_generate_pyspark_script(source_details: dict, target_details: dict, requirements: str, provider: str = None) -> Task:
@@ -27,12 +28,17 @@ def task_analyze_failure(error_logs: str, pipeline_context: str, provider: str =
             f"Analyze the following failed ETL validation run.\n\n"
             f"Context:\n{pipeline_context}\n\n"
             f"Error Logs:\n{error_logs}\n\n"
-            "Identify the root cause of the failure and suggest an actionable fix.\n"
-            "CRITICAL: If the logs indicate any 'Mismatch ID' or specific row/column mismatches and missing values, "
-            "you MUST extract them and display them in a clear markdown table under a '### Isolated Mismatched Data Records' section "
-            "so the developer knows exactly which records broke."
+            "You MUST structure your analysis into exactly four sections with the following markdown headers:\n\n"
+            "1. ### AI Root Cause Diagnosis\n"
+            "A technical breakdown of the infrastructure, schema, or value level issues that caused the failure.\n\n"
+            "2. ### Plain English Explanation\n"
+            "A clear, user-friendly summary explaining what went wrong in non-technical terms, explaining the anomaly counts, columns, and why they matter.\n\n"
+            "3. ### Isolated Mismatched Data Records\n"
+            "If the logs indicate any 'Mismatch ID' or specific row/column mismatches and missing values, extract them and display them in a clear markdown table here. Otherwise, state 'No specific records were isolated.'\n\n"
+            "4. ### AI-Suggested Fix Actions\n"
+            "Suggest actionable steps to fix or investigate the issue. You MUST provide exact, copyable SQL query templates (wrapped in ```sql code blocks) targeting the specific tables, keys, and drifted columns identified in the Context to help the developer query or repair the database."
         ),
-        expected_output="A markdown-formatted Root Cause Analysis report including a structured table of specific mismatched and orphan rows.",
+        expected_output="A structured markdown report with sections: AI Root Cause Diagnosis, Plain English Explanation, Isolated Mismatched Data Records, and AI-Suggested Fix Actions containing copyable SQL code blocks.",
         agent=agent
     )
 
@@ -79,3 +85,33 @@ def task_validate_data_samples(
         expected_output="A markdown-formatted comparative analysis report with a clear comparison table and summary of anomalies.",
         agent=agent
     )
+
+
+def task_suggest_column_mappings(source_columns: list, target_columns: list, provider: str = None) -> Task:
+    """
+    Task to analyze source and target columns and output a paired JSON mapping array.
+    """
+    agent = create_schema_mapper_agent(provider)
+    return Task(
+        description=(
+            f"Analyze the following lists of Source Columns and Target Columns.\n\n"
+            f"Source Columns:\n{source_columns}\n\n"
+            f"Target Columns:\n{target_columns}\n\n"
+            "Pair them semantically to facilitate database replication/validation.\n"
+            "Identify which columns are primary keys (or unique identifiers) and set them as is_key=True.\n"
+            "Output your response strictly as a raw JSON list containing mapping objects, with NO surrounding chat or code block delimiters. "
+            "Expected format:\n"
+            "[\n"
+            "  {\n"
+            "    \"source\": \"source_col_name\",\n"
+            "    \"target\": \"target_col_name\",\n"
+            "    \"confidence\": 0.95,\n"
+            "    \"is_key\": false,\n"
+            "    \"reason\": \"Explanation of the semantic match\"\n"
+            "  }\n"
+            "]\n"
+        ),
+        expected_output="A raw JSON array of column mapping objects.",
+        agent=agent
+    )
+

@@ -396,6 +396,7 @@ def run_tiered_hash_recon(
     add_result,
     job_id: int,
     n_partitions: int = _N_PARTITIONS,
+    checksum_mode: bool = False,
 ) -> int:
     """
     Full 3-tier hash-based cross-DB row-level reconciliation.
@@ -430,6 +431,8 @@ def run_tiered_hash_recon(
 
     if cross_db:
         log("  [Cross-DB] Heterogeneous connection detected. Skipping Tier 1 & Tier 2 and using standard MD5 strings.")
+        if checksum_mode:
+            log("  [Checksum Mode] Warning: Checksum-based fast comparison is only supported for homogeneous connections. Falling back to full streaming.")
         src_hash_expr = _md5_hash_expr(src_type, src_hash_cols)
         tgt_hash_expr = _md5_hash_expr(tgt_type, tgt_hash_cols)
         bad_pids = list(range(n_partitions))
@@ -474,6 +477,17 @@ def run_tiered_hash_recon(
         log(f"  [Tier 1] ❌ Fingerprints differ — proceeding to Tier 2 partition analysis…")
         add_result(metric_name="hash_fingerprint_match",
                    source_value=str(src_fp), target_value=str(tgt_fp), is_anomaly=True)
+
+        if checksum_mode:
+            log("  [Checksum Mode] ❌ Fingerprint mismatch detected. Fast-failing validation as requested.")
+            mismatch_samples.append({
+                "key": "N/A",
+                "column": "Table Checksum",
+                "source_value": str(src_fp),
+                "target_value": str(tgt_fp),
+                "type": "Checksum Mismatch",
+            })
+            return max(1, abs(src_count - tgt_count))
 
         # ── Tier 2: Partition-level hashes ───────────────────────────────────────
         log(f"  [Tier 2] Computing partition hashes ({n_partitions} buckets)…")

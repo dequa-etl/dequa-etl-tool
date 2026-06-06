@@ -322,6 +322,14 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   }, []);
 
   useEffect(() => {
+    const handleCreateConn = () => {
+      handleOpenCreateModal();
+    };
+    window.addEventListener('aegis:create-connection', handleCreateConn);
+    return () => window.removeEventListener('aegis:create-connection', handleCreateConn);
+  }, []);
+
+  useEffect(() => {
     setCurrentPage(1);
   }, [searchTerm]);
 

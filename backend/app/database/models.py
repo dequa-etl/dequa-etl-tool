@@ -25,6 +25,7 @@ class Tenant(Base):
     branding_config = Column(JSON) # e.g. {"logo_url": "...", "primary_color": "#fff"}
     subscription_tier = Column(String, default="free")
     created_at = Column(DateTime, default=datetime.utcnow)
+    ip_allowlist = Column(JSON, nullable=True) # list of allowed IP patterns (e.g. ["127.0.0.1", "192.168.1.*"])
     
     users = relationship("User", back_populates="tenant")
     pipelines = relationship("Pipeline", back_populates="tenant")
@@ -158,6 +159,7 @@ class Pipeline(TenantAwareBase):
 
     # V8: Checksum-based fast comparison mode
     checksum_mode = Column(Boolean, default=False, nullable=False, server_default="0")
+    folder = Column(String, nullable=True)
     
     tenant = relationship("Tenant", back_populates="pipelines")
     jobs = relationship("ValidationJob", back_populates="pipeline")
@@ -181,6 +183,7 @@ class ValidationJob(TenantAwareBase):
     progress_percent = Column(Integer, default=0, nullable=False)
     current_step = Column(String, nullable=True)
     estimated_duration_seconds = Column(Integer, nullable=True)
+    step_log = Column(JSON, nullable=True)
 
 class ValidationResult(TenantAwareBase):
     """
@@ -290,7 +293,9 @@ class PipelineAuditLog(TenantAwareBase):
     changed_by = Column(String, nullable=False) # user email
     changes = Column(JSON, nullable=True) # change diff packet
     created_at = Column(DateTime, default=datetime.utcnow)
-
+    previous_hash = Column(String, nullable=True)
+    entry_hash = Column(String, nullable=True)
+ 
     pipeline = relationship("Pipeline", backref="audit_logs")
 
 
@@ -326,6 +331,67 @@ class AcknowledgedAnomaly(TenantAwareBase):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     pipeline = relationship("Pipeline", backref="acknowledged_anomalies")
+
+
+# Event listener for audit logs cryptographic hash chain (SEC4)
+from sqlalchemy import event
+import hashlib
+import json
+
+@event.listens_for(PipelineAuditLog, "before_insert")
+def before_insert_audit_log(mapper, connection, target):
+    # Retrieve the last audit entry hash
+    # In SQLite/SQLAlchemy, connection.execute works directly
+    query = "SELECT entry_hash FROM pipeline_audit_logs ORDER BY id DESC LIMIT 1"
+    try:
+        row = connection.execute(text(query)).fetchone()
+        prev_hash = row[0] if row and row[0] else "0" * 64
+    except Exception:
+        # Table might be empty or query syntax error on different DB dialects
+        prev_hash = "0" * 64
+        
+    target.previous_hash = prev_hash
+    
+    # Calculate self hash
+    hasher = hashlib.sha256()
+    hasher.update(str(target.pipeline_id).encode("utf-8"))
+    hasher.update(str(target.action).encode("utf-8"))
+    hasher.update(str(target.changed_by).encode("utf-8"))
+    
+    # Standardize JSON serialization
+    changes_json = json.dumps(target.changes or {}, sort_keys=True)
+    hasher.update(changes_json.encode("utf-8"))
+    hasher.update(str(prev_hash).encode("utf-8"))
+    
+    target.entry_hash = hasher.hexdigest()
+
+from sqlalchemy import text
+
+def verify_audit_chain(db, pipeline_id: int) -> bool:
+    """
+    SEC4: Validates the cryptographic integrity of the audit logs for a pipeline.
+    """
+    logs = db.query(PipelineAuditLog).filter(PipelineAuditLog.pipeline_id == pipeline_id).order_by(PipelineAuditLog.id.asc()).all()
+    prev_hash = "0" * 64
+    for log in logs:
+        if log.previous_hash != prev_hash:
+            return False
+            
+        hasher = hashlib.sha256()
+        hasher.update(str(log.pipeline_id).encode("utf-8"))
+        hasher.update(str(log.action).encode("utf-8"))
+        hasher.update(str(log.changed_by).encode("utf-8"))
+        changes_json = json.dumps(log.changes or {}, sort_keys=True)
+        hasher.update(changes_json.encode("utf-8"))
+        hasher.update(str(prev_hash).encode("utf-8"))
+        computed = hasher.hexdigest()
+        
+        if log.entry_hash != computed:
+            return False
+            
+        prev_hash = log.entry_hash
+    return True
+
 
 
 

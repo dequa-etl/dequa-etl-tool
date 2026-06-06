@@ -24,6 +24,7 @@ import { Documentation } from './components/Documentation';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ToastContainer } from './components/ToastContainer';
 import { CustomAgentBuilder } from './components/CustomAgentBuilder';
+import { toast } from './utils/toast';
 
 type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
@@ -103,6 +104,7 @@ const App: React.FC = () => {
   const [showEnvMenu, setShowEnvMenu] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('aegis_theme') as 'light' | 'dark') || 'light');
+  const [showChangelog, setShowChangelog] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -208,14 +210,47 @@ const App: React.FC = () => {
     init();
   }, []);
 
-  // Ctrl+K
+  // Ctrl+K and Global Command Event Listeners
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
+    const keyHandler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); setSearchOpen(p => !p); }
     };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, []);
+    
+    const toggleThemeHandler = () => setTheme(t => t === 'light' ? 'dark' : 'light');
+    const showChangelogHandler = () => setShowChangelog(true);
+    const showOnboardingHandler = () => setShowOnboarding(true);
+    
+    const triggerAllHandler = async () => {
+      try {
+        const tenantId = currentUser?.tenant_id || 1;
+        const data = await apiService.getPipelines(tenantId);
+        if (data && data.length > 0) {
+          for (const p of data) {
+            await apiService.runPipeline(p.id, tenantId);
+          }
+          toast.success('Runs Triggered', `Triggered execution for ${data.length} pipeline(s) successfully.`);
+        } else {
+          toast.warning('No Pipelines Found', 'There are no active pipelines to run.');
+        }
+      } catch (err: any) {
+        toast.error('Trigger Failed', err.message || 'Could not trigger pipelines execution.');
+      }
+    };
+
+    window.addEventListener('keydown', keyHandler);
+    window.addEventListener('aegis:toggle-theme', toggleThemeHandler);
+    window.addEventListener('aegis:show-changelog', showChangelogHandler);
+    window.addEventListener('aegis:show-onboarding', showOnboardingHandler);
+    window.addEventListener('aegis:trigger-all-pipelines', triggerAllHandler);
+    
+    return () => {
+      window.removeEventListener('keydown', keyHandler);
+      window.removeEventListener('aegis:toggle-theme', toggleThemeHandler);
+      window.removeEventListener('aegis:show-changelog', showChangelogHandler);
+      window.removeEventListener('aegis:show-onboarding', showOnboardingHandler);
+      window.removeEventListener('aegis:trigger-all-pipelines', triggerAllHandler);
+    };
+  }, [currentUser]);
 
   const handleRetry = async () => {
     setCheckingConnection(true);
@@ -390,7 +425,16 @@ const App: React.FC = () => {
                   <RefreshCw size={12} className={checkingConnection ? 'animate-spin' : ''} />
                 </button>
               </div>
-              <p className="text-[10px] text-slate-400 dark:text-slate-500">Version 1.0.0 · Aegis ETL</p>
+              <div className="flex items-center justify-between mt-1.5">
+                <p className="text-[10px] text-slate-450 dark:text-slate-500 font-medium">v1.1.0 · Aegis ETL</p>
+                <button
+                  type="button"
+                  onClick={() => setShowChangelog(true)}
+                  className="text-[10px] text-blue-600 hover:text-blue-700 font-bold dark:text-indigo-400 dark:hover:text-indigo-300 transition-colors"
+                >
+                  What's New
+                </button>
+              </div>
             </div>
           ) : (
             <button onClick={handleRetry} title={isSimulated ? 'Sandbox Mode' : 'API Connected'} className="nav-item justify-center px-0 nav-item-inactive w-full">
@@ -590,6 +634,64 @@ const App: React.FC = () => {
 
       {/* Close env menu on outside click */}
       {showEnvMenu && <div className="fixed inset-0 z-40" onClick={() => setShowEnvMenu(false)} />}
+
+      {/* Changelog Modal */}
+      {showChangelog && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-dropdown max-w-2xl w-full p-6 space-y-4 animate-fade-in">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="h-8 w-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-650 dark:text-indigo-400 flex items-center justify-center font-bold">
+                  🚀
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Release Changelog</h3>
+                  <p className="text-xs text-slate-400">Track the latest upgrades and new features</p>
+                </div>
+              </div>
+              <button onClick={() => setShowChangelog(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
+                <X size={16} />
+              </button>
+            </div>
+            
+            <div className="overflow-y-auto max-h-[400px] space-y-6 pr-1 font-sans">
+              {/* Version 1.1.0 */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <span className="bg-indigo-50 text-indigo-755 dark:bg-indigo-950/40 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800 px-2.5 py-0.5 rounded-full text-[10px] font-bold">v1.1.0</span>
+                  <span className="text-[11px] text-slate-400 font-medium">June 2026 (Active)</span>
+                </div>
+                <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">Parallel Execution & Fast-Fail Comparative Checksums</h4>
+                <ul className="list-disc pl-5 text-xs text-slate-500 dark:text-slate-400 space-y-1">
+                  <li><strong>Parallel check execution (V7)</strong>: Refactored validation check execution engine to evaluate in-memory pandas assertions and mixed database push-down checks concurrently using a thread pool executor, with full thread safety on SQLAlchemy sessions.</li>
+                  <li><strong>Checksum-based fast comparison (V8)</strong>: Implemented zero-row-transfer table-level fingerprint checks that execute first, fast-failing mismatched homogeneous connections without reading row-by-row data.</li>
+                  <li><strong>Pipeline Wizard Pinned state (UX7)</strong>: Added star-icon pin controls to prioritize critical validation pipelines, persisting settings to local storage.</li>
+                </ul>
+              </div>
+
+              {/* Version 1.0.0 */}
+              <div className="space-y-2 border-t border-slate-100 dark:border-slate-800 pt-4">
+                <div className="flex items-center gap-2">
+                  <span className="bg-slate-100 text-slate-650 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-750 px-2.5 py-0.5 rounded-full text-[10px] font-bold">v1.0.0</span>
+                  <span className="text-[11px] text-slate-400 font-medium">May 2026</span>
+                </div>
+                <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">Initial SaaS Release</h4>
+                <ul className="list-disc pl-5 text-xs text-slate-500 dark:text-slate-400 space-y-1">
+                  <li><strong>Database Introspection</strong>: Dynamic schema, table, and column fetching with client rate limits and transparent credential encryption (AES-256).</li>
+                  <li><strong>Downstream dependencies</strong>: Asynchronous chained execution of subsequent dependent pipelines in background worker queues.</li>
+                  <li><strong>Global search & Onboarding</strong>: Keyboard command overlay (Ctrl+K) search switcher and interactive layout tour guide.</li>
+                </ul>
+              </div>
+            </div>
+            
+            <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button onClick={() => setShowChangelog(false)} className="bg-blue-600 hover:bg-blue-755 text-white rounded-lg px-4 py-2 text-xs font-semibold transition-colors">
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Global Search */}
       <GlobalSearch isOpen={searchOpen} onClose={() => setSearchOpen(false)} onNavigate={(tab) => { setActiveTab(tab as Tab); setSearchOpen(false); }} />

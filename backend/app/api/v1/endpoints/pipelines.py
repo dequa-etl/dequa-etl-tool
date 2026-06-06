@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from typing import Any, Dict, List, Optional
@@ -244,6 +244,49 @@ def run_validation_job(
     db.commit()
     db.refresh(job)
 
+    try:
+        from app.services.validation_engine import broadcast_job_status
+        broadcast_job_status(job)
+    except Exception:
+        pass
+
+    submit_job(_run_job, job.id)
+    return job
+
+
+@router.post("/{pipeline_id}/trigger", response_model=schemas.ValidationJobResponse)
+def trigger_pipeline_job(
+    pipeline_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_user_flexible),
+):
+    """
+    Programmatic endpoint to trigger a pipeline validation run (e.g. from GitHub Actions / CI/CD).
+    Requires a valid Bearer Token or X-API-Key header.
+    """
+    pipeline = db.query(models.Pipeline).filter(
+        models.Pipeline.id == pipeline_id,
+        models.Pipeline.is_deleted == False,
+    ).first()
+    if not pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    deps.require_resource_tenant(pipeline.tenant_id, current_user)
+
+    job = models.ValidationJob(
+        pipeline_id=pipeline_id,
+        tenant_id=pipeline.tenant_id,
+        status="pending",
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    try:
+        from app.services.validation_engine import broadcast_job_status
+        broadcast_job_status(job)
+    except Exception:
+        pass
+
     submit_job(_run_job, job.id)
     return job
 
@@ -272,6 +315,12 @@ def cancel_validation_job(
     job.completed_at = datetime.utcnow()
     db.commit()
 
+    try:
+        from app.services.validation_engine import broadcast_job_status
+        broadcast_job_status(job)
+    except Exception:
+        pass
+
     return {"message": f"Cancellation requested for job {job_id}", "job_id": job_id}
 
 
@@ -296,6 +345,13 @@ def rerun_validation_job(
     db.add(job)
     db.commit()
     db.refresh(job)
+
+    try:
+        from app.services.validation_engine import broadcast_job_status
+        broadcast_job_status(job)
+    except Exception:
+        pass
+
     submit_job(_run_job, job.id)
     return job
 
@@ -304,7 +360,7 @@ def rerun_validation_job(
 def get_validation_job(
     job_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.get_current_active_user),
+    current_user: models.User = Depends(deps.get_current_user_flexible),
 ):
     job = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_id).first()
     if not job:
@@ -558,3 +614,110 @@ def revoke_acknowledged_anomaly(
     db.delete(db_anomaly)
     db.commit()
     return {"detail": "Ignored anomaly revoked successfully"}
+
+
+@router.post("/suggest-mapping", response_model=schemas.SuggestMappingResponse)
+def suggest_pipeline_mappings(
+    payload: schemas.SuggestMappingRequest,
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """
+    Analyzes lists of source and target columns and returns suggested pairings
+    with confidence scores and classification reasons.
+    """
+    from app.services.mapping_service import suggest_column_mappings
+    suggestions = suggest_column_mappings(
+        source_columns=payload.source_columns,
+        target_columns=payload.target_columns,
+        provider=payload.provider
+    )
+    return {"mappings": suggestions}
+
+
+@router.post("/nlp-suggest", response_model=schemas.NlpPipelineSuggestionResponse)
+def nlp_suggest_pipeline(
+    payload: schemas.NlpPipelineSuggestionRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """
+    Parses a natural language prompt to generate and suggest pipeline pre-fill fields.
+    """
+    deps.require_tenant_access(payload.tenant_id, current_user)
+    from app.services.nlp_service import suggest_pipeline_from_nlp
+    suggestion = suggest_pipeline_from_nlp(
+        db=db,
+        tenant_id=payload.tenant_id,
+        prompt=payload.prompt,
+        provider=payload.provider
+    )
+    return suggestion
+
+
+
+class WebhookPayload(BaseModel):
+    event: Optional[str] = None
+    eventType: Optional[str] = None
+    pipeline_name: Optional[str] = None
+    pipeline_id: Optional[int] = None
+    data: Optional[Dict[str, Any]] = None
+
+
+@router.post("/webhook/trigger")
+def webhook_trigger_pipeline(
+    payload: WebhookPayload,
+    db: Session = Depends(get_db)
+):
+    """
+    I6: Webhook listener for Monte Carlo / dbt Cloud run completion notifications.
+    Triggers validation pipeline runs automatically.
+    """
+    pipeline_id = payload.pipeline_id
+    pipeline_name = payload.pipeline_name
+    
+    # Parse dbt Cloud webhook format if nested
+    if payload.data and not pipeline_name:
+        pipeline_name = payload.data.get("jobName") or payload.data.get("runStatus")
+        
+    if not pipeline_id and not pipeline_name:
+        raise HTTPException(status_code=400, detail="Could not identify pipeline from payload.")
+        
+    query = db.query(models.Pipeline).filter(models.Pipeline.is_deleted == False)
+    if pipeline_id:
+        pipeline = query.filter(models.Pipeline.id == pipeline_id).first()
+    else:
+        pipeline = query.filter(models.Pipeline.name == pipeline_name).first()
+        
+    if not pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+        
+    # Create new validation job
+    job = models.ValidationJob(
+        pipeline_id=pipeline.id,
+        tenant_id=pipeline.tenant_id,
+        status="pending"
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    
+    submit_job(_run_job, job.id)
+    return {
+        "status": "success",
+        "message": f"Webhook triggered pipeline '{pipeline.name}' execution.",
+        "job_id": job.id
+    }
+
+
+@router.websocket("/ws/jobs")
+async def websocket_jobs(websocket: WebSocket):
+    from app.core.websocket import manager
+    await manager.connect(websocket)
+    try:
+        while True:
+            # maintain connection and listen for client disconnects
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        manager.disconnect(websocket)
+    except Exception:
+        manager.disconnect(websocket)

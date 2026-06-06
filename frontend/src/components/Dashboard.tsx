@@ -259,13 +259,73 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   useEffect(() => { apiService.initialize().then(loadData); }, [loadData]);
   useEffect(() => { setJobPage(1); }, [jobs]);
 
-  // Auto-refresh while jobs are active
+  // Subscribe to WebSocket live job status updates
   useEffect(() => {
-    const hasActive = jobs.some(j => j.status === 'pending' || j.status === 'running');
-    if (!hasActive) return;
-    const t = setInterval(loadData, 3500);
-    return () => clearInterval(t);
-  }, [jobs, loadData]);
+    const apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000') as string;
+    const wsUrl = `${apiOrigin.replace(/^http/, 'ws')}/api/v1/pipelines/ws/jobs`;
+    let socket: WebSocket | null = null;
+    let reconnectTimeout: any = null;
+    let isMounted = true;
+
+    const connect = () => {
+      if (!isMounted) return;
+      socket = new WebSocket(wsUrl);
+
+      socket.onopen = () => {
+        console.log("WebSocket connected to jobs stream in Dashboard");
+      };
+
+      socket.onmessage = (event) => {
+        try {
+          const message = JSON.parse(event.data);
+          if (message.type === 'job_update' && message.job) {
+            const updatedJob = message.job;
+
+            // Check if this job belongs to the current tenant
+            if (currentUser?.tenant_id && updatedJob.tenant_id !== currentUser.tenant_id) {
+              return;
+            }
+
+            setJobs(prev => {
+              const exists = prev.some(j => j.id === updatedJob.id);
+              if (exists) {
+                return prev.map(j => j.id === updatedJob.id ? { ...j, ...updatedJob } : j);
+              } else {
+                return [updatedJob, ...prev];
+              }
+            });
+
+            // Reload overall metrics (pipelines, etc.) on completion
+            if (updatedJob.status === 'passed' || updatedJob.status === 'failed' || updatedJob.status === 'cancelled') {
+              loadData();
+            }
+          }
+        } catch (e) {
+          console.error("Error parsing job update WebSocket message:", e);
+        }
+      };
+
+      socket.onclose = () => {
+        console.log("WebSocket disconnected from jobs stream in Dashboard");
+        if (isMounted) {
+          reconnectTimeout = setTimeout(connect, 3000);
+        }
+      };
+
+      socket.onerror = (err) => {
+        console.error("WebSocket error on jobs stream in Dashboard:", err);
+        socket?.close();
+      };
+    };
+
+    connect();
+
+    return () => {
+      isMounted = false;
+      if (socket) socket.close();
+      if (reconnectTimeout) clearTimeout(reconnectTimeout);
+    };
+  }, [loadData, currentUser]);
 
   const handleRunAll = () => {
     if (!pipelines.length) return;

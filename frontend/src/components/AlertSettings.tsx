@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, Plus, Trash2, Loader2, Play, AlertTriangle, Check, ShieldCheck, ToggleLeft, ToggleRight, CheckCircle, Eye, EyeOff, Inbox, Edit3, RefreshCw, Code2, ArrowLeft, ArrowRight, LayoutGrid, List, Copy, Search, ChevronLeft, ChevronRight, ChevronDown, X } from 'lucide-react';
+import { Bell, Plus, Trash2, Loader2, Play, AlertTriangle, Check, ShieldCheck, ToggleLeft, ToggleRight, CheckCircle, Eye, EyeOff, Inbox, Edit3, RefreshCw, Code2, ArrowLeft, ArrowRight, LayoutGrid, List, Copy, Search, ChevronLeft, ChevronRight, ChevronDown, X, Database, ShieldAlert, Key, Activity, Terminal, Upload, FileText, Maximize2, Minimize2, ArrowUpDown } from 'lucide-react';
 import { apiService } from '../services/api';
 
 interface NotificationChannel {
@@ -389,7 +389,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
       return;
     }
 
-    if (newChannel.channel_type !== 'email' && newChannel.channel_type !== 'pagerduty' && newChannel.channel_type !== 'opsgenie' && !newChannel.destination.startsWith('http')) {
+    if (newChannel.channel_type !== 'email' && newChannel.channel_type !== 'pagerduty' && newChannel.channel_type !== 'opsgenie' && newChannel.channel_type !== 'jira' && !newChannel.destination.startsWith('http')) {
       setError("Destination must be a valid HTTP Webhook URL.");
       setLoading(false);
       return;
@@ -403,10 +403,16 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
         is_active: newChannel.is_active,
         cc_addresses: newChannel.cc_input ? newChannel.cc_input.split(',').map(s => s.trim()).filter(Boolean) : null,
         bcc_addresses: newChannel.bcc_input ? newChannel.bcc_input.split(',').map(s => s.trim()).filter(Boolean) : null,
-        smtp_host: newChannel.use_custom_smtp ? newChannel.smtp_host || null : null,
+        smtp_host: newChannel.channel_type === 'jira'
+          ? newChannel.smtp_host || null
+          : (newChannel.use_custom_smtp ? newChannel.smtp_host || null : null),
         smtp_port: newChannel.use_custom_smtp ? parseInt(newChannel.smtp_port) || 587 : null,
-        smtp_username: newChannel.use_custom_smtp ? newChannel.smtp_username || null : null,
-        smtp_password: newChannel.use_custom_smtp && newChannel.smtp_password ? newChannel.smtp_password : null,
+        smtp_username: newChannel.channel_type === 'jira'
+          ? newChannel.smtp_username || null
+          : (newChannel.use_custom_smtp ? newChannel.smtp_username || null : null),
+        smtp_password: newChannel.channel_type === 'jira'
+          ? (newChannel.smtp_password || null)
+          : (newChannel.use_custom_smtp && newChannel.smtp_password ? newChannel.smtp_password : null),
         smtp_use_tls: newChannel.use_custom_smtp ? newChannel.smtp_use_tls : null,
         notify_on_severities: newChannel.notify_on_severities,
         pipeline_filter: newChannel.all_pipelines ? null : newChannel.pipeline_filter,
@@ -494,6 +500,13 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     </svg>
   );
 
+  const JiraLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
+    <svg className={`${className} shrink-0`} viewBox="0 0 120 120" fill="none">
+      <circle cx="60" cy="60" r="50" fill="#0052CC" fillOpacity="0.1" stroke="#0052CC" strokeWidth="6" />
+      <path d="M60 40c4 0 7 3 7 7v18c0 4-3 7-7 7s-7-3-7-7V47c0-4 3-7 7-7zm-20 12c4 0 7 3 7 7v18c0 4-3 7-7 7s-7-3-7-7V59c0-4 3-7 7-7zm40-12c4 0 7 3 7 7v18c0 4-3 7-7 7s-7-3-7-7V47c0-4 3-7 7-7z" fill="#0052CC" />
+    </svg>
+  );
+
   const inputCls = "w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2.5 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500 transition-colors placeholder:text-slate-400 dark:placeholder:text-slate-600";
   const labelCls = "block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide mb-1.5";
 
@@ -546,6 +559,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                   <option value="pagerduty">PagerDuty Incident trigger</option>
                   <option value="opsgenie">OpsGenie Alert integration</option>
                   <option value="email">Email Broadcast SMTP direction</option>
+                  <option value="jira">Jira Ticket auto-creation</option>
                 </select>
               </div>
 
@@ -557,7 +571,9 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                       ? 'PagerDuty Integration/Routing Key *'
                       : newChannel.channel_type === 'opsgenie'
                         ? 'OpsGenie API Key or Webhook URL *'
-                        : 'Webhook Endpoint URL *'}
+                        : newChannel.channel_type === 'jira'
+                          ? 'Jira Base URL *'
+                          : 'Webhook Endpoint URL *'}
                 </label>
                 <input
                   id="modal-channel-destination"
@@ -569,7 +585,9 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                         ? 'e.g. pd-service-key-here'
                         : newChannel.channel_type === 'opsgenie'
                           ? 'e.g. opsgenie-api-key-here'
-                          : 'https://hooks.slack.com/services/...'
+                          : newChannel.channel_type === 'jira'
+                            ? 'e.g. https://company.atlassian.net'
+                            : 'https://hooks.slack.com/services/...'
                   }
                   value={newChannel.destination}
                   onChange={(e) => setNewChannel(prev => ({ ...prev, destination: e.target.value }))}
@@ -690,6 +708,61 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                       </div>
                     </div>
                   )}
+                </div>
+              )}
+
+              {/* Jira Extras */}
+              {newChannel.channel_type === 'jira' && (
+                <div className="space-y-3 p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide block">Jira Authentication</span>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="col-span-2">
+                      <label htmlFor="modal-jira-project" className={labelCls}>Jira Project Key *</label>
+                      <input
+                        id="modal-jira-project"
+                        type="text"
+                        placeholder="e.g. AEGIS"
+                        value={newChannel.smtp_host}
+                        onChange={(e) => setNewChannel(prev => ({ ...prev, smtp_host: e.target.value }))}
+                        className={inputCls}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="modal-jira-email" className={labelCls}>Jira Username / Email *</label>
+                      <input
+                        id="modal-jira-email"
+                        type="text"
+                        placeholder="user@company.com"
+                        value={newChannel.smtp_username}
+                        onChange={(e) => setNewChannel(prev => ({ ...prev, smtp_username: e.target.value }))}
+                        className={inputCls}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="modal-jira-token" className={labelCls}>Jira API Token *</label>
+                      <div className="relative">
+                        <input
+                          id="modal-jira-token"
+                          type={showModalSmtpPassword ? 'text' : 'password'}
+                          placeholder={editingChannel?.channel_type === 'jira' ? "Leave blank to keep existing" : "Enter API token"}
+                          value={newChannel.smtp_password}
+                          onChange={(e) => setNewChannel(prev => ({ ...prev, smtp_password: e.target.value }))}
+                          className={`${inputCls} pr-8`}
+                          required={!editingChannel}
+                        />
+                        <button
+                          type="button"
+                          aria-label={showModalSmtpPassword ? 'Hide token' : 'Show token'}
+                          onClick={() => setShowModalSmtpPassword(p => !p)}
+                          className="absolute right-2 top-2.5 text-slate-400 hover:text-slate-650 transition-colors"
+                        >
+                          {showModalSmtpPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -1264,13 +1337,15 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                                 channel.channel_type === 'teams'     ? 'bg-indigo-50 border-indigo-100' :
                                 channel.channel_type === 'email'     ? 'bg-blue-50 border-blue-100' :
                                 channel.channel_type === 'pagerduty' ? 'bg-emerald-50 border-emerald-100' :
-                                                                       'bg-sky-50 border-sky-100'
+                                channel.channel_type === 'jira'      ? 'bg-sky-50 border-sky-100' :
+                                                                       'bg-slate-50 border-slate-100'
                               }`}>
                                 {channel.channel_type === 'slack'     && <SlackLogo className="w-6 h-6" />}
                                 {channel.channel_type === 'teams'     && <TeamsLogo className="w-6 h-6" />}
                                 {channel.channel_type === 'email'     && <EmailLogo className="w-6 h-6" />}
                                 {channel.channel_type === 'pagerduty' && <PagerDutyLogo className="w-6 h-6" />}
                                 {channel.channel_type === 'opsgenie'  && <OpsGenieLogo className="w-6 h-6" />}
+                                {channel.channel_type === 'jira'      && <JiraLogo className="w-6 h-6" />}
                                 {/* Active/inactive dot overlay */}
                                 <span className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${isActive ? 'bg-emerald-400' : 'bg-slate-300'}`} />
                               </div>
@@ -1406,13 +1481,15 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                           channel.channel_type === 'teams' ? 'bg-indigo-50 border-indigo-100' :
                             channel.channel_type === 'email' ? 'bg-blue-50 border-blue-100' :
                               channel.channel_type === 'pagerduty' ? 'bg-emerald-50 border-emerald-100' :
-                                'bg-sky-50 border-sky-100'
+                                channel.channel_type === 'jira' ? 'bg-sky-50 border-sky-100' :
+                                  'bg-slate-50 border-slate-100'
                           }`}>
                           {channel.channel_type === 'slack' && <SlackLogo className="w-7 h-7" />}
                           {channel.channel_type === 'teams' && <TeamsLogo className="w-7 h-7" />}
                           {channel.channel_type === 'email' && <EmailLogo className="w-7 h-7" />}
                           {channel.channel_type === 'pagerduty' && <PagerDutyLogo className="w-7 h-7" />}
                           {channel.channel_type === 'opsgenie' && <OpsGenieLogo className="w-7 h-7" />}
+                          {channel.channel_type === 'jira' && <JiraLogo className="w-7 h-7" />}
                         </div>
                         <div className="min-w-0">
                           <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[140px] sm:max-w-[180px]" title={channel.name}>
@@ -1465,7 +1542,9 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                             ? 'PagerDuty Routing Key'
                             : channel.channel_type === 'opsgenie'
                               ? 'OpsGenie Integration Secret'
-                              : 'Webhook Endpoint'}
+                              : channel.channel_type === 'jira'
+                                ? 'Jira Base URL'
+                                : 'Webhook Endpoint'}
                       </span>
                       <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-950 rounded-lg px-3 py-2 mt-1.5 border border-slate-200 dark:border-slate-850 hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
                         <span className="text-xs text-slate-700 dark:text-slate-300 truncate font-mono flex-1 select-all" title={channel.destination}>

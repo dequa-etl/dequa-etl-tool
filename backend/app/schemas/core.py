@@ -69,6 +69,8 @@ class PipelineBase(BaseModel):
     is_incremental: Optional[bool] = False
     watermark_column: Optional[str] = None
     last_watermark_value: Optional[str] = None
+    checksum_mode: Optional[bool] = False
+    folder: Optional[str] = None
 
 class PipelineCreate(PipelineBase):
     tenant_id: int
@@ -91,6 +93,8 @@ class PipelineUpdate(BaseModel):
     is_incremental: Optional[bool] = None
     watermark_column: Optional[str] = None
     last_watermark_value: Optional[str] = None
+    checksum_mode: Optional[bool] = None
+    folder: Optional[str] = None
 
 class PipelineResponse(PipelineBase):
     id: int
@@ -137,6 +141,7 @@ class ValidationJobResponse(ValidationJobBase):
     progress_percent: Optional[int] = 0
     current_step: Optional[str] = None
     estimated_duration_seconds: Optional[int] = None
+    step_log: Optional[List[Dict[str, Any]]] = None
     class Config:
         from_attributes = True
 
@@ -334,5 +339,46 @@ class AcknowledgedAnomalyResponse(AcknowledgedAnomalyBase):
 
     class Config:
         from_attributes = True
+
+
+class SuggestMappingRequest(BaseModel):
+    source_columns: List[str]
+    target_columns: List[str]
+    provider: Optional[str] = None
+
+class SuggestedMappingPair(BaseModel):
+    source: str
+    target: str
+    confidence: float
+    is_key: bool
+    reason: str
+
+class SuggestMappingResponse(BaseModel):
+    mappings: List[SuggestedMappingPair]
+
+
+class NlpPipelineSuggestionRequest(BaseModel):
+    prompt: str
+    tenant_id: int
+    provider: Optional[str] = None
+
+
+class NlpPipelineSuggestionResponse(BaseModel):
+    name: str
+    description: Optional[str] = None
+    source_conn_id: int
+    target_conn_id: int
+    source_table: Optional[str] = None
+    target_table: Optional[str] = None
+    key_columns: Optional[List[str]] = None
+    compare_columns: Optional[List[str]] = None
+    is_scheduled: Optional[bool] = False
+    schedule_interval: Optional[str] = None
+    validation_rules: Optional[List[Dict[str, Any]]] = None
+    is_incremental: Optional[bool] = False
+    watermark_column: Optional[str] = None
+    checksum_mode: Optional[bool] = False
+
+
 
 
