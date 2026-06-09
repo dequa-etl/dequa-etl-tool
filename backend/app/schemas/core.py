@@ -300,6 +300,7 @@ class CustomAgentBase(BaseModel):
     backstory: str
     llm_provider: Optional[str] = "gemini"
     model_name: Optional[str] = None
+    api_key: Optional[str] = None  # write-only — stored but never echoed back
     is_active: Optional[bool] = True
 
 class CustomAgentCreate(CustomAgentBase):
@@ -312,11 +313,20 @@ class CustomAgentUpdate(BaseModel):
     backstory: Optional[str] = None
     llm_provider: Optional[str] = None
     model_name: Optional[str] = None
+    api_key: Optional[str] = None  # pass empty string "" to clear the key
     is_active: Optional[bool] = None
 
-class CustomAgentResponse(CustomAgentBase):
+class CustomAgentResponse(BaseModel):
     id: int
     tenant_id: int
+    name: str
+    role: str
+    goal: str
+    backstory: str
+    llm_provider: Optional[str] = "gemini"
+    model_name: Optional[str] = None
+    is_active: Optional[bool] = True
+    has_api_key: bool = False  # true when an API key is stored; the key itself is never returned
     created_at: datetime
     class Config:
         from_attributes = True

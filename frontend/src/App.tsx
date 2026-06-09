@@ -316,42 +316,42 @@ const App: React.FC = () => {
       {/* ══════════════════════════════════════════
           SIDEBAR
       ══════════════════════════════════════════ */}
-      <aside className={`
-        fixed md:relative inset-y-0 left-0 z-40 flex flex-col
-        bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 transition-all duration-300 shrink-0
-        ${sidebarCollapsed ? 'md:w-[68px]' : 'w-64'}
-        ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
-      `}>
-
+      <aside
+        className={`
+          fixed md:relative inset-y-0 left-0 z-40 flex flex-col shrink-0
+          bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800
+          transition-[width,transform] duration-300 ease-in-out
+          ${sidebarCollapsed ? 'md:w-[68px]' : 'w-64'}
+          ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
+        `}
+      >
         {/* Logo */}
-        <div className={`flex items-center border-b border-slate-100 dark:border-slate-800 h-14 shrink-0 ${sidebarCollapsed ? 'px-3 justify-center' : 'px-5 gap-3'}`}>
+        <div className="flex items-center border-b border-slate-100 dark:border-slate-800 h-14 shrink-0 px-3 gap-2.5 overflow-hidden">
           <div className="shrink-0">
             <AegisLogo size={36} />
           </div>
-          {!sidebarCollapsed && (
-            <div className="animate-fade-in">
-              <p className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-none">Aegis ETL</p>
-              <p className="text-[10px] text-slate-400 mt-0.5">AI SaaS Platform</p>
-            </div>
-          )}
-          {!sidebarCollapsed && (
-            <button
-              onClick={() => setSidebarOpen(false)}
-              className="md:hidden ml-auto p-1 text-slate-400 hover:text-slate-600"
-            >
-              <X size={16} />
-            </button>
-          )}
+          <div className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100'}`}>
+            <p className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-none">Aegis ETL</p>
+            <p className="text-[10px] text-slate-400 mt-0.5">AI SaaS Platform</p>
+          </div>
+          <button
+            onClick={() => setSidebarOpen(false)}
+            className={`md:hidden ml-auto p-1 text-slate-400 hover:text-slate-600 transition-[opacity,max-width] duration-300 overflow-hidden ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[32px] opacity-100'}`}
+          >
+            <X size={16} />
+          </button>
         </div>
 
         {/* Nav groups */}
-        <nav className={`flex-1 overflow-y-auto py-3 ${sidebarCollapsed ? 'px-2' : 'px-3'} space-y-0.5`}>
+        <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5">
           {NAV_GROUPS.map((group, gi) => (
             <div key={gi} className={gi > 0 ? 'mt-4' : ''}>
-              {group.label && !sidebarCollapsed && (
-                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-3 py-1.5 mb-1">
-                  {group.label}
-                </p>
+              {group.label && (
+                <div className={`overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-h-0 opacity-0' : 'max-h-10 opacity-100'}`}>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-3 py-1.5 mb-1 whitespace-nowrap">
+                    {group.label}
+                  </p>
+                </div>
               )}
               {group.items.map(({ tab, icon: Icon, label }) => {
                 const active = activeTab === tab;
@@ -360,10 +360,12 @@ const App: React.FC = () => {
                     key={tab}
                     onClick={() => handleNav(tab)}
                     title={sidebarCollapsed ? label : undefined}
-                    className={`nav-item w-full ${sidebarCollapsed ? 'justify-center px-0' : ''} ${active ? 'nav-item-active' : 'nav-item-inactive'}`}
+                    className={`nav-item w-full transition-[padding] duration-300 ease-in-out ${sidebarCollapsed ? 'justify-center px-0' : 'px-3'} ${active ? 'nav-item-active' : 'nav-item-inactive'}`}
                   >
                     <Icon size={18} className="shrink-0" />
-                    {!sidebarCollapsed && <span className="text-sm">{label}</span>}
+                    <span className={`text-sm overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100'}`}>
+                      {label}
+                    </span>
                   </button>
                 );
               })}
@@ -373,29 +375,29 @@ const App: React.FC = () => {
           {/* Admin — only for admins */}
           {isAdmin && (
             <div className="mt-4">
-              {!sidebarCollapsed && (
-                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-3 py-1.5 mb-1">
+              <div className={`overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-h-0 opacity-0' : 'max-h-10 opacity-100'}`}>
+                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-3 py-1.5 mb-1 whitespace-nowrap">
                   ADMINISTRATION
                 </p>
-              )}
+              </div>
               <button
                 onClick={() => handleNav('management')}
                 title={sidebarCollapsed ? 'User Management' : undefined}
-                className={`nav-item w-full ${sidebarCollapsed ? 'justify-center px-0' : ''} ${activeTab === 'management' ? 'nav-item-active' : 'nav-item-inactive'}`}
+                className={`nav-item w-full transition-[padding] duration-300 ease-in-out ${sidebarCollapsed ? 'justify-center px-0' : 'px-3'} ${activeTab === 'management' ? 'nav-item-active' : 'nav-item-inactive'}`}
               >
                 <Users size={18} className="shrink-0" />
-                {!sidebarCollapsed && <span>User Management</span>}
+                <span className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100'}`}>
+                  User Management
+                </span>
               </button>
             </div>
           )}
         </nav>
 
         {/* Bottom footer — version only */}
-        {!sidebarCollapsed && (
-          <div className="border-t border-slate-100 dark:border-slate-800 px-6 py-2.5 shrink-0">
-            <p className="text-[10px] text-slate-400 dark:text-slate-500">v1.1.0 · Aegis ETL</p>
-          </div>
-        )}
+        <div className={`border-t border-slate-100 dark:border-slate-800 overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out shrink-0 ${sidebarCollapsed ? 'max-h-0 opacity-0' : 'max-h-16 opacity-100'}`}>
+          <p className="text-[10px] text-slate-400 dark:text-slate-500 px-6 py-2.5">v1.1.0 · Aegis ETL</p>
+        </div>
       </aside>
 
       {/* ══════════════════════════════════════════

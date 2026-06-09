@@ -7,11 +7,13 @@ Also exposes:
   POST /slack/events           — Slack slash-command receiver (/aegis status|run)
 """
 import asyncio
+import collections
 import time
 import threading
 import logging
 import httpx
 import psutil
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, BackgroundTasks, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
@@ -24,6 +26,25 @@ from app.database import models
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+# ── In-memory log ring buffer (last 500 records) ──────────────────────────────
+_LOG_BUFFER: collections.deque = collections.deque(maxlen=500)
+
+class _BufferHandler(logging.Handler):
+    def emit(self, record: logging.LogRecord):
+        try:
+            _LOG_BUFFER.append({
+                "ts": datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(),
+                "level": record.levelname,
+                "service": record.name.split(".")[-1] if record.name else "app",
+                "message": record.getMessage(),
+            })
+        except Exception:
+            pass
+
+_buf_handler = _BufferHandler()
+_buf_handler.setLevel(logging.INFO)
+logging.getLogger().addHandler(_buf_handler)
 
 
 
@@ -313,6 +334,43 @@ def _send_digest_email(summary: dict) -> dict:
     except Exception as e:
         logger.error("Digest email failed: %s", e)
         return {"status": "error", "error": str(e), "summary": summary}
+
+
+@router.get("/logs", summary="Recent application log lines")
+def get_logs(limit: int = 50, _current_user: models.User = Depends(deps.get_current_user)):
+    """Return the last *limit* log records captured in the in-memory buffer."""
+    entries = list(_LOG_BUFFER)
+    return entries[-limit:] if len(entries) > limit else entries
+
+
+@router.get("/db-stats", summary="Database table row counts and sizes")
+def get_db_stats(db: Session = Depends(get_db), _current_user: models.User = Depends(deps.get_current_user)):
+    """Return per-table row counts and on-disk sizes for the application database."""
+    try:
+        db_url = str(db.get_bind().url)
+        if "sqlite" in db_url:
+            tables = db.execute(text(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+            )).fetchall()
+            result = []
+            for (tbl,) in tables:
+                count = db.execute(text(f'SELECT COUNT(*) FROM "{tbl}"')).scalar() or 0
+                result.append({"table": tbl, "rows": int(count), "size_kb": 0})
+            return result
+        else:
+            rows = db.execute(text("""
+                SELECT
+                    t.relname                                                          AS "table",
+                    GREATEST(t.n_live_tup, 0)                                         AS rows,
+                    ROUND(pg_total_relation_size(c.oid) / 1024.0, 1)                  AS size_kb
+                FROM pg_stat_user_tables t
+                JOIN pg_class           c ON c.relname = t.relname
+                ORDER BY pg_total_relation_size(c.oid) DESC
+            """)).fetchall()
+            return [{"table": r[0], "rows": int(r[1]), "size_kb": float(r[2])} for r in rows]
+    except Exception as exc:
+        logger.error("db-stats query failed: %s", exc)
+        return []
 
 
 @router.post("/digest/trigger", summary="Trigger weekly pipeline health digest email")

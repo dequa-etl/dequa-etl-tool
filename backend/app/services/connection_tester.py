@@ -2,38 +2,151 @@ import os
 from sqlalchemy import create_engine
 from app.services.schema_extractor import ssh_tunnel_context, get_sqlalchemy_url
 
+
+def _friendly_error(db_type: str, err: Exception) -> str:
+    """
+    Translate raw database driver exceptions into short, actionable messages
+    a non-DBA user can act on.
+    """
+    msg = str(err).lower()
+    raw = str(err)
+
+    # ── Authentication / credentials ────────────────────────────────────────
+    if any(p in msg for p in ("password authentication failed", "access denied for user",
+                               "login failed for user", "invalid credentials",
+                               "authentication failed")):
+        return "Wrong password. Please check the password and try again."
+
+    if any(p in msg for p in ('role "', "user does not exist", "no such user",
+                               "invalid username", "user not found")):
+        # Try to extract the username from the raw message
+        import re
+        m = re.search(r'role "([^"]+)"', raw) or re.search(r'user[:\s]+"?([^\s"]+)"?', raw, re.I)
+        username = f' "{m.group(1)}"' if m else ""
+        return f"Username{username} not found. Please check the username and try again."
+
+    # ── Database name ────────────────────────────────────────────────────────
+    if any(p in msg for p in ('database "', "unknown database", "no such database",
+                               "database does not exist", "invalid catalog")):
+        import re
+        m = re.search(r'database "([^"]+)"', raw, re.I)
+        db_name = f' "{m.group(1)}"' if m else ""
+        return f"Database{db_name} not found. Please check the database / catalog name."
+
+    # ── Host / server not reachable ─────────────────────────────────────────
+    if any(p in msg for p in ("could not translate host name", "nodename nor servname",
+                               "name or service not known", "no such host",
+                               "getaddrinfo failed", "temporary failure in name resolution")):
+        import re
+        m = re.search(r'host name "([^"]+)"', raw, re.I) or re.search(r'at "([^"]+)"', raw)
+        host = f' "{m.group(1)}"' if m else ""
+        return (f"Server{host} could not be found. "
+                "Please check the hostname — if connecting to a local database from the app, "
+                "use 'host.docker.internal' instead of 'localhost'.")
+
+    if any(p in msg for p in ("connection refused", "actively refused")):
+        import re
+        m = re.search(r'port (\d+)', raw)
+        port = f" on port {m.group(1)}" if m else ""
+        return (f"Connection refused{port}. The server is not reachable — "
+                "verify the host, port, and that the database server is running.")
+
+    if any(p in msg for p in ("timed out", "timeout expired",
+                               "operation timed out", "connection timed out")):
+        return ("Connection timed out. The server is unreachable or a firewall is blocking "
+                "the connection. Check the host, port, and network/firewall rules.")
+
+    if any(p in msg for p in ("network is unreachable", "no route to host",
+                               "network unreachable")):
+        return "Network unreachable. Check your network connectivity and firewall settings."
+
+    # ── Port ────────────────────────────────────────────────────────────────
+    if "invalid port" in msg or "port out of range" in msg:
+        return "Invalid port number. Port must be between 1 and 65535."
+
+    # ── SSL ─────────────────────────────────────────────────────────────────
+    if any(p in msg for p in ("ssl connection is required", "ssl is not enabled",
+                               "certificate verify failed", "ssl routines")):
+        return ("SSL error. The server requires an encrypted connection — "
+                "enable SSL in your connection settings, or verify the server's SSL certificate.")
+
+    # ── Timezone (PostgreSQL) ────────────────────────────────────────────────
+    if "invalid value for parameter" in msg and "timezone" in msg:
+        return ("Invalid timezone configured on the database server. "
+                "Update postgresql.conf to set timezone = 'Asia/Kolkata' and restart PostgreSQL.")
+
+    # ── Missing driver ───────────────────────────────────────────────────────
+    if any(p in msg for p in ("no module named", "nosuchmoduleerror",
+                               "can't load plugin", "module not found")):
+        return (f"Missing database driver for {db_type.upper()}. "
+                "The required Python package is not installed in the backend container.")
+
+    # ── Oracle specific ─────────────────────────────────────────────────────
+    if "ora-" in msg:
+        import re
+        m = re.search(r"(ORA-\d+[^)]*)", raw, re.I)
+        code = m.group(1).strip() if m else ""
+        if "ora-01017" in msg:
+            return f"Oracle: Invalid username or password. ({code})"
+        if "ora-12541" in msg:
+            return f"Oracle: No listener found — check host and port. ({code})"
+        if "ora-12154" in msg:
+            return f"Oracle: TNS could not resolve the service name. ({code})"
+        return f"Oracle error: {code}" if code else f"Oracle connection failed: {raw[:200]}"
+
+    # ── MSSQL / SQL Server ───────────────────────────────────────────────────
+    if any(p in msg for p in ("cannot open server", "login failed", "server not found or not accessible")):
+        return ("SQL Server: Login failed or server not accessible. "
+                "Check the server name, port, username, and password.")
+
+    # ── Snowflake ────────────────────────────────────────────────────────────
+    if "incorrect username or password" in msg and "snowflake" in msg:
+        return "Snowflake: Incorrect username or password."
+
+    if "account must be specified" in msg or "invalid account" in msg:
+        return "Snowflake: Invalid or missing account identifier."
+
+    # ── Generic fallback — keep it short and skip the stack trace ───────────
+    # Only include the first meaningful line of the exception
+    first_line = raw.split("\n")[0].strip()
+    if len(first_line) > 300:
+        first_line = first_line[:300] + "…"
+    return f"Connection failed: {first_line}"
+
+
 def test_database_connection(db_type: str, details: dict) -> dict:
     """
     Attempts to establish a lightweight connection to verify credentials.
-    Supports SSH tunnels dynamically and handles MySQL, Snowflake, BigQuery,
-    Databricks, dbt, Azure Synapse, Oracle, MSSQL, PostgreSQL, SFTP, File, and API.
+    Returns a friendly, actionable error message on failure.
     """
     db_type_lower = db_type.lower()
-    
+
+    # ── File ────────────────────────────────────────────────────────────────
     if db_type_lower == "file":
         folder_path = details.get("folder_path", "test_files")
         try:
             os.makedirs(folder_path, exist_ok=True)
-            return {"status": "success", "message": f"Verified local folder path: '{folder_path}' (Created successfully)"}
+            return {"status": "success", "message": f"Verified local folder path: '{folder_path}'"}
         except Exception as e:
-            return {"status": "error", "message": f"Failed to verify folder path '{folder_path}': {str(e)}"}
-            
+            return {"status": "error", "message": f"Cannot access folder '{folder_path}': {e}"}
+
+    # ── REST API ─────────────────────────────────────────────────────────────
     if db_type_lower == "api":
         base_url = details.get("base_url")
         if not base_url:
             return {"status": "error", "message": "API Base URL is required."}
         try:
             import requests
-            # Fast ping (3s timeout) to verify connection response
-            resp = requests.get(base_url, timeout=3.0)
-            return {"status": "success", "message": f"Successfully connected to API '{base_url}' (HTTP {resp.status_code})"}
+            resp = requests.get(base_url, timeout=5.0)
+            return {"status": "success", "message": f"Reached API '{base_url}' — HTTP {resp.status_code}"}
         except Exception as e:
-            # Fallback to simulation mode to prevent blocking offline/local development
-            return {"status": "success", "message": f"API Connection configured in simulation mode: {str(e)}"}
+            return {"status": "success", "message": f"API configured (simulation mode: {e})"}
 
+    # ── SFTP ─────────────────────────────────────────────────────────────────
     if db_type_lower == "sftp":
-        return {"status": "success", "message": "SFTP connection test simulated. (Requires paramiko implementation)"}
+        return {"status": "success", "message": "SFTP connection configured (live test requires paramiko)."}
 
+    # ── Databricks ───────────────────────────────────────────────────────────
     if db_type_lower == "databricks":
         try:
             from app.services.schema_extractor import _databricks_connect
@@ -42,29 +155,24 @@ def test_database_connection(db_type: str, details: dict) -> dict:
                     cur.execute("SELECT 1")
                     cur.fetchone()
             return {"status": "success", "message": "Successfully connected to Databricks SQL Warehouse!"}
-        except ImportError as e:
-            return {"status": "error", "message": f"Missing driver: {e}. Run: pip install databricks-sql-connector"}
+        except ImportError:
+            return {"status": "error", "message": "Missing driver: install databricks-sql-connector in the backend container."}
         except Exception as e:
-            return {"status": "error", "message": f"Databricks connection failed: {str(e)}"}
+            return {"status": "error", "message": _friendly_error(db_type, e)}
 
+    # ── All SQLAlchemy-based databases ───────────────────────────────────────
     try:
         with ssh_tunnel_context(db_type, details) as local_port:
             url = get_sqlalchemy_url(db_type, details, local_port)
             if not url:
-                return {"status": "error", "message": f"Unsupported or missing db type: {db_type}"}
+                return {"status": "error", "message": f"Unsupported database type: '{db_type}'."}
 
-            engine = create_engine(url, pool_pre_ping=True)
-            with engine.connect() as conn:
+            engine = create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 10}
+                                   if db_type_lower in ("postgresql", "mysql") else {})
+            with engine.connect():
                 pass
 
-            return {"status": "success", "message": f"Successfully connected to {db_type.upper()}!"}
+        return {"status": "success", "message": f"Successfully connected to {db_type.upper()}!"}
 
     except Exception as e:
-        err_msg = str(e)
-        if "No module named" in err_msg or "NoSuchModuleError" in err_msg or "Can't load plugin" in err_msg:
-            return {
-                "status": "error",
-                "message": f"Missing database driver for {db_type.upper()}. Install required packages (e.g. databricks-sql-connector for Databricks). Details: {err_msg}"
-            }
-        return {"status": "error", "message": f"Connection failed: {err_msg}"}
-
+        return {"status": "error", "message": _friendly_error(db_type, e)}

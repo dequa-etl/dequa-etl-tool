@@ -60,6 +60,9 @@ try:
             ("data_connections", [
                 ("is_deleted", "BOOLEAN DEFAULT 0"),
             ]),
+            ("custom_agents", [
+                ("api_key", "VARCHAR"),
+            ]),
             # Auth & Security columns added in session 5
             ("users", [
                 ("last_login_at", "DATETIME"),

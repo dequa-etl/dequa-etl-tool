@@ -167,6 +167,16 @@ def ssh_tunnel_context(db_type: str, details: dict):
             tunnel.stop()
             print("SSH Tunnel stopped.")
 
+def _resolve_host(host: str) -> str:
+    """Rewrite localhost/127.0.0.1 to host.docker.internal when running inside Docker
+    so connections reach the Windows/Mac host machine rather than the container itself."""
+    import os
+    in_docker = os.path.exists("/.dockerenv") or os.environ.get("RUNNING_IN_DOCKER", "").lower() in ("1", "true", "yes")
+    if in_docker and host in ("localhost", "127.0.0.1", "::1"):
+        return "host.docker.internal"
+    return host
+
+
 def get_sqlalchemy_url(db_type: str, details: dict, local_port: int = None) -> str:
     """
     Constructs an SQLAlchemy URL based on connection details.
@@ -176,6 +186,11 @@ def get_sqlalchemy_url(db_type: str, details: dict, local_port: int = None) -> s
     if local_port:
         details_copy['host'] = '127.0.0.1'
         details_copy['port'] = local_port
+    else:
+        db_type_lower_check = db_type.lower()
+        # Snowflake/BigQuery are cloud services — never rewrite their account/host to host.docker.internal
+        if db_type_lower_check not in ('snowflake', 'bigquery', 'databricks'):
+            details_copy['host'] = _resolve_host(details_copy.get('host', ''))
 
     db_type_lower = db_type.lower()
     
@@ -192,7 +207,31 @@ def get_sqlalchemy_url(db_type: str, details: dict, local_port: int = None) -> s
     elif db_type_lower == "oracle":
         return f"oracle+oracledb://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}:{details_copy.get('port', 1521)}/?service_name={details_copy.get('service_name')}"
     elif db_type_lower == "snowflake":
-        return f"snowflake://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}/{details_copy.get('database')}"
+        # Prefer explicit 'account' field; fall back to 'host'. Strip .snowflakecomputing.com if present.
+        account = (details_copy.get('account') or details_copy.get('host') or '').strip()
+        account = account.replace('.snowflakecomputing.com', '').rstrip('/')
+        if not account:
+            return None
+        database = details_copy.get('database', '')
+        schema = details_copy.get('schema', '')
+        warehouse = details_copy.get('warehouse', '')
+        role = details_copy.get('role', '')
+        from urllib.parse import quote_plus
+        user = quote_plus(details_copy.get('username') or '')
+        password = quote_plus(details_copy.get('password') or '')
+        # Path format: snowflake://user:pass@account/database/schema
+        path = f"/{database}"
+        if schema:
+            path += f"/{schema}"
+        url = f"snowflake://{user}:{password}@{account}{path}"
+        params = []
+        if warehouse:
+            params.append(f"warehouse={quote_plus(warehouse)}")
+        if role:
+            params.append(f"role={quote_plus(role)}")
+        if params:
+            url += '?' + '&'.join(params)
+        return url
     elif db_type_lower == "bigquery":
         return f"bigquery://{details_copy.get('database')}"
     elif db_type_lower == "databricks":

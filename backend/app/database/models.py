@@ -311,6 +311,7 @@ class CustomAgent(TenantAwareBase):
     backstory = Column(Text, nullable=False)
     llm_provider = Column(String, default="gemini", nullable=False) # gemini, openai, ollama
     model_name = Column(String, nullable=True) # e.g. gemini-1.5-flash
+    api_key = Column(String, nullable=True)  # provider API key — never returned in responses
     is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
