@@ -117,7 +117,9 @@ Make sure you have **Node.js (v18+)** installed.
    ```powershell
    npm run dev
    ```
-4. Open your browser and navigate to **`http://localhost:5173`** to access the Aegis ETL cyber-themed dashboard!
+4. Open your browser and navigate to **`http://localhost:5173`** to access the Aegis ETL dashboard.
+
+   > **Note:** If you are also running Docker Compose, the containerized frontend is served at **`http://localhost:3000`**. The Vite dev server uses port **5173** on purpose so the two do not conflict.
 
 ---
 

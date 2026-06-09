@@ -350,49 +350,5 @@ def debug_db():
 
 @app.get("/force-seed", tags=["System"])
 def force_seed_endpoint():
-    db = SessionLocal()
-    try:
-        db.query(models.ValidationResult).delete()
-        db.query(models.ValidationJob).delete()
-        db.query(models.Pipeline).delete()
-        db.query(models.DataConnection).delete()
-        db.query(models.User).delete()
-        db.commit()
-
-        tenant = db.query(models.Tenant).first()
-        if not tenant:
-            tenant = models.Tenant(name="Aegis Enterprise",
-                branding_config={"primary_color": "#6366f1"}, subscription_tier="enterprise")
-            db.add(tenant)
-            db.commit()
-            db.refresh(tenant)
-
-        for email, password, role in [
-            ("super@aegis.com", "super_password", models.RoleEnum.SUPERADMIN),
-            ("admin@aegis.com", "admin_password", models.RoleEnum.TENANT_ADMIN),
-            ("engineer@aegis.com", "engineer_password", models.RoleEnum.DATA_ENGINEER),
-            ("viewer@aegis.com", "viewer_password", models.RoleEnum.VIEWER),
-        ]:
-            db.add(models.User(email=email, hashed_password=security.get_password_hash(password),
-                role=role, is_active=True, tenant_id=tenant.id))
-        db.commit()
-
-        for conn in [
-            models.DataConnection(name="SQLite Bronze Source", db_type="sqlite",
-                connection_details={"host": "localhost", "database": "etl_saas.db"}, tenant_id=tenant.id),
-            models.DataConnection(name="SQLite Gold Target", db_type="sqlite",
-                connection_details={"host": "localhost", "database": "etl_saas.db"}, tenant_id=tenant.id),
-            models.DataConnection(name="Oracle Ingestion ERP", db_type="oracle",
-                connection_details={"host": "oracle-db.internal", "username": "admin", "service_name": "ORCL"}, tenant_id=tenant.id),
-            models.DataConnection(name="Snowflake Marketing Lake", db_type="snowflake",
-                connection_details={"host": "snowflake.com", "username": "sales_eng"}, tenant_id=tenant.id),
-        ]:
-            db.add(conn)
-        db.commit()
-
-        return {"status": "success", "message": "Database forcefully re-seeded."}
-    except Exception as e:
-        db.rollback()
-        return {"status": "error", "message": str(e)}
-    finally:
-        db.close()
+    # Disabled: this endpoint wiped all data. Use the seed_db() path on fresh deploys only.
+    return {"status": "disabled", "message": "Force-seed endpoint is disabled to prevent accidental data loss."}

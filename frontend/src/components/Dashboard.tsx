@@ -1801,34 +1801,41 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
     return (
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm mt-6" style={fadeIn(480)}>
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 transition-all duration-200 card-hover shadow-sm mt-6" style={fadeIn(480)}>
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-100 dark:border-slate-850">
-          <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-red-50 dark:bg-red-950/20 flex items-center justify-center icon-glow-red shrink-0">
-              <AlertTriangle size={17} className="text-red-500 dark:text-red-400" />
+        <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-red-50 to-red-100 dark:from-red-950/30 dark:to-red-900/20 flex items-center justify-center shrink-0 shadow-sm">
+              <AlertTriangle size={18} className="text-red-500 dark:text-red-400" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Anomaly Heatmap Calendar (365 Days)</h3>
-              <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Daily pipeline failure density and anomaly mapping</p>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Anomaly Heatmap Calendar</h3>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Daily pipeline failure density · last 365 days</p>
             </div>
           </div>
-          <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 select-none">
-            <span className="font-semibold">{totalAnomalies} anomalies across {activeFailedDays} active days</span>
+          <div className="flex items-center gap-2 select-none">
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/30">
+              <span className="text-[11px] font-bold text-red-600 dark:text-red-400">{totalAnomalies}</span>
+              <span className="text-[10px] text-red-400 dark:text-red-500">anomalies</span>
+            </div>
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700">
+              <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">{activeFailedDays}</span>
+              <span className="text-[10px] text-slate-400 dark:text-slate-500">active days</span>
+            </div>
           </div>
         </div>
 
         {/* Heatmap Area */}
         <div className="flex flex-col select-none">
-          <div className="overflow-x-auto scrollbar-thin pt-6 pb-2">
+          <div className="overflow-x-auto scrollbar-thin pb-2">
             <div className="min-w-[720px] flex flex-col gap-1">
-              
+
               {/* Month Headers */}
-              <div className="flex pl-8 text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">
+              <div className="flex pl-8 text-[9px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-2">
                 {monthHeaders.map((m, idx) => (
-                  <div 
-                    key={idx} 
-                    style={{ width: `${m.colSpan * 13}px` }} 
+                  <div
+                    key={idx}
+                    style={{ width: `${m.colSpan * 14}px` }}
                     className="truncate pr-1"
                   >
                     {m.label}
@@ -1839,9 +1846,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
               {/* Grid with weekdays and cells */}
               <div className="flex gap-2">
                 {/* Weekday Labels */}
-                <div className="flex flex-col gap-[3px] text-[9px] font-bold text-slate-400 dark:text-slate-500 w-6 shrink-0 pt-[2px]">
+                <div className="flex flex-col gap-[3px] text-[9px] font-semibold text-slate-400 dark:text-slate-500 w-6 shrink-0 pt-[1px]">
                   {daysOfWeek.map((day, idx) => (
-                    <div key={idx} className="h-2.5 flex items-center justify-end pr-1">
+                    <div key={idx} className="h-[11px] flex items-center justify-end pr-1">
                       {[1, 3, 5].includes(idx) ? day : ''}
                     </div>
                   ))}
@@ -1853,19 +1860,22 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                     <div key={wIdx} className="flex flex-col gap-[3px]">
                       {week.map((date, dIdx) => {
                         const count = getDayFailures(date);
-                        
-                        let cellBg = "bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700";
+                        const isFuture = date > new Date();
+
+                        let cellBg = isFuture
+                          ? "bg-slate-50 dark:bg-slate-800/30 opacity-40"
+                          : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700";
                         let levelLabel = "No anomalies";
-                        
-                        if (count > 0) {
+
+                        if (!isFuture && count > 0) {
                           if (count === 1) {
-                            cellBg = "bg-red-200 dark:bg-red-950/40 border border-red-300/40 dark:border-red-900/30";
+                            cellBg = "bg-red-200 dark:bg-red-900/50 border border-red-300/40 dark:border-red-800/40";
                             levelLabel = "1 anomaly";
                           } else if (count === 2) {
-                            cellBg = "bg-red-400 dark:bg-red-800/50";
+                            cellBg = "bg-red-400 dark:bg-red-700/70";
                             levelLabel = "2 anomalies";
                           } else if (count === 3) {
-                            cellBg = "bg-red-650 dark:bg-red-650/80";
+                            cellBg = "bg-red-600 dark:bg-red-600/80";
                             levelLabel = "3 anomalies";
                           } else {
                             cellBg = "bg-red-800 dark:bg-red-500";
@@ -1879,9 +1889,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                         return (
                           <div
                             key={dIdx}
-                            className={`h-[10px] w-[10px] rounded-[2px] cursor-pointer transition-all duration-150 relative group/cell hover:scale-125 ${cellBg}`}
+                            className={`h-[11px] w-[11px] rounded-[2px] cursor-pointer transition-all duration-150 relative group/cell hover:scale-125 hover:z-10 ${cellBg}`}
                           >
-                            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 bg-slate-950/95 dark:bg-slate-900/95 border border-slate-700/60 text-white text-[8px] rounded-lg shadow-xl font-bold tracking-wide transition-all z-20 pointer-events-none scale-95 opacity-0 group-hover/cell:opacity-100 group-hover/cell:scale-100 duration-150 whitespace-nowrap">
+                            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1.5 bg-slate-900 dark:bg-slate-950 border border-slate-700/50 text-white text-[9px] rounded-lg shadow-2xl font-semibold transition-all z-30 pointer-events-none scale-95 opacity-0 group-hover/cell:opacity-100 group-hover/cell:scale-100 duration-150 whitespace-nowrap">
                               {tooltipText}
                             </div>
                           </div>
@@ -1896,14 +1906,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           </div>
 
           {/* Footer Legend */}
-          <div className="flex items-center justify-end gap-1.5 mt-3 text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase select-none">
-            <span>Less</span>
-            <div className="h-2.5 w-2.5 rounded-[2px] bg-slate-100 dark:bg-slate-800/80" />
-            <div className="h-2.5 w-2.5 rounded-[2px] bg-red-200 dark:bg-red-950/40 border border-red-300/40" />
-            <div className="h-2.5 w-2.5 rounded-[2px] bg-red-400 dark:bg-red-800/50" />
-            <div className="h-2.5 w-2.5 rounded-[2px] bg-red-650 dark:bg-red-650/80" />
-            <div className="h-2.5 w-2.5 rounded-[2px] bg-red-800 dark:bg-red-500" />
-            <span>More</span>
+          <div className="flex items-center justify-between mt-4 pt-3 border-t border-slate-50 dark:border-slate-800/60 select-none">
+            <span className="text-[10px] text-slate-300 dark:text-slate-600">Each cell = 1 day</span>
+            <div className="flex items-center gap-2 text-[10px] font-semibold text-slate-400 dark:text-slate-500">
+              <span>Less</span>
+              <div className="flex items-center gap-1">
+                <div className="h-[11px] w-[11px] rounded-[2px] bg-slate-100 dark:bg-slate-800" />
+                <div className="h-[11px] w-[11px] rounded-[2px] bg-red-200 dark:bg-red-900/50" />
+                <div className="h-[11px] w-[11px] rounded-[2px] bg-red-400 dark:bg-red-700/70" />
+                <div className="h-[11px] w-[11px] rounded-[2px] bg-red-600" />
+                <div className="h-[11px] w-[11px] rounded-[2px] bg-red-800 dark:bg-red-500" />
+              </div>
+              <span>More</span>
+            </div>
           </div>
         </div>
       </div>
@@ -2367,45 +2382,63 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     }).reverse(); // W-3, W-2, W-1, Current Week
 
     return (
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm mt-6" style={fadeIn(450)}>
-        <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-100 dark:border-slate-850">
-          <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
-              <Activity size={17} className="text-blue-600 dark:text-blue-450" />
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 transition-all duration-200 card-hover shadow-sm mt-6" style={fadeIn(450)}>
+        {/* Header */}
+        <div className="flex items-start justify-between pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-blue-950/30 dark:to-indigo-900/20 flex items-center justify-center shrink-0 shadow-sm">
+              <Activity size={18} className="text-blue-600 dark:text-blue-400" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">SLA Compliance Grid</h3>
-              <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Weekly run compliance for scheduled pipelines (SLA Threshold: 95%)</p>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Weekly run compliance · SLA threshold 95%</p>
             </div>
           </div>
-          <div className="flex items-center gap-3 text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase select-none">
-            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded bg-green-500" /> Compliant (100%)</span>
-            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded bg-amber-500" /> Degraded (50%-99%)</span>
-            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded bg-red-500" /> Breach (&lt;50%)</span>
-            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded bg-slate-200 dark:bg-slate-700" /> N/A</span>
+          {/* Legend pills */}
+          <div className="flex items-center gap-2 flex-wrap justify-end select-none">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/40">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />Compliant ≥95%
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 border border-amber-200 dark:border-amber-900/40">
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0" />Degraded 50–94%
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400 border border-red-200 dark:border-red-900/40">
+              <span className="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0" />Breach &lt;50%
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-slate-300 dark:bg-slate-600 shrink-0" />N/A
+            </span>
           </div>
         </div>
 
-        <div className="overflow-x-auto border border-slate-100 dark:border-slate-800 rounded-xl">
+        {pipelines.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <div className="h-14 w-14 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-4">
+              <Activity size={24} className="text-slate-300 dark:text-slate-600" />
+            </div>
+            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">No pipelines to track</p>
+            <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Create and schedule pipelines to see SLA compliance here.</p>
+          </div>
+        ) : (
+        <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 dark:bg-slate-850/50 border-b border-slate-150 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none">
-                <th className="px-4 py-3">Pipeline Name</th>
+              <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider select-none">
+                <th className="px-4 py-3 pl-5">Pipeline Name</th>
                 <th className="px-4 py-3">Schedule</th>
-                <th className="px-4 py-3">Expected Runs/Wk</th>
+                <th className="px-4 py-3">Runs / Wk</th>
                 {weeks.map((w, idx) => (
                   <th key={idx} className="px-4 py-3 text-center">{w.label}</th>
                 ))}
-                <th className="px-4 py-3 text-right">Overall SLA Status</th>
+                <th className="px-4 py-3 pr-5 text-right">SLA Status</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-50 dark:divide-slate-800/60">
               {pipelines.map(pipeline => {
                 const isScheduled = !!pipeline.is_scheduled;
                 const expected = getExpectedRunsPerWeek(pipeline.schedule_interval);
                 const intervalLabel = getIntervalLabel(pipeline);
 
-                // Calculate scores for each of the 4 weeks
                 const weekScores = weeks.map(w => {
                   if (!isScheduled) return { score: null, passed: 0, expected: 0 };
                   const weekJobs = jobs.filter(j => {
@@ -2418,79 +2451,88 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                   return { score, passed, expected };
                 });
 
-                // Overall SLA is calculation of scheduled weeks
                 const activeScores = weekScores.filter(ws => ws.score !== null);
                 const overallScore = activeScores.length > 0
                   ? Math.round(activeScores.reduce((acc, ws) => acc + ws.score!, 0) / activeScores.length)
                   : null;
 
                 let overallStatus = "N/A";
-                let overallBadge = "bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
-                
+                let overallBadge = "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700";
+                let overallDot = "bg-slate-300 dark:bg-slate-600";
+
                 if (overallScore !== null) {
                   if (overallScore >= 95) {
                     overallStatus = "Compliant";
-                    overallBadge = "bg-green-50 text-green-700 border-green-200 dark:bg-emerald-950/20 dark:text-emerald-450 dark:border-emerald-900/50";
+                    overallBadge = "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/40";
+                    overallDot = "bg-emerald-500";
                   } else if (overallScore >= 50) {
                     overallStatus = "Degraded";
-                    overallBadge = "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-450 dark:border-amber-900/50";
+                    overallBadge = "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/40";
+                    overallDot = "bg-amber-500";
                   } else {
                     overallStatus = "Breach";
-                    overallBadge = "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50";
+                    overallBadge = "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/40";
+                    overallDot = "bg-red-500";
                   }
                 }
 
                 return (
-                  <tr key={pipeline.id} className="border-b border-slate-100 dark:border-slate-850 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                    <td className="px-4 py-3 font-semibold text-slate-800 dark:text-slate-200 text-xs">
-                      {pipeline.name}
+                  <tr key={pipeline.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/20 transition-colors">
+                    <td className="px-4 py-3.5 pl-5">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">{pipeline.name}</span>
                     </td>
-                    <td className="px-4 py-3 text-xs">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        isScheduled 
-                          ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400' 
-                          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                    <td className="px-4 py-3.5">
+                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${
+                        isScheduled
+                          ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/40'
+                          : 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
                       }`}>
                         {intervalLabel}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 font-medium font-mono">
-                      {isScheduled ? expected : '—'}
+                    <td className="px-4 py-3.5 text-xs text-slate-500 dark:text-slate-400 font-mono font-medium">
+                      {isScheduled ? expected : <span className="text-slate-300 dark:text-slate-600">—</span>}
                     </td>
                     {weekScores.map((ws, idx) => {
-                      let cellColor = "bg-slate-100 dark:bg-slate-850 text-slate-450";
-                      let tooltip = "Manual runs only (N/A)";
+                      let ringColor = "ring-slate-200 dark:ring-slate-700";
+                      let bgColor = "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500";
+                      let tooltip = "Manual pipeline — N/A";
                       if (ws.score !== null) {
-                        if (ws.score === 100) {
-                          cellColor = "bg-emerald-500 text-white shadow-sm shadow-emerald-500/20";
+                        if (ws.score >= 95) {
+                          ringColor = "ring-emerald-300 dark:ring-emerald-700";
+                          bgColor = "bg-emerald-500 dark:bg-emerald-600 text-white";
                         } else if (ws.score >= 50) {
-                          cellColor = "bg-amber-500 text-white shadow-sm shadow-amber-500/20";
+                          ringColor = "ring-amber-300 dark:ring-amber-700";
+                          bgColor = "bg-amber-500 text-white";
                         } else {
-                          cellColor = "bg-rose-500 text-white shadow-sm shadow-rose-500/20 animate-pulse";
+                          ringColor = "ring-red-300 dark:ring-red-700";
+                          bgColor = "bg-red-500 text-white";
                         }
-                        tooltip = `${ws.score}% Compliance (${ws.passed}/${ws.expected} expected runs passed)`;
+                        tooltip = `${ws.score}% — ${ws.passed} of ${ws.expected} runs passed`;
                       }
 
                       const weekInfo = weeks[idx];
-                      const dateRangeStr = `${weekInfo.start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${weekInfo.end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+                      const dateRangeStr = `${weekInfo.start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${weekInfo.end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
 
                       return (
-                        <td key={idx} className="px-4 py-3 text-center">
-                          <div className="inline-block relative group/sla cursor-pointer">
-                            <div className={`h-[22px] w-[22px] rounded-full flex items-center justify-center text-[8px] font-black hover:scale-110 transition-transform duration-200 ${cellColor}`}>
+                        <td key={idx} className="px-4 py-3.5 text-center">
+                          <div className="inline-flex items-center justify-center relative group/sla cursor-default">
+                            <div className={`h-8 w-8 rounded-full flex items-center justify-center text-[9px] font-bold ring-2 hover:scale-110 transition-transform duration-150 shadow-sm ${bgColor} ${ringColor}`}>
                               {ws.score !== null ? `${ws.score}%` : '—'}
                             </div>
-                            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-slate-950/95 dark:bg-slate-900/95 border border-slate-700/60 text-white text-[9.5px] rounded-xl shadow-xl font-bold tracking-wide transition-all z-20 pointer-events-none scale-95 opacity-0 group-hover/sla:opacity-100 group-hover/sla:scale-100 duration-200 whitespace-nowrap">
-                              <span className="block text-slate-300 text-[8.5px] font-semibold mb-0.5">{dateRangeStr}</span>
+                            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 px-3 py-2 bg-slate-900 dark:bg-slate-950 border border-slate-700/50 text-white text-[9px] rounded-xl shadow-2xl transition-all z-30 pointer-events-none scale-95 opacity-0 group-hover/sla:opacity-100 group-hover/sla:scale-100 duration-150 whitespace-nowrap">
+                              <span className="block text-slate-400 text-[8px] mb-0.5">{dateRangeStr}</span>
                               {tooltip}
                             </div>
                           </div>
                         </td>
                       );
                     })}
-                    <td className="px-4 py-3 text-right">
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${overallBadge}`}>
-                        {overallScore !== null && <span className="font-mono">({overallScore}%)</span>} {overallStatus}
+                    <td className="px-4 py-3.5 pr-5 text-right">
+                      <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-semibold border ${overallBadge}`}>
+                        <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${overallDot}`} />
+                        {overallScore !== null && <span className="font-mono font-bold">{overallScore}%</span>}
+                        {overallStatus}
                       </span>
                     </td>
                   </tr>
@@ -2499,6 +2541,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             </tbody>
           </table>
         </div>
+        )}
       </div>
     );
   };

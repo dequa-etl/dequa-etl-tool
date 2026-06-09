@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch } from 'lucide-react';
 import { apiService } from '../services/api';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
 import { ConfirmModal } from './ConfirmModal';
@@ -158,6 +158,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   // Next Gen Features states
   const [groupByFolder, setGroupByFolder] = useState(() => localStorage.getItem('aegis_group_by_folder') === 'true');
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
+
+  const [pinnedPipelineIds, setPinnedPipelineIds] = useState<number[]>(() => {
+    try { return JSON.parse(localStorage.getItem('aegis_pinned_pipelines') || '[]'); } catch { return []; }
+  });
+
+  const togglePinPipeline = (id: number) => {
+    setPinnedPipelineIds(prev => {
+      const updated = prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id];
+      localStorage.setItem('aegis_pinned_pipelines', JSON.stringify(updated));
+      return updated;
+    });
+  };
 
   const [showCicdModal, setShowCicdModal] = useState(false);
   const [cicdPipelineId, setCicdPipelineId] = useState<number | null>(null);
@@ -358,6 +370,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [sourceColumns, setSourceColumns] = useState<string[]>([]);
   const [targetColumns, setTargetColumns] = useState<string[]>([]);
   const [manualTableInput, setManualTableInput] = useState(false);
+
+  const [loadingSchemas, setLoadingSchemas] = useState(false);
+  const [loadingColumns, setLoadingColumns] = useState(false);
 
   const schemaLoadCancelRef = useRef<number>(0);
   const columnLoadCancelRef = useRef<number>(0);

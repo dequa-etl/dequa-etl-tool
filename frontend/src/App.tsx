@@ -3,7 +3,8 @@ import {
   LayoutDashboard, MessageSquare, Database, RefreshCw, Users,
   LogOut, Layers, Bell, Activity, GitBranch, Search, Menu, X,
   CalendarClock, FileCheck, ChevronDown, HelpCircle, BookOpen,
-  ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info, Bot
+  ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info, Bot,
+  Keyboard
 } from 'lucide-react';
 import { Dashboard } from './components/Dashboard';
 import { AIChatPlayground } from './components/AIChatPlayground';
@@ -105,6 +106,7 @@ const App: React.FC = () => {
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('aegis_theme') as 'light' | 'dark') || 'light');
   const [showChangelog, setShowChangelog] = useState(false);
+  const [showHelpMenu, setShowHelpMenu] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -388,61 +390,12 @@ const App: React.FC = () => {
           )}
         </nav>
 
-        {/* Bottom footer */}
-        <div className={`border-t border-slate-100 dark:border-slate-800 py-3 shrink-0 ${sidebarCollapsed ? 'px-2 space-y-1' : 'px-3 space-y-0.5'}`}>
-          {/* Help Center */}
-          <button
-            onClick={() => handleNav('docs')}
-            title={sidebarCollapsed ? 'Help Center' : undefined}
-            className={`nav-item w-full ${sidebarCollapsed ? 'justify-center px-0' : ''} ${activeTab === 'docs' ? 'nav-item-active' : 'nav-item-inactive'}`}
-          >
-            <HelpCircle size={18} className="shrink-0" />
-            {!sidebarCollapsed && <span>Help Center</span>}
-          </button>
-
-          {/* Documentation */}
-          <button
-            onClick={() => handleNav('docs')}
-            title={sidebarCollapsed ? 'Documentation' : undefined}
-            className={`nav-item w-full ${sidebarCollapsed ? 'justify-center px-0' : ''} nav-item-inactive`}
-          >
-            <BookOpen size={18} className="shrink-0" />
-            {!sidebarCollapsed && <span>Documentation</span>}
-          </button>
-
-          {/* Divider */}
-          <div className="my-2 border-t border-slate-100 dark:border-slate-800" />
-
-          {/* Connection + version */}
-          {!sidebarCollapsed ? (
-            <div className="px-3 py-2">
-              <div className="flex items-center gap-2 mb-1">
-                <span className={`h-2 w-2 rounded-full shrink-0 ${checkingConnection ? 'bg-amber-400 animate-pulse' : isSimulated ? 'bg-amber-500' : 'bg-green-500'}`} />
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                  {checkingConnection ? 'Connecting...' : isSimulated ? 'Sandbox Mode' : 'API Connected'}
-                </span>
-                <button onClick={handleRetry} disabled={checkingConnection} className="ml-auto text-slate-400 hover:text-blue-600 transition-colors">
-                  <RefreshCw size={12} className={checkingConnection ? 'animate-spin' : ''} />
-                </button>
-              </div>
-              <div className="flex items-center justify-between mt-1.5">
-                <p className="text-[10px] text-slate-450 dark:text-slate-500 font-medium">v1.1.0 · Aegis ETL</p>
-                <button
-                  type="button"
-                  onClick={() => setShowChangelog(true)}
-                  className="text-[10px] text-blue-600 hover:text-blue-700 font-bold dark:text-indigo-400 dark:hover:text-indigo-300 transition-colors"
-                >
-                  What's New
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button onClick={handleRetry} title={isSimulated ? 'Sandbox Mode' : 'API Connected'} className="nav-item justify-center px-0 nav-item-inactive w-full">
-              <span className={`h-2 w-2 rounded-full ${isSimulated ? 'bg-amber-500' : 'bg-green-500'}`} />
-            </button>
-          )}
-
-        </div>
+        {/* Bottom footer — version only */}
+        {!sidebarCollapsed && (
+          <div className="border-t border-slate-100 dark:border-slate-800 px-6 py-2.5 shrink-0">
+            <p className="text-[10px] text-slate-400 dark:text-slate-500">v1.1.0 · Aegis ETL</p>
+          </div>
+        )}
       </aside>
 
       {/* ══════════════════════════════════════════
@@ -520,15 +473,82 @@ const App: React.FC = () => {
               <kbd className="hidden md:block px-1.5 py-0.5 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded text-[10px] font-mono text-slate-400 dark:text-slate-400">ctrl+K</kbd>
             </button>
 
-            {/* Onboarding */}
-            <button
-              onClick={() => setShowOnboarding(true)}
-              title="Restart Setup Tour"
-              aria-label="Restart setup tour"
-              className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
-            >
-              <Settings size={16} />
-            </button>
+            {/* Help & Resources */}
+            <div className="relative">
+              <button
+                onClick={() => setShowHelpMenu(v => !v)}
+                title="Help & Resources"
+                aria-label="Help & Resources"
+                className={`p-2 rounded-lg transition-colors ${showHelpMenu ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'}`}
+              >
+                <HelpCircle size={16} />
+              </button>
+
+              {showHelpMenu && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowHelpMenu(false)} />
+                  <div className="absolute right-0 top-11 z-50 w-60 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl overflow-hidden">
+                    <div className="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">
+                      <p className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Help & Resources</p>
+                    </div>
+                    <div className="py-1">
+                      <button
+                        onClick={() => { handleNav('docs'); setShowHelpMenu(false); }}
+                        className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
+                      >
+                        <HelpCircle size={15} className="text-blue-500 shrink-0" />
+                        <div>
+                          <p className="font-medium leading-none">Help Center</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">FAQs & troubleshooting</p>
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => { handleNav('docs'); setShowHelpMenu(false); }}
+                        className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
+                      >
+                        <BookOpen size={15} className="text-indigo-500 shrink-0" />
+                        <div>
+                          <p className="font-medium leading-none">Documentation</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Guides & API reference</p>
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => { handleNav('docs'); setShowHelpMenu(false); }}
+                        className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
+                      >
+                        <Keyboard size={15} className="text-purple-500 shrink-0" />
+                        <div>
+                          <p className="font-medium leading-none">Keyboard Shortcuts</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Speed up your workflow</p>
+                        </div>
+                      </button>
+                    </div>
+                    <div className="border-t border-slate-100 dark:border-slate-800 py-1">
+                      <button
+                        onClick={() => { setShowChangelog(true); setShowHelpMenu(false); }}
+                        className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
+                      >
+                        <Info size={15} className="text-amber-500 shrink-0" />
+                        <div>
+                          <p className="font-medium leading-none">What's New</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Latest updates & changelog</p>
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => { setShowOnboarding(true); setShowHelpMenu(false); }}
+                        className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
+                      >
+                        <Settings size={15} className="text-slate-400 shrink-0" />
+                        <div>
+                          <p className="font-medium leading-none">Setup Tour</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Replay the onboarding wizard</p>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
 
             {/* Theme toggle */}
             <button

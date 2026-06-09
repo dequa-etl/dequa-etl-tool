@@ -343,7 +343,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
               ].map(({ label, email: demoEmail, color }) => (
                 <button
                   key={demoEmail}
-                  onClick={() => setEmail(demoEmail)}
+                  onClick={() => { setEmail(demoEmail); setPassword('demo'); setError(''); }}
                   className={`px-3 py-2.5 rounded-xl text-left flex flex-col gap-0.5 transition-all bg-white/5 border border-white/10 ${color}`}
                 >
                   <span className="text-[10px] font-bold uppercase tracking-wider">{label}</span>
