@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Cpu, Sparkles, Plus, Trash2, Edit3, Loader2, X, Check, AlertTriangle, Save, Search } from 'lucide-react';
+import { Cpu, Sparkles, Plus, Trash2, Edit3, Loader2, X, Check, AlertTriangle, Save, Search, Key, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { apiService } from '../services/api';
 
 export const CustomAgentBuilder: React.FC = () => {
@@ -19,6 +19,8 @@ export const CustomAgentBuilder: React.FC = () => {
   const [backstory, setBackstory] = useState('');
   const [llmProvider, setLlmProvider] = useState('gemini');
   const [modelName, setModelName] = useState('gemini-1.5-flash');
+  const [apiKey, setApiKey] = useState('');
+  const [showApiKey, setShowApiKey] = useState(false);
   const [isActive, setIsActive] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -66,6 +68,8 @@ export const CustomAgentBuilder: React.FC = () => {
     setBackstory('');
     setLlmProvider('gemini');
     setModelName('gemini-1.5-flash');
+    setApiKey('');
+    setShowApiKey(false);
     setIsActive(true);
     setError('');
     setSuccess('');
@@ -80,6 +84,8 @@ export const CustomAgentBuilder: React.FC = () => {
     setBackstory(agent.backstory);
     setLlmProvider(agent.llm_provider || 'gemini');
     setModelName(agent.model_name || '');
+    setApiKey(''); // never pre-fill the key; leave blank = no change on save
+    setShowApiKey(false);
     setIsActive(agent.is_active !== false);
     setError('');
     setSuccess('');
@@ -107,15 +113,17 @@ export const CustomAgentBuilder: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const payload = {
+      const payload: any = {
         name,
         role,
         goal,
         backstory,
         llm_provider: llmProvider,
         model_name: modelName || null,
-        is_active: isActive
+        is_active: isActive,
       };
+      // Only send api_key when the user typed something; empty = no change on edit
+      if (apiKey) payload.api_key = apiKey;
 
       if (isEditingId !== null) {
         await apiService.updateCustomAgent(isEditingId, payload);
@@ -310,9 +318,17 @@ export const CustomAgentBuilder: React.FC = () => {
 
               {/* Action Buttons */}
               <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20 flex items-center justify-between shrink-0">
-                <span className={`text-[10px] font-bold uppercase ${agent.is_active ? 'text-green-600' : 'text-slate-400'}`}>
-                  {agent.is_active ? 'Active' : 'Disabled'}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className={`text-[10px] font-bold uppercase ${agent.is_active ? 'text-green-600' : 'text-slate-400'}`}>
+                    {agent.is_active ? 'Active' : 'Disabled'}
+                  </span>
+                  {agent.has_api_key && (
+                    <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[9px] font-bold uppercase">
+                      <ShieldCheck size={9} />
+                      Key Set
+                    </span>
+                  )}
+                </div>
                 
                 <div className="flex items-center gap-1.5">
                   <button
@@ -435,6 +451,36 @@ export const CustomAgentBuilder: React.FC = () => {
                     className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all"
                   />
                 </div>
+              </div>
+
+              {/* API Key */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <Key size={10} /> API Key
+                  {llmProvider === 'ollama' && <span className="text-slate-300 dark:text-slate-600 font-normal normal-case ml-1">(not needed for local Ollama)</span>}
+                </label>
+                <div className="relative">
+                  <input
+                    type={showApiKey ? 'text' : 'password'}
+                    placeholder={isEditingId !== null ? 'Leave blank to keep existing key' : `Paste your ${llmProvider === 'openai' ? 'OpenAI' : llmProvider === 'gemini' ? 'Gemini' : 'provider'} API key`}
+                    value={apiKey}
+                    onChange={e => setApiKey(e.target.value)}
+                    autoComplete="new-password"
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl pl-3 pr-10 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowApiKey(v => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    tabIndex={-1}
+                  >
+                    {showApiKey ? <EyeOff size={13} /> : <Eye size={13} />}
+                  </button>
+                </div>
+                <p className="text-[10px] text-slate-400 leading-relaxed">
+                  Stored securely on the server. The key is never returned to the browser after saving.
+                  {isEditingId !== null && ' Leave blank to keep the current key unchanged.'}
+                </p>
               </div>
 
               {/* Status Switch */}

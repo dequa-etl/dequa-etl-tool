@@ -67,3 +67,83 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             self._store[client_ip].append(now)
 
         return await call_next(request)
+
+
+import fnmatch
+from app.database.session import SessionLocal
+from app.database import models
+
+class IPAllowlistMiddleware(BaseHTTPMiddleware):
+    """
+    SEC3: Tenant IP Allowlist Middleware.
+    Validates client IP against tenant's ip_allowlist if configured.
+    """
+    async def dispatch(self, request: Request, call_next):
+        # Exempt routes (docs, health checks, login, sso callbacks, websockets, local assets)
+        exempt_prefixes = [
+            "/docs", "/redoc", "/openapi.json", "/health", 
+            "/api/v1/auth", "/api/v1/pipelines/webhook", "/ws"
+        ]
+        if any(request.url.path.startswith(prefix) for prefix in exempt_prefixes):
+            return await call_next(request)
+            
+        client_ip = request.client.host if request.client else "unknown"
+        
+        # Try to resolve tenant_id from request headers, query params or JWT token
+        tenant_id = None
+        
+        # 1. Check header
+        tenant_id_hdr = request.headers.get("X-Tenant-ID")
+        if tenant_id_hdr and tenant_id_hdr.isdigit():
+            tenant_id = int(tenant_id_hdr)
+            
+        # 2. Check query params
+        if not tenant_id:
+            t_id_qp = request.query_params.get("tenant_id")
+            if t_id_qp and t_id_qp.isdigit():
+                tenant_id = int(t_id_qp)
+                
+        # 3. Check JWT token
+        if not tenant_id:
+            auth_header = request.headers.get("Authorization")
+            if auth_header and auth_header.startswith("Bearer "):
+                token = auth_header.replace("Bearer ", "")
+                try:
+                    from jose import jwt
+                    from app.core.config import settings
+                    payload = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
+                    user_id = payload.get("sub")
+                    if user_id:
+                        db = SessionLocal()
+                        try:
+                            user = db.query(models.User).filter(models.User.id == user_id).first()
+                            if user:
+                                tenant_id = user.tenant_id
+                        finally:
+                            db.close()
+                except Exception:
+                    pass
+                    
+        # If we found a tenant_id, check allowlist
+        if tenant_id:
+            db = SessionLocal()
+            try:
+                tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+                if tenant and tenant.ip_allowlist:
+                    patterns = tenant.ip_allowlist
+                    if isinstance(patterns, list) and len(patterns) > 0:
+                        matched = False
+                        for pat in patterns:
+                            if fnmatch.fnmatch(client_ip, pat):
+                                matched = True
+                                break
+                        if not matched:
+                            return JSONResponse(
+                                status_code=403,
+                                content={"detail": f"Forbidden: IP {client_ip} is not in the allowlist for this tenant."}
+                            )
+            finally:
+                db.close()
+                
+        return await call_next(request)
+

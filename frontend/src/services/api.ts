@@ -17,7 +17,8 @@ let mockPipelines = [
     tenant_id: 1,
     status: "active",
     is_scheduled: false,
-    schedule_interval: null
+    schedule_interval: null,
+    folder: "Finance"
   },
   {
     id: 2,
@@ -32,7 +33,8 @@ let mockPipelines = [
     tenant_id: 1,
     status: "active",
     is_scheduled: false,
-    schedule_interval: null
+    schedule_interval: null,
+    folder: "Marketing"
   }
 ];
 
@@ -84,7 +86,106 @@ Detailed row-level analysis detected specific data mismatches on compared column
       { metric_name: "schema_columns_count", source_value: "3", target_value: "3", is_anomaly: false },
       { metric_name: "row_count", source_value: "4", target_value: "3", is_anomaly: true },
       { metric_name: "missing_in_target_row_count", source_value: "1", target_value: "0", is_anomaly: true },
-      { metric_name: "mismatch_amount_vs_total_amount", source_value: "Matches", target_value: "1 mismatches", is_anomaly: true }
+      { metric_name: "mismatch_amount_vs_total_amount", source_value: "Matches", target_value: "1 mismatches", is_anomaly: true },
+      { metric_name: "source_col_amount_min", source_value: "1200", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_max", source_value: "9500", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_distinct", source_value: "5", target_value: "N/A", is_anomaly: false },
+      { metric_name: "target_col_total_amount_min", source_value: "N/A", target_value: "1200", is_anomaly: false },
+      { metric_name: "target_col_total_amount_max", source_value: "N/A", target_value: "9500", is_anomaly: false },
+      { metric_name: "target_col_total_amount_distinct", source_value: "N/A", target_value: "4", is_anomaly: false },
+    ],
+    step_log: [
+      { step: "Initializing connection & schema check", timestamp: getRelativeISOString(2, 3) },
+      { step: "Executing schema validation", timestamp: getRelativeISOString(2, 2.98) },
+      { step: "Executing row count reconciliation", timestamp: getRelativeISOString(2, 2.96) },
+      { step: "Performing key column quality checks", timestamp: getRelativeISOString(2, 2.94) },
+      { step: "Reconciling column aggregates", timestamp: getRelativeISOString(2, 2.92) },
+      { step: "Running row-level comparison & diagnostics", timestamp: getRelativeISOString(2, 2.91) },
+      { step: "Failed", timestamp: getRelativeISOString(2, 2.9) }
+    ]
+  },
+  {
+    id: 103,
+    pipeline_id: 1,
+    status: "passed",
+    started_at: getRelativeISOString(3, 1),
+    completed_at: getRelativeISOString(3, 0.9),
+    tenant_id: 1,
+    ai_root_cause_analysis: null,
+    results: [
+      { metric_name: "schema_columns_count", source_value: "3", target_value: "3", is_anomaly: false },
+      { metric_name: "row_count", source_value: "5", target_value: "5", is_anomaly: false },
+      { metric_name: "source_col_amount_min", source_value: "1000", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_max", source_value: "8000", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_distinct", source_value: "5", target_value: "N/A", is_anomaly: false },
+      { metric_name: "target_col_total_amount_min", source_value: "N/A", target_value: "1000", is_anomaly: false },
+      { metric_name: "target_col_total_amount_max", source_value: "N/A", target_value: "8000", is_anomaly: false },
+      { metric_name: "target_col_total_amount_distinct", source_value: "N/A", target_value: "5", is_anomaly: false },
+    ],
+    step_log: [
+      { step: "Initializing connection & schema check", timestamp: getRelativeISOString(3, 1) },
+      { step: "Executing schema validation", timestamp: getRelativeISOString(3, 0.98) },
+      { step: "Executing row count reconciliation", timestamp: getRelativeISOString(3, 0.96) },
+      { step: "Performing key column quality checks", timestamp: getRelativeISOString(3, 0.94) },
+      { step: "Reconciling column aggregates", timestamp: getRelativeISOString(3, 0.92) },
+      { step: "Running row-level comparison & diagnostics", timestamp: getRelativeISOString(3, 0.91) },
+      { step: "Completed", timestamp: getRelativeISOString(3, 0.9) }
+    ]
+  },
+  {
+    id: 104,
+    pipeline_id: 1,
+    status: "passed",
+    started_at: getRelativeISOString(4, 2),
+    completed_at: getRelativeISOString(4, 1.9),
+    tenant_id: 1,
+    ai_root_cause_analysis: null,
+    results: [
+      { metric_name: "schema_columns_count", source_value: "3", target_value: "3", is_anomaly: false },
+      { metric_name: "row_count", source_value: "6", target_value: "6", is_anomaly: false },
+      { metric_name: "source_col_amount_min", source_value: "950", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_max", source_value: "7500", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_distinct", source_value: "6", target_value: "N/A", is_anomaly: false },
+      { metric_name: "target_col_total_amount_min", source_value: "N/A", target_value: "950", is_anomaly: false },
+      { metric_name: "target_col_total_amount_max", source_value: "N/A", target_value: "7500", is_anomaly: false },
+      { metric_name: "target_col_total_amount_distinct", source_value: "N/A", target_value: "6", is_anomaly: false },
+    ],
+    step_log: [
+      { step: "Initializing connection & schema check", timestamp: getRelativeISOString(4, 2) },
+      { step: "Executing schema validation", timestamp: getRelativeISOString(4, 1.98) },
+      { step: "Executing row count reconciliation", timestamp: getRelativeISOString(4, 1.96) },
+      { step: "Performing key column quality checks", timestamp: getRelativeISOString(4, 1.94) },
+      { step: "Reconciling column aggregates", timestamp: getRelativeISOString(4, 1.92) },
+      { step: "Running row-level comparison & diagnostics", timestamp: getRelativeISOString(4, 1.91) },
+      { step: "Completed", timestamp: getRelativeISOString(4, 1.9) }
+    ]
+  },
+  {
+    id: 105,
+    pipeline_id: 1,
+    status: "passed",
+    started_at: getRelativeISOString(5, 4),
+    completed_at: getRelativeISOString(5, 3.9),
+    tenant_id: 1,
+    ai_root_cause_analysis: null,
+    results: [
+      { metric_name: "schema_columns_count", source_value: "3", target_value: "3", is_anomaly: false },
+      { metric_name: "row_count", source_value: "6", target_value: "6", is_anomaly: false },
+      { metric_name: "source_col_amount_min", source_value: "900", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_max", source_value: "7000", target_value: "N/A", is_anomaly: false },
+      { metric_name: "source_col_amount_distinct", source_value: "6", target_value: "N/A", is_anomaly: false },
+      { metric_name: "target_col_total_amount_min", source_value: "N/A", target_value: "900", is_anomaly: false },
+      { metric_name: "target_col_total_amount_max", source_value: "N/A", target_value: "7000", is_anomaly: false },
+      { metric_name: "target_col_total_amount_distinct", source_value: "N/A", target_value: "6", is_anomaly: false },
+    ],
+    step_log: [
+      { step: "Initializing connection & schema check", timestamp: getRelativeISOString(5, 4) },
+      { step: "Executing schema validation", timestamp: getRelativeISOString(5, 3.98) },
+      { step: "Executing row count reconciliation", timestamp: getRelativeISOString(5, 3.96) },
+      { step: "Performing key column quality checks", timestamp: getRelativeISOString(5, 3.94) },
+      { step: "Reconciling column aggregates", timestamp: getRelativeISOString(5, 3.92) },
+      { step: "Running row-level comparison & diagnostics", timestamp: getRelativeISOString(5, 3.91) },
+      { step: "Completed", timestamp: getRelativeISOString(5, 3.9) }
     ]
   },
   {
@@ -99,8 +200,50 @@ Detailed row-level analysis detected specific data mismatches on compared column
       { metric_name: "schema_columns_count", source_value: "6", target_value: "6", is_anomaly: false },
       { metric_name: "row_count", source_value: "10500", target_value: "10500", is_anomaly: false },
       { metric_name: "mismatch_first_name", source_value: "Matches", target_value: "Matches", is_anomaly: false },
-      { metric_name: "mismatch_last_name", source_value: "Matches", target_value: "Matches", is_anomaly: false }
+      { metric_name: "mismatch_last_name", source_value: "Matches", target_value: "Matches", is_anomaly: false },
+      { metric_name: "source_col_first_name_distinct", source_value: "1500", target_value: "N/A", is_anomaly: false },
+      { metric_name: "target_col_first_name_distinct", source_value: "N/A", target_value: "1500", is_anomaly: false }
+    ],
+    step_log: [
+      { step: "Initializing connection & schema check", timestamp: getRelativeISOString(4, 5) },
+      { step: "Executing schema validation", timestamp: getRelativeISOString(4, 4.98) },
+      { step: "Executing row count reconciliation", timestamp: getRelativeISOString(4, 4.96) },
+      { step: "Performing key column quality checks", timestamp: getRelativeISOString(4, 4.94) },
+      { step: "Reconciling column aggregates", timestamp: getRelativeISOString(4, 4.92) },
+      { step: "Running row-level comparison & diagnostics", timestamp: getRelativeISOString(4, 4.91) },
+      { step: "Completed", timestamp: getRelativeISOString(4, 4.9) }
     ]
+  }
+];
+
+let mockIncidents = [
+  {
+    id: 1,
+    pipeline_id: 1,
+    job_id: 101,
+    title: "Anomaly alert in pipeline: Sales Source to Destination Reconciliation",
+    description: "ETL Pipeline validation failed for job run #101. Detected 1 anomalous row(s) during checks.\n\nRoot Cause Analysis:\nFound 1 source record missing from target. Check downstream insert statements and transaction write timeouts.",
+    status: "open",
+    severity: "critical",
+    assigned_to: "engineer@aegis.com",
+    jira_ticket_id: "AEGIS-101",
+    servicenow_ticket_id: "INC1001",
+    created_at: getRelativeISOString(2, 3),
+    updated_at: getRelativeISOString(2, 3)
+  },
+  {
+    id: 2,
+    pipeline_id: 2,
+    job_id: 102,
+    title: "Anomaly alert in pipeline: Customer Silver Master Sync",
+    description: "ETL Pipeline validation failed for job run #102. Value mismatch on email field for 2 rows.",
+    status: "resolved",
+    severity: "warning",
+    assigned_to: "admin@aegis.com",
+    jira_ticket_id: "AEGIS-102",
+    servicenow_ticket_id: "INC1002",
+    created_at: getRelativeISOString(4, 5),
+    updated_at: getRelativeISOString(4, 4.9)
   }
 ];
 
@@ -209,6 +352,8 @@ let mockAuditLogs: Record<number, any[]> = {
     }
   ]
 };
+
+let mockAcknowledgedAnomalies: any[] = [];
 
 // Helper to determine if we should fallback to simulation
 let isSimulated = false;
@@ -801,6 +946,42 @@ export const apiService = {
     return res.json();
   },
 
+  getTableColumnsMetadata: async (connectionId: number, tableName: string) => {
+    if (isSimulated) {
+      const isSales = tableName.includes("SALES") || tableName.includes("orders");
+      const isCustomers = tableName.includes("CUSTOMERS") || tableName.includes("users") || tableName.includes("customers");
+      if (isCustomers) {
+        return [
+          { name: "id", pii_tag: null, has_pii: false },
+          { name: "name", pii_tag: "DEMOGRAPHIC", has_pii: true },
+          { name: "email", pii_tag: "EMAIL", has_pii: true },
+          { name: "status", pii_tag: null, has_pii: false }
+        ];
+      }
+      if (isSales) {
+        return [
+          { name: "id", pii_tag: null, has_pii: false },
+          { name: "amount", pii_tag: null, has_pii: false },
+          { name: "date", pii_tag: null, has_pii: false }
+        ];
+      }
+      return [
+        { name: "id", pii_tag: null, has_pii: false },
+        { name: "ssn", pii_tag: "SSN", has_pii: true },
+        { name: "credit_card", pii_tag: "CREDIT_CARD", has_pii: true },
+        { name: "phone", pii_tag: "PHONE", has_pii: true }
+      ];
+    }
+    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/tables/${encodeURIComponent(tableName)}/columns-metadata`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to fetch columns metadata");
+    }
+    return res.json();
+  },
+
   // --- Notification Channels ---
   getNotificationChannels: async (tenantId: number = 1) => {
     if (isSimulated) return mockNotificationChannels;
@@ -992,7 +1173,6 @@ export const apiService = {
 
 
 
-  // --- Pipelines ---
   getPipelines: async (tenantId: number = 1) => {
     if (isSimulated) return mockPipelines;
     const res = await fetch(`${BASE_API_URL}/pipelines/?tenant_id=${tenantId}`, {
@@ -1002,6 +1182,152 @@ export const apiService = {
     const data = await res.json();
     return Array.isArray(data) ? data : (data.items ?? []);
   },
+
+  suggestMapping: async (sourceCols: string[], targetCols: string[], provider?: string) => {
+    if (isSimulated) {
+      const keyTerms = ['id', 'pk', 'key', 'uuid', 'uid', 'code'];
+      const synonyms = [
+        ["id", "uuid", "uid", "pk", "key", "code"],
+        ["amount", "total", "price", "sum", "cost", "value", "total_amount", "gross_amount", "net_amount"],
+        ["date", "timestamp", "created_at", "created_date", "updated_at", "updated_date", "time"]
+      ];
+
+      const mappings = sourceCols.map(src => {
+        const exact = targetCols.find(t => t.toLowerCase() === src.toLowerCase());
+        if (exact) {
+          return {
+            source: src,
+            target: exact,
+            confidence: 1.0,
+            is_key: keyTerms.includes(src.toLowerCase()),
+            reason: "Exact case-insensitive match (Simulated)"
+          };
+        }
+
+        let bestTgt = targetCols[0] || "";
+        let bestConf = 0.5;
+        let bestReason = "Fuzzy match (Simulated)";
+        for (const tgt of targetCols) {
+          const inSameSet = synonyms.some(set => 
+            set.some(s => src.toLowerCase().includes(s)) && 
+            set.some(s => tgt.toLowerCase().includes(s))
+          );
+          if (inSameSet) {
+            bestTgt = tgt;
+            bestConf = 0.85;
+            bestReason = "Semantic synonyms match (Simulated)";
+            break;
+          }
+        }
+        return {
+          source: src,
+          target: bestTgt,
+          confidence: bestConf,
+          is_key: keyTerms.includes(src.toLowerCase()) || keyTerms.includes(bestTgt.toLowerCase()),
+          reason: bestReason
+        };
+      });
+      return { mappings };
+    }
+
+    const res = await fetch(`${BASE_API_URL}/pipelines/suggest-mapping`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        source_columns: sourceCols,
+        target_columns: targetCols,
+        provider: provider
+      })
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || `Failed to get mapping suggestions: ${res.status}`);
+    }
+    return res.json();
+  },
+
+  nlpSuggestPipeline: async (prompt: string, tenantId: number = 1, provider?: string) => {
+    if (isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      const pLower = prompt.toLowerCase();
+      
+      let source_conn_id = 1;
+      let target_conn_id = 2;
+      
+      if (pLower.includes("oracle")) source_conn_id = 3;
+      if (pLower.includes("snowflake")) target_conn_id = 4;
+      
+      let source_table = "BRONZE_SALES";
+      let target_table = "GOLD_SALES_AGG";
+      
+      if (pLower.includes("customer")) {
+        source_table = "MOCK_CUSTOMERS";
+        target_table = "MOCK_CUSTOMERS";
+      } else if (pLower.includes("marketing")) {
+        source_table = "MOCK_MARKETING";
+        target_table = "MOCK_MARKETING";
+      }
+      
+      const key_columns = pLower.includes("customer_id") ? ["customer_id"] : ["id"];
+      const compare_columns = pLower.includes("customer_id") ? ["email", "status"] : ["amount", "date"];
+      
+      const validation_rules = [];
+      if (pLower.includes("row count") || pLower.includes("rowcount") || pLower.includes("count")) {
+        validation_rules.push({ rule_type: "row_count", threshold: 0.0 });
+      }
+      if (pLower.includes("null") || pLower.includes("not null")) {
+        validation_rules.push({ rule_type: "not_null", columns: [...key_columns, ...compare_columns] });
+      }
+      if (pLower.includes("unique") || pLower.includes("uniqueness")) {
+        validation_rules.push({ rule_type: "unique", columns: key_columns });
+      }
+      
+      if (validation_rules.length === 0) {
+        validation_rules.push({ rule_type: "row_count", threshold: 0.0 });
+      }
+      
+      const is_scheduled = pLower.includes("schedule") || pLower.includes("hourly") || pLower.includes("every") || pLower.includes("cron");
+      let schedule_interval = "0 0 * * *";
+      if (is_scheduled) {
+        if (pLower.includes("hourly")) schedule_interval = "0 * * * *";
+        else if (pLower.includes("weekly")) schedule_interval = "0 0 * * 1";
+      }
+      
+      return {
+        name: `NLP Pipeline: ${source_table} to ${target_table}`,
+        description: `Auto-generated from prompt: "${prompt}"`,
+        source_conn_id,
+        target_conn_id,
+        source_table,
+        target_table,
+        key_columns,
+        compare_columns,
+        is_scheduled,
+        schedule_interval,
+        validation_rules,
+        is_incremental: pLower.includes("incremental") || pLower.includes("delta"),
+        watermark_column: pLower.includes("incremental") || pLower.includes("delta") ? "date" : null,
+        checksum_mode: pLower.includes("checksum") || pLower.includes("fast")
+      };
+    }
+    
+    const res = await fetch(`${BASE_API_URL}/pipelines/nlp-suggest`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        prompt: prompt,
+        tenant_id: tenantId,
+        provider: provider
+      })
+    });
+    
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || `Failed to parse prompt with AI: ${res.status}`);
+    }
+    return res.json();
+  },
+
 
   createPipeline: async (payload: any) => {
     if (isSimulated) {
@@ -1071,15 +1397,21 @@ export const apiService = {
   runPipeline: async (pipelineId: number, tenantId: number = 1) => {
     if (isSimulated) {
       const job_id = mockJobs.length + 101;
+      const baseTime = new Date();
+      const formatTime = (offsetMs: number) => new Date(baseTime.getTime() + offsetMs).toISOString();
+
       const newJob: any = {
         id: job_id,
         pipeline_id: pipelineId,
         status: "pending",
-        started_at: new Date().toISOString(),
+        started_at: baseTime.toISOString(),
         completed_at: null,
         tenant_id: tenantId,
         ai_root_cause_analysis: null,
-        results: [] as any[]
+        results: [] as any[],
+        step_log: [
+          { step: "Initializing connection & schema check", timestamp: baseTime.toISOString() }
+        ]
       };
       
       mockJobs.unshift(newJob);
@@ -1090,6 +1422,16 @@ export const apiService = {
         if (job) {
           job.status = pipelineId === 1 ? "failed" : "passed";
           job.completed_at = new Date().toISOString();
+          
+          job.step_log = [
+            { step: "Initializing connection & schema check", timestamp: formatTime(0) },
+            { step: "Executing schema validation", timestamp: formatTime(300) },
+            { step: "Executing row count reconciliation", timestamp: formatTime(600) },
+            { step: "Performing key column quality checks", timestamp: formatTime(900) },
+            { step: "Reconciling column aggregates", timestamp: formatTime(1200) },
+            { step: "Running row-level comparison & diagnostics", timestamp: formatTime(1500) },
+            { step: job.status === "failed" ? "Failed" : "Completed", timestamp: job.completed_at }
+          ];
           
           if (pipelineId === 1) {
             job.ai_root_cause_analysis = mockJobs[1].ai_root_cause_analysis; // Reuse diagnostic
@@ -1147,6 +1489,74 @@ export const apiService = {
       headers: getAuthHeaders()
     });
     if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.detail || `Failed to re-run job ${jobId}`); }
+    return res.json();
+  },
+
+  // --- W7: Acknowledged / Ignore Anomalies ---
+  acknowledgeAnomaly: async (pipelineId: number, anomaly: { key_value: string; column_name?: string; reason?: string }) => {
+    if (isSimulated) {
+      const existing = mockAcknowledgedAnomalies.find(
+        a => a.pipeline_id === pipelineId && a.key_value === anomaly.key_value && a.column_name === (anomaly.column_name || null)
+      );
+      if (existing) return existing;
+
+      const newAnomaly = {
+        id: mockAcknowledgedAnomalies.length + 1,
+        pipeline_id: pipelineId,
+        key_value: anomaly.key_value,
+        column_name: anomaly.column_name || null,
+        reason: anomaly.reason || null,
+        acknowledged_by: "super@aegis.com",
+        created_at: new Date().toISOString(),
+        tenant_id: 1
+      };
+      mockAcknowledgedAnomalies.push(newAnomaly);
+      return newAnomaly;
+    }
+
+    const res = await fetch(`${BASE_API_URL}/pipelines/${pipelineId}/anomalies/acknowledge`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(anomaly)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Failed to acknowledge anomaly: ${res.status}`);
+    }
+    return res.json();
+  },
+
+  getAcknowledgedAnomalies: async (pipelineId: number) => {
+    if (isSimulated) {
+      return mockAcknowledgedAnomalies.filter(a => a.pipeline_id === pipelineId);
+    }
+
+    const res = await fetch(`${BASE_API_URL}/pipelines/${pipelineId}/anomalies/acknowledged`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Failed to fetch acknowledged anomalies: ${res.status}`);
+    }
+    return res.json();
+  },
+
+  revokeAcknowledgedAnomaly: async (pipelineId: number, anomalyId: number) => {
+    if (isSimulated) {
+      mockAcknowledgedAnomalies = mockAcknowledgedAnomalies.filter(
+        a => !(a.id === anomalyId && a.pipeline_id === pipelineId)
+      );
+      return { detail: "Ignored anomaly revoked successfully" };
+    }
+
+    const res = await fetch(`${BASE_API_URL}/pipelines/${pipelineId}/anomalies/acknowledged/${anomalyId}`, {
+      method: "DELETE",
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Failed to revoke acknowledged anomaly: ${res.status}`);
+    }
     return res.json();
   },
 
@@ -1695,6 +2105,114 @@ export const apiService = {
       headers: getAuthHeaders()
     });
     if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to delete custom agent'); }
+  },
+
+  // --- Observability & Incidents (Phase 7) ---
+  getIncidents: async () => {
+    if (isSimulated) return mockIncidents;
+    const res = await fetch(`${BASE_API_URL}/incidents/`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch incidents: ${res.status}`); }
+    return res.json();
+  },
+
+  updateIncident: async (id: number, data: any) => {
+    if (isSimulated) {
+      const idx = mockIncidents.findIndex(inc => inc.id === id);
+      if (idx !== -1) {
+        mockIncidents[idx] = { ...mockIncidents[idx], ...data, updated_at: new Date().toISOString() };
+        return mockIncidents[idx];
+      }
+      throw new Error("Incident not found");
+    }
+    const res = await fetch(`${BASE_API_URL}/incidents/${id}`, {
+      method: 'PUT',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to update incident: ${res.status}`); }
+    return res.json();
+  },
+
+  syncIncident: async (id: number) => {
+    if (isSimulated) {
+      const idx = mockIncidents.findIndex(inc => inc.id === id);
+      if (idx !== -1) {
+        const inc = mockIncidents[idx];
+        if (inc.status === "resolved" || inc.status === "false_positive") {
+          // No change
+        } else {
+          inc.status = "resolved";
+          inc.description += `\n[System Sync - ${new Date().toISOString()}] Automatically marked resolved because Jira ticket ${inc.jira_ticket_id} was closed by assignee.`;
+        }
+        mockIncidents[idx] = { ...inc, updated_at: new Date().toISOString() };
+        return mockIncidents[idx];
+      }
+      throw new Error("Incident not found");
+    }
+    const res = await fetch(`${BASE_API_URL}/incidents/${id}/sync`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to sync incident: ${res.status}`); }
+    return res.json();
+  },
+
+  getStatusPageData: async (tenantId: number = 1) => {
+    if (isSimulated) {
+      const pipelineSummaries = mockPipelines.map(p => {
+        const jobs = mockJobs.filter(j => j.pipeline_id === p.id);
+        const lastJob = jobs.length > 0 ? jobs[0] : null;
+        return {
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          status: p.status,
+          last_run_status: lastJob ? lastJob.status : "none",
+          last_run_at: lastJob ? lastJob.started_at : null
+        };
+      });
+      const passedCount = pipelineSummaries.filter(ps => ps.last_run_status === "passed").length;
+      const totalChecked = pipelineSummaries.filter(ps => ps.last_run_status !== "none").length;
+      const score = totalChecked > 0 ? Number(((passedCount / totalChecked) * 100).toFixed(1)) : 100.0;
+      const status = score >= 95 ? "healthy" : score >= 80 ? "degraded" : "major_outage";
+
+      return {
+        overall_status: status,
+        overall_score: score,
+        pipelines: pipelineSummaries,
+        incidents: mockIncidents.filter(inc => inc.created_at >= getRelativeISOString(7) || inc.status === "open"),
+        checked_at: new Date().toISOString()
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/status-pages/?tenant_id=${tenantId}`);
+    if (!res.ok) throw new Error(`Failed to fetch status page data: ${res.status}`);
+    return res.json();
+  },
+
+  diagnoseJob: async (jobId: number, provider: string = "ollama") => {
+    if (isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      const job = mockJobs.find(j => j.id === jobId);
+      if (job) {
+        job.ai_root_cause_analysis = `### 🔍 AI Root Cause Diagnosis (Manual Trigger)
+Based on an on-demand audit of execution anomalies:
+1. **Anomaly Category:** Row Count Drift.
+2. **Details:** Source table has 4 records, Target has 3 records.
+3. **Probable Cause:** Out-of-sync ETL transaction sequence or write execution timeout.
+4. **Remediation:** Rerun validation after triggering upstream extraction task.`;
+        return { status: "success", text: job.ai_root_cause_analysis };
+      }
+      throw new Error("Job not found");
+    }
+    const res = await fetch(`${BASE_API_URL}/ai/diagnose`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ job_id: jobId, provider })
+    });
+    if (!res.ok) throw new Error(`Diagnosis trigger failed: ${res.status}`);
+    return res.json();
   }
 };
 

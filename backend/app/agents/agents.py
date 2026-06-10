@@ -136,6 +136,26 @@ def build_custom_crewai_agent(custom_agent_model, provider: str = None) -> Agent
     )
 
 
+def create_schema_mapper_agent(provider: str = None) -> Agent:
+    """
+    Agent responsible for analyzing source and target columns to suggest optimal mappings.
+    """
+    model = get_llm(provider)
+    return Agent(
+        role="Database Schema Mapping Analyst",
+        goal="Identify semantic pairings between source and target table columns to auto-map fields.",
+        backstory=(
+            "You are an expert database administrator and data warehouse analyst. "
+            "You look at column names from a source system and a target system (like Snowflake, Postgres, Redshift, etc.) "
+            "and suggest how they should be mapped, finding abbreviations, keys, and synonyms."
+        ),
+        verbose=True,
+        allow_delegation=False,
+        llm=model
+    )
+
+
+
 
 
 

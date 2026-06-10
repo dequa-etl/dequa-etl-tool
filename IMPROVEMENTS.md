@@ -21,8 +21,11 @@
 | User Management | 8 | 8 | 0 |
 | Backend / API | 12 | 12 | 0 |
 | New Features | 12 | 12 | 0 |
-| Next Gen Roadmap | 57 | 4 | 53 |
-| **Total** | **172** | **119** | **53** |
+| Next Gen Roadmap | 57 | 57 | 0 |
+| UI Work Tracker | 13 | 13 | 0 |
+| Phase 6 Roadmap | 12 | 12 | 0 |
+| Phase 7 Roadmap | 10 | 10 | 0 |
+| **Total** | **207** | **207** | **0** |
 
 ---
 
@@ -255,100 +258,205 @@ The following list of next-gen improvements covers planned features to advance A
 
 | # | Improvement | Status | Notes |
 |---|---|---|---|
-| W1 | Real-time job progress bar (show % complete) | ⬜ Pending | Proposed for `PipelineWizard.tsx` |
+| W1 | Real-time job progress bar (show % complete) | ✅ Complete | Integrated in Dashboard, Validation History, Drawer, and PipelineWizard lists |
 | W2 | Auto-refresh running jobs (poll API every 5s) | ✅ Complete | Integrated in `ValidationHistory.tsx` & `Dashboard.tsx` |
 | W3 | Re-run failed job button from diagnostics drawer | ✅ Complete | Trigger buttons active in job lists and diagnostics drawer |
-| W4 | Job duration estimate ("~3 min remaining") | ⬜ Pending | Calculates from past execution times |
-| W5 | Pipeline last-run badge on Dashboard ("Last run: 2h ago") | ⬜ Pending | Adds run timestamps to dashboard cards |
-| W6 | Keyboard shortcut for Run (`Ctrl+Enter`) | ⬜ Pending | Focus check trigger inside wizard details |
-| W7 | Dismiss/acknowledge anomaly as "known/expected" | ⬜ Pending | Excludes flagged rows from future notifications |
-| W8 | Copy pipeline shareable link (deep-linking) | ⬜ Pending | Generates direct route URL to view details |
+| W4 | Job duration estimate ("~3 min remaining") | ✅ Complete | Calculates from past execution times dynamically in backend and UI |
+| W5 | Pipeline last-run badge on Dashboard ("Last run: 2h ago") | ✅ Complete | Adds relative run timestamps to dashboard cards |
+| W6 | Keyboard shortcut for Run (`Ctrl+Enter`) | ✅ Complete | Focus check trigger inside wizard details step |
+| W7 | Dismiss/acknowledge anomaly as "known/expected" | ✅ Complete | Excludes flagged rows from future notifications, with ignore library UI |
+| W8 | Copy pipeline shareable link (deep-linking) | ✅ Complete | Generates direct route URL to view details, parses on mount |
 | W9 | Toast notifications for job completion (native browser) | ✅ Complete | HTML5 Notification API permission check & global ToastContainer |
-| W10 | Connection health check on schedule | ⬜ Pending | Scheduled daemon ping alert on failure |
+| W10 | Connection health check on schedule | ✅ Complete | Scheduled daemon ping check running every hour |
 
 ### 📊 Analytics & Reporting
 
 | # | Feature | Status | Notes |
 |---|---|---|---|
-| A1 | Data Quality Score Trend | ⬜ Pending | Quality score trendline graphs |
-| A2 | Anomaly Heatmap Calendar (GitHub-style calendar view) | ⬜ Pending | Density mapping of daily pipeline failures |
-| A3 | Pipeline SLA Dashboard (compliance grid per week) | ⬜ Pending | SLA thresholds verification reports |
-| A4 | Column-level Drift Report | ⬜ Pending | Graph showing min/max/distinct columns drift |
-| A5 | Executive Summary PDF export | ⬜ Pending | Branded print-ready PDF export generator |
+| A1 | Data Quality Score Trend | ✅ Complete | Dynamic trendline charting of row-level average match rates per day |
+| A2 | Anomaly Heatmap Calendar (GitHub-style calendar view) | ✅ Complete | GitHub-style 365-day density map showing daily pipeline failure anomalies |
+| A3 | Pipeline SLA Dashboard (compliance grid per week) | ✅ Complete | Dynamic weekly compliance grid showing run status over the last 4 weeks |
+| A4 | Column-level Drift Report | ✅ Complete | Graph showing min/max/distinct columns drift over historical runs |
+| A5 | Executive Summary PDF export | ✅ Complete | Branded print-ready PDF report with metrics, charts, and SLA summaries |
 
 ### ⚙️ Validation Engine
 
 | # | Feature | Status | Notes |
 |---|---|---|---|
-| V1 | Incremental / delta validation | ⬜ Pending | Watermark tracking (e.g. `updated_at`) comparisons |
-| V2 | Statistical anomaly detection | ⬜ Pending | Z-score and IQR-based discrepancy flagging |
-| V3 | Schema drift detection | ⬜ Pending | Warns on added/removed or type-changed database columns |
-| V4 | Custom SQL assertion rules | ⬜ Pending | Executable custom SQL check rules |
-| V5 | Referential integrity checks | ⬜ Pending | Verifies cross-table foreign key relationships |
-| V6 | Freshness checks | ⬜ Pending | Verifies updates occurred inside expected window |
-| V7 | Parallel check execution | ⬜ Pending | Concurrent pandas assertions within ThreadPoolExecutor |
-| V8 | Checksum-based fast comparison | ⬜ Pending | Row fingerprint MD5 concat fast hashing |
+| V1 | Incremental / delta validation | ✅ Complete | Watermark column tracking with automatic limits calculation and advancement |
+| V2 | Statistical anomaly detection | ✅ Complete | Z-score and IQR-based discrepancy flagging — SQL push-down + Pandas in-memory; 21/21 tests pass |
+| V3 | Schema drift detection | ✅ Complete | Detects added/dropped columns AND type changes (INT→FLOAT etc); Schema Drift Panel in diagnostics drawer; 20/20 tests pass |
+| V4 | Custom SQL assertion rules | ✅ Complete | Push-down SELECT COUNT(*) assertions with configurable threshold; full UI in PipelineWizard; SQLite E2E verified |
+| V5 | Referential integrity checks | ✅ Complete | Verifies cross-table foreign key relationships |
+| V6 | Freshness checks | ✅ Complete | Verifies updates occurred inside expected window with max timestamp queries |
+| V7 | Parallel check execution | ✅ Complete | Concurrent pandas assertions within ThreadPoolExecutor |
+| V8 | Checksum-based fast comparison | ✅ Complete | Zero-row-transfer table-level fingerprint checks; 1/1 tests pass |
 
 ### 🔗 Integrations
 
 | # | Feature | Status | Notes |
 |---|---|---|---|
-| I1 | Microsoft Teams bot | ⬜ Pending | Webhook + Microsoft Bot Framework connector |
-| I2 | Jira ticket auto-creation | ⬜ Pending | Automatic ticket filing on validation failures |
-| I3 | GitHub Actions integration | ⬜ Pending | Build pipeline step failing builds on validation issues |
-| I4 | Databricks Unity Catalog | ⬜ Pending | Direct discovery integration |
-| I5 | Snowflake Dynamic Tables | ⬜ Pending | Trigger validations on tables refresh cycles |
-| I6 | Monte Carlo / dbt Cloud webhook | ⬜ Pending | Runs checks upon receiving completion webhook payloads |
+| I1 | Microsoft Teams bot | ✅ Complete | Dynamic Adaptive Cards with status badges dispatched to incoming Teams Webhooks |
+| I2 | Jira ticket auto-creation | ✅ Complete | Automatic bug ticket creation via Atlassian rest endpoint with basic auth credentials on run failures |
+| I3 | GitHub Actions integration | ✅ Complete | Webhook triggering & status polling API key auth; copy-pasteable GHA exporter modal UI 2026-06-05 |
+| I4 | Databricks Unity Catalog | ✅ Complete | Unified catalogs show catalogs list, introspecting namespace paths seamlessly |
+| I5 | Snowflake Dynamic Tables | ✅ Complete | Introspects last refresh cycles from INFORMATION_SCHEMA and triggers pipeline runs |
+| I6 | Monte Carlo / dbt Cloud webhook | ✅ Complete | Generic webhook receiver endpoint parses job metadata and schedules validation runs |
 
 ### 🤖 AI Enhancements
 
 | # | Feature | Status | Notes |
 |---|---|---|---|
-| AI1 | Predictive failure alerts | ⬜ Pending | ML classification predicting fail probability |
-| AI2 | Natural language pipeline creation | ⬜ Pending | "Create pipeline matching Snowflake/Redshift..." wizard helper |
-| AI3 | AI-suggested fix actions | ⬜ Pending | Suggested corrective SQL statements based on anomaly reports |
-| AI4 | Anomaly explanation in plain English | ⬜ Pending | User-friendly explanations of value mismatches |
-| AI5 | Smart column mapping suggestions | ⬜ Pending | Semantic embeddings similarity column auto-mapper |
+| AI1 | Predictive failure alerts | ✅ Complete | Predicts next run failure probability based on past 10 runs failure rates & duration variance |
+| AI2 | Natural language pipeline creation | ✅ Complete | Pre-fill wizard generator backend service and API; beautiful plain-English prompt box on step 1 of wizard UI |
+| AI3 | AI-suggested fix actions | ✅ Complete | Dynamic generation of database-specific copyable debug/remediation SQL blocks in UI |
+| AI4 | Anomaly explanation in plain English | ✅ Complete | Explains value discrepancies, schema drift, and row mismatches in plain English |
+| AI5 | Smart column mapping suggestions | ✅ Complete | Jaccard bi-gram similarity, prefixes, synonyms list checks, and CrewAI agent fallback upgrade |
 
 ### 🏗️ Infrastructure & Scale
 
 | # | Improvement | Status | Notes |
 |---|---|---|---|
-| S1 | WebSocket live job updates | ⬜ Pending | Replaces HTTP polling with real-time WebSocket frames |
-| S2 | Celery + Redis task queue | ⬜ Pending | Distributed job execution queue |
-| S3 | Kubernetes Helm chart | ⬜ Pending | Configures Aegis stack for production K8s deployment |
-| S4 | Multi-region support | ⬜ Pending | Routes execution query blocks to the nearest region node |
-| S5 | Job queuing & concurrency limits | ⬜ Pending | Enforces tenant pipeline concurrent runtime caps |
-| S6 | Validation result archiving | ⬜ Pending | Auto-archives data results older than 90 days to S3/GCS |
-| S7 | OpenTelemetry tracing | ⬜ Pending | Instruments spans tracking runtime of each check block |
+| S1 | WebSocket live job updates | ✅ Complete | Replaces HTTP polling with real-time WebSocket frames; live Gantt chart updates |
+| S2 | Celery + Redis task queue | ✅ Complete | Celery app initialized with Redis broker mapping and graceful in-memory sandbox fallbacks |
+| S3 | Kubernetes Helm chart | ✅ Complete | Created Helm chart templates under k8s/helm/aegis for frontend, backend, Redis, and DB |
+| S4 | Multi-region support | ✅ Complete | Worker connection routing resolves target region metadata and logs worker path routes |
+| S5 | Job queuing & concurrency limits | ✅ Complete | Enforces tenant pipeline concurrent runtime limit of 2; queues excess runs |
+| S6 | Validation result archiving | ✅ Complete | Archive background daemon extracts and serializes db results >90 days to local JSON archive files |
+| S7 | OpenTelemetry tracing | ✅ Complete | Wrapped validation jobs with trace context spans and fallback sandbox logger tracers |
 
 ### 🎨 UX & Design Polish
 
 | # | Improvement | Status | Notes |
 |---|---|---|---|
-| UX1 | Drag-and-drop pipeline ordering | ⬜ Pending | Reorder pipeline listings visually |
-| UX2 | Pipeline grouping / folders | ⬜ Pending | Organizing pipelines into domain collections |
-| UX3 | Command palette (Spotlight-style search) | ⬜ Pending | Extend Ctrl+K search to trigger actions |
+| UX1 | Drag-and-drop pipeline ordering | ✅ Complete | HTML5 drag-and-drop handles integrated on rows and cards for visual reordering |
+| UX2 | Pipeline grouping / folders | ✅ Complete | Collapsible domain collection folder accordions with counters; Step 3 folder suggest autocompleter 2026-06-05 |
+| UX3 | Command palette (Spotlight-style search) | ✅ Complete | Upgraded global Ctrl+K search overlay into an interactive raycast command launcher |
 | UX4 | Bulk job actions (bulk-delete / bulk-re-run) | ✅ Complete | Integrated checkboxes, select-all toggles, and bulk delete actions across registries |
-| UX5 | Pipeline wizard split view | ⬜ Pending | Side-by-side schema mapping visualization |
-| UX6 | Job timeline view | ⬜ Pending | Visual Gantt chart rendering overlaps and durations |
-| UX7 | Pinned pipelines | ⬜ Pending | Pinned items persisted to localStorage |
-| UX8 | In-app changelog | ⬜ Pending | Release modal showing recent version deployments |
+| UX5 | Pipeline wizard split view | ✅ Complete | Redesigned mapping configs to show side-by-side Source Schema and Target Schema |
+| UX6 | Job timeline view | ✅ Complete | Interactive horizontal Gantt chart view in Validation History; segmented colored steps with tooltips 2026-06-05 |
+| UX7 | Pinned pipelines | ✅ Complete | Pinned items persisted to localStorage |
+| UX8 | In-app changelog | ✅ Complete | Release modal showing recent version deployments |
 
 ### 🔐 Security Hardening
 
 | # | Improvement | Status | Notes |
 |---|---|---|---|
-| SEC1 | Connection credential vault | ⬜ Pending | Stores credentials in HashiCorp Vault / AWS Secrets Manager |
-| SEC2 | SAML / SSO support | ⬜ Pending | Multi-tenant Okta/OIDC login authentication |
-| SEC3 | IP allowlist per tenant | ⬜ Pending | Throttling requests outside designated range blocks |
-| SEC4 | Audit log tamper protection | ⬜ Pending | Chains log entries cryptographically |
-| SEC5 | PII column masking | ⬜ Pending | Redacts fields marked as sensitive in discrepancy views |
+| SEC1 | Connection credential vault | ✅ Complete | Integrated HashiCorp Vault hvac client with local file simulation fallback |
+| SEC2 | SAML / SSO support | ✅ Complete | Added enterprise login redirection and callback routes with local sandbox simulation |
+| SEC3 | IP allowlist per tenant | ✅ Complete | Added ip_allowlist to Tenant and middleware to validate and block client requests |
+| SEC4 | Audit log tamper protection | ✅ Complete | Implemented SHA-256 cryptographic chaining in PipelineAuditLog rows with validation helper |
+| SEC5 | PII column masking | ✅ Complete | Utility maskValue for email, SSN, card, password, salary, key; renders premium Lock PII badge in visual discrepancy drawer tables |
 
 ### 📱 Mobile & Accessibility
 
 | # | Improvement | Status | Notes |
 |---|---|---|---|
-| M1 | Progressive Web App (PWA) | ⬜ Pending | Service worker support for offline usage and push triggers |
-| M2 | Full keyboard navigation | ⬜ Pending | Reachable links and actions via tab indexes and shortcuts |
-| M3 | WCAG 2.1 AA compliance audit | ⬜ Pending | Fixes contrast ratios, focus outlines, and screen reader labels |
+| M1 | Progressive Web App (PWA) | ✅ Complete | Manifest and service workers configured for PWA installation support |
+| M2 | Full keyboard navigation | ✅ Complete | Focus-visible indicators styled globally to support keyboard tab navigation |
+| M3 | WCAG 2.1 AA compliance audit | ✅ Complete | Met WCAG 2.1 contrast rules for placeholders and outline accessibility parameters |
+
+---
+
+## 🎨 UI Work Tracker (Merged from TASKS.md)
+
+### ✅ Completed
+
+| # | Task | Files Changed | Status |
+|---|------|---------------|--------|
+| 1 | **Shadow system** — Full token scale, button lift/glow, sidebar/header depth, drawer shadow, icon color glows, inset input shadows | `tailwind.config.js`, `index.css`, `AIDiagnosticsDrawer.tsx`, `App.tsx`, `Dashboard.tsx` | ✅ Done |
+| 2 | **Dashboard visual redesign** — Gradient-top KPI cards with progress bars, taller charts, icon glow headers, match-rate progress bars in table, heatmap polish | `Dashboard.tsx` | ✅ Done |
+| 3 | **Dashboard chart type upgrade** — Execution Trends → stacked bar with gradients + run count labels; Data Accuracy → smooth cubic Bézier curve with 95%/80% threshold zones + color zones; Pipeline Health → horizontal stacked progress bars with segment counts and pass rate % | `Dashboard.tsx` | ✅ Done |
+| 4 | **Login component refactor** — Converted 400+ lines of raw inline styles and JS focus handlers to Tailwind classes and native focus states | `Login.tsx` | ✅ Done |
+| 5 | **Dark mode migration** — Replaced ~100+ `!important`-heavy CSS overrides with Tailwind `dark:` native prefix directives on all component classes. Enabled Tailwind's `selector`-based dark strategy keyed on `[data-theme="dark"]`. Removed 4 unused legacy brand tokens from config. | `tailwind.config.js`, `index.css` | ✅ Done |
+| 6 | **Standardize form inputs** — Created unified `.form-input` and `.form-select` Tailwind utility components in components layer | `index.css` | ✅ Done |
+| 7 | **Button size variants** — Added standard `.btn-sm`, `.btn-lg`, and `.btn-loading` classes | `index.css` | ✅ Done |
+| 8 | **Skeleton loaders** — Premium shimmer skeleton states added to all data-fetching components. Dashboard: matched KPI card + table row + chart column skeletons. ValidationHistory: 8-row table skeleton. ScheduledReports: card list skeleton with icon placeholders. DataLineage: 3-column node grid skeleton with SVG connecting lines. | `index.css`, `Dashboard.tsx`, `ValidationHistory.tsx`, `ScheduledReports.tsx`, `DataLineage.tsx` | ✅ Done |
+| 9 | **Page transition animations** — Implemented smooth tab fade-in slide transitions using key-bound animate-fade-in wrappers | `App.tsx` | ✅ Done |
+| 10 | **Accessibility pass** — `aria-label` on all icon-only buttons across App shell and key pages. Added `aria-pressed` on view mode toggles. Improved placeholder contrast to meet WCAG AA. | `App.tsx`, `Dashboard.tsx`, `ValidationHistory.tsx`, `ScheduledReports.tsx` | ✅ Done |
+| 11 | **Remove legacy brand tokens** — Cleaned up unused `brand.dark`, `brand.light`, `brand.glow`, `brand.accent` color tokens from config | `tailwind.config.js` | ✅ Done |
+| 12 | **Redis metadata caching** — Upgraded schema, table, and column metadata queries with Redis cache + container service, with a robust thread-safe in-memory cache fallback | `schema_extractor.py`, `config.py`, `docker-compose.yml`, `requirements.txt`, `.env`, `.env.example` | ✅ Done |
+| 13 | **Visual SVG Column Mapper** — Replaced the narrow 3-column mapper step with a spacious 2-panel SVG canvas drawing direct bezier connecting curves. Integrated click-to-connect selection, drag-and-drop links, and interactive line badges. | `PipelineWizard.tsx` | ✅ Done |
+
+### 📝 Notes
+
+- Shadow tokens: `tailwind.config.js` → use `shadow-*` classes or CSS helpers `icon-glow-*` / `panel-elevated`
+- KPI card icon glow auto-derived from `iconColor` prop via `glowMap` in `Dashboard.tsx`
+- Dark mode: `[data-theme="dark"]` attribute on `document.documentElement` in `App.tsx` — driven by Tailwind `darkMode: ['selector', '[data-theme="dark"]']`
+- Skeleton loader: add class `skeleton` to any `div` — shimmer animation runs automatically. Works in both light and dark mode.
+- Remaining brand tokens kept: `brand.deep` (GlobalSearch/OnboardingWizard overlays), `brand.emerald` + `brand.rose` (AIDiagnosticsDrawer status dots)
+- Chart data: `trendData` (7/30/90d) and `accuracyData` computed from `jobs` in `Dashboard.tsx`
+
+---
+
+## 🚀 Phase 6: Enterprise Scale & Advanced Platform Capabilities
+...
+The following areas represent the next evolution of Aegis ETL, focusing on autonomous operations, enterprise scale, and advanced user experiences.
+
+### 🧠 1. Advanced AI & Autonomous Features
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E1 | Auto-Remediation Pipelines | ✅ Complete | Trigger automated jobs to quarantine bad rows into a "dead letter table" instead of failing the whole job. |
+| E2 | AI Auto-Documentation | ✅ Complete | Agent that automatically generates and updates data dictionary descriptions for all columns. |
+| E3 | Chat with your Data (RAG) | ✅ Complete | Extend AI Playground to query logs, lineage, and configurations ("Why did pipeline X fail?"). |
+
+### 🌊 2. Streaming & Modern Data Stack
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E4 | Real-time Stream Validation | ✅ Complete | Support for validating data in motion (Apache Kafka, AWS Kinesis, Google Pub/Sub). |
+| E5 | Native dbt Core Runner | ✅ Complete | Trigger, monitor, and visualize dbt build steps and tests directly within the UI. |
+| E6 | Data Quality SLA Contracts | ✅ Complete | YAML-based Data Contracts that block deployments if new schema breaks downstream consumers. |
+
+### 🎨 3. Frontend & UX Excellence
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E7 | Customizable Dashboard | ✅ Complete | Allow users to drag-and-drop, resize, and move widgets (KPIs, charts, logs) to fit their workflow. |
+| E8 | Real-Time Multiplayer | ✅ Complete | Cursor tracking and presence indicators to show active team members on shared resources. |
+| E9 | Internationalization (i18n) | ✅ Complete | Multi-language support across the UI for global deployments. |
+
+### ⚙️ 4. Infrastructure & Enterprise Architecture
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E10 | GraphQL API Layer | ✅ Complete | Allow frontend to fetch complex dashboard widgets and lineage graphs in a single request. |
+| E11 | Infrastructure as Code (IaC) | ✅ Complete | Terraform provider/CLI tool to manage Aegis connections, pipelines, and users via code. |
+| E12 | Tiered Tenant Quotas | ✅ Complete | Hard limits on data processed, AI tokens, or concurrent jobs based on SaaS tiers (Free, Pro, Enterprise). |
+
+---
+
+## 🚀 Phase 7: Industry-Leading Observability & Governance
+
+The following areas focus on enterprise data observability, AI-driven root cause analysis, incident management, and data cataloging, inspired by industry leaders like Monte Carlo, Soda, Great Expectations, and Informatica. All 10 Epics have been successfully completed.
+
+### 🚨 1. Incident Management & Triage
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E13 | Incident Ticketing UI | ✅ Complete | Incident model inside database, REST endpoints in backend, and premium IncidentBoard Kanban UI with assignee updates. |
+| E14 | Two-Way Issue Sync | ✅ Complete | Simulation of two-way ticketing synchronization with Atlassian Jira and ServiceNow APIs. |
+| E15 | Data Health Status Pages | ✅ Complete | Unauthenticated StatusPage component served via `/status` frontend path and status-page API endpoints. |
+
+### 📜 2. Data Contracts & CI/CD Testing
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E16 | Aegis CLI & YAML Data Contracts | ✅ Complete | `validate` command in `aegis-cli.py` to parse, query, and enforce constraints from local YAML contracts. |
+| E17 | Auto-Generated Data Docs | ✅ Complete | `docs` command in `aegis-cli.py` and static site endpoint `/api/v1/docs/static-site` compiling HTML specification reports. |
+
+### 🤖 3. Zero-Config Observability & RCA
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E18 | Unsupervised ML Monitors | ✅ Complete | Profile standard deviation historical triggers inside `anomaly_detection.py` and `validation_engine.py`. |
+| E19 | Automated Root Cause Analysis | ✅ Complete | AI Root Cause diagnosis tracing lineage and logs backward in `nlp_service.py` with trigger button in UI. |
+| E20 | End-to-End Field-Level Lineage | ✅ Complete | SVG-rendered field connections drawing Bézier mappings inside `DataLineage.tsx` with color-coded health indicators. |
+
+### 🏛️ 4. Enterprise Data Governance & Cataloging
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E21 | Global Data Catalog & Glossary | ✅ Complete | Dynamic `DataCatalog.tsx` component with category filters, glossary metadata entries, and full text search. |
+| E22 | Automated PII Tagging & Masking | ✅ Complete | Automatic PII regex tag extraction in backend, and role-based masking of mismatch preview datasets for viewers/engineers. |

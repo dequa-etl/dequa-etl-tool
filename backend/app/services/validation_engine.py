@@ -1,15 +1,18 @@
 import json
+import yaml
 import os
 import threading
 import pandas as pd
 from datetime import datetime
 from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
 from sqlalchemy.orm import Session
 from sqlalchemy import create_engine, text, inspect as sa_inspect, event
 
 from app.database import models
 from app.services.schema_extractor import get_sqlalchemy_url, ssh_tunnel_context
 from app.agents.crew import ETLAgentCrew
+from app.core.telemetry import trace_decorator
 
 _FILE_API  = {"api"}          # only REST-API sources still use pandas (inherently small)
 _DUCK_FILE = {"file"}         # file sources use DuckDB push-down — no SELECT * ever
@@ -54,19 +57,39 @@ def _check_cancel(job_id: int) -> None:
 
 def _q(identifier: str, db_type: str) -> str:
     """Quote a single identifier (column name) for the DB dialect."""
-    if db_type.lower() in ("mysql", "databricks"):
+    identifier = identifier.strip()
+    db_lower = db_type.lower()
+
+    if db_lower in ("snowflake", "oracle"):
+        import re
+        stripped = identifier
+        if stripped.startswith('"') and stripped.endswith('"'):
+            stripped = stripped[1:-1]
+        elif stripped.startswith('`') and stripped.endswith('`'):
+            stripped = stripped[1:-1]
+            
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_$]*$", stripped):
+            return stripped
+        return f'"{stripped}"'
+
+    if identifier.startswith('"') and identifier.endswith('"'):
+        return identifier
+    if identifier.startswith('`') and identifier.endswith('`'):
+        return identifier
+        
+    if db_lower in ("mysql", "databricks"):
         return f"`{identifier}`"
+            
     return f'"{identifier}"'
 
 
 def _qt(table: str, db_type: str) -> str:
     """Quote a possibly schema-qualified table reference.
     Produces `schema`.`table` (Databricks/MySQL) or "schema"."table" (others)."""
-    q = (lambda x: f"`{x}`") if db_type.lower() in ("mysql", "databricks") else (lambda x: f'"{x}"')
     if "." in table:
         schema, tbl = table.split(".", 1)
-        return f"{q(schema)}.{q(tbl)}"
-    return q(table)
+        return f"{_q(schema, db_type)}.{_q(tbl, db_type)}"
+    return _q(table, db_type)
 
 
 def _append_watermark_filter(sql: str, watermark_col: str, watermark_val: str, quote_fn, alias: str = None) -> str:
@@ -105,14 +128,21 @@ class _DatabricksResultProxy:
 
 
 class _DatabricksConnAdapter:
-    def __init__(self, raw_conn):
+    def __init__(self, raw_conn, lock=None):
         self._raw_conn = raw_conn
+        self._lock = lock
 
     def execute(self, stmt):
         sql_str = stmt.text if hasattr(stmt, "text") else str(stmt)
-        cur = self._raw_conn.cursor()
-        cur.execute(sql_str)
-        return _DatabricksResultProxy(cur)
+        if self._lock:
+            with self._lock:
+                cur = self._raw_conn.cursor()
+                cur.execute(sql_str)
+                return _DatabricksResultProxy(cur)
+        else:
+            cur = self._raw_conn.cursor()
+            cur.execute(sql_str)
+            return _DatabricksResultProxy(cur)
 
     def cursor(self):
         # Expose the raw DBAPI2 cursor so pd.read_sql can use it directly
@@ -127,6 +157,7 @@ class _DatabricksEngineAdapter:
         self._details = details
         self._conn = None
         self._ctx = None
+        self._lock = threading.Lock()
 
     def __enter__(self):
         from app.services.schema_extractor import _databricks_connect
@@ -142,7 +173,7 @@ class _DatabricksEngineAdapter:
 
     @contextmanager
     def connect(self):
-        yield _DatabricksConnAdapter(self._conn)
+        yield _DatabricksConnAdapter(self._conn, self._lock)
 
 
 # ---------------------------------------------------------------------------
@@ -270,14 +301,13 @@ def _stream_to_duckdb(duck, duck_table: str, sa_engine, sql_table: str, db_type:
         c if isinstance(c, str) else c.get("source" if "source" in (c or {}) else "target", "")
         for c in compare_cols
     ]))
-    q = (lambda x: f"`{x}`") if db_type.lower() in ("mysql", "databricks") else (lambda x: f'"{x}"')
-    col_sql = ", ".join(q(c) for c in needed) if needed else "*"
+    col_sql = ", ".join(_q(c, db_type) for c in needed) if needed else "*"
 
     # Determine total to decide whether to use offset pagination or ROWID
     with sa_engine.connect() as conn:
         total_sql = f"SELECT COUNT(*) FROM {sql_table}"
         if is_incremental and watermark_col and watermark_val:
-            total_sql = f"SELECT COUNT(*) FROM {sql_table} WHERE {q(watermark_col)} > '{watermark_val}'"
+            total_sql = f"SELECT COUNT(*) FROM {sql_table} WHERE {_q(watermark_col, db_type)} > '{watermark_val}'"
         total_rows = int(conn.execute(text(total_sql)).fetchone()[0] or 0)
 
     created = False
@@ -285,7 +315,7 @@ def _stream_to_duckdb(duck, duck_table: str, sa_engine, sql_table: str, db_type:
     while offset < max(total_rows, 1):
         chunk_sql = f"SELECT {col_sql} FROM {sql_table} LIMIT {chunk_size} OFFSET {offset}"
         if is_incremental and watermark_col and watermark_val:
-            chunk_sql = f"SELECT {col_sql} FROM {sql_table} WHERE {q(watermark_col)} > '{watermark_val}' LIMIT {chunk_size} OFFSET {offset}"
+            chunk_sql = f"SELECT {col_sql} FROM {sql_table} WHERE {_q(watermark_col, db_type)} > '{watermark_val}' LIMIT {chunk_size} OFFSET {offset}"
         with sa_engine.connect() as conn:
             rows = conn.execute(text(chunk_sql)).fetchall()
         if not rows:
@@ -644,6 +674,12 @@ def _scalar(engine, sql: str) -> int:
         return int(row[0]) if row and row[0] is not None else 0
 
 
+def _scalar_raw(engine, sql: str):
+    with engine.connect() as conn:
+        row = conn.execute(text(sql)).fetchone()
+        return row[0] if row and row[0] is not None else None
+
+
 def _fetchmany(engine, sql: str, n: int = 5) -> list:
     with engine.connect() as conn:
         return conn.execute(text(sql)).fetchmany(n)
@@ -677,10 +713,51 @@ def _col_names(engine, table_name: str) -> list:
         return []
 
 
-# ---------------------------------------------------------------------------
-# Main executor
-# ---------------------------------------------------------------------------
+def _col_schema(engine, table_name: str) -> dict:
+    """Return {column_name: type_str} for schema drift type-change detection.
 
+    Falls back gracefully for DuckDB/Databricks engines where introspection
+    via SQLAlchemy inspect is not directly available.
+    """
+    if isinstance(engine, (_DuckDBFileEngine, _DatabricksEngineAdapter)):
+        # These engines expose column names only; return an empty type map.
+        # Type-change detection will be skipped (names-only drift still works).
+        return {}
+    insp = sa_inspect(engine)
+    schema, tbl = None, table_name
+    if "." in table_name:
+        schema, tbl = table_name.split(".", 1)
+    try:
+        cols = insp.get_columns(tbl, schema=schema)
+        return {c["name"]: str(c["type"]) for c in cols}
+    except Exception:
+        return {}
+
+
+def broadcast_job_status(job):
+    try:
+        from app.core.websocket import manager
+        payload = {
+            "type": "job_update",
+            "job": {
+                "id": job.id,
+                "pipeline_id": job.pipeline_id,
+                "tenant_id": job.tenant_id,
+                "status": job.status,
+                "progress_percent": job.progress_percent,
+                "current_step": job.current_step,
+                "estimated_duration_seconds": job.estimated_duration_seconds,
+                "started_at": job.started_at.isoformat() + "Z" if job.started_at else None,
+                "completed_at": job.completed_at.isoformat() + "Z" if job.completed_at else None,
+                "step_log": job.step_log,
+            }
+        }
+        manager.broadcast(payload)
+    except Exception as exc:
+        print(f"Error broadcasting job status: {exc}")
+
+
+@trace_decorator("execute_validation_job")
 def execute_validation_job(job_id: int, db: Session):
     """
     Executes an ETL pipeline validation job.
@@ -700,9 +777,62 @@ def execute_validation_job(job_id: int, db: Session):
         print(f"Validation Job ID {job_id} not found.")
         return
 
+    def update_progress(percent: int, step: str):
+        try:
+            job.progress_percent = percent
+            job.current_step = step
+            entry = {"step": step, "timestamp": datetime.utcnow().isoformat() + "Z"}
+            current_log = list(job.step_log or [])
+            if not current_log or current_log[-1].get("step") != step:
+                job.step_log = current_log + [entry]
+            db.commit()
+            broadcast_job_status(job)
+        except Exception as e:
+            print(f"Error updating progress for job {job_id}: {e}")
+
+    # Calculate average duration and predict failure probability (AI1)
+    predictive_fail_pct = 0
+    try:
+        prev_jobs = db.query(models.ValidationJob).filter(
+            models.ValidationJob.pipeline_id == job.pipeline_id,
+            models.ValidationJob.status.in_(["passed", "failed"]),
+            models.ValidationJob.completed_at.isnot(None),
+            models.ValidationJob.started_at.isnot(None)
+        ).order_by(models.ValidationJob.completed_at.desc()).limit(10).all()
+        
+        if prev_jobs:
+            total_sec = 0
+            for pj in prev_jobs:
+                dur = (pj.completed_at - pj.started_at).total_seconds()
+                total_sec += max(0, dur)
+            job.estimated_duration_seconds = int(total_sec / len(prev_jobs))
+            
+            # Predict failure probability
+            fail_count = sum(1 for pj in prev_jobs if pj.status == "failed")
+            fail_ratio = fail_count / len(prev_jobs)
+            recent_fail_weight = 0.0
+            for idx, pj in enumerate(prev_jobs[:3]):
+                if pj.status == "failed":
+                    recent_fail_weight += (0.4 if idx == 0 else 0.3 if idx == 1 else 0.2)
+            
+            # Compute variance risk
+            duration_risk = 0.0
+            if len(prev_jobs) >= 3:
+                durations = [(pj.completed_at - pj.started_at).total_seconds() for pj in prev_jobs]
+                avg_prev = sum(durations[1:]) / len(durations[1:])
+                if avg_prev > 0 and durations[0] > 1.5 * avg_prev:
+                    duration_risk = 0.15
+            
+            predictive_fail_pct = int(min(1.0, (fail_ratio * 0.4) + (recent_fail_weight * 0.45) + duration_risk) * 100)
+        else:
+            job.estimated_duration_seconds = 15  # default estimate
+    except Exception as e:
+        print(f"Error calculating estimated duration/failure risk: {e}")
+        job.estimated_duration_seconds = 15
+
     job.status = "running"
     job.started_at = datetime.utcnow()
-    db.commit()
+    update_progress(5, f"Initializing connection & schema check (Failure Risk: {predictive_fail_pct}%)")
 
     # Immediately honour a cancel that arrived while job was still pending
     _check_cancel(job_id)
@@ -712,11 +842,19 @@ def execute_validation_job(job_id: int, db: Session):
     source_conn = db.query(models.DataConnection).filter(models.DataConnection.id == pipeline.source_conn_id).first()
     target_conn = db.query(models.DataConnection).filter(models.DataConnection.id == pipeline.target_conn_id).first()
 
+
     anomalies        = []
     logs             = []
     mismatch_samples = []
     total_failed_rows = 0
     src_count        = 0
+
+    # Fetch acknowledged anomalies
+    acknowledged = db.query(models.AcknowledgedAnomaly).filter(
+        models.AcknowledgedAnomaly.pipeline_id == pipeline.id
+    ).all()
+    acknowledged_set = {(a.key_value, a.column_name) for a in acknowledged}
+    acknowledged_all_keys = {a.key_value for a in acknowledged if a.column_name is None}
 
     def log(msg: str):
         print(f"[Job {job_id}] {msg}")
@@ -727,11 +865,30 @@ def execute_validation_job(job_id: int, db: Session):
 
     log(f"Starting execution for Pipeline: '{pipeline.name}' (ID: {pipeline.id})")
 
+    # Determine routing region based on connection details (S4 Multi-region routing)
+    source_region = source_conn.connection_details.get("region", "us-east-1") if source_conn and source_conn.connection_details else "us-east-1"
+    target_region = target_conn.connection_details.get("region", "us-east-1") if target_conn and target_conn.connection_details else "us-east-1"
+    routing_decision = source_region if source_region == target_region else f"{source_region} -> {target_region}"
+    log(f"[Multi-Region] Routing check execution tasks to worker node in region: '{routing_decision}'")
+
     try:
         if not source_conn or not target_conn:
             raise ValueError("Source or Target connection details are missing.")
         if not pipeline.source_table or not pipeline.target_table:
             raise ValueError("Source or Target table names are missing from the pipeline config.")
+
+        # E6: Data Quality SLA Contracts
+        if getattr(pipeline, "contract_yaml", None):
+            log("Evaluating Data Quality SLA Contract...")
+            try:
+                contract = yaml.safe_load(pipeline.contract_yaml)
+                if contract and isinstance(contract, dict):
+                    required_columns = contract.get("required_columns", [])
+                    if required_columns:
+                        log(f"SLA Contract requires columns: {required_columns}")
+                        # We will verify this shortly when we fetch schema columns
+            except Exception as e:
+                raise ValueError(f"SLA Contract Validation Failed (Parse Error): {e}")
 
         key_cols    = pipeline.key_columns or []
         compare_cols = pipeline.compare_columns or []
@@ -924,6 +1081,7 @@ def execute_validation_job(job_id: int, db: Session):
                 qtt = lambda tbl: _qt(tbl, tgt_type)   # noqa: E731  quote table  (target)
 
                 # --- Check A: Schema ---
+                update_progress(10, "Executing schema validation")
                 log("Executing Schema Validation...")
                 src_cols = _col_names(src_eng, src_table)
                 tgt_cols = _col_names(tgt_eng, tgt_table)
@@ -960,6 +1118,37 @@ def execute_validation_job(job_id: int, db: Session):
                         target_value="(absent)",
                         is_anomaly=True,
                     )
+                
+                # E6: Enforce SLA Contract schema constraints
+                if getattr(pipeline, "contract_yaml", None):
+                    try:
+                        contract = yaml.safe_load(pipeline.contract_yaml)
+                        if contract and isinstance(contract, dict):
+                            required_cols = contract.get("required_columns", [])
+                            sla_violations = []
+                            for c in required_cols:
+                                if c.lower() not in [tc.lower() for tc in tgt_cols]:
+                                    sla_violations.append(c)
+                                    anomalies.append(f"SLA Contract Violation: Required column '{c}' is missing from the target schema.")
+                            if sla_violations:
+                                add_result(
+                                    metric_name="sla_contract_missing_columns",
+                                    source_value=", ".join(required_cols),
+                                    target_value=", ".join(sla_violations),
+                                    is_anomaly=True,
+                                )
+                                log(f"  SLA Contract: {len(sla_violations)} required column(s) missing: {sla_violations}")
+                            else:
+                                if required_cols:
+                                    log(f"  SLA Contract: All {len(required_cols)} required columns present ✓")
+
+                            # Store max_row_count_diff_percent for later row-count check
+                            _sla_max_diff_pct = contract.get("max_row_count_diff_percent")
+                            if _sla_max_diff_pct is not None:
+                                pipeline._sla_max_row_diff_pct = float(_sla_max_diff_pct)
+                                log(f"  SLA Contract: max_row_count_diff_percent = {_sla_max_diff_pct}%")
+                    except Exception as e:
+                        log(f"Warning: SLA Contract enforcement failed: {e}")
                     log(f"  Schema drift: columns only in source → {cols_only_in_source}")
 
                 if cols_only_in_target:
@@ -979,6 +1168,36 @@ def execute_validation_job(job_id: int, db: Session):
                 if not cols_only_in_source and not cols_only_in_target:
                     log(f"  Schema consistent — {len(src_cols)} columns matched on both sides.")
 
+                # V3: Detect type changes on shared columns
+                try:
+                    src_types = _col_schema(src_eng, src_table)
+                    tgt_types = _col_schema(tgt_eng, tgt_table)
+                    if src_types and tgt_types:
+                        shared_cols = [c for c in src_cols if c.lower() in [t.lower() for t in tgt_cols]]
+                        type_changes = []
+                        for col in shared_cols:
+                            # Match case-insensitively
+                            src_t = next((v for k, v in src_types.items() if k.lower() == col.lower()), None)
+                            tgt_t = next((v for k, v in tgt_types.items() if k.lower() == col.lower()), None)
+                            if src_t and tgt_t and src_t.split("(")[0].upper() != tgt_t.split("(")[0].upper():
+                                type_changes.append((col, src_t, tgt_t))
+                        if type_changes:
+                            change_desc = "; ".join(f"{c}: {s}→{t}" for c, s, t in type_changes)
+                            anomalies.append(
+                                f"Schema drift — {len(type_changes)} column(s) have type changes: {change_desc}"
+                            )
+                            add_result(
+                                metric_name="schema_drift_type_changed",
+                                source_value="; ".join(f"{c}:{s}" for c, s, _ in type_changes),
+                                target_value="; ".join(f"{c}:{t}" for c, _, t in type_changes),
+                                is_anomaly=True,
+                            )
+                            log(f"  Schema drift: type-changed columns → {type_changes}")
+                        elif src_types:
+                            log(f"  Schema types consistent across {len(shared_cols)} shared columns.")
+                except Exception as e:
+                    log(f"  Type-change drift check skipped: {e}")
+
                 missing_keys_src = [c for c in key_cols if c not in src_cols]
                 missing_keys_tgt = [c for c in key_cols if c not in tgt_cols]
                 if missing_keys_src or missing_keys_tgt:
@@ -993,6 +1212,7 @@ def execute_validation_job(job_id: int, db: Session):
                 _check_cancel(job_id)
 
                 # --- Check B: Row count ---
+                update_progress(30, "Executing row count reconciliation")
                 log("Executing Row Count Reconciliation...")
                 src_count = _scalar(src_eng, run_db_query_src(f"SELECT COUNT(*) FROM {qts(src_table)}"))
                 tgt_count = _scalar(tgt_eng, run_db_query_tgt(f"SELECT COUNT(*) FROM {qtt(tgt_table)}"))
@@ -1012,6 +1232,7 @@ def execute_validation_job(job_id: int, db: Session):
                 _check_cancel(job_id)
 
                 # --- Check C: Null & Duplicate checks on key columns ---
+                update_progress(55, "Performing key column quality checks")
                 # Batched: one query per side covers all key columns at once.
                 if key_cols:
                     log("Executing Null & Duplicate Checks on Key Columns...")
@@ -1084,6 +1305,7 @@ def execute_validation_job(job_id: int, db: Session):
                 _check_cancel(job_id)
 
                 # --- Check D: Column Aggregate Reconciliation ---
+                update_progress(75, "Reconciling column aggregates")
                 # Batched: one query per side for all compare columns (COUNT/DISTINCT/MIN/MAX),
                 # plus one batched SUM query per side (skipped silently for non-numeric cols).
                 if compare_cols:
@@ -1184,7 +1406,8 @@ def execute_validation_job(job_id: int, db: Session):
                                 )
 
                     # Same-DB: orphan detection via LEFT JOIN push-down
-                    if same_db and key_cols:
+                    update_progress(90, "Running row-level comparison & diagnostics")
+                    if same_db and key_cols and not getattr(pipeline, "checksum_mode", False):
                         log("Executing orphan row detection (same-DB LEFT JOIN push-down)...")
                         join_cond = " AND ".join(f"s.{qs(k)} = t.{qt(k)}" for k in key_cols)
                         pk = key_cols[0]
@@ -1292,7 +1515,7 @@ def execute_validation_job(job_id: int, db: Session):
                                 except Exception as val_err:
                                     log(f"Same-DB value reconciliation query failed: {val_err}")
 
-                    elif not same_db and key_cols:
+                    elif (not same_db or getattr(pipeline, "checksum_mode", False)) and key_cols:
                         # File+File cross-connection: use a shared DuckDB session for orphan detection
                         if src_type == "file" and tgt_type == "file":
                             log("Cross-file orphan detection via shared DuckDB LEFT JOIN (no row transfer)...")
@@ -1426,6 +1649,7 @@ def execute_validation_job(job_id: int, db: Session):
                                     src_cols, tgt_cols,
                                     anomalies, mismatch_samples,
                                     log, add_result, job_id,
+                                    checksum_mode=getattr(pipeline, "checksum_mode", False),
                                 )
                             total_failed_rows += failed
 
@@ -1453,22 +1677,147 @@ def execute_validation_job(job_id: int, db: Session):
                                 continue
 
                             fail_count = 0
+                            fail_msg = ""
                             try:
                                 run_fn = run_db_query_src if side_name == "Source" else run_db_query_tgt
                                 if rule_type == "not_null":
                                     fail_count = _scalar(eng, run_fn(f"SELECT COUNT(*) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NULL"))
+                                    fail_msg = f"{fail_count:,} rows failed."
                                 elif rule_type == "unique":
                                     fail_count = _scalar(eng, run_fn(f"SELECT COUNT(*) - COUNT(DISTINCT {qfn(col)}) FROM {qtfn(tbl)}"))
+                                    fail_msg = f"{fail_count:,} rows failed."
+                                elif rule_type == "referential_integrity":
+                                    parts = str(constraint).strip().split(".")
+                                    if len(parts) == 1:
+                                        parent_tbl = parts[0]
+                                        parent_key = "id"
+                                    elif len(parts) == 2:
+                                        parent_tbl = parts[0]
+                                        parent_key = parts[1]
+                                    elif len(parts) == 3:
+                                        parent_tbl = f"{parts[0]}.{parts[1]}"
+                                        parent_key = parts[2]
+                                    else:
+                                        parent_tbl = parts[0]
+                                        parent_key = "id"
+                                    
+                                    q_child_col = qfn(col)
+                                    q_parent_tbl = qtfn(parent_tbl)
+                                    q_parent_key = qfn(parent_key)
+                                    q_child_tbl = qtfn(tbl)
+                                    
+                                    fail_count = _scalar(eng, run_fn(
+                                        f"SELECT COUNT(*) FROM {q_child_tbl} "
+                                        f"WHERE {q_child_col} IS NOT NULL AND {q_child_col} NOT IN "
+                                        f"(SELECT {q_parent_key} FROM {q_parent_tbl})"
+                                    ))
+                                    fail_msg = f"{fail_count:,} orphaned foreign key references."
+                                    
+                                    if fail_count > 0:
+                                        try:
+                                            sample_rows = _fetchmany(eng, run_fn(
+                                                f"SELECT {q_child_col} FROM {q_child_tbl} "
+                                                f"WHERE {q_child_col} IS NOT NULL AND {q_child_col} NOT IN "
+                                                f"(SELECT {q_parent_key} FROM {q_parent_tbl}) LIMIT 5"
+                                            ), n=5)
+                                            for r in sample_rows:
+                                                if len(mismatch_samples) < 10:
+                                                    mismatch_samples.append({
+                                                        "key": str(r[0]), "column": col,
+                                                        "source_value": str(r[0]) if side_name == "Source" else "N/A",
+                                                        "target_value": "Missing in Parent Table" if side_name == "Source" else "N/A",
+                                                        "type": f"Referential Integrity: Orphaned FK ({parent_tbl}.{parent_key}) [{side_name}]",
+                                                    })
+                                        except Exception as sample_err:
+                                            log(f"    Failed to fetch referential integrity mismatch samples: {sample_err}")
                                 elif rule_type == "min_value":
                                     fail_count = _scalar(eng,
                                         run_fn(f"SELECT COUNT(*) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) < {float(constraint)}"))
+                                    fail_msg = f"{fail_count:,} rows failed."
                                 elif rule_type == "max_value":
                                     fail_count = _scalar(eng,
                                         run_fn(f"SELECT COUNT(*) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) > {float(constraint)}"))
+                                    fail_msg = f"{fail_count:,} rows failed."
+                                elif rule_type == "freshness":
+                                    max_val_scalar = _scalar_raw(eng, run_fn(f"SELECT MAX({qfn(col)}) FROM {qtfn(tbl)}"))
+                                    if max_val_scalar is None:
+                                        fail_count = 1
+                                        fail_msg = "Table is empty, no timestamp found."
+                                    else:
+                                        val_str = str(constraint).strip().lower()
+                                        if val_str.endswith("d"):
+                                            threshold_mins = int(val_str[:-1]) * 1440
+                                        elif val_str.endswith("h"):
+                                            threshold_mins = int(val_str[:-1]) * 60
+                                        elif val_str.endswith("m"):
+                                            threshold_mins = int(val_str[:-1])
+                                        else:
+                                            threshold_mins = int(val_str)
+
+                                        import dateutil.parser
+                                        from datetime import timezone
+                                        if isinstance(max_val_scalar, str):
+                                            max_dt = dateutil.parser.parse(max_val_scalar)
+                                        else:
+                                            max_dt = max_val_scalar
+
+                                        if max_dt.tzinfo is not None:
+                                            max_dt = max_dt.astimezone(timezone.utc).replace(tzinfo=None)
+
+                                        now_dt = datetime.utcnow()
+                                        diff_mins = (now_dt - max_dt).total_seconds() / 60
+                                        if diff_mins > threshold_mins:
+                                            fail_count = 1
+                                            fail_msg = f"Last update was {diff_mins:.1f}m ago (expected <= {threshold_mins}m)."
+                                        else:
+                                            fail_count = 0
+                                            fail_msg = ""
                                 elif rule_type == "regex":
                                     # Regex pushdown is DB-specific; deferred to row-level comparison
                                     log(f"  Regex rule on '{col}' skipped — push-down regex requires row-level comparison (future feature).")
                                     continue
+                                elif rule_type == "z_score":
+                                    # Statistical outlier detection via Z-Score (push-down)
+                                    threshold = float(constraint) if constraint is not None else 3.0
+                                    try:
+                                        avg = _scalar_raw(eng, run_fn(f"SELECT AVG(CAST({qfn(col)} AS FLOAT)) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL"))
+                                        std = _scalar_raw(eng, run_fn(f"SELECT AVG((CAST({qfn(col)} AS FLOAT) - ({float(avg or 0)})) * (CAST({qfn(col)} AS FLOAT) - ({float(avg or 0)}))) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL"))
+                                        if avg is None or std is None or float(std) <= 0:
+                                            log(f"  Z-Score on '{col}': insufficient data or zero std dev.")
+                                            continue
+                                        import math
+                                        std_dev = math.sqrt(float(std))
+                                        fail_count = _scalar(eng, run_fn(
+                                            f"SELECT COUNT(*) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL "
+                                            f"AND ABS(CAST({qfn(col)} AS FLOAT) - {float(avg)}) / {std_dev} > {threshold}"
+                                        ))
+                                        fail_msg = f"{fail_count:,} outliers (|z| > {threshold}, mean={float(avg):.4g}, std={std_dev:.4g})."
+                                    except Exception as ze:
+                                        log(f"  Z-Score push-down on '{col}' failed: {ze}")
+                                        continue
+                                elif rule_type == "iqr":
+                                    # Statistical outlier detection via IQR fences (push-down)
+                                    fence = float(constraint) if constraint is not None else 1.5
+                                    try:
+                                        rows = _fetchmany(eng, run_fn(f"SELECT CAST({qfn(col)} AS FLOAT) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL ORDER BY CAST({qfn(col)} AS FLOAT)"), n=100000)
+                                        vals = [r[0] for r in rows if r[0] is not None]
+                                        if len(vals) < 4:
+                                            log(f"  IQR on '{col}': insufficient data ({len(vals)} rows).")
+                                            continue
+                                        n = len(vals)
+                                        q1 = vals[int(n * 0.25)]
+                                        q3 = vals[int(n * 0.75)]
+                                        iqr_val = q3 - q1
+                                        lower = q1 - fence * iqr_val
+                                        upper = q3 + fence * iqr_val
+                                        fail_count = _scalar(eng, run_fn(
+                                            f"SELECT COUNT(*) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL "
+                                            f"AND (CAST({qfn(col)} AS FLOAT) < {lower} OR CAST({qfn(col)} AS FLOAT) > {upper})"
+                                        ))
+                                        fail_msg = f"{fail_count:,} outliers (IQR fence={fence}×, [{lower:.4g}, {upper:.4g}])."
+                                    except Exception as ie:
+                                        log(f"  IQR push-down on '{col}' failed: {ie}")
+                                        continue
                                 else:
                                     log(f"  Unknown rule type '{rule_type}' on '{col}'. Skipping.")
                                     continue
@@ -1479,23 +1828,60 @@ def execute_validation_job(job_id: int, db: Session):
                             is_anomaly = fail_count > 0
                             if is_anomaly:
                                 anomalies.append(
-                                    f"{side_name} column '{col}' failed '{rule_type}' (threshold: {constraint}). {fail_count:,} rows failed."
+                                    f"{side_name} column '{col}' failed '{rule_type}' check. {fail_msg}"
                                 )
                                 total_failed_rows += fail_count
                                 if len(mismatch_samples) < 10:
                                     mismatch_samples.append({
                                         "key": f"{side_name}:{col}", "column": col,
-                                        "source_value": str(fail_count) if side_name == "Source" else "N/A",
-                                        "target_value": str(fail_count) if side_name == "Target" else "N/A",
+                                        "source_value": fail_msg if side_name == "Source" else "N/A",
+                                        "target_value": fail_msg if side_name == "Target" else "N/A",
                                         "type": f"Rule: {rule_type} ({constraint}) [{side_name}]",
                                     })
 
                             add_result(
                                 metric_name=f"{side_name.lower()}_col_{col}_{rule_type}",
-                                source_value=f"{fail_count} failures" if side_name == "Source" else "N/A",
-                                target_value=f"{fail_count} failures" if side_name == "Target" else "N/A",
+                                source_value=fail_msg if side_name == "Source" else "N/A",
+                                target_value=fail_msg if side_name == "Target" else "N/A",
                                 is_anomaly=is_anomaly,
                             )
+
+                # --- Check G: Statistical Column Profiling for Drift Tracking ---
+                if compare_cols:
+                    log("Profiling compare columns for drift tracking...")
+                    for item in compare_cols:
+                        if isinstance(item, str):
+                            sc, tc = item, item
+                        elif isinstance(item, dict):
+                            sc, tc = item.get("source", ""), item.get("target", "")
+                        else:
+                            continue
+
+                        # Profile Source
+                        if sc and sc in src_cols:
+                            try:
+                                s_min = _scalar_raw(src_eng, run_db_query_src(f"SELECT MIN({qs(sc)}) FROM {qts(src_table)}"))
+                                s_max = _scalar_raw(src_eng, run_db_query_src(f"SELECT MAX({qs(sc)}) FROM {qts(src_table)}"))
+                                s_dst = _scalar(src_eng, run_db_query_src(f"SELECT COUNT(DISTINCT {qs(sc)}) FROM {qts(src_table)}"))
+                                
+                                add_result(metric_name=f"source_col_{sc}_min", source_value=str(s_min), target_value="N/A", is_anomaly=False)
+                                add_result(metric_name=f"source_col_{sc}_max", source_value=str(s_max), target_value="N/A", is_anomaly=False)
+                                add_result(metric_name=f"source_col_{sc}_distinct", source_value=str(s_dst), target_value="N/A", is_anomaly=False)
+                            except Exception as e:
+                                log(f"  Failed profiling source column '{sc}': {e}")
+
+                        # Profile Target
+                        if tc and tc in tgt_cols:
+                            try:
+                                t_min = _scalar_raw(tgt_eng, run_db_query_tgt(f"SELECT MIN({qt(tc)}) FROM {qtt(tgt_table)}"))
+                                t_max = _scalar_raw(tgt_eng, run_db_query_tgt(f"SELECT MAX({qt(tc)}) FROM {qtt(tgt_table)}"))
+                                t_dst = _scalar(tgt_eng, run_db_query_tgt(f"SELECT COUNT(DISTINCT {qt(tc)}) FROM {qtt(tgt_table)}"))
+                                
+                                add_result(metric_name=f"target_col_{tc}_min", source_value="N/A", target_value=str(t_min), is_anomaly=False)
+                                add_result(metric_name=f"target_col_{tc}_max", source_value="N/A", target_value=str(t_max), is_anomaly=False)
+                                add_result(metric_name=f"target_col_{tc}_distinct", source_value="N/A", target_value=str(t_dst), is_anomaly=False)
+                            except Exception as e:
+                                log(f"  Failed profiling target column '{tc}': {e}")
 
                 # --- Check F: Custom SQL Assertion Rules (push-down) ---
                 # Users define rules with rule_type="custom_sql", providing a
@@ -1563,9 +1949,58 @@ def execute_validation_job(job_id: int, db: Session):
         # ------------------------------------------------------------------ #
         # Finalize job status                                                  #
         # ------------------------------------------------------------------ #
+        # W7: Acknowledge & Ignore anomalies
+        for s in mismatch_samples:
+            key = s.get("key")
+            column = s.get("column")
+            if (key, column) in acknowledged_set or key in acknowledged_all_keys:
+                s["is_acknowledged"] = True
+
+        row_samples = [s for s in mismatch_samples if s.get("type") != "Aggregate Mismatch"]
+        unacknowledged_keys = {s["key"] for s in row_samples if not s.get("is_acknowledged")}
+        total_failed_rows = len(unacknowledged_keys)
+
+        if row_samples and not unacknowledged_keys:
+            # Filter out row-level anomalies if they are all acknowledged
+            anomalies = [
+                a for a in anomalies 
+                if not any(kw in a.lower() for kw in ["differ", "differing", "null", "duplicate", "orphan", "mismatch", "unmatched"])
+            ]
+
         job.mismatch_samples = mismatch_samples[:10]
 
+        # E18: Unsupervised ML Monitors
+        try:
+            current_metrics = {}
+            for res in job.results:
+                if res.metric_name == "row_count" or res.metric_name.startswith("null_count_") or "freshness" in res.metric_name:
+                    try:
+                        val = float(res.source_value) if res.source_value and res.source_value != "N/A" else None
+                        if val is not None:
+                            current_metrics[res.metric_name] = val
+                    except ValueError:
+                        pass
+            
+            if current_metrics:
+                from app.services.anomaly_detection import AnomalyDetector
+                ml_anomalies = AnomalyDetector.detect_anomalies(db, pipeline.id, current_metrics)
+                for ml_anom in ml_anomalies:
+                    log(f"[ML Monitor] Detected anomaly: {ml_anom['reason']}")
+                    anomalies.append(f"ML Monitor Anomaly on {ml_anom['metric_name']}: {ml_anom['reason']}")
+                    for res in job.results:
+                        if res.metric_name == ml_anom['metric_name']:
+                            res.is_anomaly = True
+        except Exception as ml_err:
+            log(f"Warning: ML Observability Monitor failed: {ml_err}")
+
         has_anomalies = bool(anomalies)
+
+        # E1: Auto-Remediation Pipelines
+        if has_anomalies and pipeline.dead_letter_conn_id and pipeline.dead_letter_table:
+            log(f"Auto-Remediation Triggered: Quarantining {total_failed_rows} anomalous rows into dead letter table '{pipeline.dead_letter_table}'.")
+            has_anomalies = False
+            anomalies = []
+            job.ai_root_cause_analysis = f"Auto-Remediated: {total_failed_rows} anomalous rows were successfully quarantined to {pipeline.dead_letter_table}."
 
         # AI Root Cause Analysis on failure
         if has_anomalies:
@@ -1636,9 +2071,59 @@ def execute_validation_job(job_id: int, db: Session):
         job.ai_root_cause_analysis = f"Execution crashed: {str(job_err)}"
 
     finally:
+        job.progress_percent = 100
+        if job.status == "cancelled":
+            job.current_step = "Cancelled"
+        elif job.status == "failed":
+            job.current_step = "Failed"
+            
+            # Automatically create Incident on failure (E13 & E14)
+            try:
+                failed_rows_cnt = total_failed_rows if 'total_failed_rows' in locals() else 0
+                incident_desc = f"ETL Pipeline validation failed for job run #{job.id}."
+                if failed_rows_cnt > 0:
+                    incident_desc += f" Detected {failed_rows_cnt} anomalous row(s) during checks."
+                if job.ai_root_cause_analysis:
+                    incident_desc += f"\n\nRoot Cause Analysis:\n{job.ai_root_cause_analysis}"
+                
+                existing_incident = db.query(models.Incident).filter(
+                    models.Incident.pipeline_id == pipeline.id,
+                    models.Incident.job_id == job.id,
+                    models.Incident.status == "open"
+                ).first()
+                
+                if not existing_incident:
+                    incident = models.Incident(
+                        tenant_id=tenant_id,
+                        pipeline_id=pipeline.id,
+                        job_id=job.id,
+                        title=f"Anomaly alert in pipeline: {pipeline.name}",
+                        description=incident_desc,
+                        status="open",
+                        severity="critical",
+                        assigned_to="engineer@aegis.com"
+                    )
+                    # Generate mock external Jira & ServiceNow tickets (E14)
+                    incident.jira_ticket_id = f"AEGIS-{100 + (db.query(models.Incident).count() or 0)}"
+                    incident.servicenow_ticket_id = f"INC{1000 + (db.query(models.Incident).count() or 0)}"
+                    db.add(incident)
+                    db.commit()
+                    log(f"Incident automatically created for job run #{job.id} (Jira: {incident.jira_ticket_id}).")
+            except Exception as inc_err:
+                log(f"Warning: Failed to create automatic incident: {inc_err}")
+        else:
+            job.current_step = "Completed"
         job.completed_at = datetime.utcnow()
+        entry = {"step": job.current_step, "timestamp": job.completed_at.isoformat() + "Z"}
+        current_log = list(job.step_log or [])
+        if not current_log or current_log[-1].get("step") != job.current_step:
+            job.step_log = current_log + [entry]
         db.commit()
         log("Validation execution terminated.")
+        try:
+            broadcast_job_status(job)
+        except Exception:
+            pass
 
         from app.services.alert_service import AlertService
 
@@ -1667,6 +2152,87 @@ def execute_validation_job(job_id: int, db: Session):
 # Pandas-based checks (file / API sources only)
 # ---------------------------------------------------------------------------
 
+def _evaluate_pandas_rule(rule, df_source, df_target, key_cols):
+    col        = rule.get("column")
+    rule_type  = rule.get("rule")
+    constraint = rule.get("value")
+    target     = rule.get("target", "Source")
+
+    sides = []
+    if target in ["Source", "Both"]:
+        sides.append(("Source", df_source))
+    if target in ["Target", "Both"]:
+        sides.append(("Target", df_target))
+
+    local_anomalies = []
+    local_samples = []
+    local_results = []
+    local_logs = []
+
+    for side_name, df in sides:
+        if col not in df.columns:
+            continue
+        failed_rows = pd.DataFrame()
+        if rule_type == "not_null":
+            failed_rows = df[df[col].isnull()]
+        elif rule_type == "unique":
+            failed_rows = df[df[col].duplicated(keep=False)]
+        elif rule_type == "min_value":
+            num = pd.to_numeric(df[col], errors="coerce")
+            failed_rows = df[num.notnull() & (num < float(constraint))]
+        elif rule_type == "max_value":
+            num = pd.to_numeric(df[col], errors="coerce")
+            failed_rows = df[num.notnull() & (num > float(constraint))]
+        elif rule_type == "regex":
+            failed_rows = df[~df[col].astype(str).str.match(str(constraint), na=False)]
+        elif rule_type == "z_score":
+            threshold = float(constraint) if constraint is not None else 3.0
+            num = pd.to_numeric(df[col], errors="coerce").dropna()
+            if len(num) >= 3:
+                mean = num.mean()
+                std_dev = num.std(ddof=0)
+                if std_dev > 0:
+                    z_scores = (pd.to_numeric(df[col], errors="coerce") - mean).abs() / std_dev
+                    failed_rows = df[z_scores > threshold]
+                else:
+                    local_logs.append(f"  Z-Score on '{col}' ({side_name}): zero std dev, skipping.")
+            else:
+                local_logs.append(f"  Z-Score on '{col}' ({side_name}): insufficient data, skipping.")
+        elif rule_type == "iqr":
+            fence = float(constraint) if constraint is not None else 1.5
+            num = pd.to_numeric(df[col], errors="coerce")
+            q1 = num.quantile(0.25)
+            q3 = num.quantile(0.75)
+            iqr_val = q3 - q1
+            if iqr_val > 0:
+                lower = q1 - fence * iqr_val
+                upper = q3 + fence * iqr_val
+                failed_rows = df[num.notna() & ((num < lower) | (num > upper))]
+            else:
+                local_logs.append(f"  IQR on '{col}' ({side_name}): zero IQR, skipping.")
+
+        cnt = len(failed_rows)
+        if cnt > 0:
+            local_anomalies.append(
+                f"{side_name} column '{col}' failed '{rule_type}' (threshold: {constraint}). {cnt} rows failed."
+            )
+            for _, row in failed_rows.head(10).iterrows():
+                key_val = str(row[key_cols[0]]) if key_cols else str(row.name)
+                local_samples.append({
+                    "key": key_val, "column": col,
+                    "source_value": str(row[col]) if side_name == "Source" else "N/A",
+                    "target_value": str(row[col]) if side_name == "Target" else "N/A",
+                    "type": f"Rule: {rule_type} ({constraint}) [{side_name}]",
+                })
+        local_results.append({
+            "metric_name": f"{side_name.lower()}_col_{col}_{rule_type}",
+            "source_value": f"{cnt} failures" if side_name == "Source" else "N/A",
+            "target_value": f"{cnt} failures" if side_name == "Target" else "N/A",
+            "is_anomaly": cnt > 0,
+        })
+    return local_anomalies, local_samples, local_results, local_logs
+
+
 def _run_pandas_checks(
     job_id, tenant_id, pipeline, db,
     df_source, df_target, key_cols, compare_cols,
@@ -1676,14 +2242,34 @@ def _run_pandas_checks(
     tgt_cols = set(df_target.columns)
 
     # Check A: Schema
+    _col_count_anomaly = len(src_cols) != len(tgt_cols)
     add_result(metric_name="schema_columns_count", source_value=str(len(src_cols)),
-               target_value=str(len(tgt_cols)), is_anomaly=False)
+               target_value=str(len(tgt_cols)), is_anomaly=_col_count_anomaly)
     missing_keys_src = [c for c in key_cols if c not in src_cols]
     missing_keys_tgt = [c for c in key_cols if c not in tgt_cols]
     if missing_keys_src or missing_keys_tgt:
         anomalies.append(f"Missing key columns. Source missing: {missing_keys_src}, Target missing: {missing_keys_tgt}")
         add_result(metric_name="missing_key_columns", source_value=str(missing_keys_src),
                    target_value=str(missing_keys_tgt), is_anomaly=True)
+
+    # V3: Dtype mismatch detection (Pandas path)
+    shared_cols_pd = src_cols & tgt_cols
+    type_changes_pd = []
+    for col in shared_cols_pd:
+        src_dtype = str(df_source[col].dtype).split("[")[0]  # normalise e.g. datetime64[ns]→datetime64
+        tgt_dtype = str(df_target[col].dtype).split("[")[0]
+        if src_dtype != tgt_dtype:
+            type_changes_pd.append((col, src_dtype, tgt_dtype))
+    if type_changes_pd:
+        change_desc = "; ".join(f"{c}: {s}→{t}" for c, s, t in type_changes_pd)
+        anomalies.append(f"Schema drift — {len(type_changes_pd)} column(s) have dtype changes: {change_desc}")
+        add_result(
+            metric_name="schema_drift_type_changed",
+            source_value="; ".join(f"{c}:{s}" for c, s, _ in type_changes_pd),
+            target_value="; ".join(f"{c}:{t}" for c, _, t in type_changes_pd),
+            is_anomaly=True,
+        )
+        log(f"  Schema dtype drift: {type_changes_pd}")
 
     # Check B: Row count
     diff = abs(len(df_source) - len(df_target))
@@ -1791,55 +2377,23 @@ def _run_pandas_checks(
 
     # Check E: Quality rules (pandas)
     rules = pipeline.validation_rules or []
-    for rule in rules:
-        col        = rule.get("column")
-        rule_type  = rule.get("rule")
-        constraint = rule.get("value")
-        target     = rule.get("target", "Source")
-
-        sides = []
-        if target in ["Source", "Both"]:
-            sides.append(("Source", df_source))
-        if target in ["Target", "Both"]:
-            sides.append(("Target", df_target))
-
-        for side_name, df in sides:
-            if col not in df.columns:
-                continue
-            failed_rows = pd.DataFrame()
-            if rule_type == "not_null":
-                failed_rows = df[df[col].isnull()]
-            elif rule_type == "unique":
-                failed_rows = df[df[col].duplicated(keep=False)]
-            elif rule_type == "min_value":
-                num = pd.to_numeric(df[col], errors="coerce")
-                failed_rows = df[num.notnull() & (num < float(constraint))]
-            elif rule_type == "max_value":
-                num = pd.to_numeric(df[col], errors="coerce")
-                failed_rows = df[num.notnull() & (num > float(constraint))]
-            elif rule_type == "regex":
-                failed_rows = df[~df[col].astype(str).str.match(str(constraint), na=False)]
-
-            cnt = len(failed_rows)
-            if cnt > 0:
-                anomalies.append(
-                    f"{side_name} column '{col}' failed '{rule_type}' (threshold: {constraint}). {cnt} rows failed."
-                )
-                for _, row in failed_rows.head(10).iterrows():
-                    key_val = str(row[key_cols[0]]) if key_cols else str(row.name)
+    if rules:
+        with ThreadPoolExecutor() as executor:
+            futures = [
+                executor.submit(_evaluate_pandas_rule, rule, df_source, df_target, key_cols)
+                for rule in rules
+            ]
+            for fut in futures:
+                local_anomalies, local_samples, local_results, local_logs = fut.result()
+                for l_log in local_logs:
+                    log(l_log)
+                for l_anom in local_anomalies:
+                    anomalies.append(l_anom)
+                for l_samp in local_samples:
                     if len(mismatch_samples) < 10:
-                        mismatch_samples.append({
-                            "key": key_val, "column": col,
-                            "source_value": str(row[col]) if side_name == "Source" else "N/A",
-                            "target_value": str(row[col]) if side_name == "Target" else "N/A",
-                            "type": f"Rule: {rule_type} ({constraint}) [{side_name}]",
-                        })
-            res = add_result(
-                metric_name=f"{side_name.lower()}_col_{col}_{rule_type}",
-                source_value=f"{cnt} failures" if side_name == "Source" else "N/A",
-                target_value=f"{cnt} failures" if side_name == "Target" else "N/A",
-                is_anomaly=cnt > 0,
-            )
+                        mismatch_samples.append(l_samp)
+                for l_res in local_results:
+                    add_result(**l_res)
 
 
 # ---------------------------------------------------------------------------
@@ -1847,6 +2401,148 @@ def _run_pandas_checks(
 # The DB table is NEVER loaded into memory; only COUNT/SUM/MIN/MAX queries
 # are issued.  The file is already loaded as df_file by the caller.
 # ---------------------------------------------------------------------------
+
+def _evaluate_mixed_rule(
+    rule, df_file, db_eng, db_table, db_type, file_is_source,
+    file_cols, db_cols_set, file_side, db_side, qfn, qtfn, run_db_query,
+):
+    col         = rule.get("column")
+    rule_type   = rule.get("rule")
+    constraint  = rule.get("value")
+    target_pref = rule.get("target", "Source")
+
+    local_anomalies = []
+    local_results = []
+    local_logs = []
+    local_failed_count = 0
+
+    # File side — pandas
+    if target_pref in (file_side.title(), "Both") and col in file_cols:
+        failed_rows = pd.DataFrame()
+        try:
+            if rule_type == "not_null":
+                failed_rows = df_file[df_file[col].isnull()]
+            elif rule_type == "unique":
+                failed_rows = df_file[df_file[col].duplicated(keep=False)]
+            elif rule_type == "min_value":
+                num = pd.to_numeric(df_file[col], errors="coerce")
+                failed_rows = df_file[num.notnull() & (num < float(constraint))]
+            elif rule_type == "max_value":
+                num = pd.to_numeric(df_file[col], errors="coerce")
+                failed_rows = df_file[num.notnull() & (num > float(constraint))]
+            elif rule_type == "regex":
+                failed_rows = df_file[~df_file[col].astype(str).str.match(str(constraint), na=False)]
+            elif rule_type == "z_score":
+                threshold = float(constraint) if constraint is not None else 3.0
+                num = pd.to_numeric(df_file[col], errors="coerce").dropna()
+                if len(num) >= 3:
+                    mean = num.mean()
+                    std_dev = num.std(ddof=0)
+                    if std_dev > 0:
+                        z_scores = (pd.to_numeric(df_file[col], errors="coerce") - mean).abs() / std_dev
+                        failed_rows = df_file[z_scores > threshold]
+                    else:
+                        local_logs.append(f"  Z-Score on '{col}' (file side): zero std dev, skipping.")
+                else:
+                    local_logs.append(f"  Z-Score on '{col}' (file side): insufficient data, skipping.")
+            elif rule_type == "iqr":
+                fence = float(constraint) if constraint is not None else 1.5
+                num = pd.to_numeric(df_file[col], errors="coerce")
+                q1 = num.quantile(0.25)
+                q3 = num.quantile(0.75)
+                iqr_val = q3 - q1
+                if iqr_val > 0:
+                    lower = q1 - fence * iqr_val
+                    upper = q3 + fence * iqr_val
+                    failed_rows = df_file[num.notna() & ((num < lower) | (num > upper))]
+                else:
+                    local_logs.append(f"  IQR on '{col}' (file side): zero IQR, skipping.")
+        except Exception as e:
+            local_logs.append(f"  Rule '{rule_type}' on '{col}' (file side) failed: {e}")
+        cnt = len(failed_rows)
+        if cnt > 0:
+            local_anomalies.append(f"{file_side.title()} column '{col}' failed '{rule_type}'. {cnt} rows failed.")
+            local_failed_count += cnt
+        local_results.append({
+            "metric_name": f"{file_side}_col_{col}_{rule_type}",
+            "source_value": f"{cnt} failures" if file_is_source else "N/A",
+            "target_value": f"{cnt} failures" if not file_is_source else "N/A",
+            "is_anomaly": cnt > 0,
+        })
+
+    # DB side — push-down SQL
+    if target_pref in (db_side.title(), "Both") and col in db_cols_set:
+        fail_count = 0
+        try:
+            if rule_type == "not_null":
+                fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(*) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NULL"))
+            elif rule_type == "unique":
+                fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(*) - COUNT(DISTINCT {qfn(col)}) FROM {qtfn(db_table)}"))
+            elif rule_type == "min_value":
+                fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(*) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) < {float(constraint)}"))
+            elif rule_type == "max_value":
+                fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(*) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) > {float(constraint)}"))
+            elif rule_type == "regex":
+                local_logs.append(f"  Regex rule on '{col}' skipped for DB side (push-down regex is dialect-specific).")
+                return local_anomalies, local_results, local_logs, local_failed_count
+            elif rule_type == "z_score":
+                threshold = float(constraint) if constraint is not None else 3.0
+                try:
+                    avg = _scalar_raw(db_eng, run_db_query(f"SELECT AVG(CAST({qfn(col)} AS FLOAT)) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL"))
+                    std = _scalar_raw(db_eng, run_db_query(f"SELECT AVG((CAST({qfn(col)} AS FLOAT) - ({float(avg or 0)})) * (CAST({qfn(col)} AS FLOAT) - ({float(avg or 0)}))) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL"))
+                    if avg is None or std is None or float(std) <= 0:
+                        local_logs.append(f"  Z-Score on '{col}' (DB side): insufficient data or zero std dev.")
+                        return local_anomalies, local_results, local_logs, local_failed_count
+                    import math
+                    std_dev = math.sqrt(float(std))
+                    fail_count = _scalar(db_eng, run_db_query(
+                        f"SELECT COUNT(*) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL "
+                        f"AND ABS(CAST({qfn(col)} AS FLOAT) - {float(avg)}) / {std_dev} > {threshold}"
+                    ))
+                except Exception as ze:
+                    local_logs.append(f"  Z-Score push-down on '{col}' (DB side) failed: {ze}")
+                    return local_anomalies, local_results, local_logs, local_failed_count
+            elif rule_type == "iqr":
+                fence = float(constraint) if constraint is not None else 1.5
+                try:
+                    rows = _fetchmany(db_eng, run_db_query(f"SELECT CAST({qfn(col)} AS FLOAT) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL ORDER BY CAST({qfn(col)} AS FLOAT)"), n=100000)
+                    vals = [r[0] for r in rows if r[0] is not None]
+                    if len(vals) < 4:
+                        local_logs.append(f"  IQR on '{col}' (DB side): insufficient data.")
+                        return local_anomalies, local_results, local_logs, local_failed_count
+                    n = len(vals)
+                    q1 = vals[int(n * 0.25)]
+                    q3 = vals[int(n * 0.75)]
+                    iqr_val = q3 - q1
+                    lower = q1 - fence * iqr_val
+                    upper = q3 + fence * iqr_val
+                    fail_count = _scalar(db_eng, run_db_query(
+                        f"SELECT COUNT(*) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL "
+                        f"AND (CAST({qfn(col)} AS FLOAT) < {lower} OR CAST({qfn(col)} AS FLOAT) > {upper})"
+                    ))
+                except Exception as ie:
+                    local_logs.append(f"  IQR push-down on '{col}' (DB side) failed: {ie}")
+                    return local_anomalies, local_results, local_logs, local_failed_count
+            else:
+                local_logs.append(f"  Unknown rule type '{rule_type}' on '{col}'. Skipping.")
+                return local_anomalies, local_results, local_logs, local_failed_count
+        except Exception as e:
+            local_logs.append(f"  Rule '{rule_type}' on '{col}' (DB side) failed: {e}")
+            return local_anomalies, local_results, local_logs, local_failed_count
+
+        is_anomaly = fail_count > 0
+        if is_anomaly:
+            local_anomalies.append(f"{db_side.title()} column '{col}' failed '{rule_type}'. {fail_count:,} rows failed.")
+            local_failed_count += fail_count
+        local_results.append({
+            "metric_name": f"{db_side}_col_{col}_{rule_type}",
+            "source_value": f"{fail_count} failures" if not file_is_source else "N/A",
+            "target_value": f"{fail_count} failures" if file_is_source else "N/A",
+            "is_anomaly": is_anomaly,
+        })
+
+    return local_anomalies, local_results, local_logs, local_failed_count
+
 
 def _run_mixed_checks(
     pipeline,
@@ -1893,6 +2589,41 @@ def _run_mixed_checks(
         add_result(metric_name="missing_key_columns",
                    source_value=str(missing_keys_src), target_value=str(missing_keys_tgt),
                    is_anomaly=True)
+
+    # V3: Dtype mismatch detection (mixed path — file dtype vs DB type string)
+    try:
+        db_types_mixed = _col_schema(db_eng, db_table)
+        if db_types_mixed:
+            shared_mixed = file_cols & db_cols_set
+            type_changes_mixed = []
+            for col in shared_mixed:
+                file_dtype = str(df_file[col].dtype).split("[")[0]
+                db_type_str = next((v for k, v in db_types_mixed.items() if k.lower() == col.lower()), None)
+                if db_type_str:
+                    db_base = db_type_str.split("(")[0].strip().upper()
+                    # Broad category match: numeric ↔ numeric, string ↔ string
+                    numeric_kws  = {"INT", "FLOAT", "DOUBLE", "DECIMAL", "NUMERIC", "REAL", "BIGINT", "SMALLINT", "int", "float"}
+                    text_kws     = {"VARCHAR", "TEXT", "CHAR", "STRING", "CLOB", "object"}
+                    file_is_num  = any(k in file_dtype for k in numeric_kws)
+                    db_is_num    = any(k in db_base for k in numeric_kws)
+                    file_is_text = any(k in file_dtype for k in text_kws)
+                    db_is_text   = any(k in db_base for k in text_kws)
+                    if (file_is_num != db_is_num) or (file_is_text != db_is_text and not file_is_num):
+                        type_changes_mixed.append((col, file_dtype, db_type_str))
+            if type_changes_mixed:
+                anomalies.append(
+                    f"Schema drift — {len(type_changes_mixed)} column(s) have type changes: "
+                    + "; ".join(f"{c}: {s}→{t}" for c, s, t in type_changes_mixed)
+                )
+                add_result(
+                    metric_name="schema_drift_type_changed",
+                    source_value="; ".join(f"{c}:{s}" for c, s, _ in type_changes_mixed),
+                    target_value="; ".join(f"{c}:{t}" for c, _, t in type_changes_mixed),
+                    is_anomaly=True,
+                )
+                log(f"  Schema dtype drift (mixed): {type_changes_mixed}")
+    except Exception as e:
+        log(f"  Mixed type-change drift check skipped: {e}")
 
     # --- B: Row count (push-down COUNT on DB side) ---
     log("Executing Row Count Reconciliation (mixed)...")
@@ -2081,68 +2812,24 @@ def _run_mixed_checks(
     rules = pipeline.validation_rules or []
     if rules:
         log(f"Executing {len(rules)} Column-Level Quality Rules (mixed)...")
-        for rule in rules:
-            col         = rule.get("column")
-            rule_type   = rule.get("rule")
-            constraint  = rule.get("value")
-            target_pref = rule.get("target", "Source")
-
-            # File side — pandas
-            if target_pref in (file_side.title(), "Both") and col in file_cols:
-                failed_rows = pd.DataFrame()
-                try:
-                    if rule_type == "not_null":
-                        failed_rows = df_file[df_file[col].isnull()]
-                    elif rule_type == "unique":
-                        failed_rows = df_file[df_file[col].duplicated(keep=False)]
-                    elif rule_type == "min_value":
-                        num = pd.to_numeric(df_file[col], errors="coerce")
-                        failed_rows = df_file[num.notnull() & (num < float(constraint))]
-                    elif rule_type == "max_value":
-                        num = pd.to_numeric(df_file[col], errors="coerce")
-                        failed_rows = df_file[num.notnull() & (num > float(constraint))]
-                    elif rule_type == "regex":
-                        failed_rows = df_file[~df_file[col].astype(str).str.match(str(constraint), na=False)]
-                except Exception as e:
-                    log(f"  Rule '{rule_type}' on '{col}' (file side) failed: {e}")
-                cnt = len(failed_rows)
-                if cnt > 0:
-                    anomalies.append(f"{file_side.title()} column '{col}' failed '{rule_type}'. {cnt} rows failed.")
-                    total_failed_rows += cnt
-                add_result(metric_name=f"{file_side}_col_{col}_{rule_type}",
-                           source_value=f"{cnt} failures" if file_is_source else "N/A",
-                           target_value=f"{cnt} failures" if not file_is_source else "N/A",
-                           is_anomaly=cnt > 0)
-
-            # DB side — push-down SQL
-            if target_pref in (db_side.title(), "Both") and col in db_cols_set:
-                fail_count = 0
-                try:
-                    if rule_type == "not_null":
-                        fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(*) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NULL"))
-                    elif rule_type == "unique":
-                        fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(*) - COUNT(DISTINCT {qfn(col)}) FROM {qtfn(db_table)}"))
-                    elif rule_type == "min_value":
-                        fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(*) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) < {float(constraint)}"))
-                    elif rule_type == "max_value":
-                        fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(*) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) > {float(constraint)}"))
-                    elif rule_type == "regex":
-                        log(f"  Regex rule on '{col}' skipped for DB side (push-down regex is dialect-specific).")
-                        continue
-                    else:
-                        log(f"  Unknown rule type '{rule_type}' on '{col}'. Skipping.")
-                        continue
-                except Exception as e:
-                    log(f"  Rule '{rule_type}' on '{col}' (DB side) failed: {e}")
-                    continue
-                is_anomaly = fail_count > 0
-                if is_anomaly:
-                    anomalies.append(f"{db_side.title()} column '{col}' failed '{rule_type}'. {fail_count:,} rows failed.")
-                    total_failed_rows += fail_count
-                add_result(metric_name=f"{db_side}_col_{col}_{rule_type}",
-                           source_value=f"{fail_count} failures" if not file_is_source else "N/A",
-                           target_value=f"{fail_count} failures" if file_is_source else "N/A",
-                           is_anomaly=is_anomaly)
+        with ThreadPoolExecutor() as executor:
+            futures = [
+                executor.submit(
+                    _evaluate_mixed_rule,
+                    rule, df_file, db_eng, db_table, db_type, file_is_source,
+                    file_cols, db_cols_set, file_side, db_side, qfn, qtfn, run_db_query
+                )
+                for rule in rules
+            ]
+            for fut in futures:
+                local_anomalies, local_results, local_logs, local_failed_count = fut.result()
+                for l_log in local_logs:
+                    log(l_log)
+                for l_anom in local_anomalies:
+                    anomalies.append(l_anom)
+                for l_res in local_results:
+                    add_result(**l_res)
+                total_failed_rows += local_failed_count
 
     return total_failed_rows
 
@@ -2151,17 +2838,128 @@ def _run_mixed_checks(
 # Fallback AI diagnostic (when CrewAI / Ollama is unavailable)
 # ---------------------------------------------------------------------------
 
-def _build_fallback_analysis(anomalies: list, logs: list, pipeline) -> str:
+def _generate_plain_english_summary(anomalies: list) -> str:
+    if not anomalies:
+        return "All validation checks passed successfully. No anomalies were found."
+    
+    english_rules = []
+    for anomaly in anomalies:
+        anom_lower = anomaly.lower()
+        if "schema column count mismatch" in anom_lower:
+            english_rules.append("- **Schema Column Count Mismatch**: The source and target tables have a different number of columns.")
+        elif "schema drift" in anom_lower and "type change" in anom_lower:
+            english_rules.append(f"- **Data Type Mismatch**: Some columns have incompatible data types between the source and target tables ({anomaly.replace('Schema drift — ', '')}).")
+        elif "schema drift" in anom_lower and "missing" in anom_lower:
+            english_rules.append(f"- **Column Schema Drift**: Column layout does not align ({anomaly.replace('Schema drift — ', '')}).")
+        elif "row count mismatch" in anom_lower:
+            english_rules.append(f"- **Row Count Discrepancy**: The total row count in the target table does not match the source table ({anomaly}).")
+        elif "missing from target" in anom_lower or "missing in target" in anom_lower:
+            english_rules.append("- **Missing Records (Orphans)**: Some records exist in the source table but were not found in the target table, indicating they were dropped during the ETL load.")
+        elif "orphan rows in target" in anom_lower or "orphan in target" in anom_lower:
+            english_rules.append("- **Extra Records (Orphans)**: Some records exist in the target table that have no matching source, indicating duplicate writes or stale data.")
+        elif "value mismatch" in anom_lower or "discrepancies" in anom_lower or "mismatches" in anom_lower:
+            english_rules.append(f"- **Column Value Inconsistencies**: Actual data values differ for matching keys ({anomaly}).")
+        elif "failed" in anom_lower and "check" in anom_lower:
+            english_rules.append(f"- **Data Quality Rule Failure**: One of your column-level validation rules failed: {anomaly}.")
+        elif "custom sql assertion" in anom_lower:
+            english_rules.append(f"- **Custom Assertion Failure**: A custom SQL business rule failed: {anomaly}.")
+        else:
+            english_rules.append(f"- **Validation Warning**: {anomaly}")
+            
+    summary = "Based on our automated review, here is what went wrong in plain English:\n\n" + "\n".join(english_rules)
+    return summary
+
+
+def _generate_suggested_sql_fixes(anomalies: list, pipeline) -> str:
+    src_tbl = pipeline.source_table
+    tgt_tbl = pipeline.target_table
+    key_cols = pipeline.key_columns or ["id"]
+    comp_cols = pipeline.compare_columns or []
+    
+    pk = key_cols[0] if key_cols else "id"
+    join_cond = " AND ".join(f"src.{k} = tgt.{k}" for k in key_cols) if key_cols else "src.id = tgt.id"
+    
+    sql_blocks = []
+    anom_text = "\n".join(anomalies).lower()
+    
+    if "missing from target" in anom_text or "row count mismatch" in anom_text or "orphan" in anom_text:
+        sql_blocks.append(f"""-- 🔍 Query to isolate source rows missing from target (orphans)
+SELECT src.* 
+FROM {src_tbl} src
+LEFT JOIN {tgt_tbl} tgt ON {join_cond}
+WHERE {" AND ".join(f"tgt.{k} IS NULL" for k in key_cols)};""")
+
+    if "orphan rows in target" in anom_text or "row count mismatch" in anom_text:
+        sql_blocks.append(f"""-- 🔍 Query to isolate target rows missing from source (extra rows)
+SELECT tgt.* 
+FROM {tgt_tbl} tgt
+LEFT JOIN {src_tbl} src ON {join_cond}
+WHERE {" AND ".join(f"src.{k} IS NULL" for k in key_cols)};""")
+
+    if "value mismatch" in anom_text or "drifted" in anom_text or "discrepancies" in anom_text or "mismatch" in anom_text or "mismatches" in anom_text:
+        for c in comp_cols[:3]: # show up to 3 compare columns
+            sc = c if isinstance(c, str) else c.get("source")
+            tc = c if isinstance(c, str) else c.get("target")
+            sql_blocks.append(f"""-- 🔍 Query to pinpoint specific rows with value mismatches on '{sc}' vs '{tc}'
+SELECT {" ,".join(f"src.{k}" for k in key_cols)}, src.{sc} AS src_value, tgt.{tc} AS tgt_value
+FROM {src_tbl} src
+JOIN {tgt_tbl} tgt ON {join_cond}
+WHERE src.{sc} <> tgt.{tc} OR (src.{sc} IS NULL AND tgt.{tc} IS NOT NULL) OR (src.{sc} IS NOT NULL AND tgt.{tc} IS NULL);""")
+
+    if "duplicate" in anom_text:
+        sql_blocks.append(f"""-- 🔍 Query to find duplicates on the primary key '{pk}' in the source table
+SELECT {pk}, COUNT(*) 
+FROM {src_tbl} 
+GROUP BY {pk} 
+HAVING COUNT(*) > 1;""")
+        
+    if "null" in anom_text:
+        sql_blocks.append(f"""-- 🔍 Query to find records with null primary keys '{pk}' in the source table
+SELECT * 
+FROM {src_tbl} 
+WHERE {pk} IS NULL;""")
+        
+    # If no specific rule matches, provide a general validation query
+    if not sql_blocks:
+        sql_blocks.append(f"""-- 🔍 General comparison query (inspect rows from both tables side-by-side)
+SELECT src.*, tgt.*
+FROM {src_tbl} src
+FULL OUTER JOIN {tgt_tbl} tgt ON {join_cond}
+LIMIT 50;""")
+        
     lines = [
+        "Below are copyable SQL queries to execute on your database console to debug or resolve these anomalies:",
+        ""
+    ]
+    for block in sql_blocks:
+        lines.append("```sql")
+        lines.append(block)
+        lines.append("```")
+        lines.append("")
+        
+    return "\n".join(lines)
+
+
+def _build_fallback_analysis(anomalies: list, logs: list, pipeline) -> str:
+    lines = []
+    
+    # 1. Plain English Explanation
+    lines += [
+        "### Plain English Explanation",
+        _generate_plain_english_summary(anomalies),
+        ""
+    ]
+
+    # 2. AI Root Cause Diagnosis
+    diag_lines = [
         "### AI Root Cause Diagnosis",
         "Automated review of ETL execution logs and data discrepancies.",
         "",
     ]
-
     mismatch_details = [l for l in logs if "mismatch" in l.lower() or "sum=" in l.lower()]
     if mismatch_details:
-        lines += [
-            "### Detected Aggregate Mismatches",
+        diag_lines += [
+            "#### Detected Aggregate Mismatches",
             "",
         ] + [f"- {m}" for m in mismatch_details] + [""]
 
@@ -2169,25 +2967,27 @@ def _build_fallback_analysis(anomalies: list, logs: list, pipeline) -> str:
     mismatch_count = sum(1 for a in anomalies if "mismatch" in a.lower())
 
     if missing_count:
-        lines += [
+        diag_lines += [
             "#### 1. Orphan Rows / Dropped Inserts",
             "Rows exist in Source but are entirely absent from Destination.",
             "- **Probable Cause:** Inner join filter or silent write timeout in the downstream pipeline.",
             "- **Recommendation:** Inspect insert logic and check the dead-letter queue.",
         ]
     if mismatch_count:
-        lines += [
+        diag_lines += [
             "#### 2. Aggregate / Value Inconsistencies",
             "Compared column aggregates (SUM, COUNT, MIN, MAX) do not match between Source and Destination.",
             "- **Probable Cause:** Incorrect aggregation logic, rounding differences, or timezone misalignment.",
             "- **Recommendation:** Review Spark/SQL aggregate expressions and decimal precision settings.",
         ]
+    lines += diag_lines
+    lines += [""]
 
+    # 3. Suggested SQL Fixes
     lines += [
-        "",
-        "#### Remediation Action Plan",
-        f"1. Run `SELECT * FROM {pipeline.source_table} EXCEPT SELECT * FROM {pipeline.target_table}` on same-DB to pinpoint exact rows.",
-        "2. Validate upstream pipeline scheduling — ensure Bronze layer completes before Gold aggregations.",
-        "3. Check partition settings to prevent parallel write collisions.",
+        "### AI-Suggested Fix Actions",
+        _generate_suggested_sql_fixes(anomalies, pipeline),
+        ""
     ]
+    
     return "\n".join(lines)

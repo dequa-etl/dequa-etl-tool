@@ -207,6 +207,9 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
   const [formServiceName, setFormServiceName] = useState('');
   const [formDriver, setFormDriver] = useState('ODBC Driver 17 for SQL Server');
   const [formHttpPath, setFormHttpPath] = useState('');
+  const [formWarehouse, setFormWarehouse] = useState('');
+  const [formRole, setFormRole] = useState('');
+  const [formSchema, setFormSchema] = useState('');
 
   const [showPasswordMap, setShowPasswordMap] = useState<Record<number, boolean>>({});
   const [lastTestedMap, setLastTestedMap] = useState<Record<number, { at: string; status: 'success' | 'error' }>>({});
@@ -319,6 +322,14 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
 
   useEffect(() => {
     loadConnections();
+  }, []);
+
+  useEffect(() => {
+    const handleCreateConn = () => {
+      handleOpenCreateModal();
+    };
+    window.addEventListener('aegis:create-connection', handleCreateConn);
+    return () => window.removeEventListener('aegis:create-connection', handleCreateConn);
   }, []);
 
   useEffect(() => {
@@ -559,7 +570,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setIsEditingId(conn.id);
     setFormName(conn.name);
     setFormType(conn.db_type);
-    setFormHost(conn.connection_details?.host || '');
+    setFormHost(conn.connection_details?.account || conn.connection_details?.host || '');
     setFormPort(conn.connection_details?.port?.toString() || '');
     setFormDatabase(
       conn.db_type === 'file'
@@ -571,6 +582,9 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setFormServiceName(conn.connection_details?.service_name || '');
     setFormDriver(conn.connection_details?.driver || 'ODBC Driver 17 for SQL Server');
     setFormHttpPath(conn.connection_details?.http_path || '');
+    setFormWarehouse(conn.connection_details?.warehouse || '');
+    setFormRole(conn.connection_details?.role || '');
+    setFormSchema(conn.connection_details?.schema || '');
     setSshEnabled(conn.connection_details?.ssh_enabled || false);
     setSshHost(conn.connection_details?.ssh_host || '');
     setSshPort(conn.connection_details?.ssh_port?.toString() || '22');
@@ -598,6 +612,9 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     setFormServiceName(conn.connection_details?.service_name || '');
     setFormDriver(conn.connection_details?.driver || 'ODBC Driver 17 for SQL Server');
     setFormHttpPath(conn.connection_details?.http_path || '');
+    setFormWarehouse(conn.connection_details?.warehouse || '');
+    setFormRole(conn.connection_details?.role || '');
+    setFormSchema(conn.connection_details?.schema || '');
     setSshEnabled(conn.connection_details?.ssh_enabled || false);
     setSshHost(conn.connection_details?.ssh_host || '');
     setSshPort(conn.connection_details?.ssh_port?.toString() || '22');
@@ -625,6 +642,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
     }
     if (!formDatabase.trim() && formType !== 'sftp' && formType !== 'api') return formType === 'file' ? 'Local folder path is required.' : 'Database name is required.';
     if (formType === 'databricks' && !formHttpPath.trim()) return 'HTTP Path is required for Databricks connection.';
+    if (formType === 'snowflake' && !formHost.trim()) return 'Snowflake Account Identifier is required (e.g. xy12345.us-east-1).';
     return null;
   };
 
@@ -700,6 +718,14 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
       if (formType === 'oracle' && formServiceName) connection_details.service_name = formServiceName;
       if ((formType === 'mssql' || formType === 'azure_synapse') && formDriver) connection_details.driver = formDriver;
       if (formType === 'databricks' && formHttpPath) connection_details.http_path = formHttpPath;
+      if (formType === 'snowflake') {
+        const rawAccount = formHost.replace(/\.snowflakecomputing\.com\/?$/, '').trim();
+        connection_details.account = rawAccount;
+        connection_details.host = rawAccount;
+        if (formWarehouse) connection_details.warehouse = formWarehouse;
+        if (formRole) connection_details.role = formRole;
+        if (formSchema) connection_details.schema = formSchema;
+      }
 
       // Handle SSH Tunnel configurations
       if (sshEnabled) {
@@ -1605,16 +1631,62 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                 {formType !== 'sqlite' && formType !== 'file' && (
                   <div>
                     <label className={labelCls}>
-                      {formType === 'api' ? 'API Base URL' : 'Hostname / Address'} <span className="text-red-500">*</span>
+                      {formType === 'api' ? 'API Base URL' : formType === 'snowflake' ? 'Account Identifier' : 'Hostname / Address'} <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
                       value={formHost}
                       onChange={(e) => setFormHost(e.target.value)}
-                      placeholder={formType === 'api' ? 'e.g. https://api.example.com' : 'e.g. db.internal.net or localhost'}
+                      placeholder={
+                        formType === 'api' ? 'e.g. https://api.example.com'
+                        : formType === 'snowflake' ? 'e.g. xy12345.us-east-1  (no .snowflakecomputing.com)'
+                        : 'e.g. db.internal.net or localhost'
+                      }
                       className={`${inputCls} font-mono`}
                       required
                     />
+                    {formType === 'snowflake' && (
+                      <p className="text-[10px] text-slate-400 mt-1">
+                        Find this in Snowflake → Admin → Accounts. Paste the full URL — the <code>.snowflakecomputing.com</code> part will be stripped automatically.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {formType === 'snowflake' && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className={labelCls}>Warehouse <span className="text-slate-400">(optional)</span></label>
+                        <input
+                          type="text"
+                          value={formWarehouse}
+                          onChange={(e) => setFormWarehouse(e.target.value)}
+                          placeholder="e.g. COMPUTE_WH"
+                          className={`${inputCls} font-mono`}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Role <span className="text-slate-400">(optional)</span></label>
+                        <input
+                          type="text"
+                          value={formRole}
+                          onChange={(e) => setFormRole(e.target.value)}
+                          placeholder="e.g. SYSADMIN"
+                          className={`${inputCls} font-mono`}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className={labelCls}>Schema <span className="text-slate-400">(optional)</span></label>
+                      <input
+                        type="text"
+                        value={formSchema}
+                        onChange={(e) => setFormSchema(e.target.value)}
+                        placeholder="e.g. FLEET_MNG"
+                        className={`${inputCls} font-mono`}
+                      />
+                    </div>
                   </div>
                 )}
 

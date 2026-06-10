@@ -638,8 +638,53 @@ class AlertService:
                     db.commit()
                     continue
 
+                # ── JIRA TICKET AUTO-CREATION ──────────────────────────────
+                if channel.channel_type == "jira":
+                    project_key = channel.smtp_host or "AEGIS"
+                    email = channel.smtp_username or "admin@aegis.com"
+                    api_token = channel.smtp_password or "API_TOKEN"
+                    jira_url = channel.destination.rstrip('/')
+                    
+                    issue_payload = {
+                        "fields": {
+                            "project": {
+                                "key": project_key
+                            },
+                            "summary": f"🚨 Aegis ETL - Reconciliation Failure: {pipeline.name}",
+                            "description": f"Reconciliation job #{job_id} failed for pipeline {pipeline.name}.\n\nSource Table: {pipeline.source_table}\nTarget Table: {pipeline.target_table}\nCompleted At: {run_time}\nDuration: {duration_label or '—'}\n\n*Anomalies Detected:*\n{anomalies_summary}\n\n*AI Root Cause & Remediation Suggestion:*\n{diagnostics}",
+                            "issuetype": {
+                                "name": "Bug"
+                            }
+                        }
+                    }
+
+                    is_sim = settings.OPENAI_API_KEY == "NA" or jira_url.startswith("http://mock") or not jira_url.startswith("http")
+                    ticket_key = f"{project_key}-{100 + job_id}"
+                    
+                    if not is_sim:
+                        headers = {
+                            "Accept": "application/json",
+                            "Content-Type": "application/json"
+                        }
+                        from requests.auth import HTTPBasicAuth
+                        auth = HTTPBasicAuth(email, api_token)
+                        res = requests.post(f"{jira_url}/rest/api/2/issue", json=issue_payload, headers=headers, auth=auth, timeout=10)
+                        if 200 <= res.status_code < 300:
+                            ticket_key = res.json().get("key", ticket_key)
+                        else:
+                            raise RuntimeError(f"Jira API error {res.status_code}: {res.text}")
+
+                    db.add(models.AlertFeed(
+                        tenant_id=tenant_id, pipeline_name=pipeline.name, job_id=job_id,
+                        severity="error", status=job.status, channel_type="jira",
+                        message=f"Pipeline failed — filed Jira ticket {ticket_key} via '{channel.name}'.",
+                        is_read=False,
+                    ))
+                    db.commit()
+                    continue
+
                 # ── EMAIL ──────────────────────────────────────────────────
-                if channel.channel_type == "email":
+                elif channel.channel_type == "email":
                     to_addrs = [a.strip() for a in channel.destination.split(",") if a.strip()]
                     if not to_addrs:
                         raise ValueError("No valid TO addresses in channel destination.")

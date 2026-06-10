@@ -45,6 +45,7 @@ def create_connection(
     current_user: models.User = Depends(deps.require_data_engineer),
 ):
     deps.require_tenant_access(conn.tenant_id, current_user)
+    deps.enforce_connection_quota(db, conn.tenant_id)
     db_conn = models.DataConnection(**conn.model_dump())
     db.add(db_conn)
     db.commit()
@@ -418,6 +419,25 @@ def get_table_columns(
     from app.services.schema_extractor import fetch_columns
     try:
         return fetch_columns(conn.db_type, conn.connection_details, table_name)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/{connection_id}/tables/{table_name}/columns-metadata")
+def get_table_columns_metadata(
+    connection_id: int,
+    table_name: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+    _rl=Depends(rate_limit_introspection),
+):
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+    from app.services.schema_extractor import fetch_columns_metadata
+    try:
+        return fetch_columns_metadata(conn.db_type, conn.connection_details, table_name)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 

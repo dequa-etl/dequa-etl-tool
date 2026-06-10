@@ -167,6 +167,16 @@ def ssh_tunnel_context(db_type: str, details: dict):
             tunnel.stop()
             print("SSH Tunnel stopped.")
 
+def _resolve_host(host: str) -> str:
+    """Rewrite localhost/127.0.0.1 to host.docker.internal when running inside Docker
+    so connections reach the Windows/Mac host machine rather than the container itself."""
+    import os
+    in_docker = os.path.exists("/.dockerenv") or os.environ.get("RUNNING_IN_DOCKER", "").lower() in ("1", "true", "yes")
+    if in_docker and host in ("localhost", "127.0.0.1", "::1"):
+        return "host.docker.internal"
+    return host
+
+
 def get_sqlalchemy_url(db_type: str, details: dict, local_port: int = None) -> str:
     """
     Constructs an SQLAlchemy URL based on connection details.
@@ -176,6 +186,11 @@ def get_sqlalchemy_url(db_type: str, details: dict, local_port: int = None) -> s
     if local_port:
         details_copy['host'] = '127.0.0.1'
         details_copy['port'] = local_port
+    else:
+        db_type_lower_check = db_type.lower()
+        # Snowflake/BigQuery are cloud services — never rewrite their account/host to host.docker.internal
+        if db_type_lower_check not in ('snowflake', 'bigquery', 'databricks'):
+            details_copy['host'] = _resolve_host(details_copy.get('host', ''))
 
     db_type_lower = db_type.lower()
     
@@ -192,7 +207,31 @@ def get_sqlalchemy_url(db_type: str, details: dict, local_port: int = None) -> s
     elif db_type_lower == "oracle":
         return f"oracle+oracledb://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}:{details_copy.get('port', 1521)}/?service_name={details_copy.get('service_name')}"
     elif db_type_lower == "snowflake":
-        return f"snowflake://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}/{details_copy.get('database')}"
+        # Prefer explicit 'account' field; fall back to 'host'. Strip .snowflakecomputing.com if present.
+        account = (details_copy.get('account') or details_copy.get('host') or '').strip()
+        account = account.replace('.snowflakecomputing.com', '').rstrip('/')
+        if not account:
+            return None
+        database = details_copy.get('database', '')
+        schema = details_copy.get('schema', '')
+        warehouse = details_copy.get('warehouse', '')
+        role = details_copy.get('role', '')
+        from urllib.parse import quote_plus
+        user = quote_plus(details_copy.get('username') or '')
+        password = quote_plus(details_copy.get('password') or '')
+        # Path format: snowflake://user:pass@account/database/schema
+        path = f"/{database}"
+        if schema:
+            path += f"/{schema}"
+        url = f"snowflake://{user}:{password}@{account}{path}"
+        params = []
+        if warehouse:
+            params.append(f"warehouse={quote_plus(warehouse)}")
+        if role:
+            params.append(f"role={quote_plus(role)}")
+        if params:
+            url += '?' + '&'.join(params)
+        return url
     elif db_type_lower == "bigquery":
         return f"bigquery://{details_copy.get('database')}"
     elif db_type_lower == "databricks":
@@ -202,7 +241,7 @@ def get_sqlalchemy_url(db_type: str, details: dict, local_port: int = None) -> s
         database = details_copy.get('database', '')
         http_path = details_copy.get('http_path', '')
 
-        url = f"databricks+connector://token:{access_token}@{host}:{port}/{database}"
+        url = f"databricks://token:{access_token}@{host}:{port}/{database}"
         if http_path:
             url += f"?http_path={http_path}"
         return url
@@ -278,6 +317,16 @@ def _databricks_fetch_columns(details: dict, table_name: str) -> list:
 # Public fetch functions
 # ---------------------------------------------------------------------------
 
+def _databricks_fetch_catalogs(details: dict) -> list:
+    try:
+        with _databricks_connect(details) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SHOW CATALOGS")
+                return [row[0] for row in cur.fetchall()]
+    except Exception:
+        return []
+
+
 def fetch_schemas(db_type: str, details: dict):
     cached = get_cached_item("schemas", db_type, details)
     if cached is not None:
@@ -285,6 +334,12 @@ def fetch_schemas(db_type: str, details: dict):
 
     if db_type.lower() == "databricks":
         try:
+            catalog = details.get('database', '').strip()
+            if not catalog:
+                res = _databricks_fetch_catalogs(details)
+                if res:
+                    set_cached_item("schemas", db_type, details, res)
+                    return res
             res = _databricks_fetch_schemas(details)
             set_cached_item("schemas", db_type, details, res)
             return res
@@ -341,7 +396,17 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
         if cached is not None:
             return cached
         try:
-            res = _databricks_fetch_tables(details, schema or "")
+            if not schema:
+                # Fetch tables from all schemas (except information_schema)
+                schemas_list = _databricks_fetch_schemas(details)
+                res = []
+                for s in schemas_list:
+                    if s.lower() == "information_schema":
+                        continue
+                    tbls = _databricks_fetch_tables(details, s)
+                    res.extend([f"{s}.{t}" for t in tbls])
+            else:
+                res = _databricks_fetch_tables(details, schema)
             set_cached_item("tables", db_type, details, res, schema)
             return res
         except Exception as e:
@@ -359,11 +424,40 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
         try:
             engine = create_engine(url)
             inspector = inspect(engine)
-            res = inspector.get_table_names(schema=schema)
+            if not schema:
+                try:
+                    all_schemas = inspector.get_schema_names()
+                except Exception:
+                    all_schemas = []
+                
+                db_type_lower = db_type.lower()
+                if not all_schemas or db_type_lower in ("sqlite", "mysql", "dbt"):
+                    res = inspector.get_table_names()
+                else:
+                    res = []
+                    system_schemas = {
+                        "information_schema", "pg_catalog", "pg_toast", "sys", "dbo_owner",
+                        "performance_schema", "mysql", "db_owner", "db_accessadmin", 
+                        "db_securityadmin", "db_ddladmin", "db_backupoperator", 
+                        "db_datareader", "db_datawriter", "db_denydatareader", "db_denydatawriter"
+                    }
+                    for s in all_schemas:
+                        s_lower = s.lower()
+                        if s_lower in system_schemas or s_lower.startswith("pg_"):
+                            continue
+                        try:
+                            tbls = inspector.get_table_names(schema=s)
+                            res.extend([f"{s}.{t}" for t in tbls])
+                        except Exception:
+                            pass
+                    if not res:
+                        res = inspector.get_table_names()
+            else:
+                res = inspector.get_table_names(schema=schema)
             set_cached_item("tables", db_type, details, res, schema)
             return res
         except Exception as e:
-            print(f"Failed to fetch tables in schema {schema}: {e}")
+            print(f"Failed to fetch tables: {e}")
             return []
 
 def fetch_columns(db_type: str, details: dict, table_name: str):
@@ -439,4 +533,38 @@ def fetch_columns(db_type: str, details: dict, table_name: str):
         except Exception as e:
             print(f"Failed to fetch columns for {schema}.{table_name}: {e}")
             return []
+
+
+def fetch_columns_metadata(db_type: str, details: dict, table_name: str):
+    """
+    E22: Automatically tag PII fields based on regex checks on the column name on extraction.
+    """
+    columns = fetch_columns(db_type, details, table_name)
+    res = []
+    
+    # Simple regex rules to auto-detect PII labels
+    for col in columns:
+        col_lower = col.lower()
+        pii_tag = None
+        if "email" in col_lower:
+            pii_tag = "EMAIL"
+        elif "phone" in col_lower or "telephone" in col_lower or "mobile" in col_lower:
+            pii_tag = "PHONE"
+        elif "ssn" in col_lower or "social" in col_lower or "security" in col_lower:
+            pii_tag = "SSN"
+        elif "card" in col_lower or "credit" in col_lower or "cc_num" in col_lower:
+            pii_tag = "CREDIT_CARD"
+        elif "ip_address" in col_lower or "ipaddr" in col_lower:
+            pii_tag = "IP_ADDRESS"
+        elif "address" in col_lower or "street" in col_lower or "zip" in col_lower or "postal" in col_lower:
+            pii_tag = "ADDRESS"
+        elif "gender" in col_lower or "sex" in col_lower or "demographic" in col_lower:
+            pii_tag = "DEMOGRAPHIC"
+            
+        res.append({
+            "name": col,
+            "pii_tag": pii_tag,
+            "has_pii": pii_tag is not None
+        })
+    return res
 

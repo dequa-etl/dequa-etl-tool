@@ -8,6 +8,11 @@ import {
 import { apiService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
+import { Responsive, WidthProvider } from 'react-grid-layout';
+import 'react-grid-layout/css/styles.css';
+import 'react-resizable/css/styles.css';
+
+const ResponsiveGridLayout = WidthProvider(Responsive);
 
 interface Pipeline {
   id: number;
@@ -30,6 +35,9 @@ interface Job {
   completed_at: string | null;
   ai_root_cause_analysis: string | null;
   results: any[];
+  progress_percent?: number;
+  current_step?: string | null;
+  estimated_duration_seconds?: number | null;
 }
 
 interface DashboardProps {
@@ -49,6 +57,24 @@ const fmtDuration = (start: string, end: string | null) => {
   if (!end) return '—';
   const ms = new Date(end).getTime() - new Date(start).getTime();
   return ms < 1000 ? `${ms}ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 60000)}m`;
+};
+const getRelativeTime = (dateStr: string) => {
+  try {
+    const now = new Date();
+    const date = new Date(dateStr);
+    const diffMs = now.getTime() - date.getTime();
+    const diffSecs = Math.floor(diffMs / 1000);
+    const diffMins = Math.floor(diffSecs / 60);
+    const diffHours = Math.floor(diffMins / 60);
+    const diffDays = Math.floor(diffHours / 24);
+
+    if (diffSecs < 60) return 'Just now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    return `${diffDays}d ago`;
+  } catch {
+    return 'Unknown';
+  }
 };
 
 /* ── KPI Card ────────────────────────────────────────────────────────────── */
@@ -90,16 +116,66 @@ const KpiCard: React.FC<{
 
 
 /* ── Status Badge ────────────────────────────────────────────────────────── */
-const StatusBadge: React.FC<{ status: string; results?: any[] }> = ({ status, results }) => {
+const StatusBadge: React.FC<{ job: Job }> = ({ job }) => {
+  const { status, results, progress_percent, current_step, estimated_duration_seconds, started_at } = job;
   const isPassed = status === 'passed';
   const anomalyCount = results?.filter(r => r.is_anomaly).length || 0;
   const hasAnomalies = status === 'failed' && anomalyCount > 0;
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (status !== 'running' || !estimated_duration_seconds || !started_at) {
+      setSecondsLeft(null);
+      return;
+    }
+
+    const calculateSecs = () => {
+      const elapsedMs = new Date().getTime() - new Date(started_at).getTime();
+      const elapsedSecs = Math.floor(elapsedMs / 1000);
+      const left = estimated_duration_seconds - elapsedSecs;
+      return left > 0 ? left : 0;
+    };
+
+    setSecondsLeft(calculateSecs());
+
+    const interval = setInterval(() => {
+      const left = calculateSecs();
+      setSecondsLeft(left);
+      if (left <= 0) {
+        clearInterval(interval);
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [status, estimated_duration_seconds, started_at]);
 
   if (status === 'running') {
+    let remainingText = '';
+    if (secondsLeft !== null) {
+      remainingText = secondsLeft > 0 ? `~${secondsLeft}s left` : 'Finishing soon...';
+    }
+
     return (
-      <span className="bg-blue-50 text-blue-700 border border-blue-100 dark:bg-blue-950/20 dark:text-blue-450 dark:border-blue-900/50 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit animate-pulse">
-        <RefreshCw size={10} className="text-blue-500 dark:text-blue-400 shrink-0 animate-spin" /> Running
-      </span>
+      <div className="flex flex-col gap-1 min-w-[130px] max-w-[180px]">
+        <span className="bg-blue-50 text-blue-700 border border-blue-100 dark:bg-blue-950/20 dark:text-blue-450 dark:border-blue-900/50 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit animate-pulse">
+          <RefreshCw size={10} className="text-blue-500 dark:text-blue-400 shrink-0 animate-spin" /> Running
+        </span>
+        <div className="space-y-0.5">
+          <div className="flex justify-between text-[9px] text-slate-500 dark:text-slate-400 font-medium">
+            <span className="truncate max-w-[100px]">{current_step || 'Processing...'}</span>
+            <span>{progress_percent ?? 0}%</span>
+          </div>
+          <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1 overflow-hidden">
+            <div 
+              className="bg-blue-500 h-1 rounded-full transition-all duration-500 ease-out" 
+              style={{ width: `${progress_percent ?? 0}%` }}
+            />
+          </div>
+          {remainingText && (
+            <div className="text-[8px] text-slate-450 dark:text-slate-400 font-mono text-right">{remainingText}</div>
+          )}
+        </div>
+      </div>
     );
   }
 
@@ -166,6 +242,33 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   const [priorityFilter, setPriorityFilter] = useState('all');
   const jobsPerPage = 5;
 
+  const [isGridMode, setIsGridMode] = useState<boolean>(() => {
+    return localStorage.getItem('aegis_dashboard_grid_mode') === 'true';
+  });
+
+  const defaultLayouts = {
+    lg: [
+      { i: 'kpis', x: 0, y: 0, w: 12, h: 2.8, minH: 2, maxH: 5 },
+      { i: 'executions', x: 0, y: 2.8, w: 12, h: 10, minH: 5 },
+      { i: 'trends', x: 0, y: 12.8, w: 6, h: 8, minH: 5 },
+      { i: 'accuracy', x: 6, y: 12.8, w: 6, h: 8, minH: 5 },
+      { i: 'health', x: 0, y: 20.8, w: 12, h: 8, minH: 4 },
+      { i: 'heatmap', x: 0, y: 28.8, w: 4, h: 8, minH: 5 },
+      { i: 'funnel', x: 4, y: 28.8, w: 4, h: 8, minH: 5 },
+      { i: 'gauge', x: 8, y: 28.8, w: 4, h: 8, minH: 5 },
+    ]
+  };
+
+  const [layouts, setLayouts] = useState(() => {
+    const saved = localStorage.getItem('aegis_dashboard_layouts');
+    return saved ? JSON.parse(saved) : defaultLayouts;
+  });
+
+  const onLayoutChange = (currentLayout: any, allLayouts: any) => {
+    setLayouts(allLayouts);
+    localStorage.setItem('aegis_dashboard_layouts', JSON.stringify(allLayouts));
+  };
+
   const loadData = useCallback(async () => {
     try {
       setError(null);
@@ -188,13 +291,73 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   useEffect(() => { apiService.initialize().then(loadData); }, [loadData]);
   useEffect(() => { setJobPage(1); }, [jobs]);
 
-  // Auto-refresh while jobs are active
+  // Subscribe to WebSocket live job status updates
   useEffect(() => {
-    const hasActive = jobs.some(j => j.status === 'pending' || j.status === 'running');
-    if (!hasActive) return;
-    const t = setInterval(loadData, 3500);
-    return () => clearInterval(t);
-  }, [jobs, loadData]);
+    const apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000') as string;
+    const wsUrl = `${apiOrigin.replace(/^http/, 'ws')}/api/v1/pipelines/ws/jobs`;
+    let socket: WebSocket | null = null;
+    let reconnectTimeout: any = null;
+    let isMounted = true;
+
+    const connect = () => {
+      if (!isMounted) return;
+      socket = new WebSocket(wsUrl);
+
+      socket.onopen = () => {
+        console.log("WebSocket connected to jobs stream in Dashboard");
+      };
+
+      socket.onmessage = (event) => {
+        try {
+          const message = JSON.parse(event.data);
+          if (message.type === 'job_update' && message.job) {
+            const updatedJob = message.job;
+
+            // Check if this job belongs to the current tenant
+            if (currentUser?.tenant_id && updatedJob.tenant_id !== currentUser.tenant_id) {
+              return;
+            }
+
+            setJobs(prev => {
+              const exists = prev.some(j => j.id === updatedJob.id);
+              if (exists) {
+                return prev.map(j => j.id === updatedJob.id ? { ...j, ...updatedJob } : j);
+              } else {
+                return [updatedJob, ...prev];
+              }
+            });
+
+            // Reload overall metrics (pipelines, etc.) on completion
+            if (updatedJob.status === 'passed' || updatedJob.status === 'failed' || updatedJob.status === 'cancelled') {
+              loadData();
+            }
+          }
+        } catch (e) {
+          console.error("Error parsing job update WebSocket message:", e);
+        }
+      };
+
+      socket.onclose = () => {
+        console.log("WebSocket disconnected from jobs stream in Dashboard");
+        if (isMounted) {
+          reconnectTimeout = setTimeout(connect, 3000);
+        }
+      };
+
+      socket.onerror = (err) => {
+        console.error("WebSocket error on jobs stream in Dashboard:", err);
+        socket?.close();
+      };
+    };
+
+    connect();
+
+    return () => {
+      isMounted = false;
+      if (socket) socket.close();
+      if (reconnectTimeout) clearTimeout(reconnectTimeout);
+    };
+  }, [loadData, currentUser]);
 
   const handleRunAll = () => {
     if (!pipelines.length) return;
@@ -270,13 +433,23 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       const jd = new Date(j.started_at);
       return jd.getDate() === d.getDate() && jd.getMonth() === d.getMonth() && jd.getFullYear() === d.getFullYear();
     });
-    return { label, total: dayJobs.length, passed: dayJobs.filter(j => j.status === 'passed').length, failed: dayJobs.filter(j => j.status === 'failed').length };
+
+    const dayMatchRates = dayJobs.map(j => parseFloat(getJobMetrics(j).matchPct));
+    const avgMatchRate = dayMatchRates.length > 0
+      ? Math.round(dayMatchRates.reduce((acc, v) => acc + v, 0) / dayMatchRates.length)
+      : null;
+
+    return { 
+      label, 
+      total: dayJobs.length, 
+      passed: dayJobs.filter(j => j.status === 'passed').length, 
+      failed: dayJobs.filter(j => j.status === 'failed').length,
+      avgMatchRate
+    };
   });
 
-  // null = no runs that day (skipped in chart); number = actual accuracy
-  const accuracyData = trendData.map(d =>
-    d.total > 0 ? Math.round((d.passed / d.total) * 100) : null
-  );
+  // null = no runs that day (skipped in chart); number = actual accuracy (data quality score)
+  const accuracyData = trendData.map(d => d.avgMatchRate);
 
   /* ── CSV export ── */
   const handleExport = () => {
@@ -290,6 +463,428 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: `executions_${new Date().toISOString().split('T')[0]}.csv` });
     a.click();
+  };
+
+  const handleExportPDF = () => {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      alert('Please allow popups to export the PDF report.');
+      return;
+    }
+
+    const todayStr = new Date().toLocaleDateString('en-US', {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+
+    const pdfTrendData = Array.from({ length: 30 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - (29 - i));
+      const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const dayJobs = jobs.filter(j => {
+        const jd = new Date(j.started_at);
+        return jd.getDate() === d.getDate() && jd.getMonth() === d.getMonth() && jd.getFullYear() === d.getFullYear();
+      });
+
+      const dayMatchRates = dayJobs.map(j => parseFloat(getJobMetrics(j).matchPct));
+      const avgMatchRate = dayMatchRates.length > 0
+        ? Math.round(dayMatchRates.reduce((acc, v) => acc + v, 0) / dayMatchRates.length)
+        : null;
+
+      return { label, avgMatchRate };
+    });
+
+    const pdfAccuracyData = pdfTrendData.map(d => d.avgMatchRate);
+
+    const W = 800;
+    const H = 200;
+    const padding = { top: 20, right: 35, bottom: 30, left: 55 };
+    const chartW = W - padding.left - padding.right;
+    const chartH = H - padding.top - padding.bottom;
+
+    const activePts = pdfAccuracyData
+      .map((v, i) => v !== null ? { x: padding.left + (i / 29) * chartW, v } : null)
+      .filter((p): p is { x: number; v: number } => p !== null);
+
+    const yScale = (v: number) => padding.top + chartH - ((v - 70) / 30) * chartH;
+
+    let curvePath = '';
+    if (activePts.length > 0) {
+      curvePath = `M ${activePts[0].x} ${yScale(activePts[0].v)}`;
+      for (let i = 1; i < activePts.length; i++) {
+        curvePath += ` L ${activePts[i].x} ${yScale(activePts[i].v)}`;
+      }
+    }
+
+    const y95 = yScale(95);
+    const y80 = yScale(80);
+
+    const svgGridLines = [70, 80, 90, 100].map(val => {
+      const y = yScale(val);
+      return `
+        <line x1="${padding.left}" y1="${y}" x2="${W - padding.right}" y2="${y}" stroke="#e2e8f0" stroke-width="0.8" />
+        <text x="${padding.left - 10}" y="${y + 3}" text-anchor="end" font-size="8" fill="#94a3b8" font-family="monospace">${val}%</text>
+      `;
+    }).join('');
+
+    const svgPoints = activePts.map(pt => `
+      <circle cx="${pt.x}" cy="${yScale(pt.v)}" r="3" fill="#10b981" stroke="#ffffff" stroke-width="1" />
+    `).join('');
+
+    const chartSvg = activePts.length > 0 ? `
+      <svg viewBox="0 0 ${W} ${H}" style="width: 100%; height: 160px;">
+        <line x1="${padding.left}" y1="${y95}" x2="${W - padding.right}" y2="${y95}" stroke="#10b981" stroke-width="1" stroke-dasharray="4 3" />
+        <text x="${W - padding.right + 5}" y="${y95 + 3}" font-size="7" fill="#10b981" font-weight="bold">95% SLA</text>
+
+        <line x1="${padding.left}" y1="${y80}" x2="${W - padding.right}" y2="${y80}" stroke="#ef4444" stroke-width="1" stroke-dasharray="4 3" />
+        <text x="${W - padding.right + 5}" y="${y80 + 3}" font-size="7" fill="#ef4444" font-weight="bold">80% WARN</text>
+
+        ${svgGridLines}
+        <path d="${curvePath}" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round" />
+        ${svgPoints}
+
+        <text x="${padding.left}" y="${H - 10}" font-size="8" fill="#94a3b8">${pdfTrendData[0]?.label}</text>
+        <text x="${padding.left + chartW / 2}" y="${H - 10}" text-anchor="middle" font-size="8" fill="#94a3b8">${pdfTrendData[15]?.label}</text>
+        <text x="${W - padding.right}" y="${H - 10}" text-anchor="end" font-size="8" fill="#94a3b8">${pdfTrendData[29]?.label}</text>
+      </svg>
+    ` : `
+      <div style="text-align: center; color: #94a3b8; font-size: 11px; padding: 40px 0;">No trend data available for the last 30 days</div>
+    `;
+
+    const slaRowsHtml = pipelines.map(p => {
+      const isScheduled = !!p.is_scheduled;
+      const intervalLabel = p.is_scheduled ? (p.schedule_interval || 'Scheduled') : 'Manual';
+      
+      const pJobs = jobs.filter(j => j.pipeline_id === p.id);
+      const totalJobs = pJobs.length;
+      const passedJobs = pJobs.filter(j => j.status === 'passed').length;
+      const rate = totalJobs > 0 ? Math.round((passedJobs / totalJobs) * 100) : 100;
+      
+      let statusText = 'Compliant';
+      let badgeClass = 'badge-success';
+      if (rate < 80) {
+        statusText = 'Breach';
+        badgeClass = 'badge-danger';
+      } else if (rate < 95) {
+        statusText = 'Degraded';
+        badgeClass = 'badge-warning';
+      }
+
+      return `
+        <tr>
+          <td style="font-weight: 600;">${p.name}</td>
+          <td><span class="badge ${p.is_scheduled ? 'badge-info' : 'badge-gray'}">${intervalLabel}</span></td>
+          <td style="font-family: monospace;">${p.is_scheduled ? 'Active' : 'Inactive'}</td>
+          <td style="font-weight: 700; font-family: 'JetBrains Mono', monospace;">${rate}%</td>
+          <td><span class="badge ${badgeClass}">${statusText}</span></td>
+        </tr>
+      `;
+    }).join('');
+
+    const failedJobs = jobs.filter(j => j.status === 'failed').slice(0, 5);
+    let failedJobsHtml = '';
+    if (failedJobs.length > 0) {
+      failedJobsHtml = `
+        <div class="section-title">🚨 Recent Anomalies & Failures</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Workflow</th>
+              <th>Job ID</th>
+              <th>Executed At</th>
+              <th>Match %</th>
+              <th>Anomaly Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${failedJobs.map(j => {
+              const pipeName = getPipelineName(j.pipeline_id);
+              const m = getJobMetrics(j);
+              const dateStr = fmtDate(j.started_at);
+              return `
+                <tr>
+                  <td style="font-weight: 600; color: #b91c1c;">${pipeName}</td>
+                  <td style="font-family: monospace;">#${j.id}</td>
+                  <td>${dateStr}</td>
+                  <td style="font-weight: 700; color: #b91c1c; font-family: 'JetBrains Mono', monospace;">${m.matchPct}%</td>
+                  <td style="color: #64748b; font-size: 10px;">Value mismatch or row count discrepancy detected.</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    } else {
+      failedJobsHtml = `
+        <div class="section-title">🚨 Recent Anomalies & Failures</div>
+        <div style="padding: 15px; border: 1px dashed #cbd5e1; border-radius: 8px; text-align: center; color: #64748b; font-size: 11px;">
+          No validation failures or anomalies detected in recent executions. All pipelines running successfully.
+        </div>
+      `;
+    }
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Aegis ETL - Executive Data Quality Report</title>
+        <meta charset="utf-8" />
+        <style>
+          @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@700&display=swap');
+          body {
+            font-family: 'Inter', sans-serif;
+            color: #1e293b;
+            background-color: #ffffff;
+            margin: 0;
+            padding: 40px;
+            font-size: 12px;
+            line-height: 1.5;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+          }
+          @media print {
+            body {
+              padding: 0;
+            }
+            .no-print {
+              display: none;
+            }
+          }
+          .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 20px;
+            margin-bottom: 25px;
+          }
+          .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+          }
+          .brand-logo {
+            width: 24px;
+            height: 24px;
+            background: linear-gradient(135deg, #4f46e5, #2563eb);
+            border-radius: 6px;
+          }
+          .brand-name {
+            font-size: 18px;
+            font-weight: 800;
+            color: #0f172a;
+          }
+          .report-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #4f46e5;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-top: 5px;
+          }
+          .metadata {
+            text-align: right;
+            font-size: 10px;
+            color: #64748b;
+          }
+          .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin-bottom: 25px;
+          }
+          .kpi-card {
+            border: 1px solid #e2e8f0;
+            border-left: 4px solid #3b82f6;
+            border-radius: 10px;
+            padding: 12px 15px;
+            background: #f8fafc;
+          }
+          .kpi-card.success {
+            border-left-color: #10b981;
+          }
+          .kpi-card.match {
+            border-left-color: #8b5cf6;
+          }
+          .kpi-card.rows {
+            border-left-color: #f97316;
+          }
+          .kpi-label {
+            font-size: 9px;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+          }
+          .kpi-value {
+            font-size: 20px;
+            font-weight: 800;
+            color: #0f172a;
+            margin-top: 4px;
+            font-family: 'JetBrains Mono', monospace;
+          }
+          .section-title {
+            font-size: 11px;
+            font-weight: 800;
+            color: #0f172a;
+            margin-top: 25px;
+            margin-bottom: 12px;
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+          }
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+          }
+          th {
+            background-color: #f8fafc;
+            color: #475569;
+            font-size: 9px;
+            font-weight: 700;
+            text-transform: uppercase;
+            padding: 8px 10px;
+            text-align: left;
+            border-bottom: 1.5px solid #e2e8f0;
+          }
+          td {
+            padding: 8px 10px;
+            border-bottom: 1px solid #f1f5f9;
+            color: #334155;
+          }
+          .badge {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 8px;
+            font-weight: 700;
+            text-transform: uppercase;
+          }
+          .badge-success { background-color: #d1fae5; color: #065f46; }
+          .badge-warning { background-color: #fef3c7; color: #92400e; }
+          .badge-danger { background-color: #fee2e2; color: #991b1b; }
+          .badge-info { background-color: #dbeafe; color: #1e40af; }
+          .badge-gray { background-color: #f1f5f9; color: #475569; }
+
+          .chart-box {
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 15px;
+            background-color: #ffffff;
+            margin-bottom: 20px;
+          }
+          .footer {
+            margin-top: 40px;
+            border-top: 1px solid #e2e8f0;
+            padding-top: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 9px;
+            color: #94a3b8;
+          }
+          .btn-print {
+            background-color: #4f46e5;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            font-size: 11px;
+            font-weight: 700;
+            border-radius: 6px;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(79, 70, 229, 0.15);
+            transition: all 0.2s;
+          }
+          .btn-print:hover {
+            background-color: #4338ca;
+          }
+        </style>
+      </head>
+      <body>
+        <div style="display: flex; justify-content: flex-end; margin-bottom: 15px;" class="no-print">
+          <button onclick="window.print()" class="btn-print">⎙ Print / Save as PDF</button>
+        </div>
+
+        <div class="header">
+          <div>
+            <div class="brand">
+              <div class="brand-logo"></div>
+              <div class="brand-name">Aegis ETL</div>
+            </div>
+            <div class="report-title">Data Quality Executive Summary</div>
+          </div>
+          <div class="metadata">
+            <div><strong>Date Generated:</strong> ${todayStr}</div>
+            <div><strong>Environment:</strong> Production (Main)</div>
+            <div><strong>Operator:</strong> ${currentUser?.email || 'System'}</div>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Total Executions</div>
+            <div class="kpi-value">${totalRuns}</div>
+          </div>
+          <div class="kpi-card success">
+            <div class="kpi-label">SLA Compliance</div>
+            <div class="kpi-value">${successRate}%</div>
+          </div>
+          <div class="kpi-card match">
+            <div class="kpi-label">Average Match Rate</div>
+            <div class="kpi-value">${avgMatchRate}%</div>
+          </div>
+          <div class="kpi-card rows">
+            <div class="kpi-label">Records Reconciled</div>
+            <div class="kpi-value">${fmt(totalRows)}</div>
+          </div>
+        </div>
+
+        <div class="section-title">📈 Data Quality Trend (Last 30 Days)</div>
+        <div class="chart-box">
+          ${chartSvg}
+        </div>
+
+        <div class="section-title">📋 SLA Compliance Grid</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Pipeline Name</th>
+              <th>Trigger Type</th>
+              <th>Status</th>
+              <th>Compliance Rate</th>
+              <th>Overall SLA</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${slaRowsHtml}
+          </tbody>
+        </table>
+
+        ${failedJobsHtml}
+
+        <div class="footer">
+          <div>Aegis Data Quality Platform • Confidential • Internal Use Only</div>
+          <div>Page 1 of 1</div>
+        </div>
+
+        <script>
+          window.addEventListener('DOMContentLoaded', () => {
+            setTimeout(() => {
+              window.print();
+            }, 500);
+          });
+        </script>
+      </body>
+      </html>
+    `;
+
+    printWindow.document.write(htmlContent);
+    printWindow.document.close();
   };
 
   /* ── Stacked Bar Chart — pass (bottom) + fail (top) in one bar per day ── */
@@ -1154,6 +1749,835 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     );
   };
 
+  /* ── Anomaly Heatmap Calendar (A2) ── */
+  const AnomalyCalendarHeatmap: React.FC<{ jobsList: Job[] }> = ({ jobsList }) => {
+    const today = new Date();
+    today.setHours(23, 59, 59, 999);
+    
+    const startDate = new Date(today);
+    startDate.setDate(today.getDate() - 364); // last 365 days
+    const startDayOfWeek = startDate.getDay(); // 0 = Sun, 1 = Mon, etc.
+    
+    const calendarStart = new Date(startDate);
+    calendarStart.setDate(startDate.getDate() - startDayOfWeek);
+    calendarStart.setHours(0, 0, 0, 0);
+
+    const totalDays = Math.ceil((today.getTime() - calendarStart.getTime()) / (1000 * 60 * 60 * 24));
+    
+    // Group into weeks (columns)
+    const weeksList: Date[][] = [];
+    let currentWeek: Date[] = [];
+    
+    for (let i = 0; i < totalDays; i++) {
+      const d = new Date(calendarStart);
+      d.setDate(calendarStart.getDate() + i);
+      currentWeek.push(d);
+      if (currentWeek.length === 7) {
+        weeksList.push(currentWeek);
+        currentWeek = [];
+      }
+    }
+    if (currentWeek.length > 0) {
+      while (currentWeek.length < 7) {
+        const last = currentWeek[currentWeek.length - 1];
+        const next = new Date(last);
+        next.setDate(last.getDate() + 1);
+        currentWeek.push(next);
+      }
+      weeksList.push(currentWeek);
+    }
+
+    const getDayFailures = (date: Date) => {
+      const dayJobs = jobsList.filter(j => {
+        const jd = new Date(j.started_at);
+        return jd.getDate() === date.getDate() && jd.getMonth() === date.getMonth() && jd.getFullYear() === date.getFullYear();
+      });
+      return dayJobs.filter(j => j.status === 'failed').length;
+    };
+
+    // Calculate month headers with spans
+    const monthHeaders: { label: string; colSpan: number }[] = [];
+    let currentMonth = -1;
+    let colSpan = 0;
+    
+    weeksList.forEach((week) => {
+      const sundayMonth = week[0].getMonth();
+      if (sundayMonth !== currentMonth) {
+        if (colSpan > 0) {
+          monthHeaders[monthHeaders.length - 1].colSpan = colSpan;
+        }
+        monthHeaders.push({
+          label: week[0].toLocaleDateString('en-US', { month: 'short' }),
+          colSpan: 1
+        });
+        currentMonth = sundayMonth;
+        colSpan = 1;
+      } else {
+        colSpan++;
+      }
+    });
+    if (monthHeaders.length > 0 && colSpan > 0) {
+      monthHeaders[monthHeaders.length - 1].colSpan = colSpan;
+    }
+
+    // Statistics
+    const allFailures = jobsList.filter(j => j.status === 'failed');
+    const totalAnomalies = allFailures.length;
+    
+    const failedDaysSet = new Set(allFailures.map(j => {
+      const d = new Date(j.started_at);
+      return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    }));
+    const activeFailedDays = failedDaysSet.size;
+
+    const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    return (
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 transition-all duration-200 card-hover shadow-sm mt-6" style={fadeIn(480)}>
+        {/* Header */}
+        <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-red-50 to-red-100 dark:from-red-950/30 dark:to-red-900/20 flex items-center justify-center shrink-0 shadow-sm">
+              <AlertTriangle size={18} className="text-red-500 dark:text-red-400" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Anomaly Heatmap Calendar</h3>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Daily pipeline failure density · last 365 days</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 select-none">
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/30">
+              <span className="text-[11px] font-bold text-red-600 dark:text-red-400">{totalAnomalies}</span>
+              <span className="text-[10px] text-red-400 dark:text-red-500">anomalies</span>
+            </div>
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700">
+              <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">{activeFailedDays}</span>
+              <span className="text-[10px] text-slate-400 dark:text-slate-500">active days</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Heatmap Area */}
+        <div className="flex flex-col select-none">
+          <div className="overflow-x-auto scrollbar-thin pb-2">
+            <div className="min-w-[720px] flex flex-col gap-1">
+
+              {/* Month Headers */}
+              <div className="flex pl-8 text-[9px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-2">
+                {monthHeaders.map((m, idx) => (
+                  <div
+                    key={idx}
+                    style={{ width: `${m.colSpan * 14}px` }}
+                    className="truncate pr-1"
+                  >
+                    {m.label}
+                  </div>
+                ))}
+              </div>
+
+              {/* Grid with weekdays and cells */}
+              <div className="flex gap-2">
+                {/* Weekday Labels */}
+                <div className="flex flex-col gap-[3px] text-[9px] font-semibold text-slate-400 dark:text-slate-500 w-6 shrink-0 pt-[1px]">
+                  {daysOfWeek.map((day, idx) => (
+                    <div key={idx} className="h-[11px] flex items-center justify-end pr-1">
+                      {[1, 3, 5].includes(idx) ? day : ''}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Calendar columns (weeks) */}
+                <div className="flex gap-[3px]">
+                  {weeksList.map((week, wIdx) => (
+                    <div key={wIdx} className="flex flex-col gap-[3px]">
+                      {week.map((date, dIdx) => {
+                        const count = getDayFailures(date);
+                        const isFuture = date > new Date();
+
+                        let cellBg = isFuture
+                          ? "bg-slate-50 dark:bg-slate-800/30 opacity-40"
+                          : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700";
+                        let levelLabel = "No anomalies";
+
+                        if (!isFuture && count > 0) {
+                          if (count === 1) {
+                            cellBg = "bg-red-200 dark:bg-red-900/50 border border-red-300/40 dark:border-red-800/40";
+                            levelLabel = "1 anomaly";
+                          } else if (count === 2) {
+                            cellBg = "bg-red-400 dark:bg-red-700/70";
+                            levelLabel = "2 anomalies";
+                          } else if (count === 3) {
+                            cellBg = "bg-red-600 dark:bg-red-600/80";
+                            levelLabel = "3 anomalies";
+                          } else {
+                            cellBg = "bg-red-800 dark:bg-red-500";
+                            levelLabel = `${count} anomalies`;
+                          }
+                        }
+
+                        const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                        const tooltipText = `${dateStr}: ${levelLabel}`;
+
+                        return (
+                          <div
+                            key={dIdx}
+                            className={`h-[11px] w-[11px] rounded-[2px] cursor-pointer transition-all duration-150 relative group/cell hover:scale-125 hover:z-10 ${cellBg}`}
+                          >
+                            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1.5 bg-slate-900 dark:bg-slate-950 border border-slate-700/50 text-white text-[9px] rounded-lg shadow-2xl font-semibold transition-all z-30 pointer-events-none scale-95 opacity-0 group-hover/cell:opacity-100 group-hover/cell:scale-100 duration-150 whitespace-nowrap">
+                              {tooltipText}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          {/* Footer Legend */}
+          <div className="flex items-center justify-between mt-4 pt-3 border-t border-slate-50 dark:border-slate-800/60 select-none">
+            <span className="text-[10px] text-slate-300 dark:text-slate-600">Each cell = 1 day</span>
+            <div className="flex items-center gap-2 text-[10px] font-semibold text-slate-400 dark:text-slate-500">
+              <span>Less</span>
+              <div className="flex items-center gap-1">
+                <div className="h-[11px] w-[11px] rounded-[2px] bg-slate-100 dark:bg-slate-800" />
+                <div className="h-[11px] w-[11px] rounded-[2px] bg-red-200 dark:bg-red-900/50" />
+                <div className="h-[11px] w-[11px] rounded-[2px] bg-red-400 dark:bg-red-700/70" />
+                <div className="h-[11px] w-[11px] rounded-[2px] bg-red-600" />
+                <div className="h-[11px] w-[11px] rounded-[2px] bg-red-800 dark:bg-red-500" />
+              </div>
+              <span>More</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  /* ── Column-level Drift Report (A4) ── */
+  const ColumnDriftReport: React.FC = () => {
+    const [selectedPipelineId, setSelectedPipelineId] = useState<number | ''>('');
+    const [selectedColIdx, setSelectedColIdx] = useState<number>(0);
+    const [viewMode, setViewMode] = useState<'minmax' | 'distinct'>('minmax');
+    const [hoveredRunIdx, setHoveredRunIdx] = useState<number | null>(null);
+
+    useEffect(() => {
+      if (pipelines.length > 0 && selectedPipelineId === '') {
+        setSelectedPipelineId(pipelines[0].id);
+      }
+    }, [pipelines, selectedPipelineId]);
+
+    const currentPipeline = pipelines.find(p => p.id === selectedPipelineId);
+    const cols = currentPipeline?.compare_columns || [];
+    
+    const getColDetails = (colEntry: any) => {
+      if (typeof colEntry === 'string') {
+        return { source: colEntry, target: colEntry, label: colEntry };
+      } else if (colEntry && typeof colEntry === 'object') {
+        const src = colEntry.source || '';
+        const tgt = colEntry.target || '';
+        return { source: src, target: tgt, label: `${src} ➔ ${tgt}` };
+      }
+      return { source: '', target: '', label: 'Unknown' };
+    };
+
+    const currentColDetails = cols[selectedColIdx] ? getColDetails(cols[selectedColIdx]) : null;
+
+    const pipelineJobs = jobs
+      .filter(j => j.pipeline_id === selectedPipelineId)
+      .sort((a, b) => new Date(a.started_at).getTime() - new Date(b.started_at).getTime());
+
+    const parseVal = (val: any): number | null => {
+      if (val === undefined || val === null || val === 'N/A') return null;
+      const num = Number(val);
+      return isNaN(num) ? null : num;
+    };
+
+    const trendData = pipelineJobs.map(job => {
+      const results = job.results || [];
+      const s = currentColDetails?.source || '';
+      const t = currentColDetails?.target || '';
+
+      const srcMinMetric = results.find(r => r.metric_name === `source_col_${s}_min`);
+      const srcMaxMetric = results.find(r => r.metric_name === `source_col_${s}_max`);
+      const srcDistinctMetric = results.find(r => r.metric_name === `source_col_${s}_distinct`);
+      const tgtMinMetric = results.find(r => r.metric_name === `target_col_${t}_min`);
+      const tgtMaxMetric = results.find(r => r.metric_name === `target_col_${t}_max`);
+      const tgtDistinctMetric = results.find(r => r.metric_name === `target_col_${t}_distinct`);
+
+      return {
+        jobId: job.id,
+        startedAt: job.started_at,
+        sourceMin: parseVal(srcMinMetric?.source_value),
+        sourceMax: parseVal(srcMaxMetric?.source_value),
+        sourceDistinct: parseVal(srcDistinctMetric?.source_value),
+        targetMin: parseVal(tgtMinMetric?.target_value),
+        targetMax: parseVal(tgtMaxMetric?.target_value),
+        targetDistinct: parseVal(tgtDistinctMetric?.target_value),
+      };
+    });
+
+    const hasData = trendData.some(d => {
+      if (viewMode === 'minmax') {
+        return d.sourceMin !== null || d.sourceMax !== null || d.targetMin !== null || d.targetMax !== null;
+      } else {
+        return d.sourceDistinct !== null || d.targetDistinct !== null;
+      }
+    });
+
+    useEffect(() => {
+      setSelectedColIdx(0);
+      setHoveredRunIdx(null);
+    }, [selectedPipelineId]);
+
+    if (pipelines.length === 0) {
+      return null;
+    }
+
+    const W = 1000;
+    const H = 280;
+    const padding = { top: 25, right: 140, bottom: 35, left: 75 };
+    const chartW = W - padding.left - padding.right;
+    const chartH = H - padding.top - padding.bottom;
+
+    let svgContent = null;
+    let tooltipEl = null;
+
+    if (hasData && trendData.length > 0) {
+      const allYVals: number[] = [];
+      trendData.forEach(d => {
+        if (viewMode === 'minmax') {
+          if (d.sourceMin !== null) allYVals.push(d.sourceMin);
+          if (d.sourceMax !== null) allYVals.push(d.sourceMax);
+          if (d.targetMin !== null) allYVals.push(d.targetMin);
+          if (d.targetMax !== null) allYVals.push(d.targetMax);
+        } else {
+          if (d.sourceDistinct !== null) allYVals.push(d.sourceDistinct);
+          if (d.targetDistinct !== null) allYVals.push(d.targetDistinct);
+        }
+      });
+
+      const yMax = Math.max(...allYVals, 10);
+      const yMin = Math.min(...allYVals, 0);
+      const yRange = yMax - yMin === 0 ? 1 : yMax - yMin;
+
+      const bufferedYMax = yMax + yRange * 0.05;
+      const bufferedYMin = Math.max(0, yMin - yRange * 0.05);
+      const finalYRange = bufferedYMax - bufferedYMin === 0 ? 1 : bufferedYMax - bufferedYMin;
+
+      const yScale = (v: number) => padding.top + chartH - ((v - bufferedYMin) / finalYRange) * chartH;
+      const getX = (index: number) => {
+        if (trendData.length <= 1) return padding.left + chartW / 2;
+        return padding.left + (index / (trendData.length - 1)) * chartW;
+      };
+
+      const srcMinPts: { x: number; y: number; val: number }[] = [];
+      const srcMaxPts: { x: number; y: number; val: number }[] = [];
+      const srcDistPts: { x: number; y: number; val: number }[] = [];
+      const tgtMinPts: { x: number; y: number; val: number }[] = [];
+      const tgtMaxPts: { x: number; y: number; val: number }[] = [];
+      const tgtDistPts: { x: number; y: number; val: number }[] = [];
+
+      trendData.forEach((d, idx) => {
+        const x = getX(idx);
+        if (d.sourceMin !== null) srcMinPts.push({ x, y: yScale(d.sourceMin), val: d.sourceMin });
+        if (d.sourceMax !== null) srcMaxPts.push({ x, y: yScale(d.sourceMax), val: d.sourceMax });
+        if (d.sourceDistinct !== null) srcDistPts.push({ x, y: yScale(d.sourceDistinct), val: d.sourceDistinct });
+        if (d.targetMin !== null) tgtMinPts.push({ x, y: yScale(d.targetMin), val: d.targetMin });
+        if (d.targetMax !== null) tgtMaxPts.push({ x, y: yScale(d.targetMax), val: d.targetMax });
+        if (d.targetDistinct !== null) tgtDistPts.push({ x, y: yScale(d.targetDistinct), val: d.targetDistinct });
+      });
+
+      const getPathD = (pts: { x: number; y: number }[]) => {
+        if (pts.length === 0) return '';
+        if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y} L ${pts[0].x + 0.1} ${pts[0].y}`;
+        return pts.reduce((acc, p, idx) => idx === 0 ? `M ${p.x} ${p.y}` : `${acc} L ${p.x} ${p.y}`, '');
+      };
+
+      const srcMinPath = getPathD(srcMinPts);
+      const srcMaxPath = getPathD(srcMaxPts);
+      const srcDistPath = getPathD(srcDistPts);
+      const tgtMinPath = getPathD(tgtMinPts);
+      const tgtMaxPath = getPathD(tgtMaxPts);
+      const tgtDistPath = getPathD(tgtDistPts);
+
+      const ticks = Array.from({ length: 5 }).map((_, i) => bufferedYMin + (i * finalYRange) / 4);
+
+      if (hoveredRunIdx !== null && trendData[hoveredRunIdx]) {
+        const run = trendData[hoveredRunIdx];
+        const dateStr = fmtDate(run.startedAt);
+        const x = getX(hoveredRunIdx);
+
+        tooltipEl = (
+          <div 
+            className="absolute z-20 p-3 bg-slate-900/95 dark:bg-slate-950/95 backdrop-blur-md border border-slate-700/50 rounded-xl text-white text-[11px] font-semibold shadow-xl flex flex-col gap-1.5 transition-all pointer-events-none"
+            style={{
+              left: `${Math.min(85, Math.max(15, (x / W) * 100))}%`,
+              top: `20px`,
+              transform: 'translateX(-50%)',
+            }}
+          >
+            <div className="text-[10px] text-slate-400 font-bold border-b border-slate-700/50 pb-1 mb-1">
+              Job #{run.jobId} · {dateStr}
+            </div>
+            {viewMode === 'minmax' ? (
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-[10px]">
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded bg-blue-500" />
+                  <span className="text-slate-400">Src Min:</span>
+                  <span className="text-blue-400 font-bold">{run.sourceMin !== null ? fmt(run.sourceMin) : '—'}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded bg-emerald-500" />
+                  <span className="text-slate-400">Tgt Min:</span>
+                  <span className="text-emerald-400 font-bold">{run.targetMin !== null ? fmt(run.targetMin) : '—'}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded bg-indigo-500" />
+                  <span className="text-slate-400">Src Max:</span>
+                  <span className="text-indigo-400 font-bold">{run.sourceMax !== null ? fmt(run.sourceMax) : '—'}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded bg-teal-500" />
+                  <span className="text-slate-400">Tgt Max:</span>
+                  <span className="text-teal-400 font-bold">{run.targetMax !== null ? fmt(run.targetMax) : '—'}</span>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-[10px]">
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded bg-blue-500" />
+                  <span className="text-slate-400">Src Distinct:</span>
+                  <span className="text-blue-400 font-bold">{run.sourceDistinct !== null ? fmt(run.sourceDistinct) : '—'}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded bg-emerald-500" />
+                  <span className="text-slate-400">Tgt Distinct:</span>
+                  <span className="text-emerald-400 font-bold">{run.targetDistinct !== null ? fmt(run.targetDistinct) : '—'}</span>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      svgContent = (
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto max-h-[300px]" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <filter id="shadow-glow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.1" />
+            </filter>
+          </defs>
+
+          {ticks.map((t, idx) => {
+            const y = yScale(t);
+            return (
+              <g key={idx}>
+                <line
+                  x1={padding.left}
+                  y1={y}
+                  x2={W - padding.right}
+                  y2={y}
+                  stroke="currentColor"
+                  className="text-slate-100 dark:text-slate-800/80"
+                  strokeWidth="0.8"
+                />
+                <text
+                  x={padding.left - 10}
+                  y={y + 3}
+                  textAnchor="end"
+                  fontSize="9"
+                  fill="#94a3b8"
+                  className="font-mono font-semibold"
+                >
+                  {fmt(Math.round(t))}
+                </text>
+              </g>
+            );
+          })}
+
+          {hoveredRunIdx !== null && (
+            <line
+              x1={getX(hoveredRunIdx)}
+              y1={padding.top}
+              x2={getX(hoveredRunIdx)}
+              y2={padding.top + chartH}
+              stroke="#64748b"
+              strokeWidth="1.2"
+              strokeDasharray="4 3"
+              className="opacity-40"
+            />
+          )}
+
+          {viewMode === 'minmax' ? (
+            <>
+              {srcMinPath && <path d={srcMinPath} fill="none" stroke="#3b82f6" strokeWidth="2.2" strokeLinecap="round" filter="url(#shadow-glow)" />}
+              {tgtMinPath && <path d={tgtMinPath} fill="none" stroke="#10b981" strokeWidth="2.2" strokeLinecap="round" filter="url(#shadow-glow)" />}
+              {srcMaxPath && <path d={srcMaxPath} fill="none" stroke="#6366f1" strokeWidth="2.2" strokeDasharray="4 3" strokeLinecap="round" filter="url(#shadow-glow)" />}
+              {tgtMaxPath && <path d={tgtMaxPath} fill="none" stroke="#14b8a6" strokeWidth="2.2" strokeDasharray="4 3" strokeLinecap="round" filter="url(#shadow-glow)" />}
+
+              {srcMinPts.map((p, idx) => (
+                <circle key={`srcmin-${idx}`} cx={p.x} cy={p.y} r="3.5" fill="#3b82f6" stroke="#ffffff" strokeWidth="1.2" />
+              ))}
+              {tgtMinPts.map((p, idx) => (
+                <circle key={`tgtmin-${idx}`} cx={p.x} cy={p.y} r="3.5" fill="#10b981" stroke="#ffffff" strokeWidth="1.2" />
+              ))}
+              {srcMaxPts.map((p, idx) => (
+                <circle key={`srcmax-${idx}`} cx={p.x} cy={p.y} r="3.5" fill="#6366f1" stroke="#ffffff" strokeWidth="1.2" />
+              ))}
+              {tgtMaxPts.map((p, idx) => (
+                <circle key={`tgtmax-${idx}`} cx={p.x} cy={p.y} r="3.5" fill="#14b8a6" stroke="#ffffff" strokeWidth="1.2" />
+              ))}
+            </>
+          ) : (
+            <>
+              {srcDistPath && <path d={srcDistPath} fill="none" stroke="#3b82f6" strokeWidth="2.2" strokeLinecap="round" filter="url(#shadow-glow)" />}
+              {tgtDistPath && <path d={tgtDistPath} fill="none" stroke="#10b981" strokeWidth="2.2" strokeLinecap="round" filter="url(#shadow-glow)" />}
+
+              {srcDistPts.map((p, idx) => (
+                <circle key={`srcdist-${idx}`} cx={p.x} cy={p.y} r="3.5" fill="#3b82f6" stroke="#ffffff" strokeWidth="1.2" />
+              ))}
+              {tgtDistPts.map((p, idx) => (
+                <circle key={`tgtdist-${idx}`} cx={p.x} cy={p.y} r="3.5" fill="#10b981" stroke="#ffffff" strokeWidth="1.2" />
+              ))}
+            </>
+          )}
+
+          {trendData.map((_, idx) => {
+            const x = getX(idx);
+            const w = trendData.length > 1 ? chartW / (trendData.length - 1) : chartW;
+            const startX = trendData.length > 1 ? x - w / 2 : padding.left;
+            return (
+              <rect
+                key={`trigger-${idx}`}
+                x={startX}
+                y={padding.top}
+                width={trendData.length > 1 ? w : chartW}
+                height={chartH}
+                fill="transparent"
+                className="cursor-pointer"
+                onMouseEnter={() => setHoveredRunIdx(idx)}
+                onMouseLeave={() => setHoveredRunIdx(null)}
+              />
+            );
+          })}
+        </svg>
+      );
+    } else {
+      svgContent = (
+        <div className="flex flex-col items-center justify-center min-h-[180px] text-slate-400 dark:text-slate-500 py-8 bg-slate-50/40 dark:bg-slate-900/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+          <Layers size={24} className="text-slate-350 dark:text-slate-600 mb-2" />
+          <p className="text-xs font-bold">No drift statistics captured for this column</p>
+          <p className="text-[10px] text-slate-400 mt-1 max-w-[280px] text-center leading-relaxed">
+            Ensure this column is configured as a Compare Column and that validation runs have completed.
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm mt-6" style={fadeIn(400)}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-4 border-b border-slate-100 dark:border-slate-850">
+          <div className="flex items-center gap-2.5">
+            <div className="h-9 w-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/20 flex items-center justify-center icon-glow-purple shrink-0">
+              <TrendingUp size={17} className="text-indigo-600 dark:text-indigo-400" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Column-level Drift Report</h3>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Historical column profiling trends (Min, Max, and Distinct Values)</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3.5">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase">Pipeline:</span>
+              <select
+                value={selectedPipelineId}
+                onChange={(e) => setSelectedPipelineId(Number(e.target.value))}
+                className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-lg px-2.5 py-1 text-slate-600 dark:text-slate-300 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-100 cursor-pointer transition-all max-w-[200px]"
+              >
+                {pipelines.map(p => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </div>
+
+            {cols.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase">Column:</span>
+                <select
+                  value={selectedColIdx}
+                  onChange={(e) => setSelectedColIdx(Number(e.target.value))}
+                  className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-lg px-2.5 py-1 text-slate-600 dark:text-slate-300 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-100 cursor-pointer transition-all"
+                >
+                  {cols.map((col, idx) => (
+                    <option key={idx} value={idx}>{getColDetails(col).label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {hasData && (
+              <div className="flex gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg shrink-0">
+                <button
+                  onClick={() => setViewMode('minmax')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
+                    viewMode === 'minmax'
+                      ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Min / Max
+                </button>
+                <button
+                  onClick={() => setViewMode('distinct')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
+                    viewMode === 'distinct'
+                      ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Distinct
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="relative w-full">
+          {tooltipEl}
+          {svgContent}
+        </div>
+
+        {hasData && (
+          <div className="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3 border-t border-slate-100 dark:border-slate-850 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase select-none">
+            {viewMode === 'minmax' ? (
+              <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                <span className="flex items-center gap-1.5"><span className="h-2 w-3 rounded bg-blue-500" /> Source Min</span>
+                <span className="flex items-center gap-1.5"><span className="h-2 w-3 rounded bg-indigo-500" /> Source Max</span>
+                <span className="flex items-center gap-1.5"><span className="h-2 w-3 rounded bg-emerald-500" /> Target Min</span>
+                <span className="flex items-center gap-1.5"><span className="h-2 w-3 rounded bg-teal-500" /> Target Max</span>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                <span className="flex items-center gap-1.5"><span className="h-2 w-3 rounded bg-blue-500" /> Source Distinct</span>
+                <span className="flex items-center gap-1.5"><span className="h-2 w-3 rounded bg-emerald-500" /> Target Distinct</span>
+              </div>
+            )}
+            <div className="font-mono">
+              Runs Profiled: {trendData.length}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  /* ── SLA Compliance Grid (A3) ── */
+  const SlaComplianceGrid: React.FC = () => {
+    const getExpectedRunsPerWeek = (interval: string | null | undefined): number => {
+      if (!interval) return 7;
+      const clean = interval.trim().toLowerCase();
+      if (clean === '@hourly' || clean.includes('0 * * * *')) return 168;
+      if (clean === '@daily' || clean.includes('0 0 * * *')) return 7;
+      if (clean === '@weekly' || clean.includes('0 0 * * 0')) return 1;
+      if (clean.startsWith('*/5')) return 2016;
+      if (clean.startsWith('*/10')) return 1008;
+      if (clean.startsWith('*/15')) return 672;
+      if (clean.startsWith('*/30')) return 336;
+      if (clean.startsWith('0 */2')) return 84;
+      if (clean.startsWith('0 */4')) return 42;
+      if (clean.startsWith('0 */12')) return 14;
+      return 7;
+    };
+
+    const getIntervalLabel = (pipeline: Pipeline): string => {
+      if (!pipeline.is_scheduled) return 'Manual';
+      const clean = (pipeline.schedule_interval || '').trim().toLowerCase();
+      if (clean === '@hourly' || clean.includes('0 * * * *')) return 'Hourly';
+      if (clean === '@daily' || clean.includes('0 0 * * *')) return 'Daily';
+      if (clean === '@weekly' || clean.includes('0 0 * * 0')) return 'Weekly';
+      return 'Scheduled';
+    };
+
+    // Define 4 weeks (ending today)
+    const today = new Date();
+    const weeks = Array.from({ length: 4 }).map((_, idx) => {
+      const end = new Date(today);
+      end.setDate(today.getDate() - idx * 7);
+      const start = new Date(end);
+      start.setDate(end.getDate() - 7);
+      return { start, end, label: idx === 0 ? 'Current Week' : `W-${idx}` };
+    }).reverse(); // W-3, W-2, W-1, Current Week
+
+    return (
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 transition-all duration-200 card-hover shadow-sm mt-6" style={fadeIn(450)}>
+        {/* Header */}
+        <div className="flex items-start justify-between pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-blue-950/30 dark:to-indigo-900/20 flex items-center justify-center shrink-0 shadow-sm">
+              <Activity size={18} className="text-blue-600 dark:text-blue-400" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">SLA Compliance Grid</h3>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Weekly run compliance · SLA threshold 95%</p>
+            </div>
+          </div>
+          {/* Legend pills */}
+          <div className="flex items-center gap-2 flex-wrap justify-end select-none">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/40">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />Compliant ≥95%
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 border border-amber-200 dark:border-amber-900/40">
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0" />Degraded 50–94%
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400 border border-red-200 dark:border-red-900/40">
+              <span className="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0" />Breach &lt;50%
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-slate-300 dark:bg-slate-600 shrink-0" />N/A
+            </span>
+          </div>
+        </div>
+
+        {pipelines.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <div className="h-14 w-14 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-4">
+              <Activity size={24} className="text-slate-300 dark:text-slate-600" />
+            </div>
+            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">No pipelines to track</p>
+            <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Create and schedule pipelines to see SLA compliance here.</p>
+          </div>
+        ) : (
+        <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider select-none">
+                <th className="px-4 py-3 pl-5">Pipeline Name</th>
+                <th className="px-4 py-3">Schedule</th>
+                <th className="px-4 py-3">Runs / Wk</th>
+                {weeks.map((w, idx) => (
+                  <th key={idx} className="px-4 py-3 text-center">{w.label}</th>
+                ))}
+                <th className="px-4 py-3 pr-5 text-right">SLA Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50 dark:divide-slate-800/60">
+              {pipelines.map(pipeline => {
+                const isScheduled = !!pipeline.is_scheduled;
+                const expected = getExpectedRunsPerWeek(pipeline.schedule_interval);
+                const intervalLabel = getIntervalLabel(pipeline);
+
+                const weekScores = weeks.map(w => {
+                  if (!isScheduled) return { score: null, passed: 0, expected: 0 };
+                  const weekJobs = jobs.filter(j => {
+                    if (j.pipeline_id !== pipeline.id) return false;
+                    const jd = new Date(j.started_at);
+                    return jd >= w.start && jd <= w.end;
+                  });
+                  const passed = weekJobs.filter(j => j.status === 'passed').length;
+                  const score = Math.min(100, Math.round((passed / expected) * 100));
+                  return { score, passed, expected };
+                });
+
+                const activeScores = weekScores.filter(ws => ws.score !== null);
+                const overallScore = activeScores.length > 0
+                  ? Math.round(activeScores.reduce((acc, ws) => acc + ws.score!, 0) / activeScores.length)
+                  : null;
+
+                let overallStatus = "N/A";
+                let overallBadge = "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700";
+                let overallDot = "bg-slate-300 dark:bg-slate-600";
+
+                if (overallScore !== null) {
+                  if (overallScore >= 95) {
+                    overallStatus = "Compliant";
+                    overallBadge = "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/40";
+                    overallDot = "bg-emerald-500";
+                  } else if (overallScore >= 50) {
+                    overallStatus = "Degraded";
+                    overallBadge = "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/40";
+                    overallDot = "bg-amber-500";
+                  } else {
+                    overallStatus = "Breach";
+                    overallBadge = "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/40";
+                    overallDot = "bg-red-500";
+                  }
+                }
+
+                return (
+                  <tr key={pipeline.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/20 transition-colors">
+                    <td className="px-4 py-3.5 pl-5">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">{pipeline.name}</span>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${
+                        isScheduled
+                          ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/40'
+                          : 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+                      }`}>
+                        {intervalLabel}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-slate-500 dark:text-slate-400 font-mono font-medium">
+                      {isScheduled ? expected : <span className="text-slate-300 dark:text-slate-600">—</span>}
+                    </td>
+                    {weekScores.map((ws, idx) => {
+                      let ringColor = "ring-slate-200 dark:ring-slate-700";
+                      let bgColor = "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500";
+                      let tooltip = "Manual pipeline — N/A";
+                      if (ws.score !== null) {
+                        if (ws.score >= 95) {
+                          ringColor = "ring-emerald-300 dark:ring-emerald-700";
+                          bgColor = "bg-emerald-500 dark:bg-emerald-600 text-white";
+                        } else if (ws.score >= 50) {
+                          ringColor = "ring-amber-300 dark:ring-amber-700";
+                          bgColor = "bg-amber-500 text-white";
+                        } else {
+                          ringColor = "ring-red-300 dark:ring-red-700";
+                          bgColor = "bg-red-500 text-white";
+                        }
+                        tooltip = `${ws.score}% — ${ws.passed} of ${ws.expected} runs passed`;
+                      }
+
+                      const weekInfo = weeks[idx];
+                      const dateRangeStr = `${weekInfo.start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${weekInfo.end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+
+                      return (
+                        <td key={idx} className="px-4 py-3.5 text-center">
+                          <div className="inline-flex items-center justify-center relative group/sla cursor-default">
+                            <div className={`h-8 w-8 rounded-full flex items-center justify-center text-[9px] font-bold ring-2 hover:scale-110 transition-transform duration-150 shadow-sm ${bgColor} ${ringColor}`}>
+                              {ws.score !== null ? `${ws.score}%` : '—'}
+                            </div>
+                            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 px-3 py-2 bg-slate-900 dark:bg-slate-950 border border-slate-700/50 text-white text-[9px] rounded-xl shadow-2xl transition-all z-30 pointer-events-none scale-95 opacity-0 group-hover/sla:opacity-100 group-hover/sla:scale-100 duration-150 whitespace-nowrap">
+                              <span className="block text-slate-400 text-[8px] mb-0.5">{dateRangeStr}</span>
+                              {tooltip}
+                            </div>
+                          </div>
+                        </td>
+                      );
+                    })}
+                    <td className="px-4 py-3.5 pr-5 text-right">
+                      <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-semibold border ${overallBadge}`}>
+                        <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${overallDot}`} />
+                        {overallScore !== null && <span className="font-mono font-bold">{overallScore}%</span>}
+                        {overallStatus}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        )}
+      </div>
+    );
+  };
+
   /* ── Pipeline health heatmap ── */
   const heatmapData = pipelines.map(p => ({
     pipeline: p,
@@ -1233,65 +2657,20 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     </div>
   );
 
-  // Reusable animation style helper — each section gets a staggered delay
-  const fadeIn = (delayMs: number) => ({
-    transition: 'opacity 0.55s ease, transform 0.55s ease',
-    opacity: isVisible ? 1 : 0,
-    transform: isVisible ? 'translateY(0px)' : 'translateY(18px)',
-    transitionDelay: `${delayMs}ms`,
-  });
-
-  return (
-    <div className="space-y-6">
-
-      {/* ── Error banner ── */}
-      {error && (
-        <div className="flex items-center gap-3 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700">
-          <AlertTriangle size={16} className="shrink-0" />
-          <span className="text-sm flex-1">{error}</span>
-          <button onClick={loadData} className="flex items-center gap-1.5 px-3 py-1.5 bg-red-100 hover:bg-red-200 rounded-lg text-xs font-semibold transition-colors">
-            <RefreshCw size={12} /> Retry
-          </button>
-        </div>
-      )}
-
-      {/* ── Actions row ── */}
-      <div className="flex items-center justify-between gap-3 flex-wrap" style={fadeIn(0)}>
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          {apiService.isSimulatedMode() && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 border border-amber-200 font-semibold">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-              Sandbox Mode
-            </span>
-          )}
-          <span className="text-slate-400">Last updated just now</span>
-          <button onClick={loadData} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
-            <RefreshCw size={13} />
-          </button>
-        </div>
-        <div className="flex items-center gap-2">
-          <button onClick={handleExport} className="btn-secondary text-xs py-2">
-            <Download size={14} /> Export CSV
-          </button>
-          <button onClick={onViewHistoryClick} className="btn-secondary text-xs py-2">
-            <FileCheck size={14} /> View History
-          </button>
-          <button
-            onClick={handleRunAll}
-            disabled={runningAll || pipelines.length === 0}
-            className="btn-primary text-xs py-2 disabled:opacity-50"
-          >
-            {runningAll ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />}
-            {runningAll ? 'Running...' : 'Run All Pipelines'}
-          </button>
-          <button onClick={onCreatePipelineClick} className="btn-primary text-xs py-2">
-            <Plus size={14} /> New Pipeline
-          </button>
-        </div>
+  
+  const DragHandle = ({ title }: { title: string }) => (
+    isGridMode ? (
+      <div className="drag-handle cursor-move bg-slate-50 dark:bg-slate-800 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700/80 px-4 py-1.5 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-widest border-b border-slate-150 dark:border-slate-800/80 rounded-t-2xl select-none shrink-0">
+        <span>{title}</span>
+        <span>⋮⋮</span>
       </div>
+    ) : null
+  );
 
-      {/* ── KPI Cards ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4" style={fadeIn(80)}>
+  const renderKpis = () => (
+    <div className={`w-full h-full flex flex-col ${isGridMode ? 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden' : ''}`} style={fadeIn(80)}>
+      <DragHandle title="KPI Metrics" />
+      <div className={`flex-1 grid grid-cols-2 lg:grid-cols-4 gap-4 ${isGridMode ? 'p-4' : ''}`}>
         <KpiCard
           label="Total Executions"
           value={String(totalRuns)}
@@ -1331,10 +2710,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           iconColor="text-orange-500"
         />
       </div>
+    </div>
+  );
 
-      {/* ── Recent Executions Table ── */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 transition-all duration-200" style={fadeIn(150)}>
-        
+  const renderExecutions = () => (
+    <div className={`w-full h-full flex flex-col ${isGridMode ? 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden' : 'bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 transition-all duration-200'}`} style={fadeIn(150)}>
+      <DragHandle title="Recent Executions" />
+      <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-5' : ''}`}>
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
           <div>
@@ -1522,7 +2904,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
                         {/* Status */}
                         <td className="px-4 py-3.5">
-                          <StatusBadge status={job.status} results={job.results} />
+                          <StatusBadge job={job} />
                         </td>
 
                         {/* Actions */}
@@ -1620,13 +3002,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           </>
         )}
       </div>
+    </div>
+  );
 
-      {/* ── Charts ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch" style={fadeIn(220)}>
-
-        {/* Execution Trends — Stacked Bar */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm flex flex-col">
-          <div className="flex items-center justify-between mb-5">
+  const renderTrends = () => (
+    <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : 'p-5'}`}>
+      <DragHandle title="Execution Trends" />
+      <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-5' : ''}`}>
+        <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-2.5">
               <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue">
                 <BarChart3 size={17} className="text-blue-600 dark:text-blue-450" />
@@ -1672,11 +3055,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
               </div>
             </div>
           )}
-        </div>
+      </div>
+    </div>
+  );
 
-        {/* Data Accuracy — Smooth Bézier with thresholds */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 transition-all duration-200 card-hover shadow-sm flex flex-col">
-          <div className="flex items-center justify-between mb-5">
+  const renderAccuracy = () => (
+    <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : 'p-6'}`}>
+      <DragHandle title="Data Accuracy" />
+      <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-6' : ''}`}>
+        <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-2.5">
               <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue">
                 <TrendingUp size={17} className="text-blue-600 dark:text-blue-450" />
@@ -1699,12 +3086,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           <div className="flex-1 min-h-[200px]">
             <LineChart data={accuracyData} avgRate={parseFloat(avgMatchRate)} />
           </div>
-        </div>
       </div>
+    </div>
+  );
 
-      {/* ── Pipeline Health — Horizontal Stacked Progress Bars ── */}
-      {heatmapData.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm" style={fadeIn(380)}>
+  const renderHealth = () => (
+    heatmapData.length > 0 ? (
+      <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : 'p-5'}`} style={fadeIn(380)}>
+        <DragHandle title="Pipeline Health" />
+        <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-5' : ''}`}>
           {/* Header */}
           <div className="flex items-center justify-between mb-5 flex-wrap gap-2">
             <div className="flex items-center gap-2.5">
@@ -1755,16 +3145,22 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 : passRate >= 70 ? "bg-amber-400 animate-pulse"
                 : "bg-red-500 animate-bounce";
 
+              const lastJob = recentJobs[0];
+              const relativeLastRun = lastJob ? getRelativeTime(lastJob.started_at) : 'Never';
+
               return (
                 <div key={pipeline.id} className="group">
                   <div className="flex items-center justify-between mb-1.5">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate max-w-[240px]">{pipeline.name}</span>
                       {pipeline.is_scheduled ? (
                         <span className="text-[8px] px-1.5 py-0.5 bg-blue-50 text-blue-600 border border-blue-100 rounded font-bold uppercase tracking-wide dark:bg-blue-950/20 dark:text-blue-450 dark:border-blue-900/50">Scheduled</span>
                       ) : (
-                        <span className="text-[8px] px-1.5 py-0.5 bg-slate-100 text-slate-600 border border-slate-200 rounded font-bold uppercase tracking-wide dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">No Runs</span>
+                        <span className="text-[8px] px-1.5 py-0.5 bg-slate-100 text-slate-600 border border-slate-200 rounded font-bold uppercase tracking-wide dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">Manual</span>
                       )}
+                      <span className="text-[8px] px-1.5 py-0.5 bg-slate-50 text-slate-500 border border-slate-200 rounded font-bold dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
+                        Last run: {relativeLastRun}
+                      </span>
                       <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium font-mono">({passed} passed{failed > 0 ? `, ${failed} failed` : ''})</span>
                     </div>
                     <div className="flex items-center gap-6 shrink-0 text-xs select-none">
@@ -1820,13 +3216,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             })}
           </div>
         </div>
-      )}
+      </div>
+    ) : null
+  );
 
-      {/* ── Bottom Analytics Grid (Heatmap, Funnel, Gauge) ── */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
-        {/* Heatmap Card */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm flex flex-col">
-          <div className="flex items-center justify-between gap-2.5 mb-2.5">
+  const renderHeatmap = () => (
+    <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : 'p-5'}`}>
+      <DragHandle title="Execution Heatmap" />
+      <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-5' : ''}`}>
+        <div className="flex items-center justify-between gap-2.5 mb-2.5">
             <div className="flex items-center gap-2.5">
               <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
                 <FileCheck size={16} className="text-blue-600 dark:text-blue-450" />
@@ -1858,11 +3256,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-rose-500" /> &lt;50%</span>
             <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-slate-100 dark:bg-slate-800" /> No runs</span>
           </div>
-        </div>
+      </div>
+    </div>
+  );
 
-        {/* Comparison Flow (Records Funnel) */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm flex flex-col">
-          <div className="flex items-center gap-2.5 mb-2.5">
+  const renderFunnel = () => (
+    <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : 'p-5'}`}>
+      <DragHandle title="Comparison Flow" />
+      <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-5' : ''}`}>
+        <div className="flex items-center gap-2.5 mb-2.5">
             <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
               <Layers size={16} className="text-blue-600 dark:text-blue-450" />
             </div>
@@ -1878,11 +3280,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
               <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-black text-[11px] dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/50">{avgMatchRate}%</span>
             </div>
           </div>
-        </div>
+      </div>
+    </div>
+  );
 
-        {/* Data Accuracy Gauge */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm flex flex-col">
-          <div className="flex items-center gap-2.5 mb-2.5">
+  const renderGauge = () => (
+    <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : 'p-5'}`}>
+      <DragHandle title="Data Accuracy Gauge" />
+      <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-5' : ''}`}>
+        <div className="flex items-center gap-2.5 mb-2.5">
             <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
               <Activity size={16} className="text-blue-600 dark:text-blue-450" />
             </div>
@@ -1894,8 +3300,126 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           <div className="flex-1 flex flex-col justify-center items-center">
             <DialGauge value={parseFloat(avgMatchRate)} />
           </div>
+      </div>
+    </div>
+  );
+
+// Reusable animation style helper — each section gets a staggered delay
+  const fadeIn = (delayMs: number) => ({
+    transition: 'opacity 0.55s ease, transform 0.55s ease',
+    opacity: isVisible ? 1 : 0,
+    transform: isVisible ? 'translateY(0px)' : 'translateY(18px)',
+    transitionDelay: `${delayMs}ms`,
+  });
+
+  return (
+    <div className="space-y-6">
+
+      {/* ── Error banner ── */}
+      {error && (
+        <div className="flex items-center gap-3 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700">
+          <AlertTriangle size={16} className="shrink-0" />
+          <span className="text-sm flex-1">{error}</span>
+          <button onClick={loadData} className="flex items-center gap-1.5 px-3 py-1.5 bg-red-100 hover:bg-red-200 rounded-lg text-xs font-semibold transition-colors">
+            <RefreshCw size={12} /> Retry
+          </button>
+        </div>
+      )}
+
+      {/* ── Actions row ── */}
+      <div className="flex items-center justify-between gap-3 flex-wrap" style={fadeIn(0)}>
+        <div className="flex items-center gap-2 text-xs text-slate-500">
+          {apiService.isSimulatedMode() && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 border border-amber-200 font-semibold">
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+              Sandbox Mode
+            </span>
+          )}
+          <span className="text-slate-400">Last updated just now</span>
+          <button onClick={loadData} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
+            <RefreshCw size={13} />
+          </button>
+        </div>
+        <div className="flex items-center gap-2">
+          <button onClick={handleExport} className="btn-secondary text-xs py-2">
+            <Download size={14} /> Export CSV
+          </button>
+          <button onClick={handleExportPDF} className="btn-secondary text-xs py-2">
+            <Download size={14} /> Export PDF
+          </button>
+          <button onClick={onViewHistoryClick} className="btn-secondary text-xs py-2">
+            <FileCheck size={14} /> View History
+          </button>
+          <button
+            onClick={() => {
+              const newMode = !isGridMode;
+              setIsGridMode(newMode);
+              localStorage.setItem('aegis_dashboard_grid_mode', String(newMode));
+            }}
+            className={`btn-secondary text-xs py-2 flex items-center gap-1.5 ${isGridMode ? 'bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50' : ''}`}
+          >
+            <SlidersHorizontal size={14} />
+            {isGridMode ? 'Lock Layout' : 'Customize Layout'}
+          </button>
+          <button
+            onClick={handleRunAll}
+            disabled={runningAll || pipelines.length === 0}
+            className="btn-primary text-xs py-2 disabled:opacity-50"
+          >
+            {runningAll ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />}
+            {runningAll ? 'Running...' : 'Run All Pipelines'}
+          </button>
+          <button onClick={onCreatePipelineClick} className="btn-primary text-xs py-2">
+            <Plus size={14} /> New Pipeline
+          </button>
         </div>
       </div>
+
+      
+      {isGridMode ? (
+        <ResponsiveGridLayout
+          className="layout"
+          layouts={layouts}
+          breakpoints={{ lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 }}
+          cols={{ lg: 12, md: 10, sm: 6, xs: 4, xxs: 2 }}
+          rowHeight={50}
+          onLayoutChange={onLayoutChange}
+          draggableHandle=".drag-handle"
+        >
+          <div key="kpis">{renderKpis()}</div>
+          <div key="executions">{renderExecutions()}</div>
+          <div key="trends">{renderTrends()}</div>
+          <div key="accuracy">{renderAccuracy()}</div>
+          <div key="health">{renderHealth()}</div>
+          <div key="heatmap">{renderHeatmap()}</div>
+          <div key="funnel">{renderFunnel()}</div>
+          <div key="gauge">{renderGauge()}</div>
+        </ResponsiveGridLayout>
+      ) : (
+        <>
+          {renderKpis()}
+          {renderExecutions()}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch" style={fadeIn(220)}>
+            {renderTrends()}
+            {renderAccuracy()}
+          </div>
+          {renderHealth()}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+            {renderHeatmap()}
+            {renderFunnel()}
+            {renderGauge()}
+          </div>
+        </>
+      )}
+
+{/* ── Anomaly Heatmap Calendar (A2) ── */}
+      <AnomalyCalendarHeatmap jobsList={jobs} />
+
+      {/* ── Column-level Drift Report (A4) ── */}
+      <ColumnDriftReport />
+
+      {/* ── SLA Compliance Grid (A3) ── */}
+      <SlaComplianceGrid />
 
       {/* ── AI Diagnostics Drawer ── */}
       {selectedJob && (

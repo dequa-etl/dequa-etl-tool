@@ -5,7 +5,9 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   server: {
-    port: 3000,
+    // Use 5173 for dev to avoid conflicting with Docker (react-frontend maps host 3000→80)
+    port: 5173,
+    strictPort: true,
     host: true, // Listen on all interfaces so WSL can access it easily
   }
 })

@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square, Settings } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info } from 'lucide-react';
 import { apiService } from '../services/api';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
 import { ConfirmModal } from './ConfirmModal';
+import { toast } from '../utils/toast';
 
 interface Connection {
   id: number;
@@ -38,11 +39,15 @@ interface Job {
   completed_at: string | null;
   ai_root_cause_analysis: string | null;
   results: any[];
+  progress_percent?: number;
+  current_step?: string | null;
 }
 
 interface WizardProps {
   currentUser: any;
   onClose?: () => void;
+  initialPipelineId?: number | null;
+  onClearInitialPipeline?: () => void;
 }
 
 export interface ColumnMapping {
@@ -50,6 +55,82 @@ export interface ColumnMapping {
   target: string;
   isKey: boolean;
 }
+
+const SearchableSelect: React.FC<{
+  value: string;
+  onChange: (val: string) => void;
+  options: string[];
+  placeholder: string;
+  disabled?: boolean;
+}> = ({ value, onChange, options, placeholder, disabled }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const filtered = options.filter(opt => opt.toLowerCase().includes(search.toLowerCase()));
+
+  return (
+    <div ref={containerRef} className="relative w-full">
+      <div
+        onClick={() => !disabled && setIsOpen(!isOpen)}
+        className={`w-full bg-slate-50 dark:bg-slate-805 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-700 dark:text-slate-300 flex justify-between items-center cursor-pointer ${
+          disabled ? 'opacity-50 cursor-not-allowed' : ''
+        }`}
+      >
+        <span className="font-mono truncate mr-2">{value || placeholder}</span>
+        <ChevronDown size={14} className="text-slate-400 shrink-0" />
+      </div>
+      {isOpen && (
+        <div className="absolute z-50 w-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl max-h-60 overflow-y-auto p-1.5 space-y-1.5">
+          <div className="flex items-center gap-1.5 px-2 py-1 bg-slate-50 dark:bg-slate-850 rounded-md border border-slate-200 dark:border-slate-700">
+            <Search size={12} className="text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search..."
+              className="w-full bg-transparent border-0 text-[11px] focus:outline-none focus:ring-0 text-slate-700 dark:text-slate-200"
+            />
+          </div>
+          <div className="space-y-0.5">
+            {filtered.length === 0 ? (
+              <div className="text-center py-4 text-xs text-slate-400">No results found</div>
+            ) : (
+              filtered.map(opt => (
+                <div
+                  key={opt}
+                  onClick={() => {
+                    onChange(opt);
+                    setIsOpen(false);
+                    setSearch('');
+                  }}
+                  className={`px-3 py-1.5 text-xs rounded-md cursor-pointer font-mono flex items-center justify-between transition-colors ${
+                    value === opt
+                      ? 'bg-blue-600 text-white font-semibold'
+                      : 'text-slate-700 dark:text-slate-350 hover:bg-slate-105 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span>{opt}</span>
+                  {opt.includes('_') && <span className="text-[9px] opacity-60">~50k rows</span>}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean, error: Error | null }> {
   constructor(props: any) {
@@ -94,12 +175,43 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
   }
 }
 
-export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) => {
+export const PipelineWizard: React.FC<WizardProps> = ({
+  currentUser,
+  onClose,
+  initialPipelineId,
+  onClearInitialPipeline
+}) => {
   const [mode, setMode] = useState<'list' | 'create' | 'edit'>('list');
   const [stepReady, setStepReady] = useState(true);
   const stepReadyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [editingPipelineId, setEditingPipelineId] = useState<number | null>(null);
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
+  const [draggedPipelineId, setDraggedPipelineId] = useState<number | null>(null);
+
+  const handlePipelineDragStart = (e: React.DragEvent, id: number) => {
+    setDraggedPipelineId(id);
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handlePipelineDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+  };
+
+  const handlePipelineDrop = (e: React.DragEvent, targetId: number) => {
+    e.preventDefault();
+    if (draggedPipelineId !== null && draggedPipelineId !== targetId) {
+      const srcIndex = pipelines.findIndex(p => p.id === draggedPipelineId);
+      const dstIndex = pipelines.findIndex(p => p.id === targetId);
+      if (srcIndex !== -1 && dstIndex !== -1) {
+        const updated = [...pipelines];
+        const [removed] = updated.splice(srcIndex, 1);
+        updated.splice(dstIndex, 0, removed);
+        setPipelines(updated);
+      }
+    }
+    setDraggedPipelineId(null);
+  };
+
   const [jobs, setJobs] = useState<Job[]>([]);
   const [nextRunMap, setNextRunMap] = useState<Record<number, string | null>>({});
   const [runningPipelineId, setRunningPipelineId] = useState<number | null>(null);
@@ -110,7 +222,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
 
   // Quick-schedule inline edit state
   const [quickScheduleId, setQuickScheduleId] = useState<number | null>(null);
-  const [quickSchedulePreset, setQuickSchedulePreset] = useState<'hourly'|'daily'|'weekly'|'monthly'|'custom'>('daily');
+  const [quickSchedulePreset, setQuickSchedulePreset] = useState<'hourly' | 'daily' | 'weekly' | 'monthly' | 'custom'>('daily');
   const [quickScheduleHour, setQuickScheduleHour] = useState(0);
   const [quickScheduleMinute, setQuickScheduleMinute] = useState(0);
   const [quickScheduleDow, setQuickScheduleDow] = useState(1);
@@ -120,6 +232,53 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [selectedPipelineName, setSelectedPipelineName] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState('');
+
+  // Next Gen Features states
+  const [groupByFolder, setGroupByFolder] = useState(() => localStorage.getItem('aegis_group_by_folder') === 'true');
+  const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
+
+  const [pinnedPipelineIds, setPinnedPipelineIds] = useState<number[]>(() => {
+    try { return JSON.parse(localStorage.getItem('aegis_pinned_pipelines') || '[]'); } catch { return []; }
+  });
+
+  const togglePinPipeline = (id: number) => {
+    setPinnedPipelineIds(prev => {
+      const updated = prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id];
+      localStorage.setItem('aegis_pinned_pipelines', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const [showCicdModal, setShowCicdModal] = useState(false);
+  const [cicdPipelineId, setCicdPipelineId] = useState<number | null>(null);
+  const [apiKeyList, setApiKeyList] = useState<any[]>([]);
+  const [loadingApiKeys, setLoadingApiKeys] = useState(false);
+  const [selectedApiKey, setSelectedApiKey] = useState<string>('YOUR_AEGIS_API_KEY');
+  const [cicdTab, setCicdTab] = useState<'yaml' | 'bash'>('yaml');
+  const [copiedText, setCopiedText] = useState(false);
+
+  const handleOpenCicdModal = async (pipeId: number) => {
+    setCicdPipelineId(pipeId);
+    setShowCicdModal(true);
+    setLoadingApiKeys(true);
+    try {
+      const keys = await apiService.getApiKeys();
+      setApiKeyList(keys);
+      if (keys.length > 0) {
+        setSelectedApiKey(keys[0].key || 'YOUR_AEGIS_API_KEY');
+      }
+    } catch (err) {
+      console.warn("Failed to load API keys:", err);
+    } finally {
+      setLoadingApiKeys(false);
+    }
+  };
+
+  const handleCopy = (text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedText(true);
+    setTimeout(() => setCopiedText(false), 2050);
+  };
   const [currentPage, setCurrentPage] = useState(1);
   const [pipelinesPerPage, setPipelinesPerPage] = useState(10);
   const [sortField, setSortField] = useState<string>('name');
@@ -194,7 +353,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
     try {
       // Find default 'Direct Uploads' connection of type 'file'
       let directConn = connections.find(c => c.name === 'Direct Uploads' && c.db_type?.toLowerCase() === 'file');
-      
+
       if (!directConn) {
         console.log("Staging default 'Direct Uploads' storage connection...");
         const payload = {
@@ -257,6 +416,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
   const [formData, setFormData] = useState({
     name: '',
     description: '',
+    folder: '',
     source_conn_id: '',
     target_conn_id: '',
     source_table: '',
@@ -287,15 +447,151 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
   const [targetTables, setTargetTables] = useState<string[]>([]);
   const [sourceColumns, setSourceColumns] = useState<string[]>([]);
   const [targetColumns, setTargetColumns] = useState<string[]>([]);
+  const [manualTableInput, setManualTableInput] = useState(false);
+
   const [loadingSchemas, setLoadingSchemas] = useState(false);
   const [loadingColumns, setLoadingColumns] = useState(false);
-  const [manualTableInput, setManualTableInput] = useState(false);
 
   const schemaLoadCancelRef = useRef<number>(0);
   const columnLoadCancelRef = useRef<number>(0);
 
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
+  const [selectedSourceCol, setSelectedSourceCol] = useState<string | null>(null);
+  const [selectedTargetCol, setSelectedTargetCol] = useState<string | null>(null);
+  const [showMappingInfo, setShowMappingInfo] = useState(false);
+  const [showAssertionsInfo, setShowAssertionsInfo] = useState(false);
+  const [positions, setPositions] = useState<{ [key: string]: { x: number, y: number, visible: boolean } }>({});
+  
+  const containerRef = useRef<HTMLDivElement>(null);
+  const leftScrollRef = useRef<HTMLDivElement>(null);
+  const rightScrollRef = useRef<HTMLDivElement>(null);
+
+  const updatePositions = React.useCallback(() => {
+    if (!containerRef.current || !leftScrollRef.current || !rightScrollRef.current) return;
+    const containerRect = containerRef.current.getBoundingClientRect();
+    const leftRect = leftScrollRef.current.getBoundingClientRect();
+    const rightRect = rightScrollRef.current.getBoundingClientRect();
+    
+    const newPositions: { [key: string]: { x: number, y: number, visible: boolean } } = {};
+    const srcCols = Array.isArray(sourceColumns) ? sourceColumns : [];
+    const tgtCols = Array.isArray(targetColumns) ? targetColumns : [];
+
+    srcCols.forEach(col => {
+      const el = document.getElementById(`src-col-${col}`);
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        const centerY = rect.top + rect.height / 2;
+        newPositions[`src-${col}`] = {
+          x: rect.right - containerRect.left,
+          y: centerY - containerRect.top,
+          visible: centerY >= leftRect.top && centerY <= leftRect.bottom
+        };
+      }
+    });
+
+    tgtCols.forEach(col => {
+      const el = document.getElementById(`tgt-col-${col}`);
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        const centerY = rect.top + rect.height / 2;
+        newPositions[`tgt-${col}`] = {
+          x: rect.left - containerRect.left,
+          y: centerY - containerRect.top,
+          visible: centerY >= rightRect.top && centerY <= rightRect.bottom
+        };
+      }
+    });
+
+    setPositions(newPositions);
+  }, [sourceColumns, targetColumns]);
+
+  useEffect(() => {
+    let frameId: number;
+    const handleScroll = () => {
+      cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(updatePositions);
+    };
+
+    const leftEl = leftScrollRef.current;
+    const rightEl = rightScrollRef.current;
+
+    leftEl?.addEventListener('scroll', handleScroll, { passive: true });
+    rightEl?.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleScroll);
+
+    const timeoutId = setTimeout(updatePositions, 100);
+
+    return () => {
+      leftEl?.removeEventListener('scroll', handleScroll);
+      rightEl?.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleScroll);
+      cancelAnimationFrame(frameId);
+      clearTimeout(timeoutId);
+    };
+  }, [updatePositions, mappings, step]);
+
   const [showAdvancedText, setShowAdvancedText] = useState(false);
+
+  // Column Assertions Matrix states
+  const [activeAdvanceCol, setActiveAdvanceCol] = useState<string | null>(null);
+  const [advRuleType, setAdvRuleType] = useState<string>('min_value');
+  const [advRuleVal, setAdvRuleVal] = useState<string>('');
+  const [advRuleTarget, setAdvRuleTarget] = useState<'Both' | 'Source' | 'Target'>('Both');
+
+  const inferColumnType = (colName: string): 'numeric' | 'date' | 'text' => {
+    const name = colName.toLowerCase();
+    if (name.includes('date') || name.includes('time') || name.includes('timestamp') || name.endsWith('_at') || name.endsWith('_dt')) {
+      return 'date';
+    }
+    if (name.includes('amount') || name.includes('price') || name.includes('quantity') || name.includes('qty') || name.includes('count') || name.includes('id') || name.includes('val') || name.includes('sum') || name.includes('total') || name.includes('score') || name.includes('rate')) {
+      return 'numeric';
+    }
+    return 'text';
+  };
+
+  const getToggleState = (col: string, ruleType: 'not_null' | 'unique'): 'None' | 'Source' | 'Target' | 'Both' => {
+    const found = (validationRules || []).find(r => r && r.column === col && r.rule === ruleType);
+    if (!found) return 'None';
+    if (found.target === 'Source') return 'Source';
+    if (found.target === 'Target') return 'Target';
+    return 'Both';
+  };
+
+  // Connection testing and column mapping states
+  const [testingSrcConn, setTestingSrcConn] = useState(false);
+  const [testingTgtConn, setTestingTgtConn] = useState(false);
+  const [mappingConfidence, setMappingConfidence] = useState<Record<string, { confidence: number, reason: string }>>({});
+  const [hoveredMappingIdx, setHoveredMappingIdx] = useState<number | null>(null);
+  const [isDraggingOverCenter, setIsDraggingOverCenter] = useState(false);
+
+  const getDialectIcon = (dbType: string): string => {
+    const type = dbType?.toLowerCase();
+    switch (type) {
+      case 'postgres': case 'postgresql': return '🐘';
+      case 'mysql': return '🐬';
+      case 'sqlite': return '📁';
+      case 'oracle': return '🔴';
+      case 'snowflake': return '❄️';
+      case 'bigquery': return '📊';
+      case 'databricks': return '🧱';
+      case 'file': return '📄';
+      default: return '🗄️';
+    }
+  };
+
+  const handleInlineTestConnection = async (id: number, side: 'source' | 'target') => {
+    if (side === 'source') setTestingSrcConn(true);
+    else setTestingTgtConn(true);
+    try {
+      const res = await apiService.testConnection(id);
+      toast.success(res.message || "Connection tested successfully!");
+    } catch (err: any) {
+      toast.error(err.message || "Connection test failed!");
+    } finally {
+      if (side === 'source') setTestingSrcConn(false);
+      else setTestingTgtConn(false);
+    }
+  };
 
   // Schedule builder state
   const [schedulePreset, setSchedulePreset] = useState<'hourly' | 'daily' | 'weekly' | 'monthly' | 'custom'>('daily');
@@ -306,11 +602,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
 
   const buildCron = (preset: string, h: number, m: number, dow: number, day: number): string => {
     switch (preset) {
-      case 'hourly':  return `${m} * * * *`;
-      case 'daily':   return `${m} ${h} * * *`;
-      case 'weekly':  return `${m} ${h} * * ${dow}`;
+      case 'hourly': return `${m} * * * *`;
+      case 'daily': return `${m} ${h} * * *`;
+      case 'weekly': return `${m} ${h} * * ${dow}`;
       case 'monthly': return `${m} ${h} ${day} * *`;
-      default:        return formData.schedule_interval || '0 0 * * *';
+      default: return formData.schedule_interval || '0 0 * * *';
     }
   };
 
@@ -338,7 +634,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
     // Short labels for the table pill
     const minStr = String(parseInt(min) || 0).padStart(2, '0');
     if (hour === '*') return minStr === '00' ? 'Hourly' : `Hourly :${minStr}`;
-    const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     if (dow !== '*') return `${days[parseInt(dow)] || '?'} ${fmt(hour, min)}`;
     if (dom !== '*') return `Day ${dom} ${fmt(hour, min)}`;
     return `Daily ${fmt(hour, min)}`;
@@ -353,10 +649,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
 
   const handleScheduleTimeChange = (field: 'hour' | 'minute' | 'dow' | 'day', val: number) => {
     let h = scheduleHour, m = scheduleMinute, d = scheduleDow, dom = scheduleDay;
-    if (field === 'hour')   { h = val; setScheduleHour(val); }
+    if (field === 'hour') { h = val; setScheduleHour(val); }
     if (field === 'minute') { m = val; setScheduleMinute(val); }
-    if (field === 'dow')    { d = val; setScheduleDow(val); }
-    if (field === 'day')    { dom = val; setScheduleDay(val); }
+    if (field === 'dow') { d = val; setScheduleDow(val); }
+    if (field === 'day') { dom = val; setScheduleDay(val); }
     if (schedulePreset !== 'custom') {
       setFormData(prev => ({ ...prev, schedule_interval: buildCron(schedulePreset, h, m, d, dom) }));
     }
@@ -502,7 +798,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
       const tgtKey = colsTgt.find(c => c.toLowerCase() === key);
       if (srcKey && tgtKey) { selectedKeys.push(srcKey); break; }
     }
-    
+
     let compares: string[] = [];
     colsSrc.forEach(srcCol => {
       if (selectedKeys.includes(srcCol)) return;
@@ -642,6 +938,32 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
     syncInputsFromMappings(updatedMappings);
   };
 
+  const handleSourceClick = (col: string) => {
+    if (selectedTargetCol) {
+      const filtered = (mappings || []).filter(m => m.source !== col && m.target !== selectedTargetCol);
+      const updated = [...filtered, { source: col, target: selectedTargetCol, isKey: false }];
+      syncInputsFromMappings(updated);
+      setSelectedTargetCol(null);
+      setSelectedSourceCol(null);
+      toast.success(`Connected ${col} to ${selectedTargetCol}`);
+    } else {
+      setSelectedSourceCol(prev => prev === col ? null : col);
+    }
+  };
+
+  const handleTargetClick = (col: string) => {
+    if (selectedSourceCol) {
+      const filtered = (mappings || []).filter(m => m.source !== selectedSourceCol && m.target !== col);
+      const updated = [...filtered, { source: selectedSourceCol, target: col, isKey: false }];
+      syncInputsFromMappings(updated);
+      setSelectedSourceCol(null);
+      setSelectedTargetCol(null);
+      toast.success(`Connected ${selectedSourceCol} to ${col}`);
+    } else {
+      setSelectedTargetCol(prev => prev === col ? null : col);
+    }
+  };
+
   const handleAddMapping = () => {
     const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
     const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
@@ -664,16 +986,71 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
     setFormData(prev => ({ ...prev, compare_column_input: updated.join(', ') }));
   };
 
-  const handleAutoMap = () => {
+  const handleAutoMap = async () => {
     const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
     const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
-    const mapping = getAutoMapFields(colsSrc, colsTgt);
-    if (mapping) {
-      setFormData(prev => ({
-        ...prev,
-        key_column_input: mapping.key_column_input,
-        compare_column_input: mapping.compare_column_input
-      }));
+    if (colsSrc.length === 0 || colsTgt.length === 0) {
+      toast.error("Source and target columns must be loaded to auto-map.");
+      return;
+    }
+    setLoadingColumns(true);
+    try {
+      const res = await apiService.suggestMapping(colsSrc, colsTgt, 'gemini');
+      const suggested = res.mappings || [];
+      
+      const newMappings: ColumnMapping[] = [];
+      const confidenceMap: Record<string, { confidence: number, reason: string }> = {};
+
+      suggested.forEach((m: any) => {
+        newMappings.push({
+          source: m.source,
+          target: m.target,
+          isKey: m.is_key
+        });
+        confidenceMap[`${m.source}->${m.target}`] = {
+          confidence: m.confidence,
+          reason: m.reason || 'Calculated match'
+        };
+      });
+
+      setMappingConfidence(confidenceMap);
+      syncInputsFromMappings(newMappings);
+      toast.success(`Successfully auto-mapped ${newMappings.length} columns!`);
+    } catch (err: any) {
+      console.warn("API mapping suggestion failed, falling back to local auto-mapper:", err);
+      const mapping = getAutoMapFields(colsSrc, colsTgt);
+      if (mapping) {
+        const confidenceMap: Record<string, { confidence: number, reason: string }> = {};
+        const newMappings: ColumnMapping[] = [];
+
+        const keys = mapping.key_column_input.split(',').map(s => s.trim()).filter(Boolean);
+        const comparesStr = mapping.compare_column_input.split(',').map(s => s.trim()).filter(Boolean);
+
+        keys.forEach(k => {
+          newMappings.push({ source: k, target: k, isKey: true });
+          confidenceMap[`${k}->${k}`] = { confidence: 1.0, reason: 'Exact Join Key Match (Local)' };
+        });
+
+        comparesStr.forEach(c => {
+          const parts = c.split('->').map(p => p.trim());
+          if (parts.length === 2) {
+            newMappings.push({ source: parts[0], target: parts[1], isKey: false });
+            confidenceMap[`${parts[0]}->${parts[1]}`] = {
+              confidence: parts[0].toLowerCase() === parts[1].toLowerCase() ? 1.0 : 0.85,
+              reason: parts[0].toLowerCase() === parts[1].toLowerCase() ? 'Exact Column Match (Local)' : 'Fuzzy Column Match (Local)'
+            };
+          } else {
+            newMappings.push({ source: parts[0], target: parts[0], isKey: false });
+            confidenceMap[`${parts[0]}->${parts[0]}`] = { confidence: 1.0, reason: 'Exact Column Match (Local)' };
+          }
+        });
+
+        setMappingConfidence(confidenceMap);
+        syncInputsFromMappings(newMappings);
+        toast.success(`Successfully auto-mapped ${newMappings.length} columns (Local)!`);
+      }
+    } finally {
+      setLoadingColumns(false);
     }
   };
 
@@ -692,17 +1069,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
     const tgtClean = stripSchema(tgtTable);
 
     const domains: [RegExp, string][] = [
-      [/sale|revenue|invoice|billing|charge|payment|receipt/i,      'Sales Revenue'],
-      [/order|purchase|cart|checkout|fulfil/i,                       'Order Management'],
-      [/customer|client|member|account|subscriber|contact|crm/i,    'Customer Data'],
-      [/product|sku|catalog|item|article/i,                          'Product Catalog'],
-      [/inventory|stock|warehouse|wms|supply/i,                      'Inventory'],
-      [/employee|staff|workforce|hr|payroll|headcount/i,             'HR & Workforce'],
-      [/finance|ledger|gl|journal|budget|cost|expense|profit/i,      'Financial'],
-      [/marketing|campaign|lead|attribution|conversion/i,            'Marketing'],
-      [/shipment|delivery|logistics|freight|tracking|dispatch/i,     'Logistics'],
-      [/loan|credit|risk|compliance|regulatory/i,                    'Risk & Compliance'],
-      [/transaction|txn|transfer|settlement/i,                       'Transaction'],
+      [/sale|revenue|invoice|billing|charge|payment|receipt/i, 'Sales Revenue'],
+      [/order|purchase|cart|checkout|fulfil/i, 'Order Management'],
+      [/customer|client|member|account|subscriber|contact|crm/i, 'Customer Data'],
+      [/product|sku|catalog|item|article/i, 'Product Catalog'],
+      [/inventory|stock|warehouse|wms|supply/i, 'Inventory'],
+      [/employee|staff|workforce|hr|payroll|headcount/i, 'HR & Workforce'],
+      [/finance|ledger|gl|journal|budget|cost|expense|profit/i, 'Financial'],
+      [/marketing|campaign|lead|attribution|conversion/i, 'Marketing'],
+      [/shipment|delivery|logistics|freight|tracking|dispatch/i, 'Logistics'],
+      [/loan|credit|risk|compliance|regulatory/i, 'Risk & Compliance'],
+      [/transaction|txn|transfer|settlement/i, 'Transaction'],
     ];
     let domain = '';
     for (const [rx, label] of domains) {
@@ -710,17 +1087,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
     }
 
     const isBronze = /^bronze_|_bronze$|^raw_|_raw$|^landing_|^ingest_/i.test(srcClean);
-    const isGold   = /^gold_|_gold$|^mart_|^dm_|^agg_|^final_|^report_|_agg$|_mart$/i.test(tgtClean);
+    const isGold = /^gold_|_gold$|^mart_|^dm_|^agg_|^final_|^report_|_agg$|_mart$/i.test(tgtClean);
     const isSilver = /^silver_|_silver$|^clean_|^stg_|^stage_|^staging_/i.test(srcClean) ||
-                     /^silver_|_silver$|^clean_|^stg_|^stage_|^staging_/i.test(tgtClean);
-    const isFact   = /^fact_/i.test(srcClean) || /^fact_/i.test(tgtClean);
-    const isDim    = /^dim_/i.test(srcClean)  || /^dim_/i.test(tgtClean);
+      /^silver_|_silver$|^clean_|^stg_|^stage_|^staging_/i.test(tgtClean);
+    const isFact = /^fact_/i.test(srcClean) || /^fact_/i.test(tgtClean);
+    const isDim = /^dim_/i.test(srcClean) || /^dim_/i.test(tgtClean);
 
     let layerLabel = '';
-    if (isBronze && isGold)   layerLabel = 'End-to-End Pipeline Audit';
-    else if (isBronze)        layerLabel = 'Ingestion Quality Gate';
-    else if (isGold)          layerLabel = 'Aggregation Integrity Check';
-    else if (isSilver)        layerLabel = 'Transformation Parity Validation';
+    if (isBronze && isGold) layerLabel = 'End-to-End Pipeline Audit';
+    else if (isBronze) layerLabel = 'Ingestion Quality Gate';
+    else if (isGold) layerLabel = 'Aggregation Integrity Check';
+    else if (isSilver) layerLabel = 'Transformation Parity Validation';
     else if (isFact || isDim) layerLabel = 'Data Warehouse Parity Validation';
 
     const coreSubject = (t: string) =>
@@ -730,12 +1107,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
     const tgtSubject = coreSubject(tgtTable);
 
     let name: string;
-    if (domain && layerLabel)      name = `${domain} ${layerLabel}`;
-    else if (domain)               name = `${domain} Parity & Integrity Validation`;
-    else if (layerLabel)           name = `${srcSubject} ${layerLabel}`;
+    if (domain && layerLabel) name = `${domain} ${layerLabel}`;
+    else if (domain) name = `${domain} Parity & Integrity Validation`;
+    else if (layerLabel) name = `${srcSubject} ${layerLabel}`;
     else if (srcSubject.toLowerCase() === tgtSubject.toLowerCase())
-                                   name = `${srcSubject} Cross-System Data Quality Check`;
-    else                           name = `${srcSubject} vs ${tgtSubject} — Data Parity Audit`;
+      name = `${srcSubject} Cross-System Data Quality Check`;
+    else name = `${srcSubject} vs ${tgtSubject} — Data Parity Audit`;
 
     const srcRef = srcConnName ? `${srcConnName} (${srcTable})` : srcTable;
     const tgtRef = tgtConnName ? `${tgtConnName} (${tgtTable})` : tgtTable;
@@ -832,6 +1209,43 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
   };
 
   useEffect(() => { loadData(); }, []);
+
+  useEffect(() => {
+    if (initialPipelineId && pipelines.length > 0 && connections.length > 0) {
+      const match = pipelines.find(p => p.id === initialPipelineId);
+      if (match) {
+        handleEditClick(match);
+      }
+      if (onClearInitialPipeline) {
+        onClearInitialPipeline();
+      }
+    }
+  }, [initialPipelineId, pipelines, connections, onClearInitialPipeline]);
+
+  useEffect(() => {
+    if (mode === 'list') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        if (step < 4) {
+          handleNext();
+        } else {
+          handleSubmit();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mode, step, formData, validationRules, formTagInput, loadingColumns, stepReady]);
+
+  const handleCopyShareableLink = (pipeId: number) => {
+    const url = `${window.location.origin}${window.location.pathname}#tab=pipelines&id=${pipeId}`;
+    navigator.clipboard.writeText(url).then(() => {
+      toast.success('Shareable Link Copied', `Pipeline #${pipeId} URL copied to clipboard.`);
+    }).catch(err => {
+      toast.error('Copy Failed', err.message || String(err));
+    });
+  };
 
   const handleQuickScheduleOpen = (pipe: Pipeline) => {
     const cron = pipe.schedule_interval || '0 0 * * *';
@@ -957,7 +1371,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
   const handleAddNewClick = () => {
     if (isViewer) return;
     setFormData({
-      name: '', description: '', source_conn_id: '', target_conn_id: '',
+      name: '', description: '', folder: '', source_conn_id: '', target_conn_id: '',
       source_table: '', target_table: '', key_column_input: 'id',
       compare_column_input: 'amount, total_amount, date', is_scheduled: false,
       schedule_interval: '@daily', parent_pipeline_id: '', alert_threshold_percent: 0.0,
@@ -1013,6 +1427,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
     setIsTargetDirectUpload(false);
     setFormData({
       name: pipe.name, description: pipe.description || '',
+      folder: (pipe as any).folder || '',
       source_conn_id: pipe.source_conn_id ? pipe.source_conn_id.toString() : '',
       target_conn_id: pipe.target_conn_id ? pipe.target_conn_id.toString() : '',
       source_table: srcTable, target_table: tgtTable,
@@ -1106,8 +1521,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
     });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (isViewer) return;
     if (loadingColumns || !stepReady) return;
     if (formData.is_scheduled) {
@@ -1131,6 +1546,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
       ? formData.target_table : `${selectedTargetSchema}.${formData.target_table}`;
     const payload = {
       name: formData.name, description: formData.description,
+      folder: formData.folder || null,
       source_conn_id: parseInt(formData.source_conn_id),
       target_conn_id: parseInt(formData.target_conn_id),
       source_table: sourceTableSaved, target_table: targetTableSaved,
@@ -1243,6 +1659,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
       : '';
     setFormData({
       name: `Copy of ${pipe.name}`, description: pipe.description || '',
+      folder: (pipe as any).folder || '',
       source_conn_id: pipe.source_conn_id?.toString() || '',
       target_conn_id: pipe.target_conn_id?.toString() || '',
       source_table: pipe.source_table || '', target_table: pipe.target_table || '',
@@ -1385,14 +1802,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
               <div>
                 <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide block mb-2">Frequency</span>
                 <div className="flex gap-1.5 flex-wrap">
-                  {(['hourly','daily','weekly','monthly'] as const).map(p => (
+                  {(['hourly', 'daily', 'weekly', 'monthly'] as const).map(p => (
                     <button key={p} type="button"
                       onClick={() => setQuickSchedulePreset(p)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border capitalize transition-all ${
-                        quickSchedulePreset === p
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border capitalize transition-all ${quickSchedulePreset === p
                           ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
                           : 'bg-white dark:bg-slate-900 text-slate-600 border-slate-200 hover:border-blue-300 hover:text-blue-600'
-                      }`}>
+                        }`}>
                       {p}
                     </button>
                   ))}
@@ -1407,16 +1823,16 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                     <select value={quickScheduleHour}
                       onChange={e => setQuickScheduleHour(Number(e.target.value))}
                       className="flex-1 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400">
-                      {Array.from({length:24},(_,i)=>(
-                        <option key={i} value={i}>{String(i%12||12).padStart(2,'0')} {i<12?'AM':'PM'}</option>
+                      {Array.from({ length: 24 }, (_, i) => (
+                        <option key={i} value={i}>{String(i % 12 || 12).padStart(2, '0')} {i < 12 ? 'AM' : 'PM'}</option>
                       ))}
                     </select>
                     <span className="text-slate-400 font-bold">:</span>
                     <select value={quickScheduleMinute}
                       onChange={e => setQuickScheduleMinute(Number(e.target.value))}
                       className="flex-1 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400">
-                      {[0,5,10,15,20,25,30,35,40,45,50,55].map(m=>(
-                        <option key={m} value={m}>{String(m).padStart(2,'0')}</option>
+                      {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map(m => (
+                        <option key={m} value={m}>{String(m).padStart(2, '0')}</option>
                       ))}
                     </select>
                   </div>
@@ -1429,8 +1845,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                   <select value={quickScheduleMinute}
                     onChange={e => setQuickScheduleMinute(Number(e.target.value))}
                     className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400">
-                    {[0,5,10,15,20,25,30,35,40,45,50,55].map(m=>(
-                      <option key={m} value={m}>:{String(m).padStart(2,'0')} past each hour</option>
+                    {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map(m => (
+                      <option key={m} value={m}>:{String(m).padStart(2, '0')} past each hour</option>
                     ))}
                   </select>
                 </div>
@@ -1440,14 +1856,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                 <div>
                   <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide block mb-2">Day of week</span>
                   <div className="flex gap-1.5">
-                    {['S','M','T','W','T','F','S'].map((d,i)=>(
+                    {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
                       <button key={i} type="button"
                         onClick={() => setQuickScheduleDow(i)}
-                        className={`flex-1 h-9 rounded-lg text-xs font-bold border transition-all ${
-                          quickScheduleDow === i
+                        className={`flex-1 h-9 rounded-lg text-xs font-bold border transition-all ${quickScheduleDow === i
                             ? 'bg-blue-600 text-white border-blue-600'
                             : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
-                        }`}>
+                          }`}>
                         {d}
                       </button>
                     ))}
@@ -1459,14 +1874,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                 <div>
                   <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide block mb-2">Day of month</span>
                   <div className="grid grid-cols-7 gap-1">
-                    {Array.from({length:28},(_,i)=>i+1).map(d=>(
+                    {Array.from({ length: 28 }, (_, i) => i + 1).map(d => (
                       <button key={d} type="button"
                         onClick={() => setQuickScheduleDay(d)}
-                        className={`h-8 rounded-lg text-xs font-bold border transition-all ${
-                          quickScheduleDay === d
+                        className={`h-8 rounded-lg text-xs font-bold border transition-all ${quickScheduleDay === d
                             ? 'bg-blue-600 text-white border-blue-600'
                             : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
-                        }`}>
+                          }`}>
                         {d}
                       </button>
                     ))}
@@ -1532,6 +1946,23 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                   </button>
                 </div>
 
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !groupByFolder;
+                    setGroupByFolder(next);
+                    localStorage.setItem('aegis_group_by_folder', next ? 'true' : 'false');
+                  }}
+                  title="Group by Folder"
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all ${groupByFolder
+                      ? 'bg-blue-50 border-blue-200 text-blue-700 dark:bg-blue-950/20 dark:border-blue-900/50 dark:text-blue-400'
+                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
+                    }`}
+                >
+                  <Folder size={13} fill={groupByFolder ? "currentColor" : "none"} fillOpacity={0.15} />
+                  <span>Group Folders</span>
+                </button>
+
                 {!isViewer && (
                   <>
                     {selectedIds.length > 0 && (
@@ -1575,6 +2006,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                               setLoading(true);
                               const payload = {
                                 name: json.name, description: json.description || "",
+                                folder: json.folder || null,
                                 source_conn_id: json.source_conn_id, target_conn_id: json.target_conn_id,
                                 source_table: json.source_table || "", target_table: json.target_table || "",
                                 key_columns: json.key_columns || ["id"], compare_columns: json.compare_columns || [],
@@ -1617,511 +2049,699 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
               (currentPage - 1) * pipelinesPerPage,
               currentPage * pipelinesPerPage
             );
-            return (
-              <>
-                {pipeViewMode === 'card' ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {paginatedPipelines.map((pipe) => {
-                      const pipeJobs = jobs.filter(j => j.pipeline_id === pipe.id);
-                      const lastJob = pipeJobs[0];
-                      const isPipeRunning = runningPipelineId === pipe.id || (lastJob && (lastJob.status === 'pending' || lastJob.status === 'running'));
-                      return (
-                        <div key={pipe.id} className={`${cardCls} p-5 flex flex-col justify-between min-h-[240px]`}>
-                          <div>
-                            <div className="flex items-start justify-between gap-2 mb-2">
-                              <div className="flex items-center gap-2 min-w-0">
-                                {!isViewer && (
-                                  <input
-                                    type="checkbox"
-                                    checked={selectedIds.includes(pipe.id)}
-                                    onChange={() => toggleSelect(pipe.id)}
-                                    className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0"
-                                  />
-                                )}
-                                <h4 className="text-sm font-semibold text-slate-800 truncate" title={pipe.name}>{pipe.name}</h4>
-                              </div>
-                              <div className="flex items-center gap-1 shrink-0">
-                                {(() => {
-                                  const hasAnomalies = lastJob && Array.isArray(lastJob.results) && lastJob.results.some((r: any) => r.is_anomaly);
-                                  const badgeCls = isPipeRunning
-                                    ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse'
-                                    : lastJob?.status === 'passed'
-                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/50'
-                                      : lastJob?.status === 'cancelled'
-                                        ? 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
-                                        : lastJob?.status === 'failed'
-                                          ? hasAnomalies
-                                            ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
-                                            : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
-                                          : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
 
-                                  const displayStatus = isPipeRunning
-                                    ? 'Running'
-                                    : lastJob
-                                      ? lastJob.status === 'passed'
-                                        ? 'Passed'
-                                        : lastJob.status === 'cancelled'
-                                          ? 'Cancelled'
-                                          : hasAnomalies
-                                            ? 'Mismatch'
-                                            : 'Failed'
-                                      : 'Idle';
-
-                                  return (
-                                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeCls}`}>
-                                      {displayStatus}
-                                    </span>
-                                  );
-                                })()}
-                              </div>
+            // Scoping rendering helpers for card, row, and headers
+            const renderPipelineCard = (pipe: Pipeline) => {
+              const pipeJobs = jobs.filter(j => j.pipeline_id === pipe.id);
+              const lastJob = pipeJobs[0];
+              const isPipeRunning = runningPipelineId === pipe.id || (lastJob && (lastJob.status === 'pending' || lastJob.status === 'running'));
+              return (
+                <div
+                  key={pipe.id}
+                  draggable={!isViewer}
+                  onDragStart={(e) => handlePipelineDragStart(e, pipe.id)}
+                  onDragOver={handlePipelineDragOver}
+                  onDrop={(e) => handlePipelineDrop(e, pipe.id)}
+                  onDragEnd={() => setDraggedPipelineId(null)}
+                  className={`${cardCls} p-5 flex flex-col justify-between min-h-[240px] transition-all duration-150 ${draggedPipelineId === pipe.id ? 'opacity-40 border-dashed border-blue-400 scale-[0.98]' : ''}`}
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {!isViewer && (
+                          <div className="flex items-center gap-1">
+                            <div className="text-slate-300 hover:text-slate-500 cursor-grab shrink-0">
+                              <GripVertical size={12} />
                             </div>
-                            <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed mb-3">
-                              {pipe.description || 'No description provided.'}
-                            </p>
-                            {(pipelineTags[pipe.id] || []).length > 0 && (
-                              <div className="flex flex-wrap gap-1 mb-2">
-                                {(pipelineTags[pipe.id] || []).map((tag, ti) => (
-                                  <span key={ti} className="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">{tag}</span>
-                                ))}
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.includes(pipe.id)}
+                              onChange={() => toggleSelect(pipe.id)}
+                              className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0"
+                            />
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => togglePinPipeline(pipe.id)}
+                          className={`p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0 transition-colors ${pinnedPipelineIds.includes(pipe.id)
+                              ? 'text-amber-400 hover:text-amber-500'
+                              : 'text-slate-300 hover:text-slate-400 dark:text-slate-600 dark:hover:text-slate-500'
+                            }`}
+                          title={pinnedPipelineIds.includes(pipe.id) ? "Unpin pipeline" : "Pin pipeline"}
+                        >
+                          <Star size={13} fill={pinnedPipelineIds.includes(pipe.id) ? "currentColor" : "none"} />
+                        </button>
+                        <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate" title={pipe.name}>{pipe.name}</h4>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {(() => {
+                          const hasAnomalies = lastJob && Array.isArray(lastJob.results) && lastJob.results.some((r: any) => r.is_anomaly);
+                          const badgeCls = isPipeRunning
+                            ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse'
+                            : lastJob?.status === 'passed'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/50'
+                              : lastJob?.status === 'cancelled'
+                                ? 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+                                : lastJob?.status === 'failed'
+                                  ? hasAnomalies
+                                    ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
+                                    : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
+                                  : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
+
+                          const displayStatus = isPipeRunning
+                            ? 'Running'
+                            : lastJob
+                              ? lastJob.status === 'passed'
+                                ? 'Passed'
+                                : lastJob.status === 'cancelled'
+                                  ? 'Cancelled'
+                                  : hasAnomalies
+                                    ? 'Mismatch'
+                                    : 'Failed'
+                              : 'Idle';
+
+                          return (
+                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeCls}`}>
+                              {displayStatus}
+                            </span>
+                          );
+                        })()}
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed mb-3">
+                      {pipe.description || 'No description provided.'}
+                    </p>
+                    {(pipelineTags[pipe.id] || []).length > 0 && (
+                      <div className="flex flex-wrap gap-1 mb-2">
+                        {(pipelineTags[pipe.id] || []).map((tag, ti) => (
+                          <span key={ti} className="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">{tag}</span>
+                        ))}
+                      </div>
+                    )}
+                    {isPipeRunning && lastJob && (
+                      <div className="mb-3 mt-2 bg-slate-50 dark:bg-slate-900/40 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-850 font-sans">
+                        <div className="flex items-center justify-between text-[10px] font-bold mb-1 text-slate-550 dark:text-slate-450">
+                          <span className="truncate max-w-[150px]">{lastJob.current_step || 'Initializing...'}</span>
+                          <span>{lastJob.progress_percent ?? 0}%</span>
+                        </div>
+                        <div className="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
+                          <div
+                            className="bg-blue-600 h-full rounded-full transition-all duration-500 ease-out"
+                            style={{ width: `${lastJob.progress_percent ?? 0}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {(() => {
+                      const inScheduler = pipe.id in nextRunMap;
+                      const nextRun = nextRunMap[pipe.id];
+                      const isPaused = inScheduler && nextRun === null;
+                      return (
+                        <div className="flex flex-col gap-1 mb-2">
+                          <div className="flex items-center gap-1.5">
+                            <button type="button" title="Edit schedule"
+                              onClick={() => handleQuickScheduleOpen(pipe)}
+                              className={`flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border transition-colors ${pipe.is_scheduled
+                                  ? 'bg-blue-50 border-blue-100 text-blue-700 hover:bg-blue-100 hover:border-blue-300'
+                                  : 'bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200'
+                                }`}>
+                              <Clock size={9} />
+                              {pipe.is_scheduled ? (pipe.schedule_interval || '@daily') : 'Manual'}
+                            </button>
+                            {isPaused && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border bg-amber-50 border-amber-200 text-amber-700">Paused</span>
+                            )}
+                          </div>
+                          {pipe.is_scheduled && inScheduler && typeof nextRun === 'string' && (
+                            <div className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1 pl-0.5">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
+                              Next: {new Date(nextRun.endsWith('Z') || nextRun.includes('+') ? nextRun : nextRun + 'Z').toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            </div>
+                          )}
+                          {pipe.is_scheduled && inScheduler && isPaused && (
+                            <div className="text-[10px] text-amber-600 pl-0.5">Schedule paused</div>
+                          )}
+                          {pipe.is_scheduled && !inScheduler && (
+                            <div className="text-[10px] text-slate-400 pl-0.5">Syncing with scheduler…</div>
+                          )}
+                        </div>
+                      );
+                    })()}
+                    {(pipe as any).folder && (
+                      <div className="mb-2">
+                        <span className="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400 uppercase tracking-wider">{(pipe as any).folder}</span>
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 text-xs">
+                      <div>
+                        <span className="block text-xs text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Source</span>
+                        <span className="text-slate-700 font-mono truncate block" title={pipe.source_table}>{pipe.source_table}</span>
+                      </div>
+                      <div>
+                        <span className="block text-xs text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Destination</span>
+                        <span className="text-slate-700 font-mono truncate block" title={pipe.target_table}>{pipe.target_table}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between mt-4 pt-3 border-t border-slate-100">
+                    <div className="flex items-center gap-2">
+                      {lastJob ? (
+                        <button type="button" onClick={() => handleViewJobDetails(lastJob, pipe.name)}
+                          className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-semibold transition-colors">
+                          <Eye size={12} /> Diagnostics
+                        </button>
+                      ) : (
+                        <span className="text-xs text-slate-400 italic">No runs yet.</span>
+                      )}
+                      {pipeJobs.length > 0 && (
+                        <button type="button" onClick={() => handleViewHistory(pipe.id)}
+                          className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700 font-semibold transition-colors">
+                          <History size={12} /> ({pipeJobs.length})
+                        </button>
+                      )}
+                      <button type="button" onClick={() => handleCopyShareableLink(pipe.id)} title="Copy shareable link"
+                        className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700 font-semibold transition-colors">
+                        <Link size={12} /> Copy
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {!isViewer && (<>
+                        <button type="button" onClick={() => handleOpenCicdModal(pipe.id)} title="CI/CD Integration"
+                          className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
+                          <GitBranch size={13} />
+                        </button>
+                        <button type="button" onClick={() => handleExportPipeline(pipe)} title="Export"
+                          className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
+                          <Download size={13} />
+                        </button>
+                        <button type="button" onClick={() => handleClonePipeline(pipe)} title="Clone"
+                          className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
+                          <Copy size={13} />
+                        </button>
+                        <button type="button" onClick={() => handleQuickScheduleOpen(pipe)} title="Edit schedule"
+                          className="p-1.5 rounded-lg hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-colors">
+                          <Clock size={13} />
+                        </button>
+                        <button type="button" onClick={() => handleEditClick(pipe)} title="Edit pipeline"
+                          className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
+                          <Edit3 size={13} />
+                        </button>
+                        <button type="button" onClick={() => handleDeleteClick(pipe.id, pipe.name)} title="Delete"
+                          className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors">
+                          <Trash2 size={13} />
+                        </button>
+                      </>)}
+                      {isViewer ? (
+                        <span className="text-xs text-slate-400 bg-slate-50 border border-slate-200 px-2 py-1 rounded-lg">Read Only</span>
+                      ) : isPipeRunning ? (
+                        <button
+                          onClick={(e) => handleCancelPipeline(runningJobMap[pipe.id] ?? lastJob?.id, e)}
+                          title="Click to stop this job"
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-red-500 hover:bg-red-600 text-white"
+                        >
+                          <Loader2 size={11} className="animate-spin" />
+                          Running
+                          <Square size={9} className="ml-0.5 fill-current opacity-80" />
+                        </button>
+                      ) : (
+                        <button onClick={(e) => handleRunPipeline(pipe.id, e)}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-blue-600 hover:bg-blue-700 text-white">
+                          <Play size={11} fill="currentColor" />
+                          Run
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            };
+
+            const renderTableHeader = (pipesList: Pipeline[]) => {
+              return (
+                <thead>
+                  <tr className="border-b border-slate-100 text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
+                    {!isViewer && (
+                      <th className="px-4 py-3 w-16">
+                        <div className="flex items-center justify-end pr-1">
+                          <input
+                            type="checkbox"
+                            checked={pipesList.length > 0 && pipesList.every(p => selectedIds.includes(p.id))}
+                            onChange={() => toggleSelectAll(pipesList)}
+                            className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                          />
+                        </div>
+                      </th>
+                    )}
+                    <th className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('name')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      >
+                        <span>Pipeline</span>
+                        <ArrowUpDown size={11} className={sortField === 'name' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      </button>
+                    </th>
+                    <th className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('source_table')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      >
+                        <span>Source Table</span>
+                        <ArrowUpDown size={11} className={sortField === 'source_table' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      </button>
+                    </th>
+                    <th className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('target_table')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      >
+                        <span>Destination Table</span>
+                        <ArrowUpDown size={11} className={sortField === 'target_table' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      </button>
+                    </th>
+                    <th className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('status')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      >
+                        <span>Status</span>
+                        <ArrowUpDown size={11} className={sortField === 'status' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 w-[200px]">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('schedule_interval')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      >
+                        <span>Schedule</span>
+                        <ArrowUpDown size={11} className={sortField === 'schedule_interval' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
+                  </tr>
+                </thead>
+              );
+            };
+
+            const renderPipelineRow = (pipe: Pipeline) => {
+              const pipeJobs = jobs.filter(j => j.pipeline_id === pipe.id);
+              const lastJob = pipeJobs[0];
+              const isPipeRunning = runningPipelineId === pipe.id || (lastJob && (lastJob.status === 'pending' || lastJob.status === 'running'));
+
+              return (
+                <tr
+                  key={pipe.id}
+                  draggable={!isViewer}
+                  onDragStart={(e) => handlePipelineDragStart(e, pipe.id)}
+                  onDragOver={handlePipelineDragOver}
+                  onDrop={(e) => handlePipelineDrop(e, pipe.id)}
+                  onDragEnd={() => setDraggedPipelineId(null)}
+                  className={`border-b border-slate-100 hover:bg-slate-50/50 transition-all duration-150 ${draggedPipelineId === pipe.id ? 'opacity-40 bg-slate-50' : ''}`}
+                >
+                  {!isViewer && (
+                    <td className="px-4 py-3.5 align-middle w-16">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <div className="text-slate-300 hover:text-slate-500 cursor-grab shrink-0">
+                          <GripVertical size={13} />
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(pipe.id)}
+                          onChange={() => toggleSelect(pipe.id)}
+                          className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                        />
+                      </div>
+                    </td>
+                  )}
+                  {/* Pipeline Name / Desc */}
+                  <td className="px-4 py-3.5 text-xs">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => togglePinPipeline(pipe.id)}
+                        className={`p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0 transition-colors ${pinnedPipelineIds.includes(pipe.id)
+                            ? 'text-amber-400 hover:text-amber-500'
+                            : 'text-slate-300 hover:text-slate-400 dark:text-slate-600 dark:hover:text-slate-500'
+                          }`}
+                        title={pinnedPipelineIds.includes(pipe.id) ? "Unpin pipeline" : "Pin pipeline"}
+                      >
+                        <Star size={13} fill={pinnedPipelineIds.includes(pipe.id) ? "currentColor" : "none"} />
+                      </button>
+                      <div>
+                        <div className="font-semibold text-slate-800 dark:text-slate-200 text-sm leading-snug">{pipe.name}</div>
+                        <div className="text-[10px] text-slate-400 mt-0.5 truncate max-w-xs font-medium">{pipe.description || '—'}</div>
+                      </div>
+                    </div>
+                  </td>
+
+                  {/* Source Table */}
+                  <td className="px-4 py-3.5">
+                    <div className="flex items-center gap-1.5">
+                      <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0" />
+                      <span className="font-mono text-xs text-slate-700 font-semibold">{pipe.source_table}</span>
+                    </div>
+                  </td>
+
+                  {/* Target Table */}
+                  <td className="px-4 py-3.5">
+                    <div className="flex items-center gap-1.5">
+                      <span className="h-1.5 w-1.5 rounded-full bg-green-500 shrink-0" />
+                      <span className="font-mono text-xs text-slate-700 font-semibold">{pipe.target_table}</span>
+                    </div>
+                  </td>
+
+                  {/* Status Badge */}
+                  <td className="px-4 py-3.5">
+                    {(() => {
+                      const hasAnomalies = lastJob && Array.isArray(lastJob.results) && lastJob.results.some((r: any) => r.is_anomaly);
+                      if (isPipeRunning) {
+                        return (
+                          <div className="flex flex-col gap-1.5 min-w-[120px] font-sans">
+                            <span className="bg-blue-50 text-blue-700 border border-blue-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit animate-pulse">
+                              <Loader2 size={10} className="animate-spin text-blue-500 shrink-0" /> Running
+                            </span>
+                            {lastJob && (
+                              <div className="w-full">
+                                <div className="flex justify-between text-[9px] text-slate-400 font-semibold mb-0.5">
+                                  <span className="truncate max-w-[70px]" title={lastJob.current_step || undefined}>{lastJob.current_step || 'Running'}</span>
+                                  <span>{lastJob.progress_percent ?? 0}%</span>
+                                </div>
+                                <div className="w-full bg-slate-200 dark:bg-slate-700 h-1 rounded-full overflow-hidden">
+                                  <div
+                                    className="bg-blue-600 h-full rounded-full transition-all duration-300"
+                                    style={{ width: `${lastJob.progress_percent ?? 0}%` }}
+                                  />
+                                </div>
                               </div>
                             )}
-                            {(() => {
-                              const inScheduler = pipe.id in nextRunMap;
-                              const nextRun = nextRunMap[pipe.id];
-                              const isPaused = inScheduler && nextRun === null;
-                              return (
-                                <div className="flex flex-col gap-1 mb-2">
-                                  <div className="flex items-center gap-1.5">
-                                    <button type="button" title="Edit schedule"
-                                      onClick={() => handleQuickScheduleOpen(pipe)}
-                                      className={`flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border transition-colors ${
-                                        pipe.is_scheduled
-                                          ? 'bg-blue-50 border-blue-100 text-blue-700 hover:bg-blue-100 hover:border-blue-300'
-                                          : 'bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200'
-                                      }`}>
-                                      <Clock size={9} />
-                                      {pipe.is_scheduled ? (pipe.schedule_interval || '@daily') : 'Manual'}
-                                    </button>
-                                    {isPaused && (
-                                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border bg-amber-50 border-amber-200 text-amber-700">Paused</span>
-                                    )}
-                                  </div>
-                                  {pipe.is_scheduled && inScheduler && typeof nextRun === 'string' && (
-                                    <div className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1 pl-0.5">
-                                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
-                                      Next: {new Date(nextRun.endsWith('Z')||nextRun.includes('+') ? nextRun : nextRun+'Z').toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                                    </div>
-                                  )}
-                                  {pipe.is_scheduled && inScheduler && isPaused && (
-                                    <div className="text-[10px] text-amber-600 pl-0.5">Schedule paused</div>
-                                  )}
-                                  {pipe.is_scheduled && !inScheduler && (
-                                    <div className="text-[10px] text-slate-400 pl-0.5">Syncing with scheduler…</div>
-                                  )}
-                                </div>
-                              );
-                            })()}
-                            <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 text-xs">
-                              <div>
-                                <span className="block text-xs text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Source</span>
-                                <span className="text-slate-700 font-mono truncate block" title={pipe.source_table}>{pipe.source_table}</span>
+                          </div>
+                        );
+                      }
+                      if (lastJob?.status === 'passed') {
+                        return (
+                          <span className="bg-green-50 text-green-700 border border-green-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                            <Check size={9} className="text-green-500 shrink-0" /> Passed
+                          </span>
+                        );
+                      }
+                      if (lastJob?.status === 'cancelled') {
+                        return (
+                          <span className="bg-slate-100 text-slate-500 border border-slate-200 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                            <X size={9} className="text-slate-400 shrink-0" /> Cancelled
+                          </span>
+                        );
+                      }
+                      if (lastJob?.status === 'failed') {
+                        if (hasAnomalies) {
+                          return (
+                            <span className="bg-amber-50 text-amber-700 border border-amber-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                              <AlertTriangle size={10} className="text-amber-500 shrink-0" /> Mismatch
+                            </span>
+                          );
+                        }
+                        return (
+                          <span className="bg-red-50 text-red-700 border border-red-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                            <AlertTriangle size={10} className="text-red-500 shrink-0" /> Failed
+                          </span>
+                        );
+                      }
+                      return (
+                        <span className="bg-slate-50 text-slate-500 border border-slate-200 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 w-fit">
+                          Idle
+                        </span>
+                      );
+                    })()}
+                  </td>
+
+                  {/* Schedule */}
+                  <td className="px-4 py-3.5 w-[200px]">
+                    {(() => {
+                      const inScheduler = pipe.id in nextRunMap;
+                      const nextRun = nextRunMap[pipe.id];
+                      const isPaused = inScheduler && nextRun === null;
+                      const isActive = inScheduler && typeof nextRun === 'string';
+                      const humanLabel = pipe.schedule_interval
+                        ? cronToHuman(pipe.schedule_interval)
+                        : 'Scheduled';
+
+                      const handlePauseResume = async () => {
+                        try {
+                          if (isPaused) { await apiService.resumePipelineSchedule(pipe.id); loadData(); }
+                          else { await apiService.pausePipelineSchedule(pipe.id); setNextRunMap(prev => ({ ...prev, [pipe.id]: null })); }
+                        } catch (e: any) { console.error(e); }
+                      };
+
+                      if (!pipe.is_scheduled) {
+                        return (
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] text-slate-400">Manual</span>
+                            {!isViewer && (
+                              <button type="button" onClick={() => handleQuickScheduleOpen(pipe)}
+                                className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-full transition-colors">
+                                <Clock size={9} /> Set
+                              </button>
+                            )}
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center gap-1.5">
+                            <button type="button" onClick={() => handleQuickScheduleOpen(pipe)}
+                              title="Edit schedule"
+                              className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border transition-colors whitespace-nowrap ${isPaused
+                                  ? 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
+                                  : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
+                                }`}>
+                              <Clock size={9} className="shrink-0" />
+                              {humanLabel}
+                            </button>
+
+                            {inScheduler && !isViewer && (
+                              <button type="button" onClick={handlePauseResume}
+                                title={isPaused ? 'Resume' : 'Pause'}
+                                className={`h-5 w-5 rounded-full border flex items-center justify-center shrink-0 transition-all ${isPaused
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100'
+                                    : 'bg-white border-slate-200 text-slate-400 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-600'
+                                  }`}>
+                                {isPaused
+                                  ? <svg viewBox="0 0 10 10" fill="currentColor" className="w-2 h-2"><polygon points="2,1 9,5 2,9" /></svg>
+                                  : <svg viewBox="0 0 10 10" fill="currentColor" className="w-2 h-2"><rect x="1.5" y="1" width="2.5" height="8" /><rect x="6" y="1" width="2.5" height="8" /></svg>
+                                }
+                              </button>
+                            )}
+
+                            {!inScheduler && !isViewer && (
+                              <button type="button" title="Sync with scheduler"
+                                onClick={async () => { try { await apiService.syncSchedules(); loadData(); } catch { } }}
+                                className="h-5 w-5 rounded-full border border-slate-200 bg-white text-slate-400 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 flex items-center justify-center transition-colors shrink-0 text-[10px]">
+                                ↻
+                              </button>
+                            )}
+                          </div>
+
+                          {isActive && nextRun ? (
+                            <p className="text-[10px] text-emerald-600 font-medium flex items-center gap-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block animate-pulse shrink-0" />
+                              {new Date(nextRun.endsWith('Z') || nextRun.includes('+') ? nextRun : nextRun + 'Z')
+                                .toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            </p>
+                          ) : isPaused ? (
+                            <p className="text-[10px] text-amber-600 flex items-center gap-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block shrink-0" />
+                              Paused
+                            </p>
+                          ) : !inScheduler ? (
+                            <p className="text-[10px] text-slate-400">Syncing…</p>
+                          ) : null}
+                        </div>
+                      );
+                    })()}
+                  </td>
+
+                  {/* Actions circular buttons */}
+                  <td className="px-4 py-3.5 text-right">
+                    <div className="flex items-center justify-end gap-1.5">
+                      {!isViewer && (
+                        isPipeRunning ? (
+                          <button
+                            onClick={(e) => handleCancelPipeline(runningJobMap[pipe.id] ?? lastJob?.id, e)}
+                            title="Click to stop this job"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-red-400 rounded-lg text-[10px] font-bold uppercase transition-colors shadow-sm focus:outline-none shrink-0 bg-red-500 text-white hover:bg-red-600"
+                          >
+                            <Loader2 size={8} className="animate-spin shrink-0" />
+                            <span>Running</span>
+                            <Square size={7} className="ml-0.5 fill-current opacity-80 shrink-0" />
+                          </button>
+                        ) : (
+                          <button
+                            onClick={(e) => handleRunPipeline(pipe.id, e)}
+                            title="Run Now"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-[10px] font-bold uppercase transition-colors shadow-sm focus:outline-none shrink-0 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                          >
+                            <Play size={8} className="fill-slate-800 text-slate-800 shrink-0" />
+                            <span>Run Now</span>
+                          </button>
+                        )
+                      )}
+
+                      {lastJob && (
+                        <button type="button" onClick={() => handleViewJobDetails(lastJob, pipe.name)} title="Diagnostics"
+                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                          <Eye size={12} />
+                        </button>
+                      )}
+                      <button type="button" onClick={() => handleCopyShareableLink(pipe.id)} title="Copy shareable link"
+                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-505 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                        <Link size={12} />
+                      </button>
+                      {!isViewer && (<>
+                        <button type="button" onClick={() => handleOpenCicdModal(pipe.id)} title="CI/CD Integration"
+                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                          <GitBranch size={12} />
+                        </button>
+                        <button type="button" onClick={() => handleEditClick(pipe)} title="Edit"
+                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-555 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                          <Edit3 size={12} />
+                        </button>
+                        <button type="button" onClick={() => handleClonePipeline(pipe)} title="Clone"
+                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-555 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                          <Copy size={12} />
+                        </button>
+                        <button type="button" onClick={() => handleDeleteClick(pipe.id, pipe.name)} title="Delete"
+                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-955/30 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-555 hover:text-red-500 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                          <Trash2 size={12} />
+                        </button>
+                      </>)}
+                    </div>
+                  </td>
+                </tr>
+              );
+            };
+
+            // Build grouped folder pipelines map
+            const foldersMap: Record<string, Pipeline[]> = {};
+            sortedPipelines.forEach(pipe => {
+              const folderName = (pipe as any).folder?.trim() || 'General';
+              if (!foldersMap[folderName]) {
+                foldersMap[folderName] = [];
+              }
+              foldersMap[folderName].push(pipe);
+            });
+
+            // Sort folders alphabetically
+            const sortedFolderNames = Object.keys(foldersMap).sort((a, b) => {
+              if (a === 'General') return 1;
+              if (b === 'General') return -1;
+              return a.localeCompare(b);
+            });
+
+            return (
+              <>
+                {groupByFolder ? (
+                  // Accordion Grouped View
+                  <div className="space-y-4">
+                    {sortedFolderNames.map((folderName) => {
+                      const folderPipes = foldersMap[folderName];
+                      const isCollapsed = !!collapsedFolders[folderName];
+                      return (
+                        <div key={folderName} className="bg-slate-50/50 dark:bg-slate-900/50 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 transition-all">
+                          {/* Folder Accordion Header */}
+                          <button
+                            type="button"
+                            onClick={() => setCollapsedFolders(prev => ({ ...prev, [folderName]: !isCollapsed }))}
+                            className="w-full flex items-center justify-between text-left focus:outline-none py-1 group"
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 text-blue-500 shadow-sm transition-transform group-hover:scale-105 duration-200">
+                                <Folder size={16} fill="currentColor" fillOpacity={0.1} />
                               </div>
                               <div>
-                                <span className="block text-xs text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Destination</span>
-                                <span className="text-slate-700 font-mono truncate block" title={pipe.target_table}>{pipe.target_table}</span>
+                                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">{folderName}</h3>
+                                <p className="text-[10px] text-slate-400 font-semibold mt-0.5">{folderPipes.length} {folderPipes.length === 1 ? 'pipeline' : 'pipelines'}</p>
                               </div>
                             </div>
-                          </div>
-                          <div className="flex items-center justify-between mt-4 pt-3 border-t border-slate-100">
                             <div className="flex items-center gap-2">
-                              {lastJob ? (
-                                <button type="button" onClick={() => handleViewJobDetails(lastJob, pipe.name)}
-                                  className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-semibold transition-colors">
-                                  <Eye size={12} /> Diagnostics
-                                </button>
+                              <ChevronDown
+                                size={16}
+                                className={`text-slate-400 transition-transform duration-200 ${isCollapsed ? '-rotate-90' : ''}`}
+                              />
+                            </div>
+                          </button>
+
+                          {/* Collapsible Content */}
+                          {!isCollapsed && (
+                            <div className="mt-4 pt-4 border-t border-slate-200/60 dark:border-slate-800">
+                              {pipeViewMode === 'card' ? (
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                  {folderPipes.map(pipe => renderPipelineCard(pipe))}
+                                </div>
                               ) : (
-                                <span className="text-xs text-slate-400 italic">No runs yet.</span>
-                              )}
-                              {pipeJobs.length > 0 && (
-                                <button type="button" onClick={() => handleViewHistory(pipe.id)}
-                                  className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700 font-semibold transition-colors">
-                                  <History size={12} /> ({pipeJobs.length})
-                                </button>
+                                <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                                  <div className="overflow-x-auto">
+                                    <table className="w-full text-left border-collapse">
+                                      {renderTableHeader(folderPipes)}
+                                      <tbody>
+                                        {folderPipes.map(pipe => renderPipelineRow(pipe))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </div>
                               )}
                             </div>
-                            <div className="flex items-center gap-1">
-                              {!isViewer && (<>
-                                <button type="button" onClick={() => handleExportPipeline(pipe)} title="Export"
-                                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
-                                  <Download size={13} />
-                                </button>
-                                <button type="button" onClick={() => handleClonePipeline(pipe)} title="Clone"
-                                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
-                                  <Copy size={13} />
-                                </button>
-                                <button type="button" onClick={() => handleQuickScheduleOpen(pipe)} title="Edit schedule"
-                                  className="p-1.5 rounded-lg hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-colors">
-                                  <Clock size={13} />
-                                </button>
-                                <button type="button" onClick={() => handleEditClick(pipe)} title="Edit pipeline"
-                                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
-                                  <Edit3 size={13} />
-                                </button>
-                                <button type="button" onClick={() => handleDeleteClick(pipe.id, pipe.name)} title="Delete"
-                                  className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors">
-                                  <Trash2 size={13} />
-                                </button>
-                              </>)}
-                              {isViewer ? (
-                                <span className="text-xs text-slate-400 bg-slate-50 border border-slate-200 px-2 py-1 rounded-lg">Read Only</span>
-                              ) : isPipeRunning ? (
-                                <button
-                                  onClick={(e) => handleCancelPipeline(runningJobMap[pipe.id] ?? lastJob?.id, e)}
-                                  title="Click to stop this job"
-                                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-red-500 hover:bg-red-600 text-white"
-                                >
-                                  <Loader2 size={11} className="animate-spin" />
-                                  Running
-                                  <Square size={9} className="ml-0.5 fill-current opacity-80" />
-                                </button>
-                              ) : (
-                                <button onClick={(e) => handleRunPipeline(pipe.id, e)}
-                                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-blue-600 hover:bg-blue-700 text-white">
-                                  <Play size={11} fill="currentColor" />
-                                  Run
-                                </button>
-                              )}
-                            </div>
-                          </div>
+                          )}
                         </div>
                       );
                     })}
                     {filteredPipelines.length === 0 && (
-                      <div className="col-span-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-12 text-center flex flex-col items-center gap-3">
+                      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-12 text-center flex flex-col items-center gap-3">
                         <Network size={32} className="text-slate-300" />
                         <p className="text-sm text-slate-500">No matching pipelines found.</p>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 overflow-hidden">
-                    <div className="overflow-x-auto border border-slate-100 rounded-xl">
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="border-b border-slate-100 text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
-                            {!isViewer && (
-                              <th className="px-4 py-3 w-10">
-                                <input
-                                  type="checkbox"
-                                  checked={paginatedPipelines.length > 0 && paginatedPipelines.every(p => selectedIds.includes(p.id))}
-                                  onChange={() => toggleSelectAll(paginatedPipelines)}
-                                  className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
-                                />
-                              </th>
-                            )}
-                            <th className="px-4 py-3">
-                              <button
-                                type="button"
-                                onClick={() => handleSort('name')}
-                                className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
-                              >
-                                <span>Pipeline</span>
-                                <ArrowUpDown size={11} className={sortField === 'name' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
-                              </button>
-                            </th>
-                            <th className="px-4 py-3">
-                              <button
-                                type="button"
-                                onClick={() => handleSort('source_table')}
-                                className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
-                              >
-                                <span>Source Table</span>
-                                <ArrowUpDown size={11} className={sortField === 'source_table' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
-                              </button>
-                            </th>
-                            <th className="px-4 py-3">
-                              <button
-                                type="button"
-                                onClick={() => handleSort('target_table')}
-                                className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
-                              >
-                                <span>Destination Table</span>
-                                <ArrowUpDown size={11} className={sortField === 'target_table' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
-                              </button>
-                            </th>
-                            <th className="px-4 py-3">
-                              <button
-                                type="button"
-                                onClick={() => handleSort('status')}
-                                className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
-                              >
-                                <span>Status</span>
-                                <ArrowUpDown size={11} className={sortField === 'status' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
-                              </button>
-                            </th>
-                            <th className="px-4 py-3 w-[200px]">
-                              <button
-                                type="button"
-                                onClick={() => handleSort('schedule_interval')}
-                                className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
-                              >
-                                <span>Schedule</span>
-                                <ArrowUpDown size={11} className={sortField === 'schedule_interval' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
-                              </button>
-                            </th>
-                            <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {paginatedPipelines.map((pipe) => {
-                            const pipeJobs = jobs.filter(j => j.pipeline_id === pipe.id);
-                            const lastJob = pipeJobs[0];
-                            const isPipeRunning = runningPipelineId === pipe.id || (lastJob && (lastJob.status === 'pending' || lastJob.status === 'running'));
-
-                            return (
-                              <tr key={pipe.id} className="border-b border-slate-100 hover:bg-slate-50/50 transition-colors">
-                                {!isViewer && (
-                                  <td className="px-4 py-3.5">
-                                    <input
-                                      type="checkbox"
-                                      checked={selectedIds.includes(pipe.id)}
-                                      onChange={() => toggleSelect(pipe.id)}
-                                      className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
-                                    />
-                                  </td>
-                                )}
-                                {/* Pipeline Name / Desc */}
-                                <td className="px-4 py-3.5">
-                                  <div className="font-semibold text-slate-800 text-sm leading-snug">{pipe.name}</div>
-                                  <div className="text-[10px] text-slate-400 mt-0.5 truncate max-w-xs font-medium">{pipe.description || '—'}</div>
-                                </td>
-
-                                {/* Source Table */}
-                                <td className="px-4 py-3.5">
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0" />
-                                    <span className="font-mono text-xs text-slate-700 font-semibold">{pipe.source_table}</span>
-                                  </div>
-                                </td>
-
-                                {/* Target Table */}
-                                <td className="px-4 py-3.5">
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-green-500 shrink-0" />
-                                    <span className="font-mono text-xs text-slate-700 font-semibold">{pipe.target_table}</span>
-                                  </div>
-                                </td>
-
-                                {/* Status Badge */}
-                                <td className="px-4 py-3.5">
-                                   {(() => {
-                                     const hasAnomalies = lastJob && Array.isArray(lastJob.results) && lastJob.results.some((r: any) => r.is_anomaly);
-                                     if (isPipeRunning) {
-                                       return (
-                                         <span className="bg-blue-50 text-blue-700 border border-blue-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit animate-pulse">
-                                           <Loader2 size={10} className="animate-spin text-blue-500 shrink-0" /> Running
-                                         </span>
-                                       );
-                                     }
-                                     if (lastJob?.status === 'passed') {
-                                       return (
-                                         <span className="bg-green-50 text-green-700 border border-green-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
-                                           <Check size={9} className="text-green-500 shrink-0" /> Passed
-                                         </span>
-                                       );
-                                     }
-                                     if (lastJob?.status === 'cancelled') {
-                                       return (
-                                         <span className="bg-slate-100 text-slate-500 border border-slate-200 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
-                                           <X size={9} className="text-slate-400 shrink-0" /> Cancelled
-                                         </span>
-                                       );
-                                     }
-                                     if (lastJob?.status === 'failed') {
-                                       if (hasAnomalies) {
-                                         return (
-                                           <span className="bg-amber-50 text-amber-700 border border-amber-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
-                                             <AlertTriangle size={10} className="text-amber-500 shrink-0" /> Mismatch
-                                           </span>
-                                         );
-                                       }
-                                       return (
-                                         <span className="bg-red-50 text-red-700 border border-red-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
-                                           <AlertTriangle size={10} className="text-red-500 shrink-0" /> Failed
-                                         </span>
-                                       );
-                                     }
-                                     return (
-                                       <span className="bg-slate-50 text-slate-500 border border-slate-200 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 w-fit">
-                                         Idle
-                                       </span>
-                                     );
-                                   })()}
-                                 </td>
-
-                                {/* Schedule */}
-                                <td className="px-4 py-3.5 w-[200px]">
-                                  {(() => {
-                                    const inScheduler = pipe.id in nextRunMap;
-                                    const nextRun = nextRunMap[pipe.id];
-                                    const isPaused = inScheduler && nextRun === null;
-                                    const isActive = inScheduler && typeof nextRun === 'string';
-                                    const humanLabel = pipe.schedule_interval
-                                      ? cronToHuman(pipe.schedule_interval)
-                                      : 'Scheduled';
-
-                                    const handlePauseResume = async () => {
-                                      try {
-                                        if (isPaused) { await apiService.resumePipelineSchedule(pipe.id); loadData(); }
-                                        else { await apiService.pausePipelineSchedule(pipe.id); setNextRunMap(prev => ({ ...prev, [pipe.id]: null })); }
-                                      } catch (e: any) { console.error(e); }
-                                    };
-
-                                    if (!pipe.is_scheduled) {
-                                      return (
-                                        <div className="flex items-center gap-2">
-                                          <span className="text-[11px] text-slate-400">Manual</span>
-                                          {!isViewer && (
-                                            <button type="button" onClick={() => handleQuickScheduleOpen(pipe)}
-                                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-full transition-colors">
-                                              <Clock size={9} /> Set
-                                            </button>
-                                          )}
-                                        </div>
-                                      );
-                                    }
-
-                                    return (
-                                      <div className="flex flex-col gap-1">
-                                        {/* Pill row */}
-                                        <div className="flex items-center gap-1.5">
-                                          {/* Schedule label pill — click to edit */}
-                                          <button type="button" onClick={() => handleQuickScheduleOpen(pipe)}
-                                            title="Edit schedule"
-                                            className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border transition-colors whitespace-nowrap ${
-                                              isPaused
-                                                ? 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
-                                                : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
-                                            }`}>
-                                            <Clock size={9} className="shrink-0" />
-                                            {humanLabel}
-                                          </button>
-
-                                          {/* Pause / Resume button */}
-                                          {inScheduler && !isViewer && (
-                                            <button type="button" onClick={handlePauseResume}
-                                              title={isPaused ? 'Resume' : 'Pause'}
-                                              className={`h-5 w-5 rounded-full border flex items-center justify-center shrink-0 transition-all ${
-                                                isPaused
-                                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100'
-                                                  : 'bg-white border-slate-200 text-slate-400 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-600'
-                                              }`}>
-                                              {isPaused
-                                                ? <svg viewBox="0 0 10 10" fill="currentColor" className="w-2 h-2"><polygon points="2,1 9,5 2,9"/></svg>
-                                                : <svg viewBox="0 0 10 10" fill="currentColor" className="w-2 h-2"><rect x="1.5" y="1" width="2.5" height="8"/><rect x="6" y="1" width="2.5" height="8"/></svg>
-                                              }
-                                            </button>
-                                          )}
-
-                                          {!inScheduler && !isViewer && (
-                                            <button type="button" title="Sync with scheduler"
-                                              onClick={async () => { try { await apiService.syncSchedules(); loadData(); } catch {} }}
-                                              className="h-5 w-5 rounded-full border border-slate-200 bg-white text-slate-400 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 flex items-center justify-center transition-colors shrink-0 text-[10px]">
-                                              ↻
-                                            </button>
-                                          )}
-                                        </div>
-
-                                        {/* Sub-line */}
-                                        {isActive && nextRun ? (
-                                          <p className="text-[10px] text-emerald-600 font-medium flex items-center gap-1">
-                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block animate-pulse shrink-0" />
-                                            {new Date(nextRun.endsWith('Z') || nextRun.includes('+') ? nextRun : nextRun + 'Z')
-                                              .toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                                          </p>
-                                        ) : isPaused ? (
-                                          <p className="text-[10px] text-amber-600 flex items-center gap-1">
-                                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block shrink-0" />
-                                            Paused
-                                          </p>
-                                        ) : !inScheduler ? (
-                                          <p className="text-[10px] text-slate-400">Syncing…</p>
-                                        ) : null}
-                                      </div>
-                                    );
-                                  })()}
-                                </td>
-
-                                {/* Actions circular buttons */}
-                                <td className="px-4 py-3.5 text-right">
-                                  <div className="flex items-center justify-end gap-1.5">
-                                    {/* Run Now / Stop button */}
-                                    {!isViewer && (
-                                      isPipeRunning ? (
-                                        <button
-                                          onClick={(e) => handleCancelPipeline(runningJobMap[pipe.id] ?? lastJob?.id, e)}
-                                          title="Click to stop this job"
-                                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-red-400 rounded-lg text-[10px] font-bold uppercase transition-colors shadow-sm focus:outline-none shrink-0 bg-red-500 text-white hover:bg-red-600"
-                                        >
-                                          <Loader2 size={8} className="animate-spin shrink-0" />
-                                          <span>Running</span>
-                                          <Square size={7} className="ml-0.5 fill-current opacity-80 shrink-0" />
-                                        </button>
-                                      ) : (
-                                        <button
-                                          onClick={(e) => handleRunPipeline(pipe.id, e)}
-                                          title="Run Now"
-                                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-[10px] font-bold uppercase transition-colors shadow-sm focus:outline-none shrink-0 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
-                                        >
-                                          <Play size={8} className="fill-slate-800 text-slate-800 shrink-0" />
-                                          <span>Run Now</span>
-                                        </button>
-                                      )
-                                    )}
-
-                                    {/* Circular Diagnostics detail */}
-                                    {lastJob && (
-                                      <button type="button" onClick={() => handleViewJobDetails(lastJob, pipe.name)} title="Diagnostics"
-                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
-                                        <Eye size={12} />
-                                      </button>
-                                    )}
-                                    {!isViewer && (<>
-                                      {/* Circular Edit Button */}
-                                      <button type="button" onClick={() => handleEditClick(pipe)} title="Edit"
-                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
-                                        <Edit3 size={12} />
-                                      </button>
-
-                                      {/* Circular Clone Button */}
-                                      <button type="button" onClick={() => handleClonePipeline(pipe)} title="Clone"
-                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
-                                        <Copy size={12} />
-                                      </button>
-
-                                      {/* Circular Delete Button */}
-                                      <button type="button" onClick={() => handleDeleteClick(pipe.id, pipe.name)} title="Delete"
-                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-950/30 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-red-500 flex items-center justify-center shrink-0 shadow-sm transition-colors">
-                                        <Trash2 size={12} />
-                                      </button>
-                                    </>)}
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                          {filteredPipelines.length === 0 && (
-                            <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-400 text-sm italic font-medium">No matching pipelines found.</td></tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
+                  // Default View (Non-grouped paginated view)
+                  <>
+                    {pipeViewMode === 'card' ? (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {paginatedPipelines.map(pipe => renderPipelineCard(pipe))}
+                        {filteredPipelines.length === 0 && (
+                          <div className="col-span-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-12 text-center flex flex-col items-center gap-3">
+                            <Network size={32} className="text-slate-300" />
+                            <p className="text-sm text-slate-500">No matching pipelines found.</p>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 overflow-hidden">
+                        <div className="overflow-x-auto border border-slate-100 rounded-xl">
+                          <table className="w-full text-left border-collapse">
+                            {renderTableHeader(paginatedPipelines)}
+                            <tbody>
+                              {paginatedPipelines.map(pipe => renderPipelineRow(pipe))}
+                              {filteredPipelines.length === 0 && (
+                                <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-400 text-sm italic font-medium">No matching pipelines found.</td></tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                  </>
                 )}
 
-                {totalPages > 1 && (
+                {/* HIDE Pagination when grouped by folder */}
+                {!groupByFolder && totalPages > 1 && (
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-b-2xl">
-                    <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+                    <div className="flex items-center gap-2 text-xs text-slate-550 font-medium">
                       <span>Rows per page:</span>
                       <div className="relative">
                         <select
@@ -2145,7 +2765,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
 
                     <div className="flex items-center gap-1 select-none">
                       <button type="button" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}
-                        className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 hover:text-slate-700 transition-colors flex items-center justify-center h-8 w-8">
+                        className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 hover:text-slate-700 transition-colors flex items-center justify-center h-8 w-8">
                         <ChevronLeft size={14} />
                       </button>
                       {Array.from({ length: totalPages }, (_, i) => (
@@ -2158,7 +2778,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                         </button>
                       ))}
                       <button type="button" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}
-                        className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 hover:text-slate-700 transition-colors flex items-center justify-center h-8 w-8">
+                        className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 hover:text-slate-700 transition-colors flex items-center justify-center h-8 w-8">
                         <ChevronRight size={14} />
                       </button>
                     </div>
@@ -2172,16 +2792,16 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
 
       {error && mode !== 'list' && createPortal(
         <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
-          <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-100 dark:border-red-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
-            <div className="h-8 w-8 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/40 flex items-center justify-center shrink-0">
+          <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-100 dark:border-red-955/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+            <div className="h-8 w-8 rounded-xl bg-red-50 dark:bg-red-955/40 border border-red-100 dark:border-red-900/40 flex items-center justify-center shrink-0">
               <AlertTriangle size={16} className="text-red-600 dark:text-red-400" />
             </div>
             <div className="flex-1 min-w-0 pt-0.5">
               <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Wizard Alert</span>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{error}</p>
             </div>
-            <button 
-              onClick={() => setError('')} 
+            <button
+              onClick={() => setError('')}
               className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
               title="Dismiss"
             >
@@ -2195,7 +2815,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
       {/* ── CREATE / EDIT WIZARD ── */}
       {(mode === 'create' || mode === 'edit') && (
         <ErrorBoundary>
-          <div className="max-w-4xl mx-auto space-y-6">
+          <div className={`max-w-4xl mx-auto space-y-6 transition-all duration-200`}>
             {/* Wizard header card */}
             <div className={cardCls + " p-6 relative"}>
               {/* Close Button in Top Right */}
@@ -2231,10 +2851,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                   <React.Fragment key={n}>
                     <div className="flex items-center gap-2">
                       <div className={`flex items-center justify-center h-8 w-8 rounded-full text-sm font-semibold transition-all ${step > n
-                          ? 'bg-green-500 text-white'
-                          : step === n
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-white dark:bg-slate-800 text-slate-400 dark:text-slate-500 border-2 border-slate-200 dark:border-slate-700'
+                        ? 'bg-green-500 text-white'
+                        : step === n
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-white dark:bg-slate-800 text-slate-400 dark:text-slate-500 border-2 border-slate-200 dark:border-slate-700'
                         }`}>
                         {step > n ? <Check size={14} /> : n}
                       </div>
@@ -2257,14 +2877,31 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <div>
                       <label className={labelCls}>Source Connection *</label>
-                      <select name="source_conn_id" value={formData.source_conn_id} onChange={handleChange}
-                        className={selectCls} required>
-                        <option value="">Select Connection</option>
-                        <option value="direct_upload">— Direct File Upload —</option>
-                        {connections.map(c => (
-                          <option key={c.id} value={c.id}>{c.name} ({c.db_type.toUpperCase()})</option>
-                        ))}
-                      </select>
+                      <div className="flex gap-2">
+                        <select name="source_conn_id" value={formData.source_conn_id} onChange={handleChange}
+                          className={selectCls + " flex-1"} required>
+                          <option value="">Select Connection</option>
+                          <option value="direct_upload">📄 — Direct File Upload —</option>
+                          {connections.map(c => (
+                            <option key={c.id} value={c.id}>{getDialectIcon(c.db_type)} {c.name} ({c.db_type.toUpperCase()})</option>
+                          ))}
+                        </select>
+                        {formData.source_conn_id && formData.source_conn_id !== 'direct_upload' && (
+                          <button
+                            type="button"
+                            onClick={() => handleInlineTestConnection(parseInt(formData.source_conn_id), 'source')}
+                            disabled={testingSrcConn}
+                            className="px-3.5 py-2 text-xs bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg font-semibold flex items-center gap-1.5 shadow-sm active:scale-95 duration-75 transition-all shrink-0"
+                            title="Verify this connection has database access"
+                          >
+                            {testingSrcConn ? (
+                              <Loader2 size={13} className="animate-spin text-blue-500" />
+                            ) : (
+                              <>Ping</>
+                            )}
+                          </button>
+                        )}
+                      </div>
                       {isSourceDirectUpload && (
                         <div
                           onDragOver={(e) => { e.preventDefault(); setIsDragOverSrc(true); }}
@@ -2302,14 +2939,31 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                     </div>
                     <div>
                       <label className={labelCls}>Destination Connection *</label>
-                      <select name="target_conn_id" value={formData.target_conn_id} onChange={handleChange}
-                        className={selectCls} required>
-                        <option value="">Select Connection</option>
-                        <option value="direct_upload">— Direct File Upload —</option>
-                        {connections.map(c => (
-                          <option key={c.id} value={c.id}>{c.name} ({c.db_type.toUpperCase()})</option>
-                        ))}
-                      </select>
+                      <div className="flex gap-2">
+                        <select name="target_conn_id" value={formData.target_conn_id} onChange={handleChange}
+                          className={selectCls + " flex-1"} required>
+                          <option value="">Select Connection</option>
+                          <option value="direct_upload">📄 — Direct File Upload —</option>
+                          {connections.map(c => (
+                            <option key={c.id} value={c.id}>{getDialectIcon(c.db_type)} {c.name} ({c.db_type.toUpperCase()})</option>
+                          ))}
+                        </select>
+                        {formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && (
+                          <button
+                            type="button"
+                            onClick={() => handleInlineTestConnection(parseInt(formData.target_conn_id), 'target')}
+                            disabled={testingTgtConn}
+                            className="px-3.5 py-2 text-xs bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg font-semibold flex items-center gap-1.5 shadow-sm active:scale-95 duration-75 transition-all shrink-0"
+                            title="Verify this connection has database access"
+                          >
+                            {testingTgtConn ? (
+                              <Loader2 size={13} className="animate-spin text-blue-500" />
+                            ) : (
+                              <>Ping</>
+                            )}
+                          </button>
+                        )}
+                      </div>
                       {isTargetDirectUpload && (
                         <div
                           onDragOver={(e) => { e.preventDefault(); setIsDragOverTgt(true); }}
@@ -2381,11 +3035,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                       {!manualTableInput && sourceSchemas.length > 0 && (
                         <div>
                           <label className={labelCls}>Source Database Schema *</label>
-                          <select value={selectedSourceSchema}
-                            onChange={(e) => { const val = e.target.value; setSelectedSourceSchema(val); loadSourceTablesForSchema(val); }}
-                            className={selectCls} required>
-                            {sourceSchemas.map(s => <option key={s} value={s}>{s}</option>)}
-                          </select>
+                          <SearchableSelect
+                            value={selectedSourceSchema}
+                            onChange={(val) => { setSelectedSourceSchema(val); loadSourceTablesForSchema(val); }}
+                            options={sourceSchemas}
+                            placeholder="Select Source Schema"
+                            disabled={loadingSchemas}
+                          />
                         </div>
                       )}
                       <div>
@@ -2407,14 +3063,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                           <input type="text" name="source_table" value={formData.source_table} onChange={handleChange}
                             placeholder="e.g. BRONZE_SALES" className={inputCls + " font-mono"} required />
                         ) : loadingSchemas ? (
-                          <select disabled className={selectCls + " opacity-60 cursor-not-allowed"}>
-                            <option>Loading tables...</option>
-                          </select>
+                          <div className="py-2.5 text-center bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-100 dark:border-slate-800">
+                            <Loader2 size={14} className="animate-spin text-blue-500 mx-auto" />
+                          </div>
                         ) : sourceTables.length > 0 ? (
-                          <select name="source_table" value={formData.source_table} onChange={handleChange} className={selectCls} required>
-                            <option value="">— Select Source Table —</option>
-                            {sourceTables.map(t => <option key={t} value={t}>{t}</option>)}
-                          </select>
+                          <SearchableSelect
+                            value={formData.source_table}
+                            onChange={(val) => setFormData(prev => ({ ...prev, source_table: val }))}
+                            options={sourceTables}
+                            placeholder="— Select Source Table —"
+                            disabled={loadingSchemas}
+                          />
                         ) : (
                           <div className="space-y-1.5">
                             <input type="text" name="source_table" value={formData.source_table} onChange={handleChange}
@@ -2449,8 +3108,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                                   let existing: string[] = [];
                                   try {
                                     existing = await apiService.getConnectionTables(srcConn!.id);
-                                  } catch (err) {}
-                                  
+                                  } catch (err) { }
+
                                   if (!existing.includes(file.name)) {
                                     await apiService.uploadFileToConnection(srcConn!.id, file);
                                   } else {
@@ -2478,11 +3137,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                       {!manualTableInput && targetSchemas.length > 0 && (
                         <div>
                           <label className={labelCls}>Destination Database Schema *</label>
-                          <select value={selectedTargetSchema}
-                            onChange={(e) => { const val = e.target.value; setSelectedTargetSchema(val); loadTargetTablesForSchema(val); }}
-                            className={selectCls} required>
-                            {targetSchemas.map(s => <option key={s} value={s}>{s}</option>)}
-                          </select>
+                          <SearchableSelect
+                            value={selectedTargetSchema}
+                            onChange={(val) => { setSelectedTargetSchema(val); loadTargetTablesForSchema(val); }}
+                            options={targetSchemas}
+                            placeholder="Select Destination Schema"
+                            disabled={loadingSchemas}
+                          />
                         </div>
                       )}
                       <div>
@@ -2504,14 +3165,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                           <input type="text" name="target_table" value={formData.target_table} onChange={handleChange}
                             placeholder="e.g. GOLD_SALES_AGG" className={inputCls + " font-mono"} required />
                         ) : loadingSchemas ? (
-                          <select disabled className={selectCls + " opacity-60 cursor-not-allowed"}>
-                            <option>Loading tables...</option>
-                          </select>
+                          <div className="py-2.5 text-center bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-100 dark:border-slate-800">
+                            <Loader2 size={14} className="animate-spin text-blue-500 mx-auto" />
+                          </div>
                         ) : targetTables.length > 0 ? (
-                          <select name="target_table" value={formData.target_table} onChange={handleChange} className={selectCls} required>
-                            <option value="">— Select Destination Table —</option>
-                            {targetTables.map(t => <option key={t} value={t}>{t}</option>)}
-                          </select>
+                          <SearchableSelect
+                            value={formData.target_table}
+                            onChange={(val) => setFormData(prev => ({ ...prev, target_table: val }))}
+                            options={targetTables}
+                            placeholder="— Select Destination Table —"
+                            disabled={loadingSchemas}
+                          />
                         ) : (
                           <div className="space-y-1.5">
                             <input type="text" name="target_table" value={formData.target_table} onChange={handleChange}
@@ -2546,8 +3210,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                                   let existing: string[] = [];
                                   try {
                                     existing = await apiService.getConnectionTables(tgtConn!.id);
-                                  } catch (err) {}
-                                  
+                                  } catch (err) { }
+
                                   if (!existing.includes(file.name)) {
                                     await apiService.uploadFileToConnection(tgtConn!.id, file);
                                   } else {
@@ -2592,10 +3256,29 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      <div className="md:col-span-2">
+                      <div className="md:col-span-1">
                         <label className={labelCls}>Pipeline Name *</label>
                         <input type="text" name="name" value={formData.name} onChange={handleChange}
                           placeholder="e.g. Sales Ingestion Parity Audit" className={inputCls} required />
+                      </div>
+                      <div className="md:col-span-1">
+                        <label className={labelCls + " flex items-center gap-1.5"}>
+                          <Folder size={11} className="text-blue-500" /> Folder / Domain Collection
+                        </label>
+                        <input
+                          type="text"
+                          name="folder"
+                          value={formData.folder}
+                          onChange={handleChange}
+                          list="folder-suggestions"
+                          placeholder="e.g. Finance, Marketing, Operations"
+                          className={inputCls}
+                        />
+                        <datalist id="folder-suggestions">
+                          {Array.from(new Set(pipelines.map(p => (p as any).folder).filter(Boolean))).map((f: any) => (
+                            <option key={f} value={f} />
+                          ))}
+                        </datalist>
                       </div>
                       <div className="md:col-span-2">
                         <label className={labelCls}>Description</label>
@@ -2671,19 +3354,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                             <label className={labelCls}>Run Every</label>
                             <div className="flex gap-2 flex-wrap mt-2">
                               {([
-                                { key: 'hourly',  label: 'Hourly'  },
-                                { key: 'daily',   label: 'Daily'   },
-                                { key: 'weekly',  label: 'Weekly'  },
+                                { key: 'hourly', label: 'Hourly' },
+                                { key: 'daily', label: 'Daily' },
+                                { key: 'weekly', label: 'Weekly' },
                                 { key: 'monthly', label: 'Monthly' },
-                                { key: 'custom',  label: 'Custom'  },
+                                { key: 'custom', label: 'Custom' },
                               ] as const).map(({ key, label }) => (
                                 <button key={key} type="button"
                                   onClick={() => handleSchedulePresetChange(key)}
-                                  className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-all ${
-                                    schedulePreset === key
+                                  className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-all ${schedulePreset === key
                                       ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
                                       : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600'
-                                  }`}>
+                                    }`}>
                                   {label}
                                 </button>
                               ))}
@@ -2698,11 +3380,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                                 {[0, 15, 30, 45].map(m => (
                                   <button key={m} type="button"
                                     onClick={() => handleScheduleTimeChange('minute', m)}
-                                    className={`px-5 py-2 rounded-lg text-sm font-bold border transition-all ${
-                                      scheduleMinute === m
+                                    className={`px-5 py-2 rounded-lg text-sm font-bold border transition-all ${scheduleMinute === m
                                         ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
                                         : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 hover:border-blue-400'
-                                    }`}>
+                                      }`}>
                                     :{String(m).padStart(2, '0')}
                                   </button>
                                 ))}
@@ -2729,7 +3410,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                                     }}
                                     className="text-base font-bold text-slate-800 dark:text-slate-100 bg-transparent border-0 focus:outline-none w-8 text-center appearance-none cursor-pointer"
                                   >
-                                    {Array.from({length:12}, (_, i) => i+1).map(h => <option key={h} value={h}>{h}</option>)}
+                                    {Array.from({ length: 12 }, (_, i) => i + 1).map(h => <option key={h} value={h}>{h}</option>)}
                                   </select>
                                   <span className="text-slate-400 font-bold text-lg">:</span>
                                   <select
@@ -2737,8 +3418,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                                     onChange={(e) => handleScheduleTimeChange('minute', parseInt(e.target.value))}
                                     className="text-base font-bold text-slate-800 dark:text-slate-100 bg-transparent border-0 focus:outline-none w-10 appearance-none cursor-pointer"
                                   >
-                                    {[0,5,10,15,20,25,30,35,40,45,50,55].map(m => (
-                                      <option key={m} value={m}>{String(m).padStart(2,'0')}</option>
+                                    {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map(m => (
+                                      <option key={m} value={m}>{String(m).padStart(2, '0')}</option>
                                     ))}
                                   </select>
                                 </div>
@@ -2752,11 +3433,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                                           handleScheduleTimeChange('hour', isAm ? scheduleHour + 12 : scheduleHour - 12);
                                         }
                                       }}
-                                      className={`px-3 py-2 text-xs font-bold transition-all ${
-                                        (period === 'AM' && scheduleHour < 12) || (period === 'PM' && scheduleHour >= 12)
+                                      className={`px-3 py-2 text-xs font-bold transition-all ${(period === 'AM' && scheduleHour < 12) || (period === 'PM' && scheduleHour >= 12)
                                           ? 'bg-blue-600 text-white'
                                           : 'bg-white dark:bg-slate-800 text-slate-500 hover:bg-slate-50'
-                                      }`}>
+                                        }`}>
                                       {period}
                                     </button>
                                   ))}
@@ -2771,20 +3451,19 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                             <div>
                               <label className={labelCls}>On which day?</label>
                               <div className="flex gap-1.5 mt-2">
-                                {['Su','Mo','Tu','We','Th','Fr','Sa'].map((d, i) => (
+                                {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d, i) => (
                                   <button key={i} type="button"
                                     onClick={() => handleScheduleTimeChange('dow', i)}
-                                    className={`w-10 h-10 rounded-full text-xs font-bold border transition-all ${
-                                      scheduleDow === i
+                                    className={`w-10 h-10 rounded-full text-xs font-bold border transition-all ${scheduleDow === i
                                         ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
                                         : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 hover:border-blue-400 hover:text-blue-600'
-                                    }`}>
+                                      }`}>
                                     {d}
                                   </button>
                                 ))}
                               </div>
                               <p className="text-xs text-slate-400 mt-1.5">
-                                {['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][scheduleDow]}
+                                {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][scheduleDow]}
                               </p>
                             </div>
                           )}
@@ -2794,14 +3473,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                             <div>
                               <label className={labelCls}>On which day of the month?</label>
                               <div className="flex flex-wrap gap-1.5 mt-2">
-                                {Array.from({length: 28}, (_, i) => i + 1).map(d => (
+                                {Array.from({ length: 28 }, (_, i) => i + 1).map(d => (
                                   <button key={d} type="button"
                                     onClick={() => handleScheduleTimeChange('day', d)}
-                                    className={`w-9 h-9 rounded-lg text-xs font-bold border transition-all ${
-                                      scheduleDay === d
+                                    className={`w-9 h-9 rounded-lg text-xs font-bold border transition-all ${scheduleDay === d
                                         ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
                                         : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 hover:border-blue-400 hover:text-blue-600'
-                                    }`}>
+                                      }`}>
                                     {d}
                                   </button>
                                 ))}
@@ -2820,7 +3498,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                                 placeholder="e.g. 0 14 * * 1"
                                 className={inputCls + " font-mono"} required />
                               <div className="mt-2 grid grid-cols-5 gap-1 text-center">
-                                {['Minute','Hour','Day/Mo','Month','Day/Wk'].map(f => (
+                                {['Minute', 'Hour', 'Day/Mo', 'Month', 'Day/Wk'].map(f => (
                                   <div key={f} className="px-1 py-1 rounded bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
                                     <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">{f}</span>
                                   </div>
@@ -2914,131 +3592,319 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
 
                   {/* Column Mapping Grid */}
                   <div className={cardCls + " p-5 space-y-4"}>
-                    <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-                      <div>
-                        <h3 className="text-sm font-semibold text-slate-700">Column Mapping Grid</h3>
-                        <p className="text-xs text-slate-400 mt-0.5">Align join keys and map comparison column assertions.</p>
-                        <div className="mt-3 p-3 rounded-lg bg-blue-50 border border-blue-100 text-xs text-slate-600 leading-relaxed space-y-1.5">
-                          <p className="font-semibold text-slate-700">Join Key Configuration:</p>
-                          <p>Aegis performs row-level reconciliation using columns marked as <span className="text-blue-600 font-semibold font-mono">Join Key</span>.</p>
-                          <p>Click <span className="bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-semibold font-mono">Auto-Map</span> to scan headers, or add rows manually below.</p>
+                    <div className="border-b border-slate-100 pb-4">
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm font-semibold text-slate-700">Column Mapping Grid</h3>
+                            <button 
+                              type="button" 
+                              onClick={() => setShowMappingInfo(!showMappingInfo)}
+                              className={`p-1 rounded-full transition-colors ${showMappingInfo ? 'bg-blue-100 text-blue-600' : 'text-slate-400 hover:text-blue-500 hover:bg-blue-50'}`}
+                              title="How to use the Mapping Grid"
+                            >
+                              <Info size={14} />
+                            </button>
+                          </div>
+                          <p className="text-xs text-slate-400 mt-0.5">Align join keys and map comparison column assertions.</p>
+                        </div>
+                        <div className="flex items-center gap-2 ml-4 shrink-0">
+                          <button type="button" onClick={handleAutoMap}
+                            className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5">
+                            Auto-Map
+                          </button>
+                          <button type="button" onClick={handleAddMapping}
+                            className={btnSecondary + " !px-3 !py-1.5 !text-xs"}>
+                            <Plus size={12} /> Add Row
+                          </button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 ml-4 shrink-0">
-                        <button type="button" onClick={handleAutoMap}
-                          className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5">
-                          Auto-Map
-                        </button>
-                        <button type="button" onClick={handleAddMapping}
-                          className={btnSecondary + " !px-3 !py-1.5 !text-xs"}>
-                          <Plus size={12} /> Add Row
-                        </button>
-                      </div>
+                      
+                      {showMappingInfo && (
+                        <div className="mt-4 p-4 rounded-lg bg-blue-50/80 border border-blue-100 text-xs text-slate-600 leading-relaxed space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+                          <div>
+                            <p className="font-semibold text-slate-700 text-[13px] mb-1">How it works:</p>
+                            <p>The Column Mapping Grid connects columns from your Source to your Destination. It determines exactly how Aegis reconciles data during validation runs.</p>
+                          </div>
+                          
+                          <ul className="list-disc list-inside space-y-1.5 ml-1">
+                            <li><strong className="text-blue-700">Join Keys:</strong> Essential for row-level matching. Mark columns as <code className="bg-white px-1 py-0.5 rounded text-blue-600 border border-blue-100 shadow-sm">KEY</code> if they uniquely identify a row (e.g., <code className="italic text-slate-500">user_id</code>, <code className="italic text-slate-500">transaction_uuid</code>).</li>
+                            <li><strong className="text-green-700">Compare Columns:</strong> Data fields that should match between Source and Destination. Mark them as <code className="bg-white px-1 py-0.5 rounded text-green-600 border border-green-100 shadow-sm">COMPARE</code>.</li>
+                          </ul>
+                          
+                          <div className="pt-2 border-t border-blue-200/50">
+                            <p className="font-semibold text-slate-700 mb-1">Examples:</p>
+                            <div className="grid grid-cols-2 gap-3">
+                              <div className="bg-white/60 p-2 rounded border border-blue-100/50">
+                                <p className="font-medium text-[11px] mb-1">1. Auto-Map</p>
+                                <p className="text-[10px] text-slate-500">Click the <strong className="text-blue-600">Auto-Map</strong> button to let Aegis automatically connect columns with identical names.</p>
+                              </div>
+                              <div className="bg-white/60 p-2 rounded border border-blue-100/50">
+                                <p className="font-medium text-[11px] mb-1">2. Click-to-Connect</p>
+                                <p className="text-[10px] text-slate-500">Click a column in the Source panel, then click the matching column in the Destination panel to draw a line.</p>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
-
-                    {mappings.length === 0 ? (
-                      <div className="py-8 text-center text-slate-400 text-sm bg-slate-50 rounded-lg border border-slate-100 border-dashed">
-                        No columns mapped yet. Click "Auto-Map" or add rows manually.
-                      </div>
-                    ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left">
-                          <thead className="bg-slate-50 border-b border-slate-200">
-                            <tr>
-                              {['Match Type', 'Source Column', 'Role', 'Destination Column', ''].map(h => (
-                                <th key={h} className="px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">{h}</th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {(mappings || []).map((mapping, idx) => {
+                    {(() => {
+                      const srcCols = Array.isArray(sourceColumns) ? sourceColumns : [];
+                      const tgtCols = Array.isArray(targetColumns) ? targetColumns : [];
+                      return (
+                        <div className="relative flex justify-between items-stretch gap-0 pt-2 w-full select-none" ref={containerRef}>
+                          
+                          {/* Full-width SVG Canvas for connecting lines */}
+                          <svg className="absolute inset-0 w-full h-full pointer-events-none z-0 overflow-hidden rounded-xl">
+                            <defs>
+                              <linearGradient id="mapping-grad-key" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.8" />
+                                <stop offset="100%" stopColor="#60a5fa" stopOpacity="0.8" />
+                              </linearGradient>
+                              <linearGradient id="mapping-grad-compare" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stopColor="#10b981" stopOpacity="0.8" />
+                                <stop offset="100%" stopColor="#34d399" stopOpacity="0.8" />
+                              </linearGradient>
+                            </defs>
+                            {mappings.map((mapping, idx) => {
                               if (!mapping) return null;
-                              const exactMatch = (mapping.source || '').toLowerCase() === (mapping.target || '').toLowerCase();
-                              const srcCols = Array.isArray(sourceColumns) ? sourceColumns : [];
-                              const tgtCols = Array.isArray(targetColumns) ? targetColumns : [];
-                              const srcExists = !mapping.source || srcCols.includes(mapping.source);
-                              const tgtExists = !mapping.target || tgtCols.includes(mapping.target);
+                              const srcPos = positions[`src-${mapping.source}`];
+                              const tgtPos = positions[`tgt-${mapping.target}`];
+                              if (!srcPos || !tgtPos) return null;
+
+                              const isHovered = hoveredMappingIdx === idx;
+                              const isKey = mapping.isKey;
+                              const dx = Math.abs(tgtPos.x - srcPos.x) * 0.4;
+                              const path = `M ${srcPos.x} ${srcPos.y} C ${srcPos.x + dx} ${srcPos.y}, ${tgtPos.x - dx} ${tgtPos.y}, ${tgtPos.x} ${tgtPos.y}`;
+
                               return (
-                                <tr key={idx} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
-                                  <td className="px-3 py-2.5">
-                                    {(!srcExists || !tgtExists) ? (
-                                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-250 flex items-center gap-1 w-max">
-                                        <AlertTriangle size={11} className="text-amber-500" /> Missing Column
-                                      </span>
-                                    ) : mapping.isKey ? (
-                                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">Join Key</span>
-                                    ) : exactMatch ? (
-                                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-50 text-green-700 border border-green-200">Direct Match</span>
-                                    ) : (
-                                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">Alias Map</span>
-                                    )}
-                                  </td>
-                                  <td className="px-3 py-2">
-                                    <div className="flex items-center gap-1.5">
-                                      <select value={mapping.source} onChange={(e) => handleMappingChange(idx, { source: e.target.value })}
-                                        className={`bg-white dark:bg-slate-800 border rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-500 w-full max-w-[150px] font-mono ${
-                                          srcExists ? 'border-slate-200 dark:border-slate-700' : 'border-amber-400 bg-amber-50/50 dark:bg-amber-950/20'
-                                        }`}>
-                                        {(() => {
-                                          const opts = [...srcCols];
-                                          if (mapping.source && !opts.includes(mapping.source)) opts.unshift(mapping.source);
-                                          if (opts.length === 0) return <option value={mapping.source}>{mapping.source}</option>;
-                                          return opts.map(c => <option key={c} value={c}>{c}</option>);
-                                        })()}
-                                      </select>
-                                      {!srcExists && (
-                                        <span className="text-amber-600 dark:text-amber-400" title="Column does not exist in source table">
-                                          <AlertTriangle size={14} />
-                                        </span>
-                                      )}
-                                    </div>
-                                  </td>
-                                  <td className="px-3 py-2">
-                                    <div className="flex items-center gap-1">
-                                      <button type="button" onClick={() => handleMappingChange(idx, { isKey: true })}
-                                        className={`px-2 py-1 rounded-md text-xs font-semibold transition-colors ${mapping.isKey ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}>
-                                        Key
-                                      </button>
-                                      <button type="button" onClick={() => handleMappingChange(idx, { isKey: false })}
-                                        className={`px-2 py-1 rounded-md text-xs font-semibold transition-colors ${!mapping.isKey ? 'bg-green-500 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}>
-                                        Compare
-                                      </button>
-                                    </div>
-                                  </td>
-                                  <td className="px-3 py-2">
-                                    <div className="flex items-center gap-1.5">
-                                      <select value={mapping.target || ""} onChange={(e) => handleMappingChange(idx, { target: e.target.value })}
-                                        className={`bg-white dark:bg-slate-800 border rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-500 w-full max-w-[150px] font-mono ${
-                                          tgtExists ? 'border-slate-200 dark:border-slate-700' : 'border-amber-400 bg-amber-50/50 dark:bg-amber-950/20'
-                                        }`}>
-                                        {(() => {
-                                          const opts = [...tgtCols];
-                                          if (mapping.target && !opts.includes(mapping.target)) opts.unshift(mapping.target);
-                                          if (opts.length === 0) return <option value={mapping.target}>{mapping.target}</option>;
-                                          return opts.map(c => <option key={c} value={c}>{c}</option>);
-                                        })()}
-                                      </select>
-                                      {!tgtExists && (
-                                        <span className="text-amber-600 dark:text-amber-400" title="Column does not exist in target table">
-                                          <AlertTriangle size={14} />
-                                        </span>
-                                      )}
-                                    </div>
-                                  </td>
-                                  <td className="px-3 py-2 text-right">
-                                    <button type="button" onClick={() => handleDeleteMapping(idx)}
-                                      className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors"
-                                      title="Remove mapping">
-                                      <Trash2 size={13} />
-                                    </button>
-                                  </td>
-                                </tr>
+                                <g key={idx}>
+                                  <path
+                                    d={path}
+                                    fill="none"
+                                    stroke={isKey ? '#93c5fd' : '#86efac'}
+                                    strokeWidth={6}
+                                    strokeOpacity={0.8}
+                                    className="transition-all duration-200"
+                                  />
+                                  <path
+                                    d={path}
+                                    fill="none"
+                                    stroke={isKey ? 'url(#mapping-grad-key)' : 'url(#mapping-grad-compare)'}
+                                    strokeWidth={3}
+                                    strokeDasharray={isKey ? 'none' : '4 4'}
+                                    className="transition-all duration-200"
+                                  />
+                                </g>
                               );
                             })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
+                          </svg>
+
+                          {/* Floating overlay badges on the lines */}
+                          <div className="absolute inset-0 pointer-events-none z-20 overflow-hidden rounded-xl">
+                            {mappings.map((mapping, idx) => {
+                              if (!mapping) return null;
+                              const srcPos = positions[`src-${mapping.source}`];
+                              const tgtPos = positions[`tgt-${mapping.target}`];
+                              if (!srcPos || !tgtPos) return null;
+
+                              const isHovered = hoveredMappingIdx === idx;
+                              const isKey = mapping.isKey;
+                              const mx = (srcPos.x + tgtPos.x) / 2;
+                              const my = (srcPos.y + tgtPos.y) / 2;
+                              const conf = mappingConfidence[`${mapping.source}->${mapping.target}`];
+
+                              return (
+                                <div
+                                  key={idx}
+                                  style={{
+                                    position: 'absolute',
+                                    left: `${mx}px`,
+                                    top: `${my}px`,
+                                    transform: 'translate(-50%, -50%)',
+                                  }}
+                                  onMouseEnter={() => setHoveredMappingIdx(idx)}
+                                  onMouseLeave={() => setHoveredMappingIdx(null)}
+                                  className={`pointer-events-auto flex flex-col items-center gap-1 transition-all duration-200 ${
+                                    isHovered ? 'scale-105 z-30' : 'scale-100'
+                                  }`}
+                                >
+                                  {conf && (
+                                    <div className="text-[8px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1 bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded-full shadow-sm border border-slate-100 dark:border-slate-800 shrink-0 select-none whitespace-nowrap mb-0.5">
+                                      <span className={`h-1 w-1 rounded-full ${conf.confidence >= 0.9 ? 'bg-green-500 animate-pulse' : 'bg-amber-500'}`} />
+                                      {Math.round(conf.confidence * 100)}% Match
+                                    </div>
+                                  )}
+                                  
+                                  <div className={`flex items-center gap-1.5 bg-white dark:bg-slate-950 px-2.5 py-1 rounded-full border shadow-sm transition-colors ${
+                                    isKey
+                                      ? 'border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/20'
+                                      : 'border-green-200 dark:border-green-900 bg-green-50/50 dark:bg-green-950/20'
+                                  }`}>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleMappingChange(idx, { isKey: !isKey })}
+                                      className={`text-[9px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded hover:opacity-80 transition-opacity ${
+                                        isKey ? 'text-blue-700 dark:text-blue-400' : 'text-green-700 dark:text-green-400'
+                                      }`}
+                                      title="Click to toggle Join Key vs Compare column"
+                                    >
+                                      {isKey ? 'KEY' : 'COMPARE'}
+                                    </button>
+                                    <div className="h-2.5 w-[1px] bg-slate-200 dark:bg-slate-800" />
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteMapping(idx)}
+                                      className="text-slate-400 hover:text-red-500 p-0.5 rounded transition-colors"
+                                      title="Delete mapping"
+                                    >
+                                      <X size={10} />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          {/* Left Panel: Source Columns Schema */}
+                          <div className="w-[38%] border border-slate-200 dark:border-slate-800 rounded-xl p-4 bg-slate-50 dark:bg-slate-900 flex flex-col z-10 relative">
+                            <div className="flex items-center justify-between mb-3">
+                              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Source Schema</span>
+                              <span className="text-[10px] bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-semibold">{srcCols.length} columns</span>
+                            </div>
+                            <div 
+                              ref={leftScrollRef}
+                              className="space-y-1.5 max-h-[450px] overflow-y-auto pr-1 flex-1 scrollbar-thin"
+                            >
+                              {srcCols.length === 0 ? (
+                                <div className="text-center text-xs text-slate-400 py-8">No source columns loaded</div>
+                              ) : (
+                                srcCols.map(col => {
+                                  const mapped = (mappings || []).find(m => m && m.source === col);
+                                  const isKey = mapped?.isKey;
+                                  const isSelected = selectedSourceCol === col;
+                                  const isHovered = hoveredMappingIdx !== null && mappings[hoveredMappingIdx]?.source === col;
+                                  return (
+                                    <div
+                                      key={col}
+                                      id={`src-col-${col}`}
+                                      draggable={true}
+                                      onDragStart={(e) => {
+                                        e.dataTransfer.setData("text/plain", JSON.stringify({ side: 'source', column: col }));
+                                        e.dataTransfer.effectAllowed = "copy";
+                                      }}
+                                      onClick={() => handleSourceClick(col)}
+                                      className={`flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-slate-900 border text-xs shadow-sm cursor-pointer transition-all duration-150 ${
+                                        isSelected
+                                          ? 'ring-2 ring-blue-500 bg-blue-50/30 border-blue-400 dark:bg-blue-900/20'
+                                          : isHovered
+                                            ? 'bg-blue-50/50 dark:bg-blue-900/10 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/10 scale-[1.01] shadow-sm'
+                                            : 'border-slate-100 dark:border-slate-800 hover:border-slate-355 dark:hover:border-slate-700 hover:bg-slate-50/50'
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                        <GripVertical size={12} className="text-slate-400 shrink-0 cursor-grab" />
+                                        <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold truncate mr-2" title={col}>{col}</span>
+                                      </div>
+                                      {mapped && (
+                                        isKey ? (
+                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-55 text-blue-700 border border-blue-100 shrink-0">Key</span>
+                                        ) : (
+                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-55 text-green-700 border border-green-100 shrink-0">Compare</span>
+                                        )
+                                      )}
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Middle Panel: Visual SVG lines space */}
+                          <div className="w-[24%] relative min-h-[400px] pointer-events-none flex flex-col justify-center items-center">
+
+                            {/* Help guide inside empty SVG space if no mappings exist */}
+                            {mappings.length === 0 && (
+                              <div className="absolute text-center p-4 max-w-[150px] pointer-events-none bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                                <p className="text-[10px] text-slate-400 dark:text-slate-500 font-semibold leading-relaxed">
+                                  Select a source column then click a target column to map, or drag columns directly.
+                                </p>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Right Panel: Destination Columns Schema */}
+                          <div className="w-[38%] border border-slate-200 dark:border-slate-800 rounded-xl p-4 bg-slate-50 dark:bg-slate-900 flex flex-col z-10 relative">
+                            <div className="flex items-center justify-between mb-3">
+                              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Destination Schema</span>
+                              <span className="text-[10px] bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-semibold">{tgtCols.length} columns</span>
+                            </div>
+                            <div 
+                              ref={rightScrollRef}
+                              className="space-y-1.5 max-h-[450px] overflow-y-auto pr-1 flex-1 scrollbar-thin"
+                            >
+                              {tgtCols.length === 0 ? (
+                                <div className="text-center text-xs text-slate-400 py-8">No destination columns loaded</div>
+                              ) : (
+                                tgtCols.map(col => {
+                                  const mapped = (mappings || []).find(m => m && m.target === col);
+                                  const isKey = mapped?.isKey;
+                                  const isSelected = selectedTargetCol === col;
+                                  const isHovered = hoveredMappingIdx !== null && mappings[hoveredMappingIdx]?.target === col;
+                                  return (
+                                    <div
+                                      key={col}
+                                      id={`tgt-col-${col}`}
+                                      draggable={true}
+                                      onDragStart={(e) => {
+                                        e.dataTransfer.setData("text/plain", JSON.stringify({ side: 'target', column: col }));
+                                        e.dataTransfer.effectAllowed = "copy";
+                                      }}
+                                      onDragOver={(e) => e.preventDefault()}
+                                      onDrop={(e) => {
+                                        e.preventDefault();
+                                        try {
+                                          const raw = e.dataTransfer.getData("text/plain");
+                                          if (!raw) return;
+                                          const data = JSON.parse(raw);
+                                          if (data.side === 'source') {
+                                            const filtered = (mappings || []).filter(m => m.source !== data.column && m.target !== col);
+                                            const updated = [...filtered, { source: data.column, target: col, isKey: false }];
+                                            syncInputsFromMappings(updated);
+                                            toast.success(`Mapped ${data.column} to ${col}`);
+                                          }
+                                        } catch (err) {}
+                                      }}
+                                      onClick={() => handleTargetClick(col)}
+                                      className={`flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-slate-900 border text-xs shadow-sm cursor-pointer transition-all duration-150 ${
+                                        isSelected
+                                          ? 'ring-2 ring-blue-500 bg-blue-50/30 border-blue-400 dark:bg-blue-900/20'
+                                          : isHovered
+                                            ? 'bg-blue-50/50 dark:bg-blue-900/10 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/10 scale-[1.01] shadow-sm'
+                                            : 'border-slate-100 dark:border-slate-800 hover:border-slate-355 dark:hover:border-slate-700 hover:bg-slate-50/50'
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                        <GripVertical size={12} className="text-slate-400 shrink-0 cursor-grab" />
+                                        <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold truncate mr-2" title={col}>{col}</span>
+                                      </div>
+                                      {mapped && (
+                                        isKey ? (
+                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-55 text-blue-700 border border-blue-100 shrink-0">Key</span>
+                                        ) : (
+                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-55 text-green-700 border border-green-100 shrink-0">Compare</span>
+                                        )
+                                      )}
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </div>
+                          
+                        </div>
+                      );
+                    })()}
 
                     {/* Column diff reference */}
                     {((sourceColumns && sourceColumns.length > 0) || (targetColumns && targetColumns.length > 0)) && (
@@ -3090,12 +3956,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                                     onClick={() => toggleCompareColumn(col)}
                                     onDoubleClick={() => toggleKeyColumn(col)}
                                     title={inBoth ? 'Direct match — click: compare, double-click: key' : 'Source only — no matching destination column'}
-                                    className={`px-2 py-1 rounded-md border text-xs font-mono transition-colors ${
-                                      isKey ? 'bg-blue-100 text-blue-700 border-blue-300 font-semibold'
-                                      : isComp ? 'bg-green-100 text-green-700 border-green-300'
-                                      : inBoth ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:border-emerald-400 hover:bg-emerald-100'
-                                      : 'bg-slate-50 text-blue-500 border-blue-200 hover:border-blue-400'
-                                    }`}>
+                                    className={`px-2 py-1 rounded-md border text-xs font-mono transition-colors ${isKey ? 'bg-blue-100 text-blue-700 border-blue-300 font-semibold'
+                                        : isComp ? 'bg-green-100 text-green-700 border-green-300'
+                                          : inBoth ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:border-emerald-400 hover:bg-emerald-100'
+                                            : 'bg-slate-50 text-blue-500 border-blue-200 hover:border-blue-400'
+                                      }`}>
                                     {col}
                                     {!inBoth && <span className="ml-1 opacity-60 text-[9px]">↗</span>}
                                   </button>
@@ -3129,12 +3994,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                                   <button key={col} type="button"
                                     onClick={handleTargetChipClick}
                                     title={inBoth ? 'Direct match — click to add as compare column' : 'Destination only — click to add cross-column mapping'}
-                                    className={`px-2 py-1 rounded-md border text-xs font-mono transition-colors ${
-                                      isKey ? 'bg-blue-100 text-blue-700 border-blue-300 font-semibold'
-                                      : isComp ? 'bg-green-100 text-green-700 border-green-300'
-                                      : inBoth ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:border-emerald-400 hover:bg-emerald-100'
-                                      : 'bg-amber-50 text-amber-600 border-amber-200 hover:border-amber-400 hover:bg-amber-100'
-                                    }`}>
+                                    className={`px-2 py-1 rounded-md border text-xs font-mono transition-colors ${isKey ? 'bg-blue-100 text-blue-700 border-blue-300 font-semibold'
+                                        : isComp ? 'bg-green-100 text-green-700 border-green-300'
+                                          : inBoth ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:border-emerald-400 hover:bg-emerald-100'
+                                            : 'bg-amber-50 text-amber-600 border-amber-200 hover:border-amber-400 hover:bg-amber-100'
+                                      }`}>
                                     {!inBoth && <span className="mr-1 opacity-60 text-[9px]">↙</span>}
                                     {col}
                                   </button>
@@ -3171,97 +4035,290 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                     </div>
                   )}
 
-                  {/* Assertions editor */}
+                  {/* Column Assertions Matrix */}
                   <div className={cardCls + " p-5 space-y-4"}>
-                    <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-                      <div>
-                        <h3 className="text-sm font-semibold text-slate-700">Column-Level Assertions</h3>
-                        <p className="text-xs text-slate-400 mt-0.5">Define data quality constraints to assert on datasets.</p>
+                    <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">Column Assertions Matrix</h3>
+                            <button 
+                              type="button" 
+                              onClick={() => setShowAssertionsInfo(!showAssertionsInfo)}
+                              className={`p-1 rounded-full transition-colors ${showAssertionsInfo ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/50 dark:text-indigo-400' : 'text-slate-400 hover:text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-900/30'}`}
+                              title="How to use the Assertions Matrix"
+                            >
+                              <Info size={14} />
+                            </button>
+                          </div>
+                          <p className="text-xs text-slate-400 mt-0.5">Quickly toggle common quality rules or add advanced constraints per column.</p>
+                        </div>
                       </div>
+                      
+                      {showAssertionsInfo && (
+                        <div className="mt-4 p-4 rounded-lg bg-indigo-50/80 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 text-xs text-slate-600 dark:text-slate-300 leading-relaxed space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+                          <div>
+                            <p className="font-semibold text-slate-700 dark:text-slate-200 text-[13px] mb-1">How it works:</p>
+                            <p>The Assertions Matrix lets you define strict data quality rules that the data must follow. If records violate these rules during a validation run, they will be flagged as anomalies.</p>
+                          </div>
+                          
+                          <div className="grid grid-cols-2 gap-3 pt-2">
+                            <div className="bg-white/60 dark:bg-slate-900/60 p-2.5 rounded border border-indigo-100/50 dark:border-indigo-800/50">
+                              <p className="font-medium text-slate-700 dark:text-slate-200 text-[11px] mb-1 flex items-center gap-1.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Not Null & Unique
+                              </p>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                Click <strong className="text-slate-700 dark:text-slate-300">Src</strong> to enforce rules on the source table, <strong className="text-slate-700 dark:text-slate-300">Tgt</strong> for destination, or <strong className="text-blue-600 dark:text-blue-400">Both</strong>.
+                                <br/><em>Example: Setting `user_email` to Unique (Both) ensures no duplicates exist in either database.</em>
+                              </p>
+                            </div>
+                            <div className="bg-white/60 dark:bg-slate-900/60 p-2.5 rounded border border-indigo-100/50 dark:border-indigo-800/50">
+                              <p className="font-medium text-slate-700 dark:text-slate-200 text-[11px] mb-1 flex items-center gap-1.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span> Advanced Assertions
+                              </p>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                Click <strong className="text-indigo-600 dark:text-indigo-400">+ Add Rule</strong> to set specific conditions based on data type.
+                                <br/><em>Example: Rule `Min Value = 0` on an `account_balance` column.</em>
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
-                    <div className="grid grid-cols-5 gap-2 items-end bg-slate-50 p-4 rounded-lg border border-slate-100">
-                      <div>
-                        <label className={labelCls}>Column</label>
-                        <select id="rule_col_selector" className={selectCls}>
-                          <option value="">Select Column</option>
-                          {Array.from(new Set([...sourceColumns, ...targetColumns])).map(c => (
-                            <option key={c} value={c}>{c}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className={labelCls}>Assertion Type</label>
-                        <select id="rule_type_selector" className={selectCls}>
-                          <option value="not_null">Not Null</option>
-                          <option value="unique">Unique</option>
-                          <option value="min_value">Min Value</option>
-                          <option value="max_value">Max Value</option>
-                          <option value="regex">Regex Match</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className={labelCls}>Constraint Value</label>
-                        <input type="text" id="rule_val_input" placeholder="e.g. 0, ^[A-Z]+$" className={inputCls} />
-                      </div>
-                      <div>
-                        <label className={labelCls}>Target Dataset</label>
-                        <select id="rule_target_selector" className={selectCls}>
-                          <option value="Source">Source</option>
-                          <option value="Target">Target</option>
-                          <option value="Both">Both</option>
-                        </select>
-                      </div>
-                      <div>
-                        <button type="button"
-                          onClick={() => {
-                            const colEl = document.getElementById("rule_col_selector") as HTMLSelectElement;
-                            const typeEl = document.getElementById("rule_type_selector") as HTMLSelectElement;
-                            const valEl = document.getElementById("rule_val_input") as HTMLInputElement;
-                            const targetEl = document.getElementById("rule_target_selector") as HTMLSelectElement;
-                            if (!colEl.value) { setError("Please select a column for the quality rule."); return; }
-                            setValidationRules(prev => [...prev, { column: colEl.value, rule: typeEl.value, value: valEl.value || "", target: targetEl.value }]);
-                            colEl.value = ""; valEl.value = ""; setError("");
-                          }}
-                          className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors">
-                          Add Rule
-                        </button>
-                      </div>
-                    </div>
+                    {(() => {
+                      const uniqueColumns = Array.from(new Set([
+                        ...sourceColumns,
+                        ...targetColumns,
+                        ...(validationRules || []).map(r => r?.column).filter(Boolean)
+                      ]));
 
-                    {validationRules.length === 0 ? (
-                      <div className="py-6 text-center text-sm text-slate-400 bg-slate-50 rounded-lg border border-slate-100 border-dashed">
-                        No quality rules configured yet.
-                      </div>
-                    ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left">
-                          <thead className="bg-slate-50 border-b border-slate-200">
-                            <tr>
-                              {['Column', 'Rule Type', 'Constraint Value', 'Target Layer', ''].map(h => (
-                                <th key={h} className="px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">{h}</th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {validationRules.map((r, i) => (
-                              <tr key={i} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
-                                <td className="px-3 py-2.5 font-mono text-xs text-blue-700">{r.column}</td>
-                                <td className="px-3 py-2.5 text-xs font-semibold text-slate-700 uppercase">{r.rule.replace('_', ' ')}</td>
-                                <td className="px-3 py-2.5 font-mono text-xs text-slate-500">{r.value || "—"}</td>
-                                <td className="px-3 py-2.5 text-xs text-slate-500">{r.target}</td>
-                                <td className="px-3 py-2.5 text-right">
-                                  <button type="button" onClick={() => setValidationRules(prev => prev.filter((_, idx) => idx !== i))}
-                                    className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors">
-                                    <Trash2 size={13} />
-                                  </button>
-                                </td>
+                      const badgeColors = {
+                        numeric: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/30 dark:text-indigo-400 border-indigo-100 dark:border-indigo-900/50',
+                        date: 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 border-amber-100 dark:border-amber-900/50',
+                        text: 'bg-slate-50 text-slate-700 dark:bg-slate-800 dark:text-slate-355 border-slate-200 dark:border-slate-700'
+                      };
+
+                      const typeLabels = {
+                        numeric: 'Num',
+                        date: 'Date',
+                        text: 'Txt'
+                      };
+
+                      if (uniqueColumns.length === 0) {
+                        return (
+                          <div className="py-8 text-center text-sm text-slate-400 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-100 dark:border-slate-800 border-dashed">
+                            No columns loaded. Please configure connections and tables in Step 2.
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse">
+                            <thead className="bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800">
+                              <tr>
+                                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Column</th>
+                                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Not Null</th>
+                                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Unique</th>
+                                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Advanced Assertions</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                              {uniqueColumns.map(col => {
+                                const colType = inferColumnType(col);
+                                const otherRules = (validationRules || []).filter(r => r && r.column === col && r.rule !== 'not_null' && r.rule !== 'unique' && r.rule !== 'custom_sql');
+                                
+                                return (
+                                  <React.Fragment key={col}>
+                                    <tr className="hover:bg-slate-50/50 dark:hover:bg-slate-900/20 transition-colors">
+                                      <td className="px-4 py-3.5">
+                                        <div className="flex items-center gap-2">
+                                          <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">{col}</span>
+                                          <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded border uppercase tracking-wider ${badgeColors[colType]}`}>
+                                            {typeLabels[colType]}
+                                          </span>
+                                        </div>
+                                      </td>
+                                      <td className="px-4 py-3.5">
+                                        <div className="inline-flex rounded-lg p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                                          {(['None', 'Both', 'Source', 'Target'] as const).map(state => {
+                                            const active = getToggleState(col, 'not_null') === state;
+                                            const labelMap = { None: 'Off', Both: 'Both', Source: 'Src', Target: 'Tgt' };
+                                            const colorMap = {
+                                              None: 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-205 shadow-sm border border-slate-200 dark:border-slate-600',
+                                              Both: 'bg-blue-600 text-white shadow-sm',
+                                              Source: 'bg-indigo-600 text-white shadow-sm',
+                                              Target: 'bg-emerald-600 text-white shadow-sm'
+                                            };
+                                            return (
+                                              <button
+                                                key={state}
+                                                type="button"
+                                                onClick={() => {
+                                                  setValidationRules(prev => {
+                                                    const filtered = prev.filter(r => !(r.column === col && r.rule === 'not_null'));
+                                                    if (state === 'None') return filtered;
+                                                    return [...filtered, { column: col, rule: 'not_null', value: '', target: state }];
+                                                  });
+                                                }}
+                                                className={`px-2 py-1 text-[10px] font-bold rounded-md transition-all ${
+                                                  active ? colorMap[state] : 'text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-400'
+                                                }`}
+                                              >
+                                                {labelMap[state]}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                      </td>
+                                      <td className="px-4 py-3.5">
+                                        <div className="inline-flex rounded-lg p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                                          {(['None', 'Both', 'Source', 'Target'] as const).map(state => {
+                                            const active = getToggleState(col, 'unique') === state;
+                                            const labelMap = { None: 'Off', Both: 'Both', Source: 'Src', Target: 'Tgt' };
+                                            const colorMap = {
+                                              None: 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-205 shadow-sm border border-slate-200 dark:border-slate-600',
+                                              Both: 'bg-blue-600 text-white shadow-sm',
+                                              Source: 'bg-indigo-600 text-white shadow-sm',
+                                              Target: 'bg-emerald-600 text-white shadow-sm'
+                                            };
+                                            return (
+                                              <button
+                                                key={state}
+                                                type="button"
+                                                onClick={() => {
+                                                  setValidationRules(prev => {
+                                                    const filtered = prev.filter(r => !(r.column === col && r.rule === 'unique'));
+                                                    if (state === 'None') return filtered;
+                                                    return [...filtered, { column: col, rule: 'unique', value: '', target: state }];
+                                                  });
+                                                }}
+                                                className={`px-2 py-1 text-[10px] font-bold rounded-md transition-all ${
+                                                  active ? colorMap[state] : 'text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-400'
+                                                }`}
+                                              >
+                                                {labelMap[state]}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                      </td>
+                                      <td className="px-4 py-3.5">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          {otherRules.map((r, idx) => (
+                                            <span key={idx} className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-1.5 py-0.5 text-[10px] font-mono text-slate-600 dark:text-slate-350">
+                                              <span className="font-semibold uppercase text-blue-600 dark:text-blue-400">{r.rule.replace('_value', '')}</span>
+                                              {r.value && <span>({r.value})</span>}
+                                              <span className="text-slate-400 dark:text-slate-500 text-[8px] bg-slate-200 dark:bg-slate-700 px-1 rounded uppercase">{r.target.substring(0, 3)}</span>
+                                              <button
+                                                type="button"
+                                                onClick={() => setValidationRules(prev => prev.filter(item => item !== r))}
+                                                className="text-slate-400 hover:text-red-500 dark:hover:text-red-400 ml-0.5 transition-colors font-bold text-xs"
+                                              >
+                                                &times;
+                                              </button>
+                                            </span>
+                                          ))}
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setAdvRuleVal('');
+                                              setAdvRuleTarget('Both');
+                                              if (colType === 'date') setAdvRuleType('freshness');
+                                              else if (colType === 'numeric') setAdvRuleType('min_value');
+                                              else setAdvRuleType('regex');
+
+                                              setActiveAdvanceCol(activeAdvanceCol === col ? null : col);
+                                            }}
+                                            className="text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-semibold flex items-center gap-1 hover:underline"
+                                          >
+                                            <Plus size={11} /> Add constraint
+                                          </button>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                    
+                                    {activeAdvanceCol === col && (
+                                      <tr className="bg-slate-50/50 dark:bg-slate-900/30">
+                                        <td colSpan={4} className="px-4 py-3">
+                                          <div className="flex flex-wrap items-end gap-3 bg-white dark:bg-slate-950 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm max-w-2xl">
+                                            <div className="flex-1 min-w-[150px]">
+                                              <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Assertion Type</label>
+                                              <select
+                                                value={advRuleType}
+                                                onChange={(e) => setAdvRuleType(e.target.value)}
+                                                className={selectCls + " !py-1.5 !text-xs"}
+                                              >
+                                                <option value="min_value">Min Value</option>
+                                                <option value="max_value">Max Value</option>
+                                                <option value="regex">Regex Match</option>
+                                                {colType === 'numeric' && <option value="z_score">Z-Score Outlier (σ threshold)</option>}
+                                                {colType === 'numeric' && <option value="iqr">IQR Outlier (fence multiplier)</option>}
+                                                {colType === 'date' && <option value="freshness">Freshness (e.g. 24h)</option>}
+                                              </select>
+                                            </div>
+                                            <div className="flex-1 min-w-[120px]">
+                                              <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Constraint Value</label>
+                                              <input
+                                                type="text"
+                                                value={advRuleVal}
+                                                onChange={(e) => setAdvRuleVal(e.target.value)}
+                                                placeholder={advRuleType === 'regex' ? 'e.g. ^[A-Z]+$' : advRuleType === 'freshness' ? 'e.g. 24h' : 'e.g. 0'}
+                                                className={inputCls + " !py-1.5 !text-xs"}
+                                              />
+                                            </div>
+                                            <div>
+                                              <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Target Layer</label>
+                                              <select
+                                                value={advRuleTarget}
+                                                onChange={(e) => setAdvRuleTarget(e.target.value as any)}
+                                                className={selectCls + " !py-1.5 !text-xs"}
+                                              >
+                                                <option value="Both">Both</option>
+                                                <option value="Source">Source</option>
+                                                <option value="Target">Target</option>
+                                              </select>
+                                            </div>
+                                            <div className="flex gap-2">
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  if ((advRuleType === 'regex' || advRuleType === 'min_value' || advRuleType === 'max_value' || advRuleType === 'freshness') && !advRuleVal.trim()) {
+                                                    toast.error("Please enter a constraint value.");
+                                                    return;
+                                                  }
+                                                  setValidationRules(prev => [
+                                                    ...prev,
+                                                    { column: col, rule: advRuleType, value: advRuleVal.trim(), target: advRuleTarget }
+                                                  ]);
+                                                  setAdvRuleVal('');
+                                                  setActiveAdvanceCol(null);
+                                                }}
+                                                className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors shadow-sm"
+                                              >
+                                                Add
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => setActiveAdvanceCol(null)}
+                                                className="bg-slate-100 hover:bg-slate-200 text-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-350 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+                                              >
+                                                Cancel
+                                              </button>
+                                            </div>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    )}
+                                  </React.Fragment>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Custom SQL Assertions */}
@@ -3429,8 +4486,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                               finally { setProfileLoading(false); }
                             }}
                             className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-colors ${profilingColumn === col
-                                ? 'bg-violet-50 text-violet-700 border-violet-300'
-                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-violet-300 hover:text-violet-600'
+                              ? 'bg-violet-50 text-violet-700 border-violet-300'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-violet-300 hover:text-violet-600'
                               }`}>
                             {col}
                           </button>
@@ -3496,8 +4553,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                   <button type="submit" disabled={loading || loadingColumns || !stepReady}
                     title={loadingColumns ? 'Loading column metadata...' : !stepReady ? 'Please wait...' : ''}
                     className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${loadingColumns || !stepReady
-                        ? 'bg-slate-200 text-slate-500'
-                        : 'bg-green-600 hover:bg-green-700 text-white'
+                      ? 'bg-slate-200 text-slate-500'
+                      : 'bg-green-600 hover:bg-green-700 text-white'
                       }`}>
                     {loadingColumns ? (
                       <><Loader2 size={14} className="animate-spin" />Loading Columns...</>
@@ -3546,8 +4603,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                 ].map(tab => (
                   <button key={tab.key} type="button" onClick={() => setHistoryTab(tab.key as any)}
                     className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors ${historyTab === tab.key
-                        ? 'border-blue-500 text-blue-600'
-                        : 'border-transparent text-slate-500 hover:text-slate-700'
+                      ? 'border-blue-500 text-blue-600'
+                      : 'border-transparent text-slate-500 hover:text-slate-700'
                       }`}>
                     {tab.label}
                   </button>
@@ -3559,69 +4616,69 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                   <>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left">
-                      <thead className="bg-slate-50 border-b border-slate-200">
-                        <tr>
-                          {['Run ID', 'Status', 'Started', 'Duration', 'AI Analysis'].map(h => (
-                            <th key={h} className="px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">{h}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {histJobs.map(job => {
-                          const dur = job.completed_at && job.started_at
-                            ? Math.round((new Date(job.completed_at).getTime() - new Date(job.started_at).getTime()) / 1000)
-                            : null;
-                          return (
-                            <tr key={job.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
-                              <td className="px-3 py-3 font-mono text-xs text-slate-500">#{job.id}</td>
-                              <td className="px-3 py-3">
-                                {(() => {
-                                  const isPassed = job.status === 'passed';
-                                  const isRunning = job.status === 'running' || job.status === 'pending';
-                                  const hasAnomalies = job.status === 'failed' && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly);
-                                  if (isRunning) {
+                        <thead className="bg-slate-50 border-b border-slate-200">
+                          <tr>
+                            {['Run ID', 'Status', 'Started', 'Duration', 'AI Analysis'].map(h => (
+                              <th key={h} className="px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">{h}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {histJobs.map(job => {
+                            const dur = job.completed_at && job.started_at
+                              ? Math.round((new Date(job.completed_at).getTime() - new Date(job.started_at).getTime()) / 1000)
+                              : null;
+                            return (
+                              <tr key={job.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                                <td className="px-3 py-3 font-mono text-xs text-slate-500">#{job.id}</td>
+                                <td className="px-3 py-3">
+                                  {(() => {
+                                    const isPassed = job.status === 'passed';
+                                    const isRunning = job.status === 'running' || job.status === 'pending';
+                                    const hasAnomalies = job.status === 'failed' && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly);
+                                    if (isRunning) {
+                                      return (
+                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse">
+                                          <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0 animate-ping" />
+                                          Running
+                                        </span>
+                                      );
+                                    }
+                                    const labelCls = isPassed
+                                      ? 'bg-green-50 text-green-700 border-green-200 dark:bg-green-950/20 dark:text-green-400 dark:border-green-900/50'
+                                      : job.status === 'failed'
+                                        ? hasAnomalies
+                                          ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
+                                          : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
+                                        : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
                                     return (
-                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse">
-                                        <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0 animate-ping" />
-                                        Running
+                                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border capitalize ${labelCls}`}>
+                                        {isPassed ? 'Passed' : hasAnomalies ? 'Mismatch' : job.status}
                                       </span>
                                     );
-                                  }
-                                  const labelCls = isPassed
-                                    ? 'bg-green-50 text-green-700 border-green-200 dark:bg-green-950/20 dark:text-green-400 dark:border-green-900/50'
-                                    : job.status === 'failed'
-                                      ? hasAnomalies
-                                        ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
-                                        : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
-                                      : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
-                                  return (
-                                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border capitalize ${labelCls}`}>
-                                      {isPassed ? 'Passed' : hasAnomalies ? 'Mismatch' : job.status}
-                                    </span>
-                                  );
-                                })()}
-                              </td>
-                              <td className="px-3 py-3 text-slate-500 font-mono text-xs">
-                                {new Date(job.started_at).toLocaleString()}
-                              </td>
-                              <td className="px-3 py-3 text-slate-400 font-mono text-xs">{dur !== null ? `${dur}s` : '—'}</td>
-                              <td className="px-3 py-3">
-                                <div className="flex items-center gap-2">
-                                  {job.ai_root_cause_analysis ? (
-                                    <button type="button" onClick={() => handleViewJobDetails(job, histPipeline?.name ?? '')}
-                                      className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline">
-                                      AI Analysis
-                                    </button>
-                                  ) : (
-                                    <span className="text-xs text-slate-400 italic">—</span>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                                  })()}
+                                </td>
+                                <td className="px-3 py-3 text-slate-500 font-mono text-xs">
+                                  {new Date(job.started_at).toLocaleString()}
+                                </td>
+                                <td className="px-3 py-3 text-slate-400 font-mono text-xs">{dur !== null ? `${dur}s` : '—'}</td>
+                                <td className="px-3 py-3">
+                                  <div className="flex items-center gap-2">
+                                    {job.ai_root_cause_analysis ? (
+                                      <button type="button" onClick={() => handleViewJobDetails(job, histPipeline?.name ?? '')}
+                                        className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline">
+                                        AI Analysis
+                                      </button>
+                                    ) : (
+                                      <span className="text-xs text-slate-400 italic">—</span>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
                     </div>
                     {histJobs.length === 0 && (
                       <div className="py-10 text-center text-slate-400 text-sm italic">No runs recorded yet.</div>
@@ -3642,8 +4699,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                               <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${log.action === 'create' ? 'bg-green-50 text-green-700 border-green-200'
-                                  : log.action === 'delete' ? 'bg-red-50 text-red-700 border-red-200'
-                                    : 'bg-blue-50 text-blue-700 border-blue-200'
+                                : log.action === 'delete' ? 'bg-red-50 text-red-700 border-red-200'
+                                  : 'bg-blue-50 text-blue-700 border-blue-200'
                                 }`}>{log.action}</span>
                               <span className="text-xs text-slate-500">by {log.changed_by}</span>
                             </div>
@@ -3676,6 +4733,199 @@ export const PipelineWizard: React.FC<WizardProps> = ({ currentUser, onClose }) 
                     )}
                   </div>
                 )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        );
+      })()}
+
+      {showCicdModal && cicdPipelineId !== null && (() => {
+        const pipeName = pipelines.find(p => p.id === cicdPipelineId)?.name || 'Pipeline';
+        const triggerUrl = `${window.location.origin}/api/v1/pipelines/${cicdPipelineId}/trigger`;
+
+        // YAML workflow template
+        const ghaYaml = `name: Aegis ETL Validation CI
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  validate-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run Aegis Validation
+        env:
+          AEGIS_API_KEY: \${{ secrets.AEGIS_API_KEY }}
+        run: |
+          echo "Triggering validation..."
+          TRIGGER_RESP=\$(curl -s -X POST "${triggerUrl}" \\
+            -H "X-API-Key: \$AEGIS_API_KEY" \\
+            -H "Content-Type: application/json")
+          
+          JOB_ID=\$(echo \$TRIGGER_RESP | grep -oP '"id":\\s*\\K\\d+' || echo \$TRIGGER_RESP | sed -E 's/.*"id":\\s*([0-9]+).*/\\1/')
+          echo "Job ID: \$JOB_ID"
+          
+          if [ -z "\$JOB_ID" ]; then
+            echo "Error: Failed to trigger Aegis validation"
+            echo "Response: \$TRIGGER_RESP"
+            exit 1
+          fi
+          
+          while true; do
+            JOB_RESP=\$(curl -s -X GET "${window.location.origin}/api/v1/pipelines/jobs/\$JOB_ID" \\
+              -H "X-API-Key: \$AEGIS_API_KEY" \\
+              -H "Content-Type: application/json")
+            
+            STATUS=\$(echo \$JOB_RESP | grep -oP '"status":\\s*"\\K[^"]+' || echo \$JOB_RESP | sed -E 's/.*"status":\\s*"([^"]+)".*/\\1/')
+            echo "Current Status: \$STATUS"
+            
+            if [ "\$STATUS" = "passed" ]; then
+              echo "✅ Data validation passed successfully!"
+              exit 0
+            elif [ "\$STATUS" = "failed" ]; then
+              echo "❌ Data validation failed! Anomaly detected."
+              exit 1
+            elif [ "\$STATUS" = "cancelled" ]; then
+              echo "❌ Validation job cancelled."
+              exit 1
+            fi
+            sleep 5
+          done`;
+
+        // Shell Script template
+        const shellScript = `#!/bin/bash
+# Trigger and poll Aegis ETL Pipeline: ${pipeName}
+API_KEY="${selectedApiKey}"
+URL="${triggerUrl}"
+
+echo "Triggering Aegis ETL Validation..."
+RESP=\$(curl -s -X POST "\$URL" -H "X-API-Key: \$API_KEY" -H "Content-Type: application/json")
+JOB_ID=\$(echo \$RESP | grep -oP '"id":\\s*\\K\\d+' || echo \$RESP | sed -E 's/.*"id":\\s*([0-9]+).*/\\1/')
+
+if [ -z "\$JOB_ID" ]; then
+  echo "Error triggering pipeline!"
+  echo \$RESP
+  exit 1
+fi
+
+echo "Job triggered successfully! Job ID: \$JOB_ID"
+while true; do
+  POLL_RESP=\$(curl -s "${window.location.origin}/api/v1/pipelines/jobs/\$JOB_ID" -H "X-API-Key: \$API_KEY" -H "Content-Type: application/json")
+  STATUS=\$(echo \$POLL_RESP | grep -oP '"status":\\s*"\\K[^"]+' || echo \$POLL_RESP | sed -E 's/.*"status":\\s*"([^"]+)".*/\\1/')
+  echo "Job status: \$STATUS"
+  if [ "\$STATUS" = "passed" ]; then
+    echo "✅ Validation Passed!"
+    exit 0
+  elif [ "\$STATUS" = "failed" ] || [ "\$STATUS" = "cancelled" ]; then
+    echo "❌ Validation Failed (\$STATUS)!"
+    exit 1
+  fi
+  sleep 5
+done`;
+
+        return createPortal(
+          <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+              {/* Header */}
+              <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-850 shrink-0">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900/40 font-bold">
+                    <GitBranch size={16} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">CI/CD Integration Exporter</h3>
+                    <p className="text-xs text-slate-400 mt-0.5 font-medium">Automate validation for <span className="font-bold text-slate-700 dark:text-slate-200">{pipeName}</span> in your build workflows</p>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setShowCicdModal(false)}
+                  className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-355 transition-colors">
+                  <X size={16} />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="flex-1 overflow-y-auto p-5 space-y-4 font-sans text-left">
+                {/* Steps */}
+                <div className="bg-slate-50 dark:bg-slate-900/40 border border-slate-200/60 dark:border-slate-800 rounded-xl p-4 space-y-3">
+                  <h4 className="text-xs font-bold text-slate-750 dark:text-slate-350 uppercase tracking-wider">Quick Setup Guide</h4>
+                  <ol className="list-decimal list-inside text-xs text-slate-600 dark:text-slate-400 space-y-1.5 leading-relaxed">
+                    <li>Generate an API Key under <span className="font-semibold text-blue-600 dark:text-blue-400">Settings &gt; API Keys</span>.</li>
+                    <li>Add the API Key to your GitHub repository secrets as <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded font-mono">AEGIS_API_KEY</code>.</li>
+                    <li>Copy and paste the template configuration below into your pipeline workflow file (e.g. <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded font-mono">.github/workflows/aegis.yml</code>).</li>
+                  </ol>
+                </div>
+
+                {/* API Key Selector */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Select API Key for Pre-fill</label>
+                    <p className="text-[10px] text-slate-400 mt-0.5 font-medium">Embeds the selected key or a placeholder directly into script templates</p>
+                  </div>
+                  <div className="relative shrink-0 w-full sm:w-64">
+                    {loadingApiKeys ? (
+                      <div className="flex items-center gap-1.5 text-xs text-slate-500 py-2">
+                        <Loader2 size={12} className="animate-spin text-blue-500" />
+                        <span>Loading active keys...</span>
+                      </div>
+                    ) : (
+                      <select
+                        value={selectedApiKey}
+                        onChange={(e) => setSelectedApiKey(e.target.value)}
+                        className="w-full pl-3 pr-8 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-750 rounded-lg text-xs font-semibold text-slate-850 dark:text-slate-200 focus:outline-none appearance-none cursor-pointer"
+                      >
+                        {apiKeyList.map((key) => (
+                          <option key={key.id} value={key.key}>{key.name}</option>
+                        ))}
+                        {apiKeyList.length === 0 && (
+                          <option value="YOUR_AEGIS_API_KEY">No API keys found — using placeholder</option>
+                        )}
+                      </select>
+                    )}
+                    {!loadingApiKeys && (
+                      <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                    )}
+                  </div>
+                </div>
+
+                {/* Tabbed Templates */}
+                <div className="space-y-2">
+                  <div className="flex border-b border-slate-200 dark:border-slate-800">
+                    <button type="button" onClick={() => setCicdTab('yaml')}
+                      className={`pb-2.5 px-4 text-xs font-bold transition-colors border-b-2 relative top-[1px] ${cicdTab === 'yaml' ? 'border-blue-500 text-blue-600 dark:text-blue-400 font-bold' : 'border-transparent text-slate-500 hover:text-slate-700'
+                        }`}>
+                      GitHub Actions Workflow
+                    </button>
+                    <button type="button" onClick={() => setCicdTab('bash')}
+                      className={`pb-2.5 px-4 text-xs font-bold transition-colors border-b-2 relative top-[1px] ${cicdTab === 'bash' ? 'border-blue-500 text-blue-600 dark:text-blue-400 font-bold' : 'border-transparent text-slate-500 hover:text-slate-700'
+                        }`}>
+                      Trigger & Poll Bash Script
+                    </button>
+                  </div>
+
+                  <div className="relative group">
+                    <pre className="p-4 rounded-xl bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto max-h-[300px] border border-slate-850 leading-normal scrollbar-thin">
+                      {cicdTab === 'yaml' ? ghaYaml : shellScript}
+                    </pre>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(cicdTab === 'yaml' ? ghaYaml : shellScript)}
+                      className="absolute top-3 right-3 bg-slate-850 hover:bg-slate-750 text-slate-300 hover:text-white rounded-lg px-3 py-1.5 text-[10px] font-bold uppercase transition-colors border border-slate-700"
+                    >
+                      {copiedText ? 'Copied!' : 'Copy Code'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="flex items-center justify-end gap-2.5 p-5 border-t border-slate-100 dark:border-slate-850 shrink-0 bg-slate-50 dark:bg-slate-900/60 rounded-b-2xl">
+                <button type="button" onClick={() => setShowCicdModal(false)}
+                  className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 px-4 py-2 rounded-xl text-xs font-semibold transition-colors">
+                  Close
+                </button>
               </div>
             </div>
           </div>,

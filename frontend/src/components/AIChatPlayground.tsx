@@ -51,6 +51,12 @@ interface Message {
     provider: string;
     model: string;
   };
+  recommendation?: {
+    sourceConn?: any;
+    targetConn?: any;
+    sourceTable?: string;
+    targetTable?: string;
+  };
 }
 
 interface ColumnMapping {
@@ -921,6 +927,542 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   // --- Mobile responsiveness ---
   const [leftPanelOpen, setLeftPanelOpen] = useState(false);
 
+  // --- Autocomplete state ---
+  type SuggestionItem = {
+    label: string;
+    value: string;
+    kind: 'connection' | 'schema' | 'table' | 'column';
+    icon: string;
+    detail?: string;
+  };
+  const [acQuery, setAcQuery] = useState('');
+  const [acVisible, setAcVisible] = useState(false);
+  const [acIndex, setAcIndex] = useState(0);
+  const [acCursorWord, setAcCursorWord] = useState({ start: 0, end: 0 });
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const highlightRef = useRef<HTMLDivElement>(null);
+
+  const handleScroll = (e: React.UIEvent<HTMLTextAreaElement>) => {
+    if (highlightRef.current) {
+      highlightRef.current.scrollTop = e.currentTarget.scrollTop;
+      highlightRef.current.scrollLeft = e.currentTarget.scrollLeft;
+    }
+  };
+
+  const uniqueMentionItems = React.useMemo(() => {
+    const items = [
+      ...connections.map(c => ({ name: c.name, kind: 'connection' as const, icon: '🔌' })),
+      ...sourceSchemas.map(s => ({ name: s, kind: 'schema' as const, icon: '📁' })),
+      ...targetSchemas.map(s => ({ name: s, kind: 'schema' as const, icon: '📁' })),
+      ...sourceTables.map(t => ({ name: t, kind: 'table' as const, icon: '📊' })),
+      ...targetTables.map(t => ({ name: t, kind: 'table' as const, icon: '📊' })),
+      ...sourceColumns.map(c => ({ name: c, kind: 'column' as const, icon: '📋' })),
+      ...targetColumns.map(c => ({ name: c, kind: 'column' as const, icon: '📋' })),
+    ].filter(item => item.name);
+
+    const seenNames = new Set<string>();
+    const unique: typeof items = [];
+    items.forEach(item => {
+      if (!seenNames.has(item.name.toLowerCase())) {
+        seenNames.add(item.name.toLowerCase());
+        unique.push(item);
+      }
+    });
+    return unique.sort((a, b) => b.name.length - a.name.length);
+  }, [connections, sourceSchemas, targetSchemas, sourceTables, targetTables, sourceColumns, targetColumns]);
+
+  const renderHighlightedInput = (inputText: string) => {
+    if (!inputText) return null;
+
+    const escapedNames = uniqueMentionItems.map(item => item.name.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'));
+    const mentionRegex = escapedNames.length > 0 ? new RegExp(`@(${escapedNames.join('|')})`, 'gi') : null;
+
+    if (!mentionRegex) return <span>{inputText}</span>;
+
+    const parts = inputText.split(mentionRegex);
+    return parts.map((part, idx) => {
+      const isMention = idx % 2 !== 0;
+      if (isMention) {
+        const matchedItem = uniqueMentionItems.find(item => item.name.toLowerCase() === part.toLowerCase());
+        const kind = matchedItem ? matchedItem.kind : 'object';
+
+        const colorCls = kind === 'connection'
+          ? 'bg-blue-100 dark:bg-blue-900/60'
+          : kind === 'table'
+          ? 'bg-emerald-100 dark:bg-emerald-900/60'
+          : kind === 'schema'
+          ? 'bg-amber-100 dark:bg-amber-900/60'
+          : 'bg-indigo-100 dark:bg-indigo-900/60';
+
+        return (
+          <span key={idx} className={`${colorCls} text-transparent rounded px-0.5 -mx-0.5 border border-transparent`}>
+            @{part}
+          </span>
+        );
+      }
+      return <span key={idx} className="text-transparent">{part}</span>;
+    });
+  };
+
+  const MarkdownText: React.FC<{ text: string }> = ({ text }) => {
+
+    const renderInlineStyles = (inputText: string): React.ReactNode[] => {
+      const escapedNames = uniqueMentionItems.map(item => item.name.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'));
+      const mentionRegex = escapedNames.length > 0 ? new RegExp(`@(${escapedNames.join('|')})`, 'g') : null;
+
+      const parts = inputText.split(/\*\*([^*]+)\*\*/g);
+
+      return parts.map((part, partIdx) => {
+        const isBold = partIdx % 2 !== 0;
+        const codeParts = part.split(/`([^`]+)`/g);
+
+        const renderedCodeParts = codeParts.map((subPart, subIdx) => {
+          const isCode = subIdx % 2 !== 0;
+          if (isCode) {
+            return (
+              <code key={subIdx} className="px-1.5 py-0.5 mx-0.5 font-mono text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 rounded border border-slate-200 dark:border-slate-700 select-all">
+                {subPart}
+              </code>
+            );
+          }
+
+          if (mentionRegex) {
+            const mentionParts = subPart.split(mentionRegex);
+            return mentionParts.map((mPart, mIdx) => {
+              const isMention = mIdx % 2 !== 0;
+              if (isMention) {
+                const matchedItem = uniqueMentionItems.find(item => item.name.toLowerCase() === mPart.toLowerCase());
+                const icon = matchedItem ? matchedItem.icon : '🔍';
+                const kind = matchedItem ? matchedItem.kind : 'object';
+
+                const colorCls = kind === 'connection'
+                  ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/30 dark:text-blue-400 dark:border-blue-900/50'
+                  : kind === 'table'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-250 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50'
+                  : kind === 'schema'
+                  ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-900/50'
+                  : 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/30 dark:text-indigo-400 dark:border-indigo-900/50';
+
+                return (
+                  <span key={mIdx} className={`inline-flex items-center gap-1.5 px-2 py-0.5 mx-0.5 rounded-lg text-xs font-bold border transition-all hover:scale-[1.02] shadow-sm select-all cursor-pointer ${colorCls}`} title={`Mentions ${kind}: ${mPart}`}>
+                    <span>{icon}</span>
+                    <span>@{mPart}</span>
+                  </span>
+                );
+              }
+              return mPart;
+            });
+          }
+
+          return subPart;
+        });
+
+        if (isBold) {
+          return (
+            <strong key={partIdx} className="font-extrabold text-slate-900 dark:text-slate-100">
+              {renderedCodeParts}
+            </strong>
+          );
+        }
+
+        return <span key={partIdx}>{renderedCodeParts}</span>;
+      });
+    };
+
+    const lines = text.split('\n');
+    const blocks: { type: 'table' | 'lines'; content: string[] }[] = [];
+    const isTableLine = (l: string) => {
+      const trimmed = l.trim();
+      return trimmed.startsWith('|') && trimmed.endsWith('|');
+    };
+
+    let i = 0;
+    while (i < lines.length) {
+      if (isTableLine(lines[i])) {
+        const tableLines: string[] = [];
+        while (i < lines.length) {
+          if (isTableLine(lines[i])) {
+            tableLines.push(lines[i]);
+            i++;
+          } else if (lines[i].trim() === '') {
+            let nextTableLineIndex = -1;
+            for (let j = i + 1; j < lines.length; j++) {
+              if (lines[j].trim() !== '') {
+                if (isTableLine(lines[j])) {
+                  nextTableLineIndex = j;
+                }
+                break;
+              }
+            }
+            if (nextTableLineIndex !== -1) {
+              i++;
+            } else {
+              break;
+            }
+          } else {
+            break;
+          }
+        }
+        blocks.push({ type: 'table', content: tableLines });
+      } else {
+        blocks.push({ type: 'lines', content: [lines[i]] });
+        i++;
+      }
+    }
+
+    const parseTableCells = (row: string): string[] =>
+      row.split('|').slice(1, -1).map(cell => cell.trim());
+
+    const isSeparatorRow = (row: string): boolean => {
+      const trimmed = row.trim();
+      if (!/^\|/.test(trimmed)) return false;
+      const cells = trimmed.split('|').slice(1, -1);
+      return cells.length > 0 && cells.every(c => /^[\s\-:|]+$/.test(c));
+    };
+
+    const getStatusColor = (cell: string): string => {
+      if (cell.includes('❌') || cell.toLowerCase().includes('fail') || cell.toLowerCase().includes('orphan')) return 'text-red-600 dark:text-red-400 font-semibold';
+      if (cell.includes('✅') || cell.toLowerCase().includes('pass') || cell.toLowerCase().includes('match')) return 'text-emerald-600 dark:text-emerald-400 font-semibold';
+      if (cell.includes('⚠️') || cell.toLowerCase().includes('warn')) return 'text-amber-600 dark:text-amber-400 font-semibold';
+      if (cell.includes('(Missing)')) return 'text-slate-400 dark:text-slate-500 italic';
+      return '';
+    };
+
+    const renderLine = (line: string, key: string | number) => {
+      if (line.startsWith('#### ')) {
+        return (
+          <h5 key={key} className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mt-3 mb-1 flex items-center gap-1.5">
+            {renderInlineStyles(line.slice(5))}
+          </h5>
+        );
+      }
+      if (line.startsWith('### ')) {
+        return (
+          <h4 key={key} className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mt-3 mb-1 flex items-center gap-1.5">
+            {renderInlineStyles(line.slice(4))}
+          </h4>
+        );
+      }
+      if (line.startsWith('## ')) {
+        return (
+          <h3 key={key} className="text-sm font-bold text-slate-800 dark:text-slate-200 mt-4 mb-1.5 flex items-center gap-1.5">
+            {renderInlineStyles(line.slice(3))}
+          </h3>
+        );
+      }
+      if (line.startsWith('# ')) {
+        return (
+          <h2 key={key} className="text-base font-bold text-slate-900 dark:text-slate-100 mt-4 mb-2 flex items-center gap-1.5">
+            {renderInlineStyles(line.slice(2))}
+          </h2>
+        );
+      }
+
+      const numberedListMatch = line.match(/^(\d+)\.\s(.*)/);
+      if (numberedListMatch) {
+        return (
+          <div key={key} className="flex gap-2 pl-1 py-0.5 items-start">
+            <span className="text-indigo-600 dark:text-indigo-400 font-bold shrink-0 text-xs mt-0.5">{numberedListMatch[1]}.</span>
+            <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed flex-1">
+              {renderInlineStyles(numberedListMatch[2])}
+            </span>
+          </div>
+        );
+      }
+
+      const bulletListMatch = line.match(/^([*\-•])\s(.*)/);
+      if (bulletListMatch) {
+        return (
+          <div key={key} className="flex gap-2 pl-2 py-0.5 items-start">
+            <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0 mt-2" />
+            <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed flex-1">
+              {renderInlineStyles(bulletListMatch[2])}
+            </span>
+          </div>
+        );
+      }
+
+      if (!line.trim()) {
+        return <div key={key} className="h-1.5" />;
+      }
+
+      return (
+        <p key={key} className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed whitespace-pre-wrap">
+          {renderInlineStyles(line)}
+        </p>
+      );
+    };
+
+    return (
+      <div className="space-y-2">
+        {blocks.map((block, blockIdx) => {
+          if (block.type === 'table') {
+            const validRows = block.content.filter(r => r.trim().length > 0);
+            if (validRows.length < 2) {
+              return validRows.map((line, li) => renderLine(line, `${blockIdx}-${li}`));
+            }
+
+            const headers = parseTableCells(validRows[0]);
+            const dataRows = validRows.slice(1).filter(r => !isSeparatorRow(r)).map(parseTableCells);
+
+            return (
+              <div key={blockIdx} className="overflow-x-auto my-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+                      {headers.map((h, hi) => (
+                        <th key={hi} className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                          {h || <span className="italic text-slate-400">—</span>}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {dataRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={headers.length} className="px-3 py-4 text-center text-xs text-slate-400 italic">
+                          No data available
+                        </td>
+                      </tr>
+                    ) : (
+                      dataRows.map((row, ri) => {
+                        const paddedRow = headers.map((_, ci) => row[ci] ?? '');
+                        return (
+                          <tr key={ri} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                            {paddedRow.map((cell, ci) => {
+                              const statusColor = getStatusColor(cell);
+                              const isEmpty = cell === '' || cell === 'null' || cell === 'NULL' || cell === 'N/A';
+                              return (
+                                <td key={ci} className={`px-3 py-2 text-xs whitespace-nowrap ${statusColor || 'text-slate-700 dark:text-slate-300'}`}>
+                                  {isEmpty
+                                    ? <span className="text-slate-400 dark:text-slate-600 italic select-none">—</span>
+                                    : renderInlineStyles(cell)
+                                  }
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            );
+          }
+
+          return renderLine(block.content[0], blockIdx);
+        })}
+      </div>
+    );
+  };
+
+  // Build unified suggestion list from all loaded data
+  const buildSuggestions = (query: string): SuggestionItem[] => {
+    if (!query || query.length < 1) return [];
+    const q = query.toLowerCase();
+    const results: SuggestionItem[] = [];
+    const seen = new Set<string>();
+
+    // Connections
+    connections.forEach(c => {
+      const label = c.name;
+      if (label.toLowerCase().includes(q) && !seen.has(`conn:${label}`)) {
+        seen.add(`conn:${label}`);
+        results.push({ label, value: label, kind: 'connection', icon: '🔌', detail: c.db_type?.toUpperCase() });
+      }
+    });
+
+    // Schemas
+    [...sourceSchemas, ...targetSchemas].forEach(s => {
+      if (s.toLowerCase().includes(q) && !seen.has(`schema:${s}`)) {
+        seen.add(`schema:${s}`);
+        results.push({ label: s, value: s, kind: 'schema', icon: '📁', detail: 'Schema' });
+      }
+    });
+
+    // Tables
+    [...sourceTables, ...targetTables].forEach(t => {
+      if (t.toLowerCase().includes(q) && !seen.has(`table:${t}`)) {
+        seen.add(`table:${t}`);
+        const isSource = sourceTables.includes(t);
+        results.push({ label: t, value: t, kind: 'table', icon: '📊', detail: isSource ? 'Source Table' : 'Target Table' });
+      }
+    });
+
+    // Columns
+    [...sourceColumns, ...targetColumns].forEach(c => {
+      if (c.toLowerCase().includes(q) && !seen.has(`col:${c}`)) {
+        seen.add(`col:${c}`);
+        const isSource = sourceColumns.includes(c);
+        results.push({ label: c, value: c, kind: 'column', icon: '📋', detail: isSource ? 'Source Column' : 'Target Column' });
+      }
+    });
+
+    return results.slice(0, 12);
+  };
+
+  // Get the current word being typed at cursor position
+  const getWordAtCursor = (text: string, cursorPos: number): { word: string; start: number; end: number } => {
+    let start = cursorPos;
+    let end = cursorPos;
+    while (start > 0 && !/\s/.test(text[start - 1])) start--;
+    while (end < text.length && !/\s/.test(text[end])) end++;
+    let word = text.slice(start, end);
+    // Strip leading @ trigger character
+    const rawStart = start;
+    if (word.startsWith('@')) {
+      word = word.slice(1);
+      start += 1;
+    }
+    return { word, start: rawStart, end };
+  };
+
+  // Handle autocomplete input changes
+  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    setInput(val);
+    if (validationError) setValidationError(null);
+
+    const cursorPos = e.target.selectionStart ?? val.length;
+    const { word, start, end } = getWordAtCursor(val, cursorPos);
+    setAcCursorWord({ start, end });
+
+    // Check if we should show autocomplete
+    const rawWord = val.slice(start, end);
+    if (rawWord.startsWith('@') && word.length >= 0) {
+      // Explicit @ trigger — show all if empty, filter if typing
+      const suggestions = word.length === 0 ? buildSuggestions(' ') : buildSuggestions(word);
+      if (word.length === 0) {
+        // Show everything
+        const all: SuggestionItem[] = [];
+        const seen = new Set<string>();
+        connections.forEach(c => {
+          if (!seen.has(`conn:${c.name}`)) { seen.add(`conn:${c.name}`); all.push({ label: c.name, value: c.name, kind: 'connection', icon: '🔌', detail: c.db_type?.toUpperCase() }); }
+        });
+        [...sourceSchemas, ...targetSchemas].forEach(s => {
+          if (!seen.has(`schema:${s}`)) { seen.add(`schema:${s}`); all.push({ label: s, value: s, kind: 'schema', icon: '📁', detail: 'Schema' }); }
+        });
+        [...sourceTables, ...targetTables].forEach(t => {
+          if (!seen.has(`table:${t}`)) { seen.add(`table:${t}`); all.push({ label: t, value: t, kind: 'table', icon: '📊', detail: sourceTables.includes(t) ? 'Source Table' : 'Target Table' }); }
+        });
+        [...sourceColumns, ...targetColumns].forEach(c => {
+          if (!seen.has(`col:${c}`)) { seen.add(`col:${c}`); all.push({ label: c, value: c, kind: 'column', icon: '📋', detail: sourceColumns.includes(c) ? 'Source Column' : 'Target Column' }); }
+        });
+        setAcQuery(word);
+        setAcVisible(all.length > 0);
+        setAcIndex(0);
+        return;
+      }
+      setAcQuery(word);
+      setAcVisible(suggestions.length > 0);
+      setAcIndex(0);
+    } else if (word.length >= 2) {
+      // Implicit match — only if word matches loaded data
+      const suggestions = buildSuggestions(word);
+      setAcQuery(word);
+      setAcVisible(suggestions.length > 0);
+      setAcIndex(0);
+    } else {
+      setAcVisible(false);
+    }
+  };
+
+  // Accept a suggestion
+  const acceptSuggestion = (suggestion: SuggestionItem) => {
+    const { start, end } = acCursorWord;
+    const before = input.slice(0, start);
+    const after = input.slice(end);
+    const newInput = before + '@' + suggestion.value + ' ' + after;
+    setInput(newInput);
+    setAcVisible(false);
+
+    // Auto-sync state based on suggestion type
+    if (suggestion.kind === 'connection') {
+      const conn = connections.find(c => c.name === suggestion.value);
+      if (conn) {
+        // If no source is selected yet, set as source; otherwise set as target
+        if (!selectedSourceId || selectedSourceId === conn.id.toString()) {
+          setSelectedSourceId(conn.id.toString());
+        } else {
+          setSelectedTargetId(conn.id.toString());
+        }
+      }
+    } else if (suggestion.kind === 'table') {
+      if (sourceTables.includes(suggestion.value)) {
+        setSourceTable(suggestion.value);
+      } else if (targetTables.includes(suggestion.value)) {
+        setTargetTable(suggestion.value);
+      }
+    } else if (suggestion.kind === 'schema') {
+      if (sourceSchemas.includes(suggestion.value)) {
+        setSelectedSourceSchema(suggestion.value);
+      } else if (targetSchemas.includes(suggestion.value)) {
+        setSelectedTargetSchema(suggestion.value);
+      }
+    }
+
+    // Refocus textarea
+    setTimeout(() => {
+      if (inputRef.current) {
+        inputRef.current.focus();
+        const newPos = before.length + 1 + suggestion.value.length + 1;
+        inputRef.current.setSelectionRange(newPos, newPos);
+      }
+    }, 0);
+  };
+
+  // Compute current suggestions
+  const acSuggestions = acVisible ? (
+    acQuery.length === 0
+      ? (() => {
+          const all: SuggestionItem[] = [];
+          const seen = new Set<string>();
+          connections.forEach(c => { if (!seen.has(`conn:${c.name}`)) { seen.add(`conn:${c.name}`); all.push({ label: c.name, value: c.name, kind: 'connection', icon: '🔌', detail: c.db_type?.toUpperCase() }); } });
+          [...sourceSchemas, ...targetSchemas].forEach(s => { if (!seen.has(`schema:${s}`)) { seen.add(`schema:${s}`); all.push({ label: s, value: s, kind: 'schema', icon: '📁', detail: 'Schema' }); } });
+          [...sourceTables, ...targetTables].forEach(t => { if (!seen.has(`table:${t}`)) { seen.add(`table:${t}`); all.push({ label: t, value: t, kind: 'table', icon: '📊', detail: sourceTables.includes(t) ? 'Source Table' : 'Target Table' }); } });
+          [...sourceColumns, ...targetColumns].forEach(c => { if (!seen.has(`col:${c}`)) { seen.add(`col:${c}`); all.push({ label: c, value: c, kind: 'column', icon: '📋', detail: sourceColumns.includes(c) ? 'Source Column' : 'Target Column' }); } });
+          return all.slice(0, 12);
+        })()
+      : buildSuggestions(acQuery)
+  ) : [];
+
+  // Parse user message for table/connection mentions to generate recommendations
+  const detectRecommendation = (userText: string): Message['recommendation'] | undefined => {
+    const words = userText.split(/[\s,]+/).filter(Boolean);
+    let srcTable: string | undefined;
+    let tgtTable: string | undefined;
+    let srcConn: any;
+    let tgtConn: any;
+
+    const allTables = [...new Set([...sourceTables, ...targetTables])];
+    const mentionedTables: string[] = [];
+
+    for (const word of words) {
+      const clean = word.replace(/['"]/g, '').replace(/^@/, '');
+      const match = allTables.find(t => t.toLowerCase() === clean.toLowerCase());
+      if (match && !mentionedTables.includes(match)) mentionedTables.push(match);
+    }
+
+    if (mentionedTables.length >= 1) {
+      srcTable = mentionedTables[0];
+      if (mentionedTables.length >= 2) tgtTable = mentionedTables[1];
+    }
+
+    // Try to find matching connections
+    if (srcTable && sourceTables.includes(srcTable)) {
+      srcConn = connections.find(c => c.id.toString() === selectedSourceId);
+    }
+    if (tgtTable && targetTables.includes(tgtTable)) {
+      tgtConn = connections.find(c => c.id.toString() === selectedTargetId);
+    }
+
+    if (srcTable || tgtTable) {
+      return { sourceConn: srcConn, targetConn: tgtConn, sourceTable: srcTable, targetTable: tgtTable };
+    }
+    return undefined;
+  };
+
   // --- Refs ---
   const logsEndRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -1696,9 +2238,13 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
     if (intent === 'chat') {
       setInput('');
+      setAcVisible(false);
       setLoading(true);
       setStreamingLogs([]);
       setMessages((prev) => [...prev, { sender: 'user', text: userText }]);
+
+      // Detect if user mentioned tables/connections for recommendations
+      const recommendation = detectRecommendation(userText);
 
       const sourceConnName = connections.find(c => c.id.toString() === selectedSourceId)?.name || 'SQLite Bronze Source';
       const targetConnName = connections.find(c => c.id.toString() === selectedTargetId)?.name || 'SQLite Gold Target';
@@ -1723,7 +2269,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
           {
             sender: 'agent',
             text: response.text,
-            token_usage: response.token_usage
+            token_usage: response.token_usage,
+            recommendation
           }
         ]);
       } catch (err: any) {
@@ -1733,7 +2280,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
           ...prev,
           {
             sender: 'agent',
-            text: `An error occurred while talking to the assistant: ${err.message || err}`
+            text: `An error occurred while talking to the assistant: ${err.message || err}`,
+            recommendation
           }
         ]);
       }
@@ -1756,6 +2304,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       setValidationError(null);
 
       setInput('');
+      setAcVisible(false);
       setLoading(true);
       setStreamingLogs([]);
       setRightPanelOpen(true);
@@ -1852,6 +2401,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     setValidationError(null);
 
     setInput('');
+    setAcVisible(false);
     setLoading(true);
     setStreamingLogs([]);
     setRightPanelOpen(true);
@@ -2756,6 +3306,67 @@ if __name__ == "__main__":
               )}
               <MarkdownText text={msg.text} />
 
+              {/* Intelligent Recommendation Card */}
+              {msg.sender === 'agent' && msg.recommendation && (msg.recommendation.sourceTable || msg.recommendation.targetTable) && (
+                <div className="mt-3 rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-gradient-to-br from-indigo-50/80 to-blue-50/80 dark:from-indigo-950/30 dark:to-blue-950/30 overflow-hidden shadow-sm">
+                  <div className="px-4 py-2.5 bg-indigo-600 flex items-center gap-2">
+                    <Sparkles size={13} className="text-white" />
+                    <span className="text-[11px] font-bold text-white uppercase tracking-wide">Detected Configuration</span>
+                  </div>
+                  <div className="px-4 py-3 space-y-2">
+                    {msg.recommendation.sourceTable && (
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="h-5 w-5 rounded-md bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center shrink-0">
+                          <Database size={10} className="text-blue-600 dark:text-blue-400" />
+                        </span>
+                        <span className="font-semibold text-slate-500 dark:text-slate-400 uppercase text-[10px] tracking-wide w-14 shrink-0">Source</span>
+                        <span className="font-mono font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded-md border border-blue-200 dark:border-blue-800">
+                          {msg.recommendation.sourceTable}
+                        </span>
+                        {msg.recommendation.sourceConn && (
+                          <span className="text-[10px] text-slate-400">via {msg.recommendation.sourceConn.name}</span>
+                        )}
+                      </div>
+                    )}
+                    {msg.recommendation.targetTable && (
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="h-5 w-5 rounded-md bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center shrink-0">
+                          <Database size={10} className="text-emerald-600 dark:text-emerald-400" />
+                        </span>
+                        <span className="font-semibold text-slate-500 dark:text-slate-400 uppercase text-[10px] tracking-wide w-14 shrink-0">Target</span>
+                        <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800">
+                          {msg.recommendation.targetTable}
+                        </span>
+                        {msg.recommendation.targetConn && (
+                          <span className="text-[10px] text-slate-400">via {msg.recommendation.targetConn.name}</span>
+                        )}
+                      </div>
+                    )}
+                    <div className="pt-2 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (msg.recommendation?.sourceTable) setSourceTable(msg.recommendation.sourceTable);
+                          if (msg.recommendation?.targetTable) setTargetTable(msg.recommendation.targetTable);
+                          if (msg.recommendation?.sourceConn) setSelectedSourceId(msg.recommendation.sourceConn.id.toString());
+                          if (msg.recommendation?.targetConn) setSelectedTargetId(msg.recommendation.targetConn.id.toString());
+                          // Trigger auto-map after a short delay
+                          setTimeout(() => handleAutoMap(), 600);
+                          setSuccess('Configuration applied from chat recommendation!');
+                        }}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition-all shadow-sm"
+                      >
+                        <Zap size={11} />
+                        Apply Configuration
+                      </button>
+                      <span className="text-[10px] text-slate-400 dark:text-slate-500 italic">
+                        Auto-fills Pipeline Setup panel
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Token usage for text-only agent responses (no pipeline preview) */}
               {msg.sender === 'agent' && msg.token_usage && !msg.pipeline_preview && (
                 <div className="flex items-center flex-wrap gap-1 mt-2">
@@ -2914,23 +3525,115 @@ if __name__ == "__main__":
         )}
 
         {/* Input row */}
-        <form onSubmit={handleSubmit} className="flex items-center gap-2 p-3">
-          <textarea
-            rows={1}
-            value={input}
-            onChange={(e) => { setInput(e.target.value); if (validationError) setValidationError(null); }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSubmit(e as any); }
-            }}
-            disabled={loading || isViewer}
-            placeholder={
-              isViewer
-                ? 'Viewers cannot trigger generation.'
-                : 'Ask me to generate a validation script… (Enter to send)'
-            }
-            className="flex-1 px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 resize-none focus:bg-white dark:focus:bg-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all disabled:opacity-50 leading-relaxed shadow-inner"
-            style={{ minHeight: '40px', maxHeight: '120px', overflowY: 'auto' }}
-          />
+        <form onSubmit={handleSubmit} className="relative flex items-center gap-2 p-3">
+          {/* Autocomplete dropdown */}
+          {acVisible && acSuggestions.length > 0 && (
+            <div
+              className="absolute bottom-full left-3 right-16 mb-1 z-50 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden backdrop-blur-sm"
+              style={{ maxHeight: '280px' }}
+            >
+              <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between">
+                <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  Suggestions
+                </span>
+                <span className="text-[9px] text-slate-400 dark:text-slate-500 font-mono">
+                  ↑↓ Navigate · Enter Select · Esc Close
+                </span>
+              </div>
+              <div className="overflow-y-auto" style={{ maxHeight: '240px' }}>
+                {acSuggestions.map((s, idx) => {
+                  const kindColors: Record<string, string> = {
+                    connection: 'bg-purple-50 dark:bg-purple-950/30 text-purple-600 dark:text-purple-400 border-purple-200 dark:border-purple-800',
+                    schema: 'bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800',
+                    table: 'bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800',
+                    column: 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800',
+                  };
+                  return (
+                    <button
+                      key={`${s.kind}-${s.value}-${idx}`}
+                      type="button"
+                      onMouseDown={(e) => { e.preventDefault(); acceptSuggestion(s); }}
+                      className={`w-full text-left px-3 py-2 flex items-center gap-2.5 transition-all ${
+                        idx === acIndex
+                          ? 'bg-blue-50 dark:bg-blue-950/30 border-l-2 border-l-blue-500'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 border-l-2 border-l-transparent'
+                      }`}
+                    >
+                      <span className="text-base leading-none shrink-0">{s.icon}</span>
+                      <div className="flex-1 min-w-0">
+                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block truncate">
+                          {s.label}
+                        </span>
+                      </div>
+                      <span className={`text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded border shrink-0 ${kindColors[s.kind] || ''}`}>
+                        {s.kind}
+                      </span>
+                      {s.detail && (
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0 font-medium">
+                          {s.detail}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          <div className="flex-1 relative rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus-within:bg-white dark:focus-within:bg-slate-800 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/10 transition-all shadow-inner overflow-hidden flex">
+            {/* Scroll-synchronized highlights overlay */}
+            <div
+              ref={highlightRef}
+              className="absolute inset-0 px-3.5 py-2.5 pointer-events-none whitespace-pre-wrap break-words text-sm leading-relaxed font-sans overflow-hidden select-none"
+              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+            >
+              {renderHighlightedInput(input)}
+            </div>
+
+            {/* The actual textarea */}
+            <textarea
+              ref={inputRef}
+              rows={1}
+              value={input}
+              onChange={handleInputChange}
+              onScroll={handleScroll}
+              onKeyDown={(e) => {
+                // Autocomplete navigation
+                if (acVisible && acSuggestions.length > 0) {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setAcIndex(prev => (prev + 1) % acSuggestions.length);
+                    return;
+                  }
+                  if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setAcIndex(prev => (prev - 1 + acSuggestions.length) % acSuggestions.length);
+                    return;
+                  }
+                  if (e.key === 'Enter' || e.key === 'Tab') {
+                    e.preventDefault();
+                    acceptSuggestion(acSuggestions[acIndex]);
+                    return;
+                  }
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setAcVisible(false);
+                    return;
+                  }
+                }
+                // Normal submit
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSubmit(e as any); }
+              }}
+              onBlur={() => { setTimeout(() => setAcVisible(false), 150); }}
+              disabled={loading || isViewer}
+              placeholder={
+                isViewer
+                  ? 'Viewers cannot trigger generation.'
+                  : 'Ask me to generate a validation script… Type @ to browse schemas & tables (Enter to send)'
+              }
+              className="relative w-full block px-3.5 py-2.5 bg-transparent border-0 ring-0 focus:ring-0 focus:outline-none text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 text-sm leading-relaxed resize-none overflow-y-auto font-sans"
+              style={{ minHeight: '40px', maxHeight: '120px', overflowY: 'auto' }}
+            />
+          </div>
           <button
             type="submit"
             disabled={loading || !input.trim() || isViewer}

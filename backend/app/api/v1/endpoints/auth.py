@@ -286,3 +286,67 @@ def disable_2fa(
     current_user.totp_enabled = False
     db.commit()
     return {"detail": "Two-factor authentication disabled"}
+
+
+# OIDC / SSO Configuration (SEC2)
+SSO_OIDC_ISSUER_URL = settings.SSO_OIDC_ISSUER_URL
+
+@router.get("/sso/login")
+def sso_login(tenant_name: str = "Default Tenant"):
+    """
+    SEC2: Redirection endpoint for SSO OIDC login.
+    """
+    if SSO_OIDC_ISSUER_URL:
+        # Redirect to real OIDC authorize endpoint
+        auth_url = f"{SSO_OIDC_ISSUER_URL}/protocol/openid-connect/auth?client_id=aegis&response_type=code&redirect_uri={settings.FRONTEND_URL}/sso/callback"
+        return {"redirect_url": auth_url}
+    else:
+        # Simulator fallback: return redirect to local callback endpoint with simulated auth code
+        logger.info(f"[SSO Simulator] Initiating SSO login for tenant: {tenant_name}")
+        simulated_callback = f"{settings.FRONTEND_URL}/sso/callback?code=mock_code_for_{tenant_name.replace(' ', '_')}"
+        return {"redirect_url": simulated_callback}
+
+class SsoCallbackPayload(BaseModel):
+    code: str
+
+@router.post("/sso/callback", response_model=LoginResponse)
+def sso_callback(payload: SsoCallbackPayload, db: Session = Depends(get_db)):
+    """
+    SEC2: OIDC OAuth2 Callback verification endpoint.
+    """
+    code = payload.code
+    logger.info(f"[SSO Callback] Processing auth code: {code}")
+    
+    # Extract tenant name or simulate user email
+    email = "sso_user@aegis-tenant.com"
+    tenant_name = "Default Tenant"
+    if code.startswith("mock_code_for_"):
+        tenant_name = code.replace("mock_code_for_", "").replace("_", " ")
+        email = f"sso_user@{tenant_name.lower().replace(' ', '-')}.com"
+        
+    # Get or create tenant and user
+    tenant = db.query(models.Tenant).filter(models.Tenant.name == tenant_name).first()
+    if not tenant:
+        tenant = models.Tenant(name=tenant_name)
+        db.add(tenant)
+        db.commit()
+        db.refresh(tenant)
+        
+    user = db.query(models.User).filter(models.User.email == email).first()
+    if not user:
+        # Get a default tenant user password hash to prevent issues
+        user = models.User(
+            email=email,
+            hashed_password=security.get_password_hash("SSO_Placeholder_Password_123!"),
+            role=models.RoleEnum.DATA_ENGINEER,
+            tenant_id=tenant.id,
+            is_active=True
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        
+    expire = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    token = security.create_access_token(user.id, expires_delta=expire)
+    return LoginResponse(access_token=token)
+

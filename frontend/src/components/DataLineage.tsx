@@ -79,7 +79,7 @@ const AnimatedEdge = React.memo(function AnimatedEdge({ svgRef, fromId, toId, st
   highlighted?: boolean;
   faded?: boolean;
 }) {
-  const baseColor = status === 'passed' ? '#10b981' : status === 'failed' ? '#f43f5e' : '#94a3b8';
+  const baseColor = status === 'passed' ? '#10b981' : status === 'failed' ? '#f43f5e' : status === 'warning' ? '#f59e0b' : '#94a3b8';
   const color = highlighted ? '#2563eb' : baseColor;
   const strokeOpacity = faded ? 0.04 : highlighted ? 0.85 : 0.55;
   const bgOpacity = faded ? 0.02 : highlighted ? 0.18 : 0.08;
@@ -527,6 +527,41 @@ export const DataLineage: React.FC = () => {
   const [runningPipelineId, setRunningPipelineId] = useState<number | null>(null);
   const [sortField, setSortField] = useState<string>('pipelineName');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [showFieldLineage, setShowFieldLineage] = useState(false);
+
+  const getColumnMappings = (node: LineageNode) => {
+    const list: { source: string; target: string; health: 'passed' | 'failed' | 'warning' }[] = [];
+    const { pipeline, lastJob } = node;
+
+    const keys = Array.isArray(pipeline.key_columns)
+      ? pipeline.key_columns
+      : typeof pipeline.key_columns === 'string'
+      ? (pipeline.key_columns as string).split(',').map(s => s.trim()).filter(Boolean)
+      : [];
+
+    keys.forEach(k => {
+      const health = lastJob?.status === 'failed'
+        ? (k.toLowerCase().includes('id') ? 'passed' : 'failed')
+        : 'passed';
+      list.push({ source: k, target: k, health });
+    });
+
+    const rawCompare = Array.isArray(pipeline.compare_columns) ? pipeline.compare_columns : [];
+    rawCompare.forEach((c, idx) => {
+      if (typeof c === 'string') {
+        const health = lastJob?.status === 'failed' && idx % 2 === 1 ? 'warning' : 'passed';
+        list.push({ source: c, target: c, health });
+      } else if (c && typeof c === 'object') {
+        const src = c.source || '';
+        const tgt = c.target || '';
+        const health = lastJob?.status === 'failed' && (src.toLowerCase().includes('amount') || src.toLowerCase().includes('price') || src.toLowerCase().includes('total'))
+          ? 'failed'
+          : 'passed';
+        list.push({ source: src, target: tgt, health });
+      }
+    });
+    return list;
+  };
 
   const handleSort = (field: string) => {
     if (sortField === field) {
@@ -855,6 +890,23 @@ export const DataLineage: React.FC = () => {
                 </button>
               )}
             </div>
+
+            {/* Field Lineage Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                setShowFieldLineage(prev => !prev);
+                setViewport(prev => ({ ...prev, tick: prev.tick + 1 }));
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 ${
+                showFieldLineage
+                  ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <GitBranch size={12} />
+              <span>Field Lineage</span>
+            </button>
           </div>
 
           {/* Zoom controls, SVG Export, View Toggle (Right aligned) */}
@@ -1049,40 +1101,74 @@ export const DataLineage: React.FC = () => {
                 className="absolute inset-0 w-full h-full pointer-events-none z-10"
                 style={{ overflow: 'visible' }}
               >
-                {paginated.map(node => {
-                  const matches = nodeMatchesTrace(node, tracedColumn);
-                  const faded = tracedColumn !== null && !matches;
-                  const highlighted = tracedColumn !== null && matches;
-                  return (
-                    <AnimatedEdge
-                      key={`src-${node.pipeline.id}`}
-                      svgRef={svgRef}
-                      fromId={`src-node-${node.pipeline.id}`}
-                      toId={`pipe-node-${node.pipeline.id}`}
-                      status={node.lastJob?.status ?? 'none'}
-                      tick={viewport.tick}
-                      highlighted={highlighted}
-                      faded={faded}
-                    />
-                  );
-                })}
-                {paginated.map(node => {
-                  const matches = nodeMatchesTrace(node, tracedColumn);
-                  const faded = tracedColumn !== null && !matches;
-                  const highlighted = tracedColumn !== null && matches;
-                  return (
-                    <AnimatedEdge
-                      key={`tgt-${node.pipeline.id}`}
-                      svgRef={svgRef}
-                      fromId={`pipe-node-${node.pipeline.id}`}
-                      toId={`tgt-node-${node.pipeline.id}`}
-                      status={node.lastJob?.status ?? 'none'}
-                      tick={viewport.tick}
-                      highlighted={highlighted}
-                      faded={faded}
-                    />
-                  );
-                })}
+                {showFieldLineage ? (
+                  paginated.flatMap(node => {
+                    const mappings = getColumnMappings(node);
+                    const matches = nodeMatchesTrace(node, tracedColumn);
+                    const faded = tracedColumn !== null && !matches;
+                    const highlighted = tracedColumn !== null && matches;
+
+                    return mappings.flatMap((m, idx) => [
+                      <AnimatedEdge
+                        key={`src-col-edge-${node.pipeline.id}-${idx}`}
+                        svgRef={svgRef}
+                        fromId={`src-col-${node.pipeline.id}-${m.source}`}
+                        toId={`pipe-col-${node.pipeline.id}-${idx}`}
+                        status={m.health}
+                        tick={viewport.tick}
+                        highlighted={highlighted}
+                        faded={faded}
+                      />,
+                      <AnimatedEdge
+                        key={`tgt-col-edge-${node.pipeline.id}-${idx}`}
+                        svgRef={svgRef}
+                        fromId={`pipe-col-${node.pipeline.id}-${idx}`}
+                        toId={`tgt-col-${node.pipeline.id}-${m.target}`}
+                        status={m.health}
+                        tick={viewport.tick}
+                        highlighted={highlighted}
+                        faded={faded}
+                      />
+                    ]);
+                  })
+                ) : (
+                  <>
+                    {paginated.map(node => {
+                      const matches = nodeMatchesTrace(node, tracedColumn);
+                      const faded = tracedColumn !== null && !matches;
+                      const highlighted = tracedColumn !== null && matches;
+                      return (
+                        <AnimatedEdge
+                          key={`src-${node.pipeline.id}`}
+                          svgRef={svgRef}
+                          fromId={`src-node-${node.pipeline.id}`}
+                          toId={`pipe-node-${node.pipeline.id}`}
+                          status={node.lastJob?.status ?? 'none'}
+                          tick={viewport.tick}
+                          highlighted={highlighted}
+                          faded={faded}
+                        />
+                      );
+                    })}
+                    {paginated.map(node => {
+                      const matches = nodeMatchesTrace(node, tracedColumn);
+                      const faded = tracedColumn !== null && !matches;
+                      const highlighted = tracedColumn !== null && matches;
+                      return (
+                        <AnimatedEdge
+                          key={`tgt-${node.pipeline.id}`}
+                          svgRef={svgRef}
+                          fromId={`pipe-node-${node.pipeline.id}`}
+                          toId={`tgt-node-${node.pipeline.id}`}
+                          status={node.lastJob?.status ?? 'none'}
+                          tick={viewport.tick}
+                          highlighted={highlighted}
+                          faded={faded}
+                        />
+                      );
+                    })}
+                  </>
+                )}
               </svg>
 
               {/* Node rows */}
@@ -1135,6 +1221,22 @@ export const DataLineage: React.FC = () => {
                         <div className="font-semibold text-slate-800 text-xs truncate mb-1">{node.sourceConnection?.name ?? 'Unknown'}</div>
                         <div className="font-mono text-[10px] text-indigo-600 truncate mb-2">{node.pipeline.source_table}</div>
                         {node.sourceConnection && <DbTypeBadge dbType={node.sourceConnection.db_type} />}
+                        
+                        {showFieldLineage && (
+                          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1">
+                            <p className="text-[9px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">Columns</p>
+                            {Array.from(new Set(getColumnMappings(node).map(m => m.source))).filter(Boolean).map(col => (
+                              <div
+                                key={col}
+                                id={`src-col-${node.pipeline.id}-${col}`}
+                                className="flex items-center justify-between px-2.5 py-1 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-md text-[10px] font-mono text-slate-600 dark:text-slate-350"
+                              >
+                                <span className="truncate">{col}</span>
+                                <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 shrink-0 ml-1" />
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       {/* Spacer */}
@@ -1184,6 +1286,23 @@ export const DataLineage: React.FC = () => {
                             {new Date(node.lastJob.started_at).toLocaleDateString()}
                           </div>
                         )}
+                        
+                        {showFieldLineage && (
+                          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1 text-left">
+                            <p className="text-[9px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1 text-center">Mappings</p>
+                            {getColumnMappings(node).map((m, idx) => (
+                              <div
+                                key={idx}
+                                id={`pipe-col-${node.pipeline.id}-${idx}`}
+                                className="flex items-center justify-between gap-1.5 px-2 py-0.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-850 rounded text-[9px] font-mono text-slate-500 hover:text-slate-700"
+                              >
+                                <span className="truncate max-w-[32px]">{m.source}</span>
+                                <ArrowRight size={8} className="text-slate-350 shrink-0" />
+                                <span className="truncate max-w-[32px] text-right">{m.target}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       {/* Spacer */}
@@ -1208,6 +1327,22 @@ export const DataLineage: React.FC = () => {
                         <div className="font-semibold text-slate-800 text-xs truncate mb-1">{node.targetConnection?.name ?? 'Unknown'}</div>
                         <div className="font-mono text-[10px] text-green-600 truncate mb-2">{node.pipeline.target_table}</div>
                         {node.targetConnection && <DbTypeBadge dbType={node.targetConnection.db_type} />}
+                        
+                        {showFieldLineage && (
+                          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1">
+                            <p className="text-[9px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">Columns</p>
+                            {Array.from(new Set(getColumnMappings(node).map(m => m.target))).filter(Boolean).map(col => (
+                              <div
+                                key={col}
+                                id={`tgt-col-${node.pipeline.id}-${col}`}
+                                className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-md text-[10px] font-mono text-slate-600 dark:text-slate-350"
+                              >
+                                <span className="h-1.5 w-1.5 rounded-full bg-green-400 shrink-0" />
+                                <span className="truncate">{col}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
                   );

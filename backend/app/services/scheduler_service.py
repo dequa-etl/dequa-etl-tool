@@ -76,6 +76,12 @@ def _execute_pipeline(pipeline_id: int, tenant_id: int) -> None:
         db.commit()
         db.refresh(job)
 
+        try:
+            from app.services.validation_engine import broadcast_job_status
+            broadcast_job_status(job)
+        except Exception:
+            pass
+
         logger.info("[Scheduler] Triggered pipeline %d → job %d", pipeline_id, job.id)
         execute_validation_job(job.id, db)
     except Exception:
@@ -88,6 +94,7 @@ def _execute_pipeline(pipeline_id: int, tenant_id: int) -> None:
 
 class SchedulerService:
     _scheduler = None  # BackgroundScheduler instance
+    _snowflake_refresh_cache = {}  # Cache of dynamic table last refresh times
 
     # ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -136,6 +143,45 @@ class SchedulerService:
             logger.info("[Scheduler] Registered scheduled reports check job (1 min interval)")
         except Exception as e:
             logger.error("[Scheduler] Failed to register scheduled reports job: %s", e)
+
+        # Add background check for connection health (every 60 minutes)
+        try:
+            cls._scheduler.add_job(
+                func=cls._run_connections_health_check,
+                trigger="interval",
+                minutes=60,
+                id="connections_health_check",
+                replace_existing=True,
+            )
+            logger.info("[Scheduler] Registered connection health check job (60 min interval)")
+        except Exception as e:
+            logger.error("[Scheduler] Failed to register connection health check job: %s", e)
+
+        # Add background check for Snowflake dynamic tables (every 1 minute)
+        try:
+            cls._scheduler.add_job(
+                func=cls._run_snowflake_dynamic_tables_check,
+                trigger="interval",
+                minutes=1,
+                id="snowflake_dynamic_tables_check",
+                replace_existing=True,
+            )
+            logger.info("[Scheduler] Registered Snowflake dynamic tables check job (1 min interval)")
+        except Exception as e:
+            logger.error("[Scheduler] Failed to register Snowflake dynamic tables check job: %s", e)
+
+        # Add background check for results archiving (every 24 hours)
+        try:
+            cls._scheduler.add_job(
+                func=cls._run_results_archiving,
+                trigger="interval",
+                hours=24,
+                id="results_archiving_check",
+                replace_existing=True,
+            )
+            logger.info("[Scheduler] Registered validation results archiving job (24h interval)")
+        except Exception as e:
+            logger.error("[Scheduler] Failed to register results archiving job: %s", e)
 
         logger.info("[Scheduler] APScheduler started — %d job(s) loaded from DB",
                     len(cls._scheduler.get_jobs()))
@@ -285,5 +331,189 @@ class SchedulerService:
                         logger.error("[Scheduler] Failed to dispatch scheduled report ID %d: %s", report.id, e)
         except Exception as e:
             logger.exception("[Scheduler] Error in scheduled reports check background task")
+        finally:
+            db.close()
+
+    @classmethod
+    def _run_connections_health_check(cls) -> None:
+        """Scheduled background task to test the health of active connections."""
+        from app.database.session import SessionLocal
+        from app.database import models
+        from app.services.connection_tester import test_database_connection
+        
+        db = SessionLocal()
+        try:
+            logger.info("[Scheduler] Executing connection health check daemon...")
+            conns = db.query(models.DataConnection).filter(
+                models.DataConnection.is_deleted == False
+            ).all()
+            
+            for conn in conns:
+                try:
+                    result = test_database_connection(conn.db_type, conn.connection_details)
+                    # Update DB record with health outcomes
+                    details = dict(conn.connection_details) if conn.connection_details else {}
+                    details["last_test"] = {
+                        "status": result["status"],
+                        "message": result["message"],
+                        "at": datetime.utcnow().isoformat() + "Z"
+                    }
+                    conn.connection_details = details
+                    db.add(conn)
+                    logger.info("[Scheduler] Health checked connection '%s' (ID: %d) -> %s", conn.name, conn.id, result["status"])
+                except Exception as ex:
+                    logger.error("[Scheduler] Failed to check connection %d: %s", conn.id, ex)
+            db.commit()
+        except Exception as e:
+            logger.exception("[Scheduler] Error running connection health check background job")
+        finally:
+            db.close()
+
+    @classmethod
+    def _run_snowflake_dynamic_tables_check(cls) -> None:
+        """Scheduled background task to check Snowflake dynamic tables and trigger validations if refreshed."""
+        from app.database.session import SessionLocal
+        from app.database import models
+        from app.services.validation_engine import _engine_ctx, execute_validation_job
+        from app.core.task_queue import submit_job
+        from sqlalchemy import text
+        
+        db = SessionLocal()
+        try:
+            logger.info("[Scheduler] Executing Snowflake dynamic tables refresh check...")
+            pipelines = db.query(models.Pipeline).filter(
+                models.Pipeline.is_deleted == False,
+                models.Pipeline.status == "active"
+            ).all()
+
+            for pipeline in pipelines:
+                source_conn = db.query(models.DataConnection).filter(models.DataConnection.id == pipeline.source_conn_id).first()
+                target_conn = db.query(models.DataConnection).filter(models.DataConnection.id == pipeline.target_conn_id).first()
+                
+                is_snowflake_source = source_conn and source_conn.db_type.lower() == "snowflake"
+                is_snowflake_target = target_conn and target_conn.db_type.lower() == "snowflake"
+                
+                if not (is_snowflake_source or is_snowflake_target):
+                    continue
+                
+                tables_to_check = []
+                if is_snowflake_source and pipeline.source_table:
+                    tables_to_check.append((source_conn, pipeline.source_table))
+                if is_snowflake_target and pipeline.target_table:
+                    tables_to_check.append((target_conn, pipeline.target_table))
+                
+                for conn, tbl in tables_to_check:
+                    cache_key = (pipeline.id, tbl)
+                    last_refresh = None
+                    
+                    try:
+                        query_str = f"SELECT LAST_REFRESH_TIME FROM INFORMATION_SCHEMA.DYNAMIC_TABLES WHERE DYNAMIC_TABLE_NAME = '{tbl}'"
+                        with _engine_ctx(conn) as engine:
+                            with engine.connect() as db_conn:
+                                row = db_conn.execute(text(query_str)).fetchone()
+                                if row:
+                                    last_refresh = str(row[0])
+                    except Exception as q_err:
+                        logger.debug(f"[Scheduler] Snowflake query failed for table '{tbl}', using sandbox simulation: {q_err}")
+                        if conn.connection_details.get("simulate_refresh") or conn.connection_details.get("host") == "snowflake.com":
+                            import time
+                            last_refresh = datetime.fromtimestamp(int(time.time() / 15) * 15).isoformat()
+                    
+                    if last_refresh:
+                        prev_refresh = cls._snowflake_refresh_cache.get(cache_key)
+                        if prev_refresh and prev_refresh != last_refresh:
+                            logger.info(f"[Scheduler] Snowflake dynamic table '{tbl}' refresh detected ({prev_refresh} -> {last_refresh}). Triggering pipeline '{pipeline.name}'...")
+                            
+                            new_job = models.ValidationJob(
+                                pipeline_id=pipeline.id,
+                                tenant_id=pipeline.tenant_id,
+                                status="pending",
+                                progress_percent=0,
+                                current_step="Queued"
+                            )
+                            db.add(new_job)
+                            db.commit()
+                            db.refresh(new_job)
+                            
+                            def _job_wrapper(job_id_val):
+                                thread_db = SessionLocal()
+                                try:
+                                    execute_validation_job(job_id_val, thread_db)
+                                finally:
+                                    thread_db.close()
+                            
+                            submit_job(_job_wrapper, new_job.id)
+                        
+                        cls._snowflake_refresh_cache[cache_key] = last_refresh
+                        
+        except Exception as e:
+            logger.exception("[Scheduler] Error in Snowflake dynamic tables check background task")
+        finally:
+            db.close()
+
+    @classmethod
+    def _run_results_archiving(cls) -> None:
+        """Scheduled background task to archive validation results older than 90 days."""
+        from app.database.session import SessionLocal
+        from app.database import models
+        from datetime import datetime, timedelta
+        import os
+        import json
+        
+        db = SessionLocal()
+        try:
+            logger.info("[Scheduler] Executing validation result archiving daemon...")
+            cutoff_date = datetime.utcnow() - timedelta(days=90)
+            
+            old_jobs = db.query(models.ValidationJob).filter(
+                models.ValidationJob.completed_at < cutoff_date
+            ).all()
+            
+            if not old_jobs:
+                logger.info("[Scheduler] No validation results older than 90 days found to archive.")
+                return
+                
+            archive_dir = os.path.join("backend", "archive", "jobs")
+            os.makedirs(archive_dir, exist_ok=True)
+            
+            logger.info("[Scheduler] Archiving %d old job(s)...", len(old_jobs))
+            for job in old_jobs:
+                job_data = {
+                    "id": job.id,
+                    "pipeline_id": job.pipeline_id,
+                    "tenant_id": job.tenant_id,
+                    "status": job.status,
+                    "started_at": job.started_at.isoformat() if job.started_at else None,
+                    "completed_at": job.completed_at.isoformat() if job.completed_at else None,
+                    "ai_root_cause_analysis": job.ai_root_cause_analysis,
+                    "mismatch_samples": job.mismatch_samples,
+                    "results": []
+                }
+                
+                results = db.query(models.ValidationResult).filter(
+                    models.ValidationResult.job_id == job.id
+                ).all()
+                for r in results:
+                    job_data["results"].append({
+                        "metric_name": r.metric_name,
+                        "source_value": r.source_value,
+                        "target_value": r.target_value,
+                        "is_anomaly": r.is_anomaly
+                    })
+                
+                filename = f"job_archive_{job.id}.json"
+                filepath = os.path.join(archive_dir, filename)
+                with open(filepath, "w") as f:
+                    json.dump(job_data, f, indent=2)
+                
+                db.query(models.ValidationResult).filter(models.ValidationResult.job_id == job.id).delete()
+                db.query(models.AIInsight).filter(models.AIInsight.job_id == job.id).delete()
+                db.delete(job)
+                
+            db.commit()
+            logger.info("[Scheduler] Archiving completed successfully.")
+        except Exception as e:
+            logger.exception("[Scheduler] Error running validation result archiving background job")
+            db.rollback()
         finally:
             db.close()

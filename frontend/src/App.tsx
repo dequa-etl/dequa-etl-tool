@@ -3,7 +3,8 @@ import {
   LayoutDashboard, MessageSquare, Database, RefreshCw, Users,
   LogOut, Layers, Bell, Activity, GitBranch, Search, Menu, X,
   CalendarClock, FileCheck, ChevronDown, HelpCircle, BookOpen,
-  ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info, Bot
+  ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info, Bot,
+  Keyboard, ShieldAlert
 } from 'lucide-react';
 import { Dashboard } from './components/Dashboard';
 import { AIChatPlayground } from './components/AIChatPlayground';
@@ -24,11 +25,17 @@ import { Documentation } from './components/Documentation';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ToastContainer } from './components/ToastContainer';
 import { CustomAgentBuilder } from './components/CustomAgentBuilder';
+import { toast } from './utils/toast';
+import { MultiplayerCursors } from './components/MultiplayerCursors';
+import { useTranslation } from 'react-i18next';
+import { IncidentBoard } from './components/IncidentBoard';
+import { StatusPage } from './components/StatusPage';
+import { DataCatalog } from './components/DataCatalog';
 
 type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
-  | 'lineage' | 'reports' | 'docs' | 'agents';
+  | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog';
 
 type Environment = 'dev' | 'staging' | 'prod';
 
@@ -46,6 +53,7 @@ const NAV_GROUPS = [
       { tab: 'dashboard' as Tab, icon: LayoutDashboard, label: 'Dashboard' },
       { tab: 'playground' as Tab, icon: MessageSquare, label: 'AI Studio' },
       { tab: 'history' as Tab, icon: FileCheck, label: 'Validation Runs' },
+      { tab: 'incidents' as Tab, icon: ShieldAlert, label: 'Incident Board' },
     ],
   },
   {
@@ -54,6 +62,7 @@ const NAV_GROUPS = [
       { tab: 'connections' as Tab, icon: Database, label: 'Connections' },
       { tab: 'pipelines' as Tab, icon: Layers, label: 'Pipelines' },
       { tab: 'lineage' as Tab, icon: GitBranch, label: 'Data Lineage' },
+      { tab: 'catalog' as Tab, icon: BookOpen, label: 'Data Catalog' },
     ],
   },
   {
@@ -85,10 +94,13 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   reports: { title: 'Scheduled Reports', subtitle: 'Automate report delivery via email' },
   docs: { title: 'Documentation', subtitle: 'Guides, references, and help resources' },
   agents: { title: 'Custom AI Agents', subtitle: 'Define and manage custom AI agent personas' },
+  incidents: { title: 'Incident Triage Board', subtitle: 'Manage, assign, and resolve pipeline anomalies' },
+  catalog: { title: 'Global Data Catalog', subtitle: 'Search corporate glossary, mapped schemas, and compliance tags' },
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
 const App: React.FC = () => {
+  const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<Tab>(() => (localStorage.getItem('aegis_active_tab') as Tab) || 'dashboard');
   const [currentUser, setCurrentUser] = useState<any | null>(() => {
     try { return JSON.parse(localStorage.getItem('aegis_user') || 'null'); } catch { return null; }
@@ -103,6 +115,8 @@ const App: React.FC = () => {
   const [showEnvMenu, setShowEnvMenu] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('aegis_theme') as 'light' | 'dark') || 'light');
+  const [showChangelog, setShowChangelog] = useState(false);
+  const [showHelpMenu, setShowHelpMenu] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -120,6 +134,43 @@ const App: React.FC = () => {
 
   const envCfg = ENV_STYLES[environment];
   const isAdmin = currentUser?.role === 'superadmin' || currentUser?.role === 'tenant_admin';
+
+  const [initialPipelineId, setInitialPipelineId] = useState<number | null>(null);
+  const [initialJobId, setInitialJobId] = useState<number | null>(null);
+
+  // Hash parameters parser for deep-linking
+  const parseHashParams = useCallback(() => {
+    const hash = window.location.hash;
+    if (!hash || !hash.startsWith('#')) return;
+    
+    const params = new URLSearchParams(hash.substring(1));
+    const tab = params.get('tab') as Tab;
+    if (tab) {
+      setActiveTab(tab);
+      localStorage.setItem('aegis_active_tab', tab);
+      
+      const id = params.get('id');
+      if (id) {
+        setInitialPipelineId(Number(id));
+      } else {
+        setInitialPipelineId(null);
+      }
+      
+      const jobId = params.get('jobId');
+      if (jobId) {
+        setInitialJobId(Number(jobId));
+      } else {
+        setInitialJobId(null);
+      }
+    }
+  }, []);
+
+  // Listen to window location hash updates
+  useEffect(() => {
+    parseHashParams();
+    window.addEventListener('hashchange', parseHashParams);
+    return () => window.removeEventListener('hashchange', parseHashParams);
+  }, [parseHashParams]);
 
   // Error handlers
   useEffect(() => {
@@ -171,14 +222,47 @@ const App: React.FC = () => {
     init();
   }, []);
 
-  // Ctrl+K
+  // Ctrl+K and Global Command Event Listeners
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
+    const keyHandler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); setSearchOpen(p => !p); }
     };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, []);
+    
+    const toggleThemeHandler = () => setTheme(t => t === 'light' ? 'dark' : 'light');
+    const showChangelogHandler = () => setShowChangelog(true);
+    const showOnboardingHandler = () => setShowOnboarding(true);
+    
+    const triggerAllHandler = async () => {
+      try {
+        const tenantId = currentUser?.tenant_id || 1;
+        const data = await apiService.getPipelines(tenantId);
+        if (data && data.length > 0) {
+          for (const p of data) {
+            await apiService.runPipeline(p.id, tenantId);
+          }
+          toast.success('Runs Triggered', `Triggered execution for ${data.length} pipeline(s) successfully.`);
+        } else {
+          toast.warning('No Pipelines Found', 'There are no active pipelines to run.');
+        }
+      } catch (err: any) {
+        toast.error('Trigger Failed', err.message || 'Could not trigger pipelines execution.');
+      }
+    };
+
+    window.addEventListener('keydown', keyHandler);
+    window.addEventListener('aegis:toggle-theme', toggleThemeHandler);
+    window.addEventListener('aegis:show-changelog', showChangelogHandler);
+    window.addEventListener('aegis:show-onboarding', showOnboardingHandler);
+    window.addEventListener('aegis:trigger-all-pipelines', triggerAllHandler);
+    
+    return () => {
+      window.removeEventListener('keydown', keyHandler);
+      window.removeEventListener('aegis:toggle-theme', toggleThemeHandler);
+      window.removeEventListener('aegis:show-changelog', showChangelogHandler);
+      window.removeEventListener('aegis:show-onboarding', showOnboardingHandler);
+      window.removeEventListener('aegis:trigger-all-pipelines', triggerAllHandler);
+    };
+  }, [currentUser]);
 
   const handleRetry = async () => {
     setCheckingConnection(true);
@@ -214,6 +298,11 @@ const App: React.FC = () => {
     setShowEnvMenu(false);
   };
 
+  // Public status page route bypass
+  if (window.location.pathname === '/status') {
+    return <StatusPage />;
+  }
+
   // Login screen
   if (!currentUser) {
     return (
@@ -242,42 +331,42 @@ const App: React.FC = () => {
       {/* ══════════════════════════════════════════
           SIDEBAR
       ══════════════════════════════════════════ */}
-      <aside className={`
-        fixed md:relative inset-y-0 left-0 z-40 flex flex-col
-        bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 transition-all duration-300 shrink-0
-        ${sidebarCollapsed ? 'md:w-[68px]' : 'w-64'}
-        ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
-      `}>
-
+      <aside
+        className={`
+          fixed md:relative inset-y-0 left-0 z-40 flex flex-col shrink-0
+          bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800
+          transition-[width,transform] duration-300 ease-in-out
+          ${sidebarCollapsed ? 'md:w-[68px]' : 'w-64'}
+          ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
+        `}
+      >
         {/* Logo */}
-        <div className={`flex items-center border-b border-slate-100 dark:border-slate-800 h-14 shrink-0 ${sidebarCollapsed ? 'px-3 justify-center' : 'px-5 gap-3'}`}>
+        <div className="flex items-center border-b border-slate-100 dark:border-slate-800 h-14 shrink-0 px-3 gap-2.5 overflow-hidden">
           <div className="shrink-0">
             <AegisLogo size={36} />
           </div>
-          {!sidebarCollapsed && (
-            <div className="animate-fade-in">
-              <p className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-none">Aegis ETL</p>
-              <p className="text-[10px] text-slate-400 mt-0.5">AI SaaS Platform</p>
-            </div>
-          )}
-          {!sidebarCollapsed && (
-            <button
-              onClick={() => setSidebarOpen(false)}
-              className="md:hidden ml-auto p-1 text-slate-400 hover:text-slate-600"
-            >
-              <X size={16} />
-            </button>
-          )}
+          <div className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100'}`}>
+            <p className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-none">Aegis ETL</p>
+            <p className="text-[10px] text-slate-400 mt-0.5">AI SaaS Platform</p>
+          </div>
+          <button
+            onClick={() => setSidebarOpen(false)}
+            className={`md:hidden ml-auto p-1 text-slate-400 hover:text-slate-600 transition-[opacity,max-width] duration-300 overflow-hidden ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[32px] opacity-100'}`}
+          >
+            <X size={16} />
+          </button>
         </div>
 
         {/* Nav groups */}
-        <nav className={`flex-1 overflow-y-auto py-3 ${sidebarCollapsed ? 'px-2' : 'px-3'} space-y-0.5`}>
+        <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5">
           {NAV_GROUPS.map((group, gi) => (
             <div key={gi} className={gi > 0 ? 'mt-4' : ''}>
-              {group.label && !sidebarCollapsed && (
-                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-3 py-1.5 mb-1">
-                  {group.label}
-                </p>
+              {group.label && (
+                <div className={`overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-h-0 opacity-0' : 'max-h-10 opacity-100'}`}>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-3 py-1.5 mb-1 whitespace-nowrap">
+                    {group.label}
+                  </p>
+                </div>
               )}
               {group.items.map(({ tab, icon: Icon, label }) => {
                 const active = activeTab === tab;
@@ -285,11 +374,13 @@ const App: React.FC = () => {
                   <button
                     key={tab}
                     onClick={() => handleNav(tab)}
-                    title={sidebarCollapsed ? label : undefined}
-                    className={`nav-item w-full ${sidebarCollapsed ? 'justify-center px-0' : ''} ${active ? 'nav-item-active' : 'nav-item-inactive'}`}
+                    title={sidebarCollapsed ? t(tab) : undefined}
+                    className={`nav-item w-full transition-[padding] duration-300 ease-in-out ${sidebarCollapsed ? 'justify-center px-0' : 'px-3'} ${active ? 'nav-item-active' : 'nav-item-inactive'}`}
                   >
                     <Icon size={18} className="shrink-0" />
-                    {!sidebarCollapsed && <span className="text-sm">{label}</span>}
+                    <span className={`text-sm overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100'}`}>
+                      {t(tab)}
+                    </span>
                   </button>
                 );
               })}
@@ -299,68 +390,28 @@ const App: React.FC = () => {
           {/* Admin — only for admins */}
           {isAdmin && (
             <div className="mt-4">
-              {!sidebarCollapsed && (
-                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-3 py-1.5 mb-1">
+              <div className={`overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-h-0 opacity-0' : 'max-h-10 opacity-100'}`}>
+                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-3 py-1.5 mb-1 whitespace-nowrap">
                   ADMINISTRATION
                 </p>
-              )}
+              </div>
               <button
                 onClick={() => handleNav('management')}
                 title={sidebarCollapsed ? 'User Management' : undefined}
-                className={`nav-item w-full ${sidebarCollapsed ? 'justify-center px-0' : ''} ${activeTab === 'management' ? 'nav-item-active' : 'nav-item-inactive'}`}
+                className={`nav-item w-full transition-[padding] duration-300 ease-in-out ${sidebarCollapsed ? 'justify-center px-0' : 'px-3'} ${activeTab === 'management' ? 'nav-item-active' : 'nav-item-inactive'}`}
               >
                 <Users size={18} className="shrink-0" />
-                {!sidebarCollapsed && <span>User Management</span>}
+                <span className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100'}`}>
+                  User Management
+                </span>
               </button>
             </div>
           )}
         </nav>
 
-        {/* Bottom footer */}
-        <div className={`border-t border-slate-100 dark:border-slate-800 py-3 shrink-0 ${sidebarCollapsed ? 'px-2 space-y-1' : 'px-3 space-y-0.5'}`}>
-          {/* Help Center */}
-          <button
-            onClick={() => handleNav('docs')}
-            title={sidebarCollapsed ? 'Help Center' : undefined}
-            className={`nav-item w-full ${sidebarCollapsed ? 'justify-center px-0' : ''} ${activeTab === 'docs' ? 'nav-item-active' : 'nav-item-inactive'}`}
-          >
-            <HelpCircle size={18} className="shrink-0" />
-            {!sidebarCollapsed && <span>Help Center</span>}
-          </button>
-
-          {/* Documentation */}
-          <button
-            onClick={() => handleNav('docs')}
-            title={sidebarCollapsed ? 'Documentation' : undefined}
-            className={`nav-item w-full ${sidebarCollapsed ? 'justify-center px-0' : ''} nav-item-inactive`}
-          >
-            <BookOpen size={18} className="shrink-0" />
-            {!sidebarCollapsed && <span>Documentation</span>}
-          </button>
-
-          {/* Divider */}
-          <div className="my-2 border-t border-slate-100 dark:border-slate-800" />
-
-          {/* Connection + version */}
-          {!sidebarCollapsed ? (
-            <div className="px-3 py-2">
-              <div className="flex items-center gap-2 mb-1">
-                <span className={`h-2 w-2 rounded-full shrink-0 ${checkingConnection ? 'bg-amber-400 animate-pulse' : isSimulated ? 'bg-amber-500' : 'bg-green-500'}`} />
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                  {checkingConnection ? 'Connecting...' : isSimulated ? 'Sandbox Mode' : 'API Connected'}
-                </span>
-                <button onClick={handleRetry} disabled={checkingConnection} className="ml-auto text-slate-400 hover:text-blue-600 transition-colors">
-                  <RefreshCw size={12} className={checkingConnection ? 'animate-spin' : ''} />
-                </button>
-              </div>
-              <p className="text-[10px] text-slate-400 dark:text-slate-500">Version 1.0.0 · Aegis ETL</p>
-            </div>
-          ) : (
-            <button onClick={handleRetry} title={isSimulated ? 'Sandbox Mode' : 'API Connected'} className="nav-item justify-center px-0 nav-item-inactive w-full">
-              <span className={`h-2 w-2 rounded-full ${isSimulated ? 'bg-amber-500' : 'bg-green-500'}`} />
-            </button>
-          )}
-
+        {/* Bottom footer — version only */}
+        <div className={`border-t border-slate-100 dark:border-slate-800 overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out shrink-0 ${sidebarCollapsed ? 'max-h-0 opacity-0' : 'max-h-16 opacity-100'}`}>
+          <p className="text-[10px] text-slate-400 dark:text-slate-500 px-6 py-2.5">v1.1.0 · Aegis ETL</p>
         </div>
       </aside>
 
@@ -439,14 +490,93 @@ const App: React.FC = () => {
               <kbd className="hidden md:block px-1.5 py-0.5 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded text-[10px] font-mono text-slate-400 dark:text-slate-400">ctrl+K</kbd>
             </button>
 
-            {/* Onboarding */}
+            {/* Help & Resources */}
+            <div className="relative">
+              <button
+                onClick={() => setShowHelpMenu(v => !v)}
+                title="Help & Resources"
+                aria-label="Help & Resources"
+                className={`p-2 rounded-lg transition-colors ${showHelpMenu ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'}`}
+              >
+                <HelpCircle size={16} />
+              </button>
+
+              {showHelpMenu && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowHelpMenu(false)} />
+                  <div className="absolute right-0 top-11 z-50 w-60 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl overflow-hidden">
+                    <div className="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">
+                      <p className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Help & Resources</p>
+                    </div>
+                    <div className="py-1">
+                      <button
+                        onClick={() => { handleNav('docs'); setShowHelpMenu(false); }}
+                        className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
+                      >
+                        <HelpCircle size={15} className="text-blue-500 shrink-0" />
+                        <div>
+                          <p className="font-medium leading-none">Help Center</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">FAQs & troubleshooting</p>
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => { handleNav('docs'); setShowHelpMenu(false); }}
+                        className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
+                      >
+                        <BookOpen size={15} className="text-indigo-500 shrink-0" />
+                        <div>
+                          <p className="font-medium leading-none">Documentation</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Guides & API reference</p>
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => { handleNav('docs'); setShowHelpMenu(false); }}
+                        className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
+                      >
+                        <Keyboard size={15} className="text-purple-500 shrink-0" />
+                        <div>
+                          <p className="font-medium leading-none">Keyboard Shortcuts</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Speed up your workflow</p>
+                        </div>
+                      </button>
+                    </div>
+                    <div className="border-t border-slate-100 dark:border-slate-800 py-1">
+                      <button
+                        onClick={() => { setShowChangelog(true); setShowHelpMenu(false); }}
+                        className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
+                      >
+                        <Info size={15} className="text-amber-500 shrink-0" />
+                        <div>
+                          <p className="font-medium leading-none">What's New</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Latest updates & changelog</p>
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => { setShowOnboarding(true); setShowHelpMenu(false); }}
+                        className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
+                      >
+                        <Settings size={15} className="text-slate-400 shrink-0" />
+                        <div>
+                          <p className="font-medium leading-none">Setup Tour</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Replay the onboarding wizard</p>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Language toggle */}
             <button
-              onClick={() => setShowOnboarding(true)}
-              title="Restart Setup Tour"
-              aria-label="Restart setup tour"
-              className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+              onClick={() => {
+                const newLang = i18n.language === 'en' ? 'es' : 'en';
+                i18n.changeLanguage(newLang);
+              }}
+              title="Toggle language"
+              className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors text-xs font-bold uppercase"
             >
-              <Settings size={16} />
+              {i18n.language}
             </button>
 
             {/* Theme toggle */}
@@ -515,16 +645,31 @@ const App: React.FC = () => {
           {activeTab !== 'playground' && (
             <div key={activeTab} className="animate-fade-in h-auto">
               {activeTab === 'dashboard' && <Dashboard onCreatePipelineClick={() => setActiveTab('pipelines')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} />}
-              {activeTab === 'history' && <ValidationHistory currentUser={currentUser} />}
+              {activeTab === 'history' && (
+                <ValidationHistory 
+                  currentUser={currentUser} 
+                  initialJobId={initialJobId}
+                  onClearInitialJob={() => setInitialJobId(null)}
+                />
+              )}
               {activeTab === 'connections' && <DataConnections currentUser={currentUser} />}
-              {activeTab === 'pipelines' && <PipelineWizard currentUser={currentUser} onClose={() => setActiveTab('dashboard')} />}
+              {activeTab === 'pipelines' && (
+                <PipelineWizard 
+                  currentUser={currentUser} 
+                  onClose={() => setActiveTab('dashboard')} 
+                  initialPipelineId={initialPipelineId}
+                  onClearInitialPipeline={() => setInitialPipelineId(null)}
+                />
+              )}
               {activeTab === 'alerts' && <AlertSettings currentUser={currentUser} />}
               {activeTab === 'reports' && <ScheduledReports currentUser={currentUser} />}
               {activeTab === 'health' && <SystemHealth />}
               {activeTab === 'lineage' && <DataLineage />}
+              {activeTab === 'catalog' && <DataCatalog />}
               {activeTab === 'docs' && <Documentation currentUser={currentUser} />}
               {activeTab === 'management' && isAdmin && <UserManagement />}
               {activeTab === 'agents' && <CustomAgentBuilder />}
+              {activeTab === 'incidents' && <IncidentBoard />}
             </div>
           )}
 
@@ -540,6 +685,64 @@ const App: React.FC = () => {
 
       {/* Close env menu on outside click */}
       {showEnvMenu && <div className="fixed inset-0 z-40" onClick={() => setShowEnvMenu(false)} />}
+
+      {/* Changelog Modal */}
+      {showChangelog && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-dropdown max-w-2xl w-full p-6 space-y-4 animate-fade-in">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="h-8 w-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-650 dark:text-indigo-400 flex items-center justify-center font-bold">
+                  🚀
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Release Changelog</h3>
+                  <p className="text-xs text-slate-400">Track the latest upgrades and new features</p>
+                </div>
+              </div>
+              <button onClick={() => setShowChangelog(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
+                <X size={16} />
+              </button>
+            </div>
+            
+            <div className="overflow-y-auto max-h-[400px] space-y-6 pr-1 font-sans">
+              {/* Version 1.1.0 */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <span className="bg-indigo-50 text-indigo-755 dark:bg-indigo-950/40 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800 px-2.5 py-0.5 rounded-full text-[10px] font-bold">v1.1.0</span>
+                  <span className="text-[11px] text-slate-400 font-medium">June 2026 (Active)</span>
+                </div>
+                <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">Parallel Execution & Fast-Fail Comparative Checksums</h4>
+                <ul className="list-disc pl-5 text-xs text-slate-500 dark:text-slate-400 space-y-1">
+                  <li><strong>Parallel check execution (V7)</strong>: Refactored validation check execution engine to evaluate in-memory pandas assertions and mixed database push-down checks concurrently using a thread pool executor, with full thread safety on SQLAlchemy sessions.</li>
+                  <li><strong>Checksum-based fast comparison (V8)</strong>: Implemented zero-row-transfer table-level fingerprint checks that execute first, fast-failing mismatched homogeneous connections without reading row-by-row data.</li>
+                  <li><strong>Pipeline Wizard Pinned state (UX7)</strong>: Added star-icon pin controls to prioritize critical validation pipelines, persisting settings to local storage.</li>
+                </ul>
+              </div>
+
+              {/* Version 1.0.0 */}
+              <div className="space-y-2 border-t border-slate-100 dark:border-slate-800 pt-4">
+                <div className="flex items-center gap-2">
+                  <span className="bg-slate-100 text-slate-650 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-750 px-2.5 py-0.5 rounded-full text-[10px] font-bold">v1.0.0</span>
+                  <span className="text-[11px] text-slate-400 font-medium">May 2026</span>
+                </div>
+                <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">Initial SaaS Release</h4>
+                <ul className="list-disc pl-5 text-xs text-slate-500 dark:text-slate-400 space-y-1">
+                  <li><strong>Database Introspection</strong>: Dynamic schema, table, and column fetching with client rate limits and transparent credential encryption (AES-256).</li>
+                  <li><strong>Downstream dependencies</strong>: Asynchronous chained execution of subsequent dependent pipelines in background worker queues.</li>
+                  <li><strong>Global search & Onboarding</strong>: Keyboard command overlay (Ctrl+K) search switcher and interactive layout tour guide.</li>
+                </ul>
+              </div>
+            </div>
+            
+            <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button onClick={() => setShowChangelog(false)} className="bg-blue-600 hover:bg-blue-755 text-white rounded-lg px-4 py-2 text-xs font-semibold transition-colors">
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Global Search */}
       <GlobalSearch isOpen={searchOpen} onClose={() => setSearchOpen(false)} onNavigate={(tab) => { setActiveTab(tab as Tab); setSearchOpen(false); }} />
@@ -588,6 +791,9 @@ const App: React.FC = () => {
 
       {/* Global Toast Notifications */}
       <ToastContainer />
+
+      {/* Multiplayer Cursors */}
+      <MultiplayerCursors currentUser={currentUser} />
     </div>
   );
 };

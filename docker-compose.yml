@@ -5,7 +5,8 @@
 
 networks:
   aegis-net:
-    driver: bridge
+    # Use the existing bridge network created by prior compose runs
+    external: true
     name: aegis-network
 
 volumes:
@@ -24,14 +25,17 @@ services:
     networks:
       - aegis-net
     ports:
-      - "5432:5432"
+      - "5433:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+      TZ: Asia/Kolkata
+      PGTZ: Asia/Kolkata
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+      # Directory mount avoids Windows Docker Desktop single-file bind-mount failures
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d etl_saas_db"]
       interval: 5s
@@ -111,6 +115,7 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: ${DATABASE_URL}
+      RUNNING_IN_DOCKER: "true"
       OLLAMA_API_URL: ${OLLAMA_API_URL}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
       PROJECT_NAME: ${PROJECT_NAME}
@@ -154,6 +159,8 @@ services:
       FULL_RECON_CHUNK: ${FULL_RECON_CHUNK:-100000}
       SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-4g}
       HOME: /app
+    volumes:
+      - ./test_files:/app/test_files
     depends_on:
       postgres:
         condition: service_healthy

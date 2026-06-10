@@ -41,6 +41,7 @@ class Settings(BaseSettings):
 
     # Frontend base URL (used in password-reset emails)
     FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:5173")
+    SSO_OIDC_ISSUER_URL: str = os.getenv("SSO_OIDC_ISSUER_URL", "")
 
     class Config:
         case_sensitive = True

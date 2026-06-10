@@ -69,6 +69,11 @@ class PipelineBase(BaseModel):
     is_incremental: Optional[bool] = False
     watermark_column: Optional[str] = None
     last_watermark_value: Optional[str] = None
+    checksum_mode: Optional[bool] = False
+    folder: Optional[str] = None
+    contract_yaml: Optional[str] = None
+    dead_letter_conn_id: Optional[int] = None
+    dead_letter_table: Optional[str] = None
 
 class PipelineCreate(PipelineBase):
     tenant_id: int
@@ -91,6 +96,11 @@ class PipelineUpdate(BaseModel):
     is_incremental: Optional[bool] = None
     watermark_column: Optional[str] = None
     last_watermark_value: Optional[str] = None
+    checksum_mode: Optional[bool] = None
+    folder: Optional[str] = None
+    contract_yaml: Optional[str] = None
+    dead_letter_conn_id: Optional[int] = None
+    dead_letter_table: Optional[str] = None
 
 class PipelineResponse(PipelineBase):
     id: int
@@ -134,6 +144,10 @@ class ValidationJobResponse(ValidationJobBase):
     completed_at: Optional[datetime] = None
     results: Optional[list[ValidationResultResponse]] = []
     mismatch_samples: Optional[List[Dict[str, Any]]] = None
+    progress_percent: Optional[int] = 0
+    current_step: Optional[str] = None
+    estimated_duration_seconds: Optional[int] = None
+    step_log: Optional[List[Dict[str, Any]]] = None
     class Config:
         from_attributes = True
 
@@ -161,6 +175,25 @@ class AIInsightCreate(AIInsightBase):
 class AIInsightResponse(AIInsightBase):
     id: int
     tenant_id: int
+    class Config:
+        from_attributes = True
+
+# --- Data Dictionary Schemas ---
+class DataDictionaryBase(BaseModel):
+    connection_id: int
+    table_name: str
+    column_name: str
+    description: Optional[str] = None
+    generated_by_ai: Optional[bool] = False
+
+class DataDictionaryCreate(DataDictionaryBase):
+    tenant_id: int
+
+class DataDictionaryResponse(DataDictionaryBase):
+    id: int
+    tenant_id: int
+    created_at: datetime
+    updated_at: datetime
     class Config:
         from_attributes = True
 
@@ -292,6 +325,7 @@ class CustomAgentBase(BaseModel):
     backstory: str
     llm_provider: Optional[str] = "gemini"
     model_name: Optional[str] = None
+    api_key: Optional[str] = None  # write-only — stored but never echoed back
     is_active: Optional[bool] = True
 
 class CustomAgentCreate(CustomAgentBase):
@@ -304,13 +338,131 @@ class CustomAgentUpdate(BaseModel):
     backstory: Optional[str] = None
     llm_provider: Optional[str] = None
     model_name: Optional[str] = None
+    api_key: Optional[str] = None  # pass empty string "" to clear the key
     is_active: Optional[bool] = None
 
-class CustomAgentResponse(CustomAgentBase):
+class CustomAgentResponse(BaseModel):
     id: int
     tenant_id: int
+    name: str
+    role: str
+    goal: str
+    backstory: str
+    llm_provider: Optional[str] = "gemini"
+    model_name: Optional[str] = None
+    is_active: Optional[bool] = True
+    has_api_key: bool = False  # true when an API key is stored; the key itself is never returned
     created_at: datetime
     class Config:
         from_attributes = True
+
+
+class AcknowledgedAnomalyBase(BaseModel):
+    key_value: str
+    column_name: Optional[str] = None
+    reason: Optional[str] = None
+
+class AcknowledgedAnomalyCreate(AcknowledgedAnomalyBase):
+    pass
+
+class AcknowledgedAnomalyResponse(AcknowledgedAnomalyBase):
+    id: int
+    pipeline_id: int
+    tenant_id: int
+    acknowledged_by: Optional[str] = None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class SuggestMappingRequest(BaseModel):
+    source_columns: List[str]
+    target_columns: List[str]
+    provider: Optional[str] = None
+
+class SuggestedMappingPair(BaseModel):
+    source: str
+    target: str
+    confidence: float
+    is_key: bool
+    reason: str
+
+class SuggestMappingResponse(BaseModel):
+    mappings: List[SuggestedMappingPair]
+
+
+class NlpPipelineSuggestionRequest(BaseModel):
+    prompt: str
+    tenant_id: int
+    provider: Optional[str] = None
+
+
+class NlpPipelineSuggestionResponse(BaseModel):
+    name: str
+    description: Optional[str] = None
+    source_conn_id: int
+    target_conn_id: int
+    source_table: Optional[str] = None
+    target_table: Optional[str] = None
+    key_columns: Optional[List[str]] = None
+    compare_columns: Optional[List[str]] = None
+    is_scheduled: Optional[bool] = False
+    schedule_interval: Optional[str] = None
+    validation_rules: Optional[List[Dict[str, Any]]] = None
+    is_incremental: Optional[bool] = False
+    watermark_column: Optional[str] = None
+    checksum_mode: Optional[bool] = False
+
+
+# --- Incident Schemas ---
+class IncidentBase(BaseModel):
+    pipeline_id: int
+    job_id: Optional[int] = None
+    title: str
+    description: str
+    status: Optional[str] = "open"
+    severity: Optional[str] = "critical"
+    assigned_to: Optional[str] = None
+    jira_ticket_id: Optional[str] = None
+    servicenow_ticket_id: Optional[str] = None
+
+class IncidentCreate(IncidentBase):
+    tenant_id: int
+
+class IncidentUpdate(BaseModel):
+    status: Optional[str] = None
+    severity: Optional[str] = None
+    assigned_to: Optional[str] = None
+    jira_ticket_id: Optional[str] = None
+    servicenow_ticket_id: Optional[str] = None
+
+class IncidentResponse(IncidentBase):
+    id: int
+    tenant_id: int
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class PipelineStatusSummary(BaseModel):
+    id: int
+    name: str
+    description: Optional[str] = None
+    status: str
+    last_run_status: Optional[str] = None
+    last_run_at: Optional[datetime] = None
+
+class StatusPageResponse(BaseModel):
+    overall_status: str
+    overall_score: float
+    pipelines: List[PipelineStatusSummary]
+    incidents: List[IncidentResponse]
+    checked_at: datetime
+
+
+
 
 
