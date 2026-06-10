@@ -946,6 +946,42 @@ export const apiService = {
     return res.json();
   },
 
+  getTableColumnsMetadata: async (connectionId: number, tableName: string) => {
+    if (isSimulated) {
+      const isSales = tableName.includes("SALES") || tableName.includes("orders");
+      const isCustomers = tableName.includes("CUSTOMERS") || tableName.includes("users") || tableName.includes("customers");
+      if (isCustomers) {
+        return [
+          { name: "id", pii_tag: null, has_pii: false },
+          { name: "name", pii_tag: "DEMOGRAPHIC", has_pii: true },
+          { name: "email", pii_tag: "EMAIL", has_pii: true },
+          { name: "status", pii_tag: null, has_pii: false }
+        ];
+      }
+      if (isSales) {
+        return [
+          { name: "id", pii_tag: null, has_pii: false },
+          { name: "amount", pii_tag: null, has_pii: false },
+          { name: "date", pii_tag: null, has_pii: false }
+        ];
+      }
+      return [
+        { name: "id", pii_tag: null, has_pii: false },
+        { name: "ssn", pii_tag: "SSN", has_pii: true },
+        { name: "credit_card", pii_tag: "CREDIT_CARD", has_pii: true },
+        { name: "phone", pii_tag: "PHONE", has_pii: true }
+      ];
+    }
+    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/tables/${encodeURIComponent(tableName)}/columns-metadata`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to fetch columns metadata");
+    }
+    return res.json();
+  },
+
   // --- Notification Channels ---
   getNotificationChannels: async (tenantId: number = 1) => {
     if (isSimulated) return mockNotificationChannels;

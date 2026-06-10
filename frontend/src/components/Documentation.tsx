@@ -11,7 +11,8 @@ import {
 type DocSection =
   | 'overview' | 'quickstart' | 'dashboard' | 'connections' | 'pipelines'
   | 'playground' | 'alerts' | 'reports' | 'health' | 'lineage' | 'history'
-  | 'management' | 'auth' | 'api' | 'shortcuts' | 'faq' | 'troubleshooting' | 'agents';
+  | 'management' | 'auth' | 'api' | 'shortcuts' | 'faq' | 'troubleshooting' | 'agents'
+  | 'catalog';
 
 interface NavItem {
   id: DocSection;
@@ -137,6 +138,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'alerts',         label: 'Alerts & Webhooks',       icon: Bell,             group: 'Features' },
   { id: 'reports',        label: 'Scheduled Reports',       icon: CalendarClock,    group: 'Features' },
   { id: 'health',         label: 'System Health',           icon: Activity,         group: 'Features' },
+  { id: 'catalog',        label: 'Data Catalog',            icon: BookMarked,       group: 'Features', badge: 'New' },
   { id: 'lineage',        label: 'Data Lineage',            icon: GitBranch,        group: 'Features' },
   { id: 'history',        label: 'Validation History',      icon: FileCheck,        group: 'Features' },
   { id: 'management',     label: 'User Management',         icon: Users,            group: 'Features' },
@@ -1118,6 +1120,184 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
             <li>The error message from the Uncaught System Exception dialog (if shown)</li>
             <li>Your Aegis version: visible in System Health → About</li>
           </ul>
+        </div>
+      </Section>
+    </div>
+  ),
+
+  /* ── Data Catalog ─────────────────────────────────────────────────────── */
+  catalog: (
+    <div>
+      <div className="flex items-center gap-3 mb-6">
+        <div className="h-12 w-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+          <BookMarked size={24} className="text-emerald-600" />
+        </div>
+        <div>
+          <h2 className="text-xl font-bold text-slate-800">Data Catalog</h2>
+          <p className="text-sm text-slate-500 mt-0.5">Business glossary, schema introspection, PII governance and field lineage in one place.</p>
+        </div>
+      </div>
+
+      <Callout type="tip">
+        The Data Catalog has two tabs: <strong>Business Glossary</strong> for managing semantic term definitions and column mappings, and <strong>Schema & PII Introspector</strong> for live schema exploration and PII classification overrides.
+      </Callout>
+
+      {/* ── Business Glossary ── */}
+      <Section title="Business Glossary">
+        <p className="text-xs text-slate-500 leading-relaxed mb-4">
+          The Business Glossary is your organisation's central registry of data terms. Each term maps a business concept (e.g. "Gross Transaction Amount") to one or more physical columns across any number of connections.
+        </p>
+
+        <FeatureRow icon={Search} title="Search & Category Filter Pills" color="text-blue-500"
+          desc="Type in the search bar to filter by term name, description, table, column name, or PII tag. Use the colour-coded category pills (All · Financial · PII · Customer · Core) to narrow results. Each pill shows a live item count that updates as terms are created or deleted." />
+        <FeatureRow icon={BookMarked} title="Term Cards" color="text-emerald-500"
+          desc="Each card shows the term name, category badge, description, and a summary of all mapped columns with their connection, table.column path, health status and PII tag. Click a card to load the full detail sidebar on the right." />
+        <FeatureRow icon={GitBranch} title="Detail Sidebar & Lineage Flow" color="text-indigo-500"
+          desc="The sidebar shows the full term description, an SVG lineage diagram (when two or more mappings exist), and an expanded endpoint card for every mapped column including owner and last-verified timestamp." />
+      </Section>
+
+      <Section title="Creating & Editing Terms">
+        <StepCard step={1} title='Click "+ Create Term"'>
+          The button is in the top-right of the glossary toolbar. A full-page modal opens over the rest of the UI.
+        </StepCard>
+        <StepCard step={2} title="Fill in the term details">
+          Enter a <strong>Term Name</strong> (required), choose a <strong>Category</strong> (Financial, PII, Customer, or Core), and write a <strong>Description</strong> explaining the business meaning.
+        </StepCard>
+        <StepCard step={3} title="Add Mapped Column rows">
+          Click <strong>+ Add Row</strong> under "Mapped Columns". For each row: select the source <strong>Connection</strong> from the dropdown, type the <strong>Table</strong> and <strong>Column</strong> names, set an <strong>Owner</strong>, choose the <strong>Health</strong> state (Healthy / Drift Warning / Failing), and set the <strong>Last Verified</strong> timestamp.
+        </StepCard>
+        <StepCard step={4} title='Click "Create Term"'>
+          The term is saved immediately and appears in the glossary list. It is also persisted to <code className="text-blue-600">localStorage</code> so it survives page reloads.
+        </StepCard>
+
+        <Callout type="info">
+          To <strong>edit</strong> a term, click the pencil icon on the card or in the detail sidebar. The same modal opens pre-populated with existing values. Click <strong>Save Changes</strong> when done. To <strong>delete</strong>, click the trash icon — the term is removed immediately from both the list and localStorage.
+        </Callout>
+      </Section>
+
+      <Section title="SVG Data Lineage Flow">
+        <p className="text-xs text-slate-500 leading-relaxed mb-4">
+          When a term has <strong>two or more mapped columns</strong>, the detail sidebar renders an interactive SVG lineage diagram. The first mapping is treated as the <em>source</em> node; all subsequent mappings are <em>target</em> nodes.
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs border-collapse mb-3">
+            <thead>
+              <tr className="bg-slate-50 border border-slate-200 text-slate-500 text-[10px] uppercase font-bold">
+                <th className="px-3 py-2 text-left">Health State</th>
+                <th className="px-3 py-2 text-left">Curve Colour</th>
+                <th className="px-3 py-2 text-left">Animation</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 border border-slate-200">
+              {[
+                ['Healthy',      '#10b981 Emerald', 'Solid line — no animation'],
+                ['Drift Warning','#f59e0b Amber',   'Dashed "marching ants" — data drift detected'],
+                ['Failing',      '#f43f5e Rose',    'Dashed "marching ants" — pipeline failure'],
+              ].map(([state, color, anim]) => (
+                <tr key={state} className="hover:bg-slate-50">
+                  <td className="px-3 py-2 font-semibold text-slate-700">{state}</td>
+                  <td className="px-3 py-2 text-slate-500">{color}</td>
+                  <td className="px-3 py-2 text-slate-500">{anim}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Callout type="tip">
+          Add a second mapped column to a term (e.g. a source Bronze table and a target Gold table) to see the lineage curve appear automatically.
+        </Callout>
+      </Section>
+
+      {/* ── Schema & PII Introspector ── */}
+      <Section title="Schema & PII Introspector">
+        <p className="text-xs text-slate-500 leading-relaxed mb-4">
+          Switch to the <strong>Schema & PII Introspector</strong> tab to browse live schema metadata from any configured connection and override PII classifications at the column level.
+        </p>
+
+        <StepCard step={1} title="Select a Connection">
+          Choose any active connection from the left-hand "Connection Source" dropdown. Aegis will immediately fetch the list of available tables.
+        </StepCard>
+        <StepCard step={2} title="Select a Table">
+          Pick a table from the "Table Name" dropdown. Aegis runs automatic PII detection and returns column metadata with inferred tags.
+        </StepCard>
+        <StepCard step={3} title="Review auto-detected PII tags">
+          The schema table shows every column with its inferred PII tag (EMAIL, SSN, PHONE, CREDIT_CARD, DEMOGRAPHIC, FINANCIAL, or None). Use the inline dropdown to override any tag manually.
+        </StepCard>
+        <StepCard step={4} title="Profile a column">
+          Click <strong>Profile</strong> next to any column to open the Column Profile Drawer with deep statistics.
+        </StepCard>
+      </Section>
+
+      <Section title="PII Classification Overrides">
+        <FeatureRow icon={Shield} title="Override Any PII Tag" color="text-purple-500"
+          desc='Each column in the schema table has an inline dropdown listing all supported tag types: None, EMAIL, SSN, PHONE, CREDIT_CARD, DEMOGRAPHIC, FINANCIAL. Changing the value immediately updates the badge colour and saves the override to localStorage.' />
+        <FeatureRow icon={RefreshCw} title="Rescan Schema" color="text-blue-500"
+          desc='Click "Rescan Schema" in the top-right of the introspector to re-fetch fresh metadata from the database. A skeleton shimmer loader is shown during extraction. Previously saved overrides are preserved — only newly detected tags are updated.' />
+
+        <Callout type="warn">
+          PII overrides are stored per-connection per-table in <code>localStorage</code> using the key pattern <code>aegis_pii_overrides_&#123;connId&#125;_&#123;table&#125;</code>. Clearing browser storage will reset all overrides to the auto-detected values.
+        </Callout>
+
+        <p className="text-xs font-semibold text-slate-600 mt-4 mb-2">Supported PII Tag Types</p>
+        <div className="grid grid-cols-2 gap-2">
+          {[
+            ['EMAIL',       'Email addresses — hash masking recommended'],
+            ['SSN',         'US Social Security Numbers — HIPAA/CCPA restricted'],
+            ['PHONE',       'Phone numbers — partial mask (last 4 digits)'],
+            ['CREDIT_CARD', 'Card PANs — PCI-DSS tokenization required'],
+            ['DEMOGRAPHIC', 'Name, gender, ethnicity — GDPR sensitive'],
+            ['FINANCIAL',   'Salary, revenue, account balances'],
+          ].map(([tag, desc]) => (
+            <div key={tag} className="flex gap-2 p-2.5 rounded-lg bg-purple-50 border border-purple-100">
+              <Shield size={12} className="text-purple-500 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-[10px] font-bold text-purple-700 uppercase tracking-wider">{tag}</p>
+                <p className="text-[10px] text-purple-600 mt-0.5">{desc}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Column Profile Drawer">
+        <p className="text-xs text-slate-500 leading-relaxed mb-4">
+          Clicking <strong>Profile</strong> on any column opens a slide-over drawer from the right. It fetches statistics from <code className="text-blue-600">apiService.getColumnProfile</code> and displays a rich profiling report.
+        </p>
+        <FeatureRow icon={Activity} title="Statistics Cards" color="text-blue-500"
+          desc="Displays Total Rows, Distinct Count, Null Count, Null %, Min, Max, Avg, and Data Type in a 2-column card grid. Null % above 5% is highlighted in amber as a data quality signal." />
+        <FeatureRow icon={Layers} title="Top Value Distribution" color="text-indigo-500"
+          desc="For categorical (VARCHAR) columns, a bar chart shows the top distinct values and their occurrence counts as animated progress bars — scaled relative to the most frequent value." />
+        <FeatureRow icon={Shield} title="Governance Recommendations" color="text-purple-500"
+          desc="If the column name matches a known PII pattern (e.g. 'email', 'ssn', 'phone', 'credit'), the drawer surfaces an automated masking policy suggestion such as SHA-256 hashing, PCI-DSS tokenization, or partial redaction." />
+
+        <Callout type="info">
+          The drawer is non-blocking — you can close it with the × button or by clicking the backdrop, then open a different column's profile immediately.
+        </Callout>
+      </Section>
+
+      <Section title="Data Persistence">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs border-collapse">
+            <thead>
+              <tr className="bg-slate-50 border border-slate-200 text-slate-500 text-[10px] uppercase font-bold">
+                <th className="px-3 py-2 text-left">localStorage Key</th>
+                <th className="px-3 py-2 text-left">What Is Stored</th>
+                <th className="px-3 py-2 text-left">Reset Method</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 border border-slate-200">
+              {[
+                ['aegis_glossary_terms', 'All glossary terms including custom ones created in-app', 'Delete the key or clear site data'],
+                ['aegis_pii_overrides_{connId}_{table}', 'Manual PII tag overrides per connection and table', 'Rescan Schema resets auto-tags; clear browser storage resets overrides'],
+              ].map(([key, stored, reset]) => (
+                <tr key={key} className="hover:bg-slate-50">
+                  <td className="px-3 py-2 font-mono text-[10px] text-blue-700 bg-blue-50/40">{key}</td>
+                  <td className="px-3 py-2 text-slate-500">{stored}</td>
+                  <td className="px-3 py-2 text-slate-500">{reset}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </Section>
     </div>
