@@ -8,6 +8,11 @@ import {
 import { apiService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
+import { Responsive, WidthProvider } from 'react-grid-layout';
+import 'react-grid-layout/css/styles.css';
+import 'react-resizable/css/styles.css';
+
+const ResponsiveGridLayout = WidthProvider(Responsive);
 
 interface Pipeline {
   id: number;
@@ -236,6 +241,33 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
   const jobsPerPage = 5;
+
+  const [isGridMode, setIsGridMode] = useState<boolean>(() => {
+    return localStorage.getItem('aegis_dashboard_grid_mode') === 'true';
+  });
+
+  const defaultLayouts = {
+    lg: [
+      { i: 'kpis', x: 0, y: 0, w: 12, h: 2.8, minH: 2, maxH: 5 },
+      { i: 'executions', x: 0, y: 2.8, w: 12, h: 10, minH: 5 },
+      { i: 'trends', x: 0, y: 12.8, w: 6, h: 8, minH: 5 },
+      { i: 'accuracy', x: 6, y: 12.8, w: 6, h: 8, minH: 5 },
+      { i: 'health', x: 0, y: 20.8, w: 12, h: 8, minH: 4 },
+      { i: 'heatmap', x: 0, y: 28.8, w: 4, h: 8, minH: 5 },
+      { i: 'funnel', x: 4, y: 28.8, w: 4, h: 8, minH: 5 },
+      { i: 'gauge', x: 8, y: 28.8, w: 4, h: 8, minH: 5 },
+    ]
+  };
+
+  const [layouts, setLayouts] = useState(() => {
+    const saved = localStorage.getItem('aegis_dashboard_layouts');
+    return saved ? JSON.parse(saved) : defaultLayouts;
+  });
+
+  const onLayoutChange = (currentLayout: any, allLayouts: any) => {
+    setLayouts(allLayouts);
+    localStorage.setItem('aegis_dashboard_layouts', JSON.stringify(allLayouts));
+  };
 
   const loadData = useCallback(async () => {
     try {
@@ -2625,68 +2657,20 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     </div>
   );
 
-  // Reusable animation style helper — each section gets a staggered delay
-  const fadeIn = (delayMs: number) => ({
-    transition: 'opacity 0.55s ease, transform 0.55s ease',
-    opacity: isVisible ? 1 : 0,
-    transform: isVisible ? 'translateY(0px)' : 'translateY(18px)',
-    transitionDelay: `${delayMs}ms`,
-  });
-
-  return (
-    <div className="space-y-6">
-
-      {/* ── Error banner ── */}
-      {error && (
-        <div className="flex items-center gap-3 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700">
-          <AlertTriangle size={16} className="shrink-0" />
-          <span className="text-sm flex-1">{error}</span>
-          <button onClick={loadData} className="flex items-center gap-1.5 px-3 py-1.5 bg-red-100 hover:bg-red-200 rounded-lg text-xs font-semibold transition-colors">
-            <RefreshCw size={12} /> Retry
-          </button>
-        </div>
-      )}
-
-      {/* ── Actions row ── */}
-      <div className="flex items-center justify-between gap-3 flex-wrap" style={fadeIn(0)}>
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          {apiService.isSimulatedMode() && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 border border-amber-200 font-semibold">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-              Sandbox Mode
-            </span>
-          )}
-          <span className="text-slate-400">Last updated just now</span>
-          <button onClick={loadData} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
-            <RefreshCw size={13} />
-          </button>
-        </div>
-        <div className="flex items-center gap-2">
-          <button onClick={handleExport} className="btn-secondary text-xs py-2">
-            <Download size={14} /> Export CSV
-          </button>
-          <button onClick={handleExportPDF} className="btn-secondary text-xs py-2">
-            <Download size={14} /> Export PDF
-          </button>
-          <button onClick={onViewHistoryClick} className="btn-secondary text-xs py-2">
-            <FileCheck size={14} /> View History
-          </button>
-          <button
-            onClick={handleRunAll}
-            disabled={runningAll || pipelines.length === 0}
-            className="btn-primary text-xs py-2 disabled:opacity-50"
-          >
-            {runningAll ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />}
-            {runningAll ? 'Running...' : 'Run All Pipelines'}
-          </button>
-          <button onClick={onCreatePipelineClick} className="btn-primary text-xs py-2">
-            <Plus size={14} /> New Pipeline
-          </button>
-        </div>
+  
+  const DragHandle = ({ title }: { title: string }) => (
+    isGridMode ? (
+      <div className="drag-handle cursor-move bg-slate-50 dark:bg-slate-800 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700/80 px-4 py-1.5 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-widest border-b border-slate-150 dark:border-slate-800/80 rounded-t-2xl select-none shrink-0">
+        <span>{title}</span>
+        <span>⋮⋮</span>
       </div>
+    ) : null
+  );
 
-      {/* ── KPI Cards ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4" style={fadeIn(80)}>
+  const renderKpis = () => (
+    <div className={`w-full h-full flex flex-col ${isGridMode ? 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden' : ''}`} style={fadeIn(80)}>
+      <DragHandle title="KPI Metrics" />
+      <div className={`flex-1 grid grid-cols-2 lg:grid-cols-4 gap-4 ${isGridMode ? 'p-4' : ''}`}>
         <KpiCard
           label="Total Executions"
           value={String(totalRuns)}
@@ -2726,10 +2710,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           iconColor="text-orange-500"
         />
       </div>
+    </div>
+  );
 
-      {/* ── Recent Executions Table ── */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 transition-all duration-200" style={fadeIn(150)}>
-        
+  const renderExecutions = () => (
+    <div className={`w-full h-full flex flex-col ${isGridMode ? 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden' : 'bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 transition-all duration-200'}`} style={fadeIn(150)}>
+      <DragHandle title="Recent Executions" />
+      <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-5' : ''}`}>
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
           <div>
@@ -3015,13 +3002,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           </>
         )}
       </div>
+    </div>
+  );
 
-      {/* ── Charts ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch" style={fadeIn(220)}>
-
-        {/* Execution Trends — Stacked Bar */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm flex flex-col">
-          <div className="flex items-center justify-between mb-5">
+  const renderTrends = () => (
+    <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : 'p-5'}`}>
+      <DragHandle title="Execution Trends" />
+      <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-5' : ''}`}>
+        <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-2.5">
               <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue">
                 <BarChart3 size={17} className="text-blue-600 dark:text-blue-450" />
@@ -3067,11 +3055,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
               </div>
             </div>
           )}
-        </div>
+      </div>
+    </div>
+  );
 
-        {/* Data Accuracy — Smooth Bézier with thresholds */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 transition-all duration-200 card-hover shadow-sm flex flex-col">
-          <div className="flex items-center justify-between mb-5">
+  const renderAccuracy = () => (
+    <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : 'p-6'}`}>
+      <DragHandle title="Data Accuracy" />
+      <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-6' : ''}`}>
+        <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-2.5">
               <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue">
                 <TrendingUp size={17} className="text-blue-600 dark:text-blue-450" />
@@ -3094,12 +3086,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           <div className="flex-1 min-h-[200px]">
             <LineChart data={accuracyData} avgRate={parseFloat(avgMatchRate)} />
           </div>
-        </div>
       </div>
+    </div>
+  );
 
-      {/* ── Pipeline Health — Horizontal Stacked Progress Bars ── */}
-      {heatmapData.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm" style={fadeIn(380)}>
+  const renderHealth = () => (
+    heatmapData.length > 0 ? (
+      <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : 'p-5'}`} style={fadeIn(380)}>
+        <DragHandle title="Pipeline Health" />
+        <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-5' : ''}`}>
           {/* Header */}
           <div className="flex items-center justify-between mb-5 flex-wrap gap-2">
             <div className="flex items-center gap-2.5">
@@ -3221,13 +3216,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             })}
           </div>
         </div>
-      )}
+      </div>
+    ) : null
+  );
 
-      {/* ── Bottom Analytics Grid (Heatmap, Funnel, Gauge) ── */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
-        {/* Heatmap Card */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm flex flex-col">
-          <div className="flex items-center justify-between gap-2.5 mb-2.5">
+  const renderHeatmap = () => (
+    <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : 'p-5'}`}>
+      <DragHandle title="Execution Heatmap" />
+      <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-5' : ''}`}>
+        <div className="flex items-center justify-between gap-2.5 mb-2.5">
             <div className="flex items-center gap-2.5">
               <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
                 <FileCheck size={16} className="text-blue-600 dark:text-blue-450" />
@@ -3259,11 +3256,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-rose-500" /> &lt;50%</span>
             <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-slate-100 dark:bg-slate-800" /> No runs</span>
           </div>
-        </div>
+      </div>
+    </div>
+  );
 
-        {/* Comparison Flow (Records Funnel) */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm flex flex-col">
-          <div className="flex items-center gap-2.5 mb-2.5">
+  const renderFunnel = () => (
+    <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : 'p-5'}`}>
+      <DragHandle title="Comparison Flow" />
+      <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-5' : ''}`}>
+        <div className="flex items-center gap-2.5 mb-2.5">
             <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
               <Layers size={16} className="text-blue-600 dark:text-blue-450" />
             </div>
@@ -3279,11 +3280,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
               <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-black text-[11px] dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/50">{avgMatchRate}%</span>
             </div>
           </div>
-        </div>
+      </div>
+    </div>
+  );
 
-        {/* Data Accuracy Gauge */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 transition-all duration-200 card-hover shadow-sm flex flex-col">
-          <div className="flex items-center gap-2.5 mb-2.5">
+  const renderGauge = () => (
+    <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : 'p-5'}`}>
+      <DragHandle title="Data Accuracy Gauge" />
+      <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-5' : ''}`}>
+        <div className="flex items-center gap-2.5 mb-2.5">
             <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
               <Activity size={16} className="text-blue-600 dark:text-blue-450" />
             </div>
@@ -3295,10 +3300,119 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           <div className="flex-1 flex flex-col justify-center items-center">
             <DialGauge value={parseFloat(avgMatchRate)} />
           </div>
+      </div>
+    </div>
+  );
+
+// Reusable animation style helper — each section gets a staggered delay
+  const fadeIn = (delayMs: number) => ({
+    transition: 'opacity 0.55s ease, transform 0.55s ease',
+    opacity: isVisible ? 1 : 0,
+    transform: isVisible ? 'translateY(0px)' : 'translateY(18px)',
+    transitionDelay: `${delayMs}ms`,
+  });
+
+  return (
+    <div className="space-y-6">
+
+      {/* ── Error banner ── */}
+      {error && (
+        <div className="flex items-center gap-3 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700">
+          <AlertTriangle size={16} className="shrink-0" />
+          <span className="text-sm flex-1">{error}</span>
+          <button onClick={loadData} className="flex items-center gap-1.5 px-3 py-1.5 bg-red-100 hover:bg-red-200 rounded-lg text-xs font-semibold transition-colors">
+            <RefreshCw size={12} /> Retry
+          </button>
+        </div>
+      )}
+
+      {/* ── Actions row ── */}
+      <div className="flex items-center justify-between gap-3 flex-wrap" style={fadeIn(0)}>
+        <div className="flex items-center gap-2 text-xs text-slate-500">
+          {apiService.isSimulatedMode() && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 border border-amber-200 font-semibold">
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+              Sandbox Mode
+            </span>
+          )}
+          <span className="text-slate-400">Last updated just now</span>
+          <button onClick={loadData} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
+            <RefreshCw size={13} />
+          </button>
+        </div>
+        <div className="flex items-center gap-2">
+          <button onClick={handleExport} className="btn-secondary text-xs py-2">
+            <Download size={14} /> Export CSV
+          </button>
+          <button onClick={handleExportPDF} className="btn-secondary text-xs py-2">
+            <Download size={14} /> Export PDF
+          </button>
+          <button onClick={onViewHistoryClick} className="btn-secondary text-xs py-2">
+            <FileCheck size={14} /> View History
+          </button>
+          <button
+            onClick={() => {
+              const newMode = !isGridMode;
+              setIsGridMode(newMode);
+              localStorage.setItem('aegis_dashboard_grid_mode', String(newMode));
+            }}
+            className={`btn-secondary text-xs py-2 flex items-center gap-1.5 ${isGridMode ? 'bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50' : ''}`}
+          >
+            <SlidersHorizontal size={14} />
+            {isGridMode ? 'Lock Layout' : 'Customize Layout'}
+          </button>
+          <button
+            onClick={handleRunAll}
+            disabled={runningAll || pipelines.length === 0}
+            className="btn-primary text-xs py-2 disabled:opacity-50"
+          >
+            {runningAll ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />}
+            {runningAll ? 'Running...' : 'Run All Pipelines'}
+          </button>
+          <button onClick={onCreatePipelineClick} className="btn-primary text-xs py-2">
+            <Plus size={14} /> New Pipeline
+          </button>
         </div>
       </div>
 
-      {/* ── Anomaly Heatmap Calendar (A2) ── */}
+      
+      {isGridMode ? (
+        <ResponsiveGridLayout
+          className="layout"
+          layouts={layouts}
+          breakpoints={{ lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 }}
+          cols={{ lg: 12, md: 10, sm: 6, xs: 4, xxs: 2 }}
+          rowHeight={50}
+          onLayoutChange={onLayoutChange}
+          draggableHandle=".drag-handle"
+        >
+          <div key="kpis">{renderKpis()}</div>
+          <div key="executions">{renderExecutions()}</div>
+          <div key="trends">{renderTrends()}</div>
+          <div key="accuracy">{renderAccuracy()}</div>
+          <div key="health">{renderHealth()}</div>
+          <div key="heatmap">{renderHeatmap()}</div>
+          <div key="funnel">{renderFunnel()}</div>
+          <div key="gauge">{renderGauge()}</div>
+        </ResponsiveGridLayout>
+      ) : (
+        <>
+          {renderKpis()}
+          {renderExecutions()}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch" style={fadeIn(220)}>
+            {renderTrends()}
+            {renderAccuracy()}
+          </div>
+          {renderHealth()}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+            {renderHeatmap()}
+            {renderFunnel()}
+            {renderGauge()}
+          </div>
+        </>
+      )}
+
+{/* ── Anomaly Heatmap Calendar (A2) ── */}
       <AnomalyCalendarHeatmap jobsList={jobs} />
 
       {/* ── Column-level Drift Report (A4) ── */}

@@ -940,6 +940,322 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   const [acIndex, setAcIndex] = useState(0);
   const [acCursorWord, setAcCursorWord] = useState({ start: 0, end: 0 });
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const highlightRef = useRef<HTMLDivElement>(null);
+
+  const handleScroll = (e: React.UIEvent<HTMLTextAreaElement>) => {
+    if (highlightRef.current) {
+      highlightRef.current.scrollTop = e.currentTarget.scrollTop;
+      highlightRef.current.scrollLeft = e.currentTarget.scrollLeft;
+    }
+  };
+
+  const uniqueMentionItems = React.useMemo(() => {
+    const items = [
+      ...connections.map(c => ({ name: c.name, kind: 'connection' as const, icon: '🔌' })),
+      ...sourceSchemas.map(s => ({ name: s, kind: 'schema' as const, icon: '📁' })),
+      ...targetSchemas.map(s => ({ name: s, kind: 'schema' as const, icon: '📁' })),
+      ...sourceTables.map(t => ({ name: t, kind: 'table' as const, icon: '📊' })),
+      ...targetTables.map(t => ({ name: t, kind: 'table' as const, icon: '📊' })),
+      ...sourceColumns.map(c => ({ name: c, kind: 'column' as const, icon: '📋' })),
+      ...targetColumns.map(c => ({ name: c, kind: 'column' as const, icon: '📋' })),
+    ].filter(item => item.name);
+
+    const seenNames = new Set<string>();
+    const unique: typeof items = [];
+    items.forEach(item => {
+      if (!seenNames.has(item.name.toLowerCase())) {
+        seenNames.add(item.name.toLowerCase());
+        unique.push(item);
+      }
+    });
+    return unique.sort((a, b) => b.name.length - a.name.length);
+  }, [connections, sourceSchemas, targetSchemas, sourceTables, targetTables, sourceColumns, targetColumns]);
+
+  const renderHighlightedInput = (inputText: string) => {
+    if (!inputText) return null;
+
+    const escapedNames = uniqueMentionItems.map(item => item.name.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'));
+    const mentionRegex = escapedNames.length > 0 ? new RegExp(`@(${escapedNames.join('|')})`, 'gi') : null;
+
+    if (!mentionRegex) return <span>{inputText}</span>;
+
+    const parts = inputText.split(mentionRegex);
+    return parts.map((part, idx) => {
+      const isMention = idx % 2 !== 0;
+      if (isMention) {
+        const matchedItem = uniqueMentionItems.find(item => item.name.toLowerCase() === part.toLowerCase());
+        const kind = matchedItem ? matchedItem.kind : 'object';
+
+        const colorCls = kind === 'connection'
+          ? 'bg-blue-100 dark:bg-blue-900/60'
+          : kind === 'table'
+          ? 'bg-emerald-100 dark:bg-emerald-900/60'
+          : kind === 'schema'
+          ? 'bg-amber-100 dark:bg-amber-900/60'
+          : 'bg-indigo-100 dark:bg-indigo-900/60';
+
+        return (
+          <span key={idx} className={`${colorCls} text-transparent rounded px-0.5 -mx-0.5 border border-transparent`}>
+            @{part}
+          </span>
+        );
+      }
+      return <span key={idx} className="text-transparent">{part}</span>;
+    });
+  };
+
+  const MarkdownText: React.FC<{ text: string }> = ({ text }) => {
+
+    const renderInlineStyles = (inputText: string): React.ReactNode[] => {
+      const escapedNames = uniqueMentionItems.map(item => item.name.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'));
+      const mentionRegex = escapedNames.length > 0 ? new RegExp(`@(${escapedNames.join('|')})`, 'g') : null;
+
+      const parts = inputText.split(/\*\*([^*]+)\*\*/g);
+
+      return parts.map((part, partIdx) => {
+        const isBold = partIdx % 2 !== 0;
+        const codeParts = part.split(/`([^`]+)`/g);
+
+        const renderedCodeParts = codeParts.map((subPart, subIdx) => {
+          const isCode = subIdx % 2 !== 0;
+          if (isCode) {
+            return (
+              <code key={subIdx} className="px-1.5 py-0.5 mx-0.5 font-mono text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 rounded border border-slate-200 dark:border-slate-700 select-all">
+                {subPart}
+              </code>
+            );
+          }
+
+          if (mentionRegex) {
+            const mentionParts = subPart.split(mentionRegex);
+            return mentionParts.map((mPart, mIdx) => {
+              const isMention = mIdx % 2 !== 0;
+              if (isMention) {
+                const matchedItem = uniqueMentionItems.find(item => item.name.toLowerCase() === mPart.toLowerCase());
+                const icon = matchedItem ? matchedItem.icon : '🔍';
+                const kind = matchedItem ? matchedItem.kind : 'object';
+
+                const colorCls = kind === 'connection'
+                  ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/30 dark:text-blue-400 dark:border-blue-900/50'
+                  : kind === 'table'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-250 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50'
+                  : kind === 'schema'
+                  ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-900/50'
+                  : 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/30 dark:text-indigo-400 dark:border-indigo-900/50';
+
+                return (
+                  <span key={mIdx} className={`inline-flex items-center gap-1.5 px-2 py-0.5 mx-0.5 rounded-lg text-xs font-bold border transition-all hover:scale-[1.02] shadow-sm select-all cursor-pointer ${colorCls}`} title={`Mentions ${kind}: ${mPart}`}>
+                    <span>{icon}</span>
+                    <span>@{mPart}</span>
+                  </span>
+                );
+              }
+              return mPart;
+            });
+          }
+
+          return subPart;
+        });
+
+        if (isBold) {
+          return (
+            <strong key={partIdx} className="font-extrabold text-slate-900 dark:text-slate-100">
+              {renderedCodeParts}
+            </strong>
+          );
+        }
+
+        return <span key={partIdx}>{renderedCodeParts}</span>;
+      });
+    };
+
+    const lines = text.split('\n');
+    const blocks: { type: 'table' | 'lines'; content: string[] }[] = [];
+    const isTableLine = (l: string) => {
+      const trimmed = l.trim();
+      return trimmed.startsWith('|') && trimmed.endsWith('|');
+    };
+
+    let i = 0;
+    while (i < lines.length) {
+      if (isTableLine(lines[i])) {
+        const tableLines: string[] = [];
+        while (i < lines.length) {
+          if (isTableLine(lines[i])) {
+            tableLines.push(lines[i]);
+            i++;
+          } else if (lines[i].trim() === '') {
+            let nextTableLineIndex = -1;
+            for (let j = i + 1; j < lines.length; j++) {
+              if (lines[j].trim() !== '') {
+                if (isTableLine(lines[j])) {
+                  nextTableLineIndex = j;
+                }
+                break;
+              }
+            }
+            if (nextTableLineIndex !== -1) {
+              i++;
+            } else {
+              break;
+            }
+          } else {
+            break;
+          }
+        }
+        blocks.push({ type: 'table', content: tableLines });
+      } else {
+        blocks.push({ type: 'lines', content: [lines[i]] });
+        i++;
+      }
+    }
+
+    const parseTableCells = (row: string): string[] =>
+      row.split('|').slice(1, -1).map(cell => cell.trim());
+
+    const isSeparatorRow = (row: string): boolean => {
+      const trimmed = row.trim();
+      if (!/^\|/.test(trimmed)) return false;
+      const cells = trimmed.split('|').slice(1, -1);
+      return cells.length > 0 && cells.every(c => /^[\s\-:|]+$/.test(c));
+    };
+
+    const getStatusColor = (cell: string): string => {
+      if (cell.includes('❌') || cell.toLowerCase().includes('fail') || cell.toLowerCase().includes('orphan')) return 'text-red-600 dark:text-red-400 font-semibold';
+      if (cell.includes('✅') || cell.toLowerCase().includes('pass') || cell.toLowerCase().includes('match')) return 'text-emerald-600 dark:text-emerald-400 font-semibold';
+      if (cell.includes('⚠️') || cell.toLowerCase().includes('warn')) return 'text-amber-600 dark:text-amber-400 font-semibold';
+      if (cell.includes('(Missing)')) return 'text-slate-400 dark:text-slate-500 italic';
+      return '';
+    };
+
+    const renderLine = (line: string, key: string | number) => {
+      if (line.startsWith('#### ')) {
+        return (
+          <h5 key={key} className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mt-3 mb-1 flex items-center gap-1.5">
+            {renderInlineStyles(line.slice(5))}
+          </h5>
+        );
+      }
+      if (line.startsWith('### ')) {
+        return (
+          <h4 key={key} className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mt-3 mb-1 flex items-center gap-1.5">
+            {renderInlineStyles(line.slice(4))}
+          </h4>
+        );
+      }
+      if (line.startsWith('## ')) {
+        return (
+          <h3 key={key} className="text-sm font-bold text-slate-800 dark:text-slate-200 mt-4 mb-1.5 flex items-center gap-1.5">
+            {renderInlineStyles(line.slice(3))}
+          </h3>
+        );
+      }
+      if (line.startsWith('# ')) {
+        return (
+          <h2 key={key} className="text-base font-bold text-slate-900 dark:text-slate-100 mt-4 mb-2 flex items-center gap-1.5">
+            {renderInlineStyles(line.slice(2))}
+          </h2>
+        );
+      }
+
+      const numberedListMatch = line.match(/^(\d+)\.\s(.*)/);
+      if (numberedListMatch) {
+        return (
+          <div key={key} className="flex gap-2 pl-1 py-0.5 items-start">
+            <span className="text-indigo-600 dark:text-indigo-400 font-bold shrink-0 text-xs mt-0.5">{numberedListMatch[1]}.</span>
+            <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed flex-1">
+              {renderInlineStyles(numberedListMatch[2])}
+            </span>
+          </div>
+        );
+      }
+
+      const bulletListMatch = line.match(/^([*\-•])\s(.*)/);
+      if (bulletListMatch) {
+        return (
+          <div key={key} className="flex gap-2 pl-2 py-0.5 items-start">
+            <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0 mt-2" />
+            <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed flex-1">
+              {renderInlineStyles(bulletListMatch[2])}
+            </span>
+          </div>
+        );
+      }
+
+      if (!line.trim()) {
+        return <div key={key} className="h-1.5" />;
+      }
+
+      return (
+        <p key={key} className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed whitespace-pre-wrap">
+          {renderInlineStyles(line)}
+        </p>
+      );
+    };
+
+    return (
+      <div className="space-y-2">
+        {blocks.map((block, blockIdx) => {
+          if (block.type === 'table') {
+            const validRows = block.content.filter(r => r.trim().length > 0);
+            if (validRows.length < 2) {
+              return validRows.map((line, li) => renderLine(line, `${blockIdx}-${li}`));
+            }
+
+            const headers = parseTableCells(validRows[0]);
+            const dataRows = validRows.slice(1).filter(r => !isSeparatorRow(r)).map(parseTableCells);
+
+            return (
+              <div key={blockIdx} className="overflow-x-auto my-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+                      {headers.map((h, hi) => (
+                        <th key={hi} className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                          {h || <span className="italic text-slate-400">—</span>}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {dataRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={headers.length} className="px-3 py-4 text-center text-xs text-slate-400 italic">
+                          No data available
+                        </td>
+                      </tr>
+                    ) : (
+                      dataRows.map((row, ri) => {
+                        const paddedRow = headers.map((_, ci) => row[ci] ?? '');
+                        return (
+                          <tr key={ri} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                            {paddedRow.map((cell, ci) => {
+                              const statusColor = getStatusColor(cell);
+                              const isEmpty = cell === '' || cell === 'null' || cell === 'NULL' || cell === 'N/A';
+                              return (
+                                <td key={ci} className={`px-3 py-2 text-xs whitespace-nowrap ${statusColor || 'text-slate-700 dark:text-slate-300'}`}>
+                                  {isEmpty
+                                    ? <span className="text-slate-400 dark:text-slate-600 italic select-none">—</span>
+                                    : renderInlineStyles(cell)
+                                  }
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            );
+          }
+
+          return renderLine(block.content[0], blockIdx);
+        })}
+      </div>
+    );
+  };
 
   // Build unified suggestion list from all loaded data
   const buildSuggestions = (query: string): SuggestionItem[] => {
@@ -1057,7 +1373,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     const { start, end } = acCursorWord;
     const before = input.slice(0, start);
     const after = input.slice(end);
-    const newInput = before + suggestion.value + ' ' + after;
+    const newInput = before + '@' + suggestion.value + ' ' + after;
     setInput(newInput);
     setAcVisible(false);
 
@@ -1090,7 +1406,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     setTimeout(() => {
       if (inputRef.current) {
         inputRef.current.focus();
-        const newPos = before.length + suggestion.value.length + 1;
+        const newPos = before.length + 1 + suggestion.value.length + 1;
         inputRef.current.setSelectionRange(newPos, newPos);
       }
     }, 0);
@@ -1123,7 +1439,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     const mentionedTables: string[] = [];
 
     for (const word of words) {
-      const clean = word.replace(/['"]/g, '');
+      const clean = word.replace(/['"]/g, '').replace(/^@/, '');
       const match = allTables.find(t => t.toLowerCase() === clean.toLowerCase());
       if (match && !mentionedTables.includes(match)) mentionedTables.push(match);
     }
@@ -3263,12 +3579,23 @@ if __name__ == "__main__":
               </div>
             </div>
           )}
-          <div className="flex-1 relative">
+          <div className="flex-1 relative rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus-within:bg-white dark:focus-within:bg-slate-800 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/10 transition-all shadow-inner overflow-hidden flex">
+            {/* Scroll-synchronized highlights overlay */}
+            <div
+              ref={highlightRef}
+              className="absolute inset-0 px-3.5 py-2.5 pointer-events-none whitespace-pre-wrap break-words text-sm leading-relaxed font-sans overflow-hidden select-none"
+              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+            >
+              {renderHighlightedInput(input)}
+            </div>
+
+            {/* The actual textarea */}
             <textarea
               ref={inputRef}
               rows={1}
               value={input}
               onChange={handleInputChange}
+              onScroll={handleScroll}
               onKeyDown={(e) => {
                 // Autocomplete navigation
                 if (acVisible && acSuggestions.length > 0) {
@@ -3303,7 +3630,7 @@ if __name__ == "__main__":
                   ? 'Viewers cannot trigger generation.'
                   : 'Ask me to generate a validation script… Type @ to browse schemas & tables (Enter to send)'
               }
-              className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 resize-none focus:bg-white dark:focus:bg-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all disabled:opacity-50 leading-relaxed shadow-inner"
+              className="relative w-full block px-3.5 py-2.5 bg-transparent border-0 ring-0 focus:ring-0 focus:outline-none text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 text-sm leading-relaxed resize-none overflow-y-auto font-sans"
               style={{ minHeight: '40px', maxHeight: '120px', overflowY: 'auto' }}
             />
           </div>

@@ -71,6 +71,9 @@ class PipelineBase(BaseModel):
     last_watermark_value: Optional[str] = None
     checksum_mode: Optional[bool] = False
     folder: Optional[str] = None
+    contract_yaml: Optional[str] = None
+    dead_letter_conn_id: Optional[int] = None
+    dead_letter_table: Optional[str] = None
 
 class PipelineCreate(PipelineBase):
     tenant_id: int
@@ -95,6 +98,9 @@ class PipelineUpdate(BaseModel):
     last_watermark_value: Optional[str] = None
     checksum_mode: Optional[bool] = None
     folder: Optional[str] = None
+    contract_yaml: Optional[str] = None
+    dead_letter_conn_id: Optional[int] = None
+    dead_letter_table: Optional[str] = None
 
 class PipelineResponse(PipelineBase):
     id: int
@@ -169,6 +175,25 @@ class AIInsightCreate(AIInsightBase):
 class AIInsightResponse(AIInsightBase):
     id: int
     tenant_id: int
+    class Config:
+        from_attributes = True
+
+# --- Data Dictionary Schemas ---
+class DataDictionaryBase(BaseModel):
+    connection_id: int
+    table_name: str
+    column_name: str
+    description: Optional[str] = None
+    generated_by_ai: Optional[bool] = False
+
+class DataDictionaryCreate(DataDictionaryBase):
+    tenant_id: int
+
+class DataDictionaryResponse(DataDictionaryBase):
+    id: int
+    tenant_id: int
+    created_at: datetime
+    updated_at: datetime
     class Config:
         from_attributes = True
 
@@ -388,6 +413,55 @@ class NlpPipelineSuggestionResponse(BaseModel):
     is_incremental: Optional[bool] = False
     watermark_column: Optional[str] = None
     checksum_mode: Optional[bool] = False
+
+
+# --- Incident Schemas ---
+class IncidentBase(BaseModel):
+    pipeline_id: int
+    job_id: Optional[int] = None
+    title: str
+    description: str
+    status: Optional[str] = "open"
+    severity: Optional[str] = "critical"
+    assigned_to: Optional[str] = None
+    jira_ticket_id: Optional[str] = None
+    servicenow_ticket_id: Optional[str] = None
+
+class IncidentCreate(IncidentBase):
+    tenant_id: int
+
+class IncidentUpdate(BaseModel):
+    status: Optional[str] = None
+    severity: Optional[str] = None
+    assigned_to: Optional[str] = None
+    jira_ticket_id: Optional[str] = None
+    servicenow_ticket_id: Optional[str] = None
+
+class IncidentResponse(IncidentBase):
+    id: int
+    tenant_id: int
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class PipelineStatusSummary(BaseModel):
+    id: int
+    name: str
+    description: Optional[str] = None
+    status: str
+    last_run_status: Optional[str] = None
+    last_run_at: Optional[datetime] = None
+
+class StatusPageResponse(BaseModel):
+    overall_status: str
+    overall_score: float
+    pipelines: List[PipelineStatusSummary]
+    incidents: List[IncidentResponse]
+    checked_at: datetime
+
 
 
 

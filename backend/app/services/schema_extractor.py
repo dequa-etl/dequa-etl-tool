@@ -534,3 +534,37 @@ def fetch_columns(db_type: str, details: dict, table_name: str):
             print(f"Failed to fetch columns for {schema}.{table_name}: {e}")
             return []
 
+
+def fetch_columns_metadata(db_type: str, details: dict, table_name: str):
+    """
+    E22: Automatically tag PII fields based on regex checks on the column name on extraction.
+    """
+    columns = fetch_columns(db_type, details, table_name)
+    res = []
+    
+    # Simple regex rules to auto-detect PII labels
+    for col in columns:
+        col_lower = col.lower()
+        pii_tag = None
+        if "email" in col_lower:
+            pii_tag = "EMAIL"
+        elif "phone" in col_lower or "telephone" in col_lower or "mobile" in col_lower:
+            pii_tag = "PHONE"
+        elif "ssn" in col_lower or "social" in col_lower or "security" in col_lower:
+            pii_tag = "SSN"
+        elif "card" in col_lower or "credit" in col_lower or "cc_num" in col_lower:
+            pii_tag = "CREDIT_CARD"
+        elif "ip_address" in col_lower or "ipaddr" in col_lower:
+            pii_tag = "IP_ADDRESS"
+        elif "address" in col_lower or "street" in col_lower or "zip" in col_lower or "postal" in col_lower:
+            pii_tag = "ADDRESS"
+        elif "gender" in col_lower or "sex" in col_lower or "demographic" in col_lower:
+            pii_tag = "DEMOGRAPHIC"
+            
+        res.append({
+            "name": col,
+            "pii_tag": pii_tag,
+            "has_pii": pii_tag is not None
+        })
+    return res
+

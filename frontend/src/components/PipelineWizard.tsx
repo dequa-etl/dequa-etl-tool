@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info } from 'lucide-react';
 import { apiService } from '../services/api';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
 import { ConfirmModal } from './ConfirmModal';
@@ -55,6 +55,82 @@ export interface ColumnMapping {
   target: string;
   isKey: boolean;
 }
+
+const SearchableSelect: React.FC<{
+  value: string;
+  onChange: (val: string) => void;
+  options: string[];
+  placeholder: string;
+  disabled?: boolean;
+}> = ({ value, onChange, options, placeholder, disabled }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const filtered = options.filter(opt => opt.toLowerCase().includes(search.toLowerCase()));
+
+  return (
+    <div ref={containerRef} className="relative w-full">
+      <div
+        onClick={() => !disabled && setIsOpen(!isOpen)}
+        className={`w-full bg-slate-50 dark:bg-slate-805 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-700 dark:text-slate-300 flex justify-between items-center cursor-pointer ${
+          disabled ? 'opacity-50 cursor-not-allowed' : ''
+        }`}
+      >
+        <span className="font-mono truncate mr-2">{value || placeholder}</span>
+        <ChevronDown size={14} className="text-slate-400 shrink-0" />
+      </div>
+      {isOpen && (
+        <div className="absolute z-50 w-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl max-h-60 overflow-y-auto p-1.5 space-y-1.5">
+          <div className="flex items-center gap-1.5 px-2 py-1 bg-slate-50 dark:bg-slate-850 rounded-md border border-slate-200 dark:border-slate-700">
+            <Search size={12} className="text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search..."
+              className="w-full bg-transparent border-0 text-[11px] focus:outline-none focus:ring-0 text-slate-700 dark:text-slate-200"
+            />
+          </div>
+          <div className="space-y-0.5">
+            {filtered.length === 0 ? (
+              <div className="text-center py-4 text-xs text-slate-400">No results found</div>
+            ) : (
+              filtered.map(opt => (
+                <div
+                  key={opt}
+                  onClick={() => {
+                    onChange(opt);
+                    setIsOpen(false);
+                    setSearch('');
+                  }}
+                  className={`px-3 py-1.5 text-xs rounded-md cursor-pointer font-mono flex items-center justify-between transition-colors ${
+                    value === opt
+                      ? 'bg-blue-600 text-white font-semibold'
+                      : 'text-slate-700 dark:text-slate-350 hover:bg-slate-105 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span>{opt}</span>
+                  {opt.includes('_') && <span className="text-[9px] opacity-60">~50k rows</span>}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean, error: Error | null }> {
   constructor(props: any) {
@@ -123,14 +199,16 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
   const handlePipelineDrop = (e: React.DragEvent, targetId: number) => {
     e.preventDefault();
-    if (draggedPipelineId === null || draggedPipelineId === targetId) return;
-    const srcIndex = pipelines.findIndex(p => p.id === draggedPipelineId);
-    const dstIndex = pipelines.findIndex(p => p.id === targetId);
-    if (srcIndex === -1 || dstIndex === -1) return;
-    const updated = [...pipelines];
-    const [removed] = updated.splice(srcIndex, 1);
-    updated.splice(dstIndex, 0, removed);
-    setPipelines(updated);
+    if (draggedPipelineId !== null && draggedPipelineId !== targetId) {
+      const srcIndex = pipelines.findIndex(p => p.id === draggedPipelineId);
+      const dstIndex = pipelines.findIndex(p => p.id === targetId);
+      if (srcIndex !== -1 && dstIndex !== -1) {
+        const updated = [...pipelines];
+        const [removed] = updated.splice(srcIndex, 1);
+        updated.splice(dstIndex, 0, removed);
+        setPipelines(updated);
+      }
+    }
     setDraggedPipelineId(null);
   };
 
@@ -378,7 +456,142 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const columnLoadCancelRef = useRef<number>(0);
 
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
+  const [selectedSourceCol, setSelectedSourceCol] = useState<string | null>(null);
+  const [selectedTargetCol, setSelectedTargetCol] = useState<string | null>(null);
+  const [showMappingInfo, setShowMappingInfo] = useState(false);
+  const [showAssertionsInfo, setShowAssertionsInfo] = useState(false);
+  const [positions, setPositions] = useState<{ [key: string]: { x: number, y: number, visible: boolean } }>({});
+  
+  const containerRef = useRef<HTMLDivElement>(null);
+  const leftScrollRef = useRef<HTMLDivElement>(null);
+  const rightScrollRef = useRef<HTMLDivElement>(null);
+
+  const updatePositions = React.useCallback(() => {
+    if (!containerRef.current || !leftScrollRef.current || !rightScrollRef.current) return;
+    const containerRect = containerRef.current.getBoundingClientRect();
+    const leftRect = leftScrollRef.current.getBoundingClientRect();
+    const rightRect = rightScrollRef.current.getBoundingClientRect();
+    
+    const newPositions: { [key: string]: { x: number, y: number, visible: boolean } } = {};
+    const srcCols = Array.isArray(sourceColumns) ? sourceColumns : [];
+    const tgtCols = Array.isArray(targetColumns) ? targetColumns : [];
+
+    srcCols.forEach(col => {
+      const el = document.getElementById(`src-col-${col}`);
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        const centerY = rect.top + rect.height / 2;
+        newPositions[`src-${col}`] = {
+          x: rect.right - containerRect.left,
+          y: centerY - containerRect.top,
+          visible: centerY >= leftRect.top && centerY <= leftRect.bottom
+        };
+      }
+    });
+
+    tgtCols.forEach(col => {
+      const el = document.getElementById(`tgt-col-${col}`);
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        const centerY = rect.top + rect.height / 2;
+        newPositions[`tgt-${col}`] = {
+          x: rect.left - containerRect.left,
+          y: centerY - containerRect.top,
+          visible: centerY >= rightRect.top && centerY <= rightRect.bottom
+        };
+      }
+    });
+
+    setPositions(newPositions);
+  }, [sourceColumns, targetColumns]);
+
+  useEffect(() => {
+    let frameId: number;
+    const handleScroll = () => {
+      cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(updatePositions);
+    };
+
+    const leftEl = leftScrollRef.current;
+    const rightEl = rightScrollRef.current;
+
+    leftEl?.addEventListener('scroll', handleScroll, { passive: true });
+    rightEl?.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleScroll);
+
+    const timeoutId = setTimeout(updatePositions, 100);
+
+    return () => {
+      leftEl?.removeEventListener('scroll', handleScroll);
+      rightEl?.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleScroll);
+      cancelAnimationFrame(frameId);
+      clearTimeout(timeoutId);
+    };
+  }, [updatePositions, mappings, step]);
+
   const [showAdvancedText, setShowAdvancedText] = useState(false);
+
+  // Column Assertions Matrix states
+  const [activeAdvanceCol, setActiveAdvanceCol] = useState<string | null>(null);
+  const [advRuleType, setAdvRuleType] = useState<string>('min_value');
+  const [advRuleVal, setAdvRuleVal] = useState<string>('');
+  const [advRuleTarget, setAdvRuleTarget] = useState<'Both' | 'Source' | 'Target'>('Both');
+
+  const inferColumnType = (colName: string): 'numeric' | 'date' | 'text' => {
+    const name = colName.toLowerCase();
+    if (name.includes('date') || name.includes('time') || name.includes('timestamp') || name.endsWith('_at') || name.endsWith('_dt')) {
+      return 'date';
+    }
+    if (name.includes('amount') || name.includes('price') || name.includes('quantity') || name.includes('qty') || name.includes('count') || name.includes('id') || name.includes('val') || name.includes('sum') || name.includes('total') || name.includes('score') || name.includes('rate')) {
+      return 'numeric';
+    }
+    return 'text';
+  };
+
+  const getToggleState = (col: string, ruleType: 'not_null' | 'unique'): 'None' | 'Source' | 'Target' | 'Both' => {
+    const found = (validationRules || []).find(r => r && r.column === col && r.rule === ruleType);
+    if (!found) return 'None';
+    if (found.target === 'Source') return 'Source';
+    if (found.target === 'Target') return 'Target';
+    return 'Both';
+  };
+
+  // Connection testing and column mapping states
+  const [testingSrcConn, setTestingSrcConn] = useState(false);
+  const [testingTgtConn, setTestingTgtConn] = useState(false);
+  const [mappingConfidence, setMappingConfidence] = useState<Record<string, { confidence: number, reason: string }>>({});
+  const [hoveredMappingIdx, setHoveredMappingIdx] = useState<number | null>(null);
+  const [isDraggingOverCenter, setIsDraggingOverCenter] = useState(false);
+
+  const getDialectIcon = (dbType: string): string => {
+    const type = dbType?.toLowerCase();
+    switch (type) {
+      case 'postgres': case 'postgresql': return '🐘';
+      case 'mysql': return '🐬';
+      case 'sqlite': return '📁';
+      case 'oracle': return '🔴';
+      case 'snowflake': return '❄️';
+      case 'bigquery': return '📊';
+      case 'databricks': return '🧱';
+      case 'file': return '📄';
+      default: return '🗄️';
+    }
+  };
+
+  const handleInlineTestConnection = async (id: number, side: 'source' | 'target') => {
+    if (side === 'source') setTestingSrcConn(true);
+    else setTestingTgtConn(true);
+    try {
+      const res = await apiService.testConnection(id);
+      toast.success(res.message || "Connection tested successfully!");
+    } catch (err: any) {
+      toast.error(err.message || "Connection test failed!");
+    } finally {
+      if (side === 'source') setTestingSrcConn(false);
+      else setTestingTgtConn(false);
+    }
+  };
 
   // Schedule builder state
   const [schedulePreset, setSchedulePreset] = useState<'hourly' | 'daily' | 'weekly' | 'monthly' | 'custom'>('daily');
@@ -725,6 +938,32 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     syncInputsFromMappings(updatedMappings);
   };
 
+  const handleSourceClick = (col: string) => {
+    if (selectedTargetCol) {
+      const filtered = (mappings || []).filter(m => m.source !== col && m.target !== selectedTargetCol);
+      const updated = [...filtered, { source: col, target: selectedTargetCol, isKey: false }];
+      syncInputsFromMappings(updated);
+      setSelectedTargetCol(null);
+      setSelectedSourceCol(null);
+      toast.success(`Connected ${col} to ${selectedTargetCol}`);
+    } else {
+      setSelectedSourceCol(prev => prev === col ? null : col);
+    }
+  };
+
+  const handleTargetClick = (col: string) => {
+    if (selectedSourceCol) {
+      const filtered = (mappings || []).filter(m => m.source !== selectedSourceCol && m.target !== col);
+      const updated = [...filtered, { source: selectedSourceCol, target: col, isKey: false }];
+      syncInputsFromMappings(updated);
+      setSelectedSourceCol(null);
+      setSelectedTargetCol(null);
+      toast.success(`Connected ${selectedSourceCol} to ${col}`);
+    } else {
+      setSelectedTargetCol(prev => prev === col ? null : col);
+    }
+  };
+
   const handleAddMapping = () => {
     const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
     const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
@@ -747,16 +986,71 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     setFormData(prev => ({ ...prev, compare_column_input: updated.join(', ') }));
   };
 
-  const handleAutoMap = () => {
+  const handleAutoMap = async () => {
     const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
     const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
-    const mapping = getAutoMapFields(colsSrc, colsTgt);
-    if (mapping) {
-      setFormData(prev => ({
-        ...prev,
-        key_column_input: mapping.key_column_input,
-        compare_column_input: mapping.compare_column_input
-      }));
+    if (colsSrc.length === 0 || colsTgt.length === 0) {
+      toast.error("Source and target columns must be loaded to auto-map.");
+      return;
+    }
+    setLoadingColumns(true);
+    try {
+      const res = await apiService.suggestMapping(colsSrc, colsTgt, 'gemini');
+      const suggested = res.mappings || [];
+      
+      const newMappings: ColumnMapping[] = [];
+      const confidenceMap: Record<string, { confidence: number, reason: string }> = {};
+
+      suggested.forEach((m: any) => {
+        newMappings.push({
+          source: m.source,
+          target: m.target,
+          isKey: m.is_key
+        });
+        confidenceMap[`${m.source}->${m.target}`] = {
+          confidence: m.confidence,
+          reason: m.reason || 'Calculated match'
+        };
+      });
+
+      setMappingConfidence(confidenceMap);
+      syncInputsFromMappings(newMappings);
+      toast.success(`Successfully auto-mapped ${newMappings.length} columns!`);
+    } catch (err: any) {
+      console.warn("API mapping suggestion failed, falling back to local auto-mapper:", err);
+      const mapping = getAutoMapFields(colsSrc, colsTgt);
+      if (mapping) {
+        const confidenceMap: Record<string, { confidence: number, reason: string }> = {};
+        const newMappings: ColumnMapping[] = [];
+
+        const keys = mapping.key_column_input.split(',').map(s => s.trim()).filter(Boolean);
+        const comparesStr = mapping.compare_column_input.split(',').map(s => s.trim()).filter(Boolean);
+
+        keys.forEach(k => {
+          newMappings.push({ source: k, target: k, isKey: true });
+          confidenceMap[`${k}->${k}`] = { confidence: 1.0, reason: 'Exact Join Key Match (Local)' };
+        });
+
+        comparesStr.forEach(c => {
+          const parts = c.split('->').map(p => p.trim());
+          if (parts.length === 2) {
+            newMappings.push({ source: parts[0], target: parts[1], isKey: false });
+            confidenceMap[`${parts[0]}->${parts[1]}`] = {
+              confidence: parts[0].toLowerCase() === parts[1].toLowerCase() ? 1.0 : 0.85,
+              reason: parts[0].toLowerCase() === parts[1].toLowerCase() ? 'Exact Column Match (Local)' : 'Fuzzy Column Match (Local)'
+            };
+          } else {
+            newMappings.push({ source: parts[0], target: parts[0], isKey: false });
+            confidenceMap[`${parts[0]}->${parts[0]}`] = { confidence: 1.0, reason: 'Exact Column Match (Local)' };
+          }
+        });
+
+        setMappingConfidence(confidenceMap);
+        syncInputsFromMappings(newMappings);
+        toast.success(`Successfully auto-mapped ${newMappings.length} columns (Local)!`);
+      }
+    } finally {
+      setLoadingColumns(false);
     }
   };
 
@@ -1768,6 +2062,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   onDragStart={(e) => handlePipelineDragStart(e, pipe.id)}
                   onDragOver={handlePipelineDragOver}
                   onDrop={(e) => handlePipelineDrop(e, pipe.id)}
+                  onDragEnd={() => setDraggedPipelineId(null)}
                   className={`${cardCls} p-5 flex flex-col justify-between min-h-[240px] transition-all duration-150 ${draggedPipelineId === pipe.id ? 'opacity-40 border-dashed border-blue-400 scale-[0.98]' : ''}`}
                 >
                   <div>
@@ -1987,13 +2282,15 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                 <thead>
                   <tr className="border-b border-slate-100 text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
                     {!isViewer && (
-                      <th className="px-4 py-3 w-10">
-                        <input
-                          type="checkbox"
-                          checked={pipesList.length > 0 && pipesList.every(p => selectedIds.includes(p.id))}
-                          onChange={() => toggleSelectAll(pipesList)}
-                          className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
-                        />
+                      <th className="px-4 py-3 w-16">
+                        <div className="flex items-center justify-end pr-1">
+                          <input
+                            type="checkbox"
+                            checked={pipesList.length > 0 && pipesList.every(p => selectedIds.includes(p.id))}
+                            onChange={() => toggleSelectAll(pipesList)}
+                            className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                          />
+                        </div>
                       </th>
                     )}
                     <th className="px-4 py-3">
@@ -2064,19 +2361,22 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   onDragStart={(e) => handlePipelineDragStart(e, pipe.id)}
                   onDragOver={handlePipelineDragOver}
                   onDrop={(e) => handlePipelineDrop(e, pipe.id)}
+                  onDragEnd={() => setDraggedPipelineId(null)}
                   className={`border-b border-slate-100 hover:bg-slate-50/50 transition-all duration-150 ${draggedPipelineId === pipe.id ? 'opacity-40 bg-slate-50' : ''}`}
                 >
                   {!isViewer && (
-                    <td className="px-4 py-3.5 flex items-center gap-1.5">
-                      <div className="text-slate-300 hover:text-slate-500 cursor-grab shrink-0">
-                        <GripVertical size={13} />
+                    <td className="px-4 py-3.5 align-middle w-16">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <div className="text-slate-300 hover:text-slate-500 cursor-grab shrink-0">
+                          <GripVertical size={13} />
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(pipe.id)}
+                          onChange={() => toggleSelect(pipe.id)}
+                          className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                        />
                       </div>
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.includes(pipe.id)}
-                        onChange={() => toggleSelect(pipe.id)}
-                        className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
-                      />
                     </td>
                   )}
                   {/* Pipeline Name / Desc */}
@@ -2515,7 +2815,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       {/* ── CREATE / EDIT WIZARD ── */}
       {(mode === 'create' || mode === 'edit') && (
         <ErrorBoundary>
-          <div className="max-w-4xl mx-auto space-y-6">
+          <div className={`max-w-4xl mx-auto space-y-6 transition-all duration-200`}>
             {/* Wizard header card */}
             <div className={cardCls + " p-6 relative"}>
               {/* Close Button in Top Right */}
@@ -2577,14 +2877,31 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <div>
                       <label className={labelCls}>Source Connection *</label>
-                      <select name="source_conn_id" value={formData.source_conn_id} onChange={handleChange}
-                        className={selectCls} required>
-                        <option value="">Select Connection</option>
-                        <option value="direct_upload">— Direct File Upload —</option>
-                        {connections.map(c => (
-                          <option key={c.id} value={c.id}>{c.name} ({c.db_type.toUpperCase()})</option>
-                        ))}
-                      </select>
+                      <div className="flex gap-2">
+                        <select name="source_conn_id" value={formData.source_conn_id} onChange={handleChange}
+                          className={selectCls + " flex-1"} required>
+                          <option value="">Select Connection</option>
+                          <option value="direct_upload">📄 — Direct File Upload —</option>
+                          {connections.map(c => (
+                            <option key={c.id} value={c.id}>{getDialectIcon(c.db_type)} {c.name} ({c.db_type.toUpperCase()})</option>
+                          ))}
+                        </select>
+                        {formData.source_conn_id && formData.source_conn_id !== 'direct_upload' && (
+                          <button
+                            type="button"
+                            onClick={() => handleInlineTestConnection(parseInt(formData.source_conn_id), 'source')}
+                            disabled={testingSrcConn}
+                            className="px-3.5 py-2 text-xs bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg font-semibold flex items-center gap-1.5 shadow-sm active:scale-95 duration-75 transition-all shrink-0"
+                            title="Verify this connection has database access"
+                          >
+                            {testingSrcConn ? (
+                              <Loader2 size={13} className="animate-spin text-blue-500" />
+                            ) : (
+                              <>Ping</>
+                            )}
+                          </button>
+                        )}
+                      </div>
                       {isSourceDirectUpload && (
                         <div
                           onDragOver={(e) => { e.preventDefault(); setIsDragOverSrc(true); }}
@@ -2622,14 +2939,31 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     </div>
                     <div>
                       <label className={labelCls}>Destination Connection *</label>
-                      <select name="target_conn_id" value={formData.target_conn_id} onChange={handleChange}
-                        className={selectCls} required>
-                        <option value="">Select Connection</option>
-                        <option value="direct_upload">— Direct File Upload —</option>
-                        {connections.map(c => (
-                          <option key={c.id} value={c.id}>{c.name} ({c.db_type.toUpperCase()})</option>
-                        ))}
-                      </select>
+                      <div className="flex gap-2">
+                        <select name="target_conn_id" value={formData.target_conn_id} onChange={handleChange}
+                          className={selectCls + " flex-1"} required>
+                          <option value="">Select Connection</option>
+                          <option value="direct_upload">📄 — Direct File Upload —</option>
+                          {connections.map(c => (
+                            <option key={c.id} value={c.id}>{getDialectIcon(c.db_type)} {c.name} ({c.db_type.toUpperCase()})</option>
+                          ))}
+                        </select>
+                        {formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && (
+                          <button
+                            type="button"
+                            onClick={() => handleInlineTestConnection(parseInt(formData.target_conn_id), 'target')}
+                            disabled={testingTgtConn}
+                            className="px-3.5 py-2 text-xs bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg font-semibold flex items-center gap-1.5 shadow-sm active:scale-95 duration-75 transition-all shrink-0"
+                            title="Verify this connection has database access"
+                          >
+                            {testingTgtConn ? (
+                              <Loader2 size={13} className="animate-spin text-blue-500" />
+                            ) : (
+                              <>Ping</>
+                            )}
+                          </button>
+                        )}
+                      </div>
                       {isTargetDirectUpload && (
                         <div
                           onDragOver={(e) => { e.preventDefault(); setIsDragOverTgt(true); }}
@@ -2701,11 +3035,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       {!manualTableInput && sourceSchemas.length > 0 && (
                         <div>
                           <label className={labelCls}>Source Database Schema *</label>
-                          <select value={selectedSourceSchema}
-                            onChange={(e) => { const val = e.target.value; setSelectedSourceSchema(val); loadSourceTablesForSchema(val); }}
-                            className={selectCls} required>
-                            {sourceSchemas.map(s => <option key={s} value={s}>{s}</option>)}
-                          </select>
+                          <SearchableSelect
+                            value={selectedSourceSchema}
+                            onChange={(val) => { setSelectedSourceSchema(val); loadSourceTablesForSchema(val); }}
+                            options={sourceSchemas}
+                            placeholder="Select Source Schema"
+                            disabled={loadingSchemas}
+                          />
                         </div>
                       )}
                       <div>
@@ -2727,14 +3063,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           <input type="text" name="source_table" value={formData.source_table} onChange={handleChange}
                             placeholder="e.g. BRONZE_SALES" className={inputCls + " font-mono"} required />
                         ) : loadingSchemas ? (
-                          <select disabled className={selectCls + " opacity-60 cursor-not-allowed"}>
-                            <option>Loading tables...</option>
-                          </select>
+                          <div className="py-2.5 text-center bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-100 dark:border-slate-800">
+                            <Loader2 size={14} className="animate-spin text-blue-500 mx-auto" />
+                          </div>
                         ) : sourceTables.length > 0 ? (
-                          <select name="source_table" value={formData.source_table} onChange={handleChange} className={selectCls} required>
-                            <option value="">— Select Source Table —</option>
-                            {sourceTables.map(t => <option key={t} value={t}>{t}</option>)}
-                          </select>
+                          <SearchableSelect
+                            value={formData.source_table}
+                            onChange={(val) => setFormData(prev => ({ ...prev, source_table: val }))}
+                            options={sourceTables}
+                            placeholder="— Select Source Table —"
+                            disabled={loadingSchemas}
+                          />
                         ) : (
                           <div className="space-y-1.5">
                             <input type="text" name="source_table" value={formData.source_table} onChange={handleChange}
@@ -2798,11 +3137,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       {!manualTableInput && targetSchemas.length > 0 && (
                         <div>
                           <label className={labelCls}>Destination Database Schema *</label>
-                          <select value={selectedTargetSchema}
-                            onChange={(e) => { const val = e.target.value; setSelectedTargetSchema(val); loadTargetTablesForSchema(val); }}
-                            className={selectCls} required>
-                            {targetSchemas.map(s => <option key={s} value={s}>{s}</option>)}
-                          </select>
+                          <SearchableSelect
+                            value={selectedTargetSchema}
+                            onChange={(val) => { setSelectedTargetSchema(val); loadTargetTablesForSchema(val); }}
+                            options={targetSchemas}
+                            placeholder="Select Destination Schema"
+                            disabled={loadingSchemas}
+                          />
                         </div>
                       )}
                       <div>
@@ -2824,14 +3165,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           <input type="text" name="target_table" value={formData.target_table} onChange={handleChange}
                             placeholder="e.g. GOLD_SALES_AGG" className={inputCls + " font-mono"} required />
                         ) : loadingSchemas ? (
-                          <select disabled className={selectCls + " opacity-60 cursor-not-allowed"}>
-                            <option>Loading tables...</option>
-                          </select>
+                          <div className="py-2.5 text-center bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-100 dark:border-slate-800">
+                            <Loader2 size={14} className="animate-spin text-blue-500 mx-auto" />
+                          </div>
                         ) : targetTables.length > 0 ? (
-                          <select name="target_table" value={formData.target_table} onChange={handleChange} className={selectCls} required>
-                            <option value="">— Select Destination Table —</option>
-                            {targetTables.map(t => <option key={t} value={t}>{t}</option>)}
-                          </select>
+                          <SearchableSelect
+                            value={formData.target_table}
+                            onChange={(val) => setFormData(prev => ({ ...prev, target_table: val }))}
+                            options={targetTables}
+                            placeholder="— Select Destination Table —"
+                            disabled={loadingSchemas}
+                          />
                         ) : (
                           <div className="space-y-1.5">
                             <input type="text" name="target_table" value={formData.target_table} onChange={handleChange}
@@ -3248,66 +3592,226 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
                   {/* Column Mapping Grid */}
                   <div className={cardCls + " p-5 space-y-4"}>
-                    <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-                      <div>
-                        <h3 className="text-sm font-semibold text-slate-700">Column Mapping Grid</h3>
-                        <p className="text-xs text-slate-400 mt-0.5">Align join keys and map comparison column assertions.</p>
-                        <div className="mt-3 p-3 rounded-lg bg-blue-50 border border-blue-100 text-xs text-slate-600 leading-relaxed space-y-1.5">
-                          <p className="font-semibold text-slate-700">Join Key Configuration:</p>
-                          <p>Aegis performs row-level reconciliation using columns marked as <span className="text-blue-600 font-semibold font-mono">Join Key</span>.</p>
-                          <p>Click <span className="bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-semibold font-mono">Auto-Map</span> to scan headers, or add rows manually below.</p>
+                    <div className="border-b border-slate-100 pb-4">
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm font-semibold text-slate-700">Column Mapping Grid</h3>
+                            <button 
+                              type="button" 
+                              onClick={() => setShowMappingInfo(!showMappingInfo)}
+                              className={`p-1 rounded-full transition-colors ${showMappingInfo ? 'bg-blue-100 text-blue-600' : 'text-slate-400 hover:text-blue-500 hover:bg-blue-50'}`}
+                              title="How to use the Mapping Grid"
+                            >
+                              <Info size={14} />
+                            </button>
+                          </div>
+                          <p className="text-xs text-slate-400 mt-0.5">Align join keys and map comparison column assertions.</p>
+                        </div>
+                        <div className="flex items-center gap-2 ml-4 shrink-0">
+                          <button type="button" onClick={handleAutoMap}
+                            className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5">
+                            Auto-Map
+                          </button>
+                          <button type="button" onClick={handleAddMapping}
+                            className={btnSecondary + " !px-3 !py-1.5 !text-xs"}>
+                            <Plus size={12} /> Add Row
+                          </button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 ml-4 shrink-0">
-                        <button type="button" onClick={handleAutoMap}
-                          className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5">
-                          Auto-Map
-                        </button>
-                        <button type="button" onClick={handleAddMapping}
-                          className={btnSecondary + " !px-3 !py-1.5 !text-xs"}>
-                          <Plus size={12} /> Add Row
-                        </button>
-                      </div>
+                      
+                      {showMappingInfo && (
+                        <div className="mt-4 p-4 rounded-lg bg-blue-50/80 border border-blue-100 text-xs text-slate-600 leading-relaxed space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+                          <div>
+                            <p className="font-semibold text-slate-700 text-[13px] mb-1">How it works:</p>
+                            <p>The Column Mapping Grid connects columns from your Source to your Destination. It determines exactly how Aegis reconciles data during validation runs.</p>
+                          </div>
+                          
+                          <ul className="list-disc list-inside space-y-1.5 ml-1">
+                            <li><strong className="text-blue-700">Join Keys:</strong> Essential for row-level matching. Mark columns as <code className="bg-white px-1 py-0.5 rounded text-blue-600 border border-blue-100 shadow-sm">KEY</code> if they uniquely identify a row (e.g., <code className="italic text-slate-500">user_id</code>, <code className="italic text-slate-500">transaction_uuid</code>).</li>
+                            <li><strong className="text-green-700">Compare Columns:</strong> Data fields that should match between Source and Destination. Mark them as <code className="bg-white px-1 py-0.5 rounded text-green-600 border border-green-100 shadow-sm">COMPARE</code>.</li>
+                          </ul>
+                          
+                          <div className="pt-2 border-t border-blue-200/50">
+                            <p className="font-semibold text-slate-700 mb-1">Examples:</p>
+                            <div className="grid grid-cols-2 gap-3">
+                              <div className="bg-white/60 p-2 rounded border border-blue-100/50">
+                                <p className="font-medium text-[11px] mb-1">1. Auto-Map</p>
+                                <p className="text-[10px] text-slate-500">Click the <strong className="text-blue-600">Auto-Map</strong> button to let Aegis automatically connect columns with identical names.</p>
+                              </div>
+                              <div className="bg-white/60 p-2 rounded border border-blue-100/50">
+                                <p className="font-medium text-[11px] mb-1">2. Click-to-Connect</p>
+                                <p className="text-[10px] text-slate-500">Click a column in the Source panel, then click the matching column in the Destination panel to draw a line.</p>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
-
                     {(() => {
                       const srcCols = Array.isArray(sourceColumns) ? sourceColumns : [];
                       const tgtCols = Array.isArray(targetColumns) ? targetColumns : [];
                       return (
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 pt-2">
+                        <div className="relative flex justify-between items-stretch gap-0 pt-2 w-full select-none" ref={containerRef}>
+                          
+                          {/* Full-width SVG Canvas for connecting lines */}
+                          <svg className="absolute inset-0 w-full h-full pointer-events-none z-0 overflow-hidden rounded-xl">
+                            <defs>
+                              <linearGradient id="mapping-grad-key" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.8" />
+                                <stop offset="100%" stopColor="#60a5fa" stopOpacity="0.8" />
+                              </linearGradient>
+                              <linearGradient id="mapping-grad-compare" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stopColor="#10b981" stopOpacity="0.8" />
+                                <stop offset="100%" stopColor="#34d399" stopOpacity="0.8" />
+                              </linearGradient>
+                            </defs>
+                            {mappings.map((mapping, idx) => {
+                              if (!mapping) return null;
+                              const srcPos = positions[`src-${mapping.source}`];
+                              const tgtPos = positions[`tgt-${mapping.target}`];
+                              if (!srcPos || !tgtPos) return null;
+
+                              const isHovered = hoveredMappingIdx === idx;
+                              const isKey = mapping.isKey;
+                              const dx = Math.abs(tgtPos.x - srcPos.x) * 0.4;
+                              const path = `M ${srcPos.x} ${srcPos.y} C ${srcPos.x + dx} ${srcPos.y}, ${tgtPos.x - dx} ${tgtPos.y}, ${tgtPos.x} ${tgtPos.y}`;
+
+                              return (
+                                <g key={idx}>
+                                  <path
+                                    d={path}
+                                    fill="none"
+                                    stroke={isKey ? '#93c5fd' : '#86efac'}
+                                    strokeWidth={6}
+                                    strokeOpacity={0.8}
+                                    className="transition-all duration-200"
+                                  />
+                                  <path
+                                    d={path}
+                                    fill="none"
+                                    stroke={isKey ? 'url(#mapping-grad-key)' : 'url(#mapping-grad-compare)'}
+                                    strokeWidth={3}
+                                    strokeDasharray={isKey ? 'none' : '4 4'}
+                                    className="transition-all duration-200"
+                                  />
+                                </g>
+                              );
+                            })}
+                          </svg>
+
+                          {/* Floating overlay badges on the lines */}
+                          <div className="absolute inset-0 pointer-events-none z-20 overflow-hidden rounded-xl">
+                            {mappings.map((mapping, idx) => {
+                              if (!mapping) return null;
+                              const srcPos = positions[`src-${mapping.source}`];
+                              const tgtPos = positions[`tgt-${mapping.target}`];
+                              if (!srcPos || !tgtPos) return null;
+
+                              const isHovered = hoveredMappingIdx === idx;
+                              const isKey = mapping.isKey;
+                              const mx = (srcPos.x + tgtPos.x) / 2;
+                              const my = (srcPos.y + tgtPos.y) / 2;
+                              const conf = mappingConfidence[`${mapping.source}->${mapping.target}`];
+
+                              return (
+                                <div
+                                  key={idx}
+                                  style={{
+                                    position: 'absolute',
+                                    left: `${mx}px`,
+                                    top: `${my}px`,
+                                    transform: 'translate(-50%, -50%)',
+                                  }}
+                                  onMouseEnter={() => setHoveredMappingIdx(idx)}
+                                  onMouseLeave={() => setHoveredMappingIdx(null)}
+                                  className={`pointer-events-auto flex flex-col items-center gap-1 transition-all duration-200 ${
+                                    isHovered ? 'scale-105 z-30' : 'scale-100'
+                                  }`}
+                                >
+                                  {conf && (
+                                    <div className="text-[8px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1 bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded-full shadow-sm border border-slate-100 dark:border-slate-800 shrink-0 select-none whitespace-nowrap mb-0.5">
+                                      <span className={`h-1 w-1 rounded-full ${conf.confidence >= 0.9 ? 'bg-green-500 animate-pulse' : 'bg-amber-500'}`} />
+                                      {Math.round(conf.confidence * 100)}% Match
+                                    </div>
+                                  )}
+                                  
+                                  <div className={`flex items-center gap-1.5 bg-white dark:bg-slate-950 px-2.5 py-1 rounded-full border shadow-sm transition-colors ${
+                                    isKey
+                                      ? 'border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/20'
+                                      : 'border-green-200 dark:border-green-900 bg-green-50/50 dark:bg-green-950/20'
+                                  }`}>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleMappingChange(idx, { isKey: !isKey })}
+                                      className={`text-[9px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded hover:opacity-80 transition-opacity ${
+                                        isKey ? 'text-blue-700 dark:text-blue-400' : 'text-green-700 dark:text-green-400'
+                                      }`}
+                                      title="Click to toggle Join Key vs Compare column"
+                                    >
+                                      {isKey ? 'KEY' : 'COMPARE'}
+                                    </button>
+                                    <div className="h-2.5 w-[1px] bg-slate-200 dark:bg-slate-800" />
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteMapping(idx)}
+                                      className="text-slate-400 hover:text-red-500 p-0.5 rounded transition-colors"
+                                      title="Delete mapping"
+                                    >
+                                      <X size={10} />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+
                           {/* Left Panel: Source Columns Schema */}
-                          <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 bg-slate-50/50 dark:bg-slate-900/50 flex flex-col">
+                          <div className="w-[38%] border border-slate-200 dark:border-slate-800 rounded-xl p-4 bg-slate-50 dark:bg-slate-900 flex flex-col z-10 relative">
                             <div className="flex items-center justify-between mb-3">
                               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Source Schema</span>
                               <span className="text-[10px] bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-semibold">{srcCols.length} columns</span>
                             </div>
-                            <div className="space-y-1.5 max-h-[400px] overflow-y-auto pr-1 flex-1">
+                            <div 
+                              ref={leftScrollRef}
+                              className="space-y-1.5 max-h-[450px] overflow-y-auto pr-1 flex-1 scrollbar-thin"
+                            >
                               {srcCols.length === 0 ? (
                                 <div className="text-center text-xs text-slate-400 py-8">No source columns loaded</div>
                               ) : (
                                 srcCols.map(col => {
                                   const mapped = (mappings || []).find(m => m && m.source === col);
                                   const isKey = mapped?.isKey;
+                                  const isSelected = selectedSourceCol === col;
+                                  const isHovered = hoveredMappingIdx !== null && mappings[hoveredMappingIdx]?.source === col;
                                   return (
-                                    <div key={col} className="flex items-center justify-between p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 text-xs shadow-sm">
-                                      <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold truncate mr-2" title={col}>{col}</span>
-                                      {mapped ? (
+                                    <div
+                                      key={col}
+                                      id={`src-col-${col}`}
+                                      draggable={true}
+                                      onDragStart={(e) => {
+                                        e.dataTransfer.setData("text/plain", JSON.stringify({ side: 'source', column: col }));
+                                        e.dataTransfer.effectAllowed = "copy";
+                                      }}
+                                      onClick={() => handleSourceClick(col)}
+                                      className={`flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-slate-900 border text-xs shadow-sm cursor-pointer transition-all duration-150 ${
+                                        isSelected
+                                          ? 'ring-2 ring-blue-500 bg-blue-50/30 border-blue-400 dark:bg-blue-900/20'
+                                          : isHovered
+                                            ? 'bg-blue-50/50 dark:bg-blue-900/10 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/10 scale-[1.01] shadow-sm'
+                                            : 'border-slate-100 dark:border-slate-800 hover:border-slate-355 dark:hover:border-slate-700 hover:bg-slate-50/50'
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                        <GripVertical size={12} className="text-slate-400 shrink-0 cursor-grab" />
+                                        <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold truncate mr-2" title={col}>{col}</span>
+                                      </div>
+                                      {mapped && (
                                         isKey ? (
-                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-100">Key</span>
+                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-55 text-blue-700 border border-blue-100 shrink-0">Key</span>
                                         ) : (
-                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-50 text-green-700 border border-green-100">Compare</span>
+                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-55 text-green-700 border border-green-100 shrink-0">Compare</span>
                                         )
-                                      ) : (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            const updatedMappings = [...(mappings || []), { source: col, target: col, isKey: false }];
-                                            syncInputsFromMappings(updatedMappings);
-                                          }}
-                                          className="text-blue-500 hover:text-blue-700 font-semibold text-[10px] hover:underline"
-                                        >
-                                          + Map Column
-                                        </button>
                                       )}
                                     </div>
                                   );
@@ -3316,104 +3820,80 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             </div>
                           </div>
 
-                          {/* Center Panel: Active Mappings */}
-                          <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 bg-white dark:bg-slate-900 flex flex-col lg:col-span-1">
-                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 block">Active Mappings ({mappings.length})</span>
-                            <div className="space-y-3 max-h-[400px] overflow-y-auto pr-1 flex-1">
-                              {mappings.length === 0 ? (
-                                <div className="text-center text-xs text-slate-400 py-16 border-2 border-dashed border-slate-100 rounded-lg">
-                                  No active mappings. Select columns on left/right or auto-map.
-                                </div>
-                              ) : (
-                                (mappings || []).map((mapping, idx) => {
-                                  if (!mapping) return null;
-                                  const exactMatch = (mapping.source || '').toLowerCase() === (mapping.target || '').toLowerCase();
-                                  const srcExists = !mapping.source || srcCols.includes(mapping.source);
-                                  const tgtExists = !mapping.target || tgtCols.includes(mapping.target);
-                                  return (
-                                    <div key={idx} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 flex flex-col gap-2 relative group hover:border-slate-350 dark:hover:border-slate-700 transition-all">
-                                      <div className="flex items-center justify-between">
-                                        <div className="flex items-center gap-1.5">
-                                          <button type="button" onClick={() => handleMappingChange(idx, { isKey: true })}
-                                            className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all ${mapping.isKey ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200'}`}>
-                                            Key
-                                          </button>
-                                          <button type="button" onClick={() => handleMappingChange(idx, { isKey: false })}
-                                            className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all ${!mapping.isKey ? 'bg-green-500 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200'}`}>
-                                            Compare
-                                          </button>
-                                        </div>
-                                        <button type="button" onClick={() => handleDeleteMapping(idx)}
-                                          className="text-slate-400 hover:text-red-500 transition-colors p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800"
-                                          title="Delete mapping">
-                                          <Trash2 size={13} />
-                                        </button>
-                                      </div>
-                                      <div className="flex items-center justify-between gap-1 text-xs">
-                                        <select value={mapping.source} onChange={(e) => handleMappingChange(idx, { source: e.target.value })}
-                                          className={`bg-white dark:bg-slate-800 border rounded-lg px-2 py-1 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-500 w-[45%] font-mono ${srcExists ? 'border-slate-200 dark:border-slate-700' : 'border-amber-400 bg-amber-50/50'
-                                            }`}>
-                                          {(() => {
-                                            const opts = [...srcCols];
-                                            if (mapping.source && !opts.includes(mapping.source)) opts.unshift(mapping.source);
-                                            if (opts.length === 0) return <option value={mapping.source}>{mapping.source}</option>;
-                                            return opts.map(c => <option key={c} value={c}>{c}</option>);
-                                          })()}
-                                        </select>
+                          {/* Middle Panel: Visual SVG lines space */}
+                          <div className="w-[24%] relative min-h-[400px] pointer-events-none flex flex-col justify-center items-center">
 
-                                        <span className="text-slate-400 font-semibold shrink-0">→</span>
-
-                                        <select value={mapping.target || ""} onChange={(e) => handleMappingChange(idx, { target: e.target.value })}
-                                          className={`bg-white dark:bg-slate-800 border rounded-lg px-2 py-1 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-500 w-[45%] font-mono ${tgtExists ? 'border-slate-200 dark:border-slate-700' : 'border-amber-400 bg-amber-50/50'
-                                            }`}>
-                                          {(() => {
-                                            const opts = [...tgtCols];
-                                            if (mapping.target && !opts.includes(mapping.target)) opts.unshift(mapping.target);
-                                            if (opts.length === 0) return <option value={mapping.target}>{mapping.target}</option>;
-                                            return opts.map(c => <option key={c} value={c}>{c}</option>);
-                                          })()}
-                                        </select>
-                                      </div>
-                                    </div>
-                                  );
-                                })
-                              )}
-                            </div>
+                            {/* Help guide inside empty SVG space if no mappings exist */}
+                            {mappings.length === 0 && (
+                              <div className="absolute text-center p-4 max-w-[150px] pointer-events-none bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                                <p className="text-[10px] text-slate-400 dark:text-slate-500 font-semibold leading-relaxed">
+                                  Select a source column then click a target column to map, or drag columns directly.
+                                </p>
+                              </div>
+                            )}
                           </div>
 
-                          {/* Right Panel: Target Columns Schema */}
-                          <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 bg-slate-50/50 dark:bg-slate-900/50 flex flex-col">
+                          {/* Right Panel: Destination Columns Schema */}
+                          <div className="w-[38%] border border-slate-200 dark:border-slate-800 rounded-xl p-4 bg-slate-50 dark:bg-slate-900 flex flex-col z-10 relative">
                             <div className="flex items-center justify-between mb-3">
                               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Destination Schema</span>
                               <span className="text-[10px] bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-semibold">{tgtCols.length} columns</span>
                             </div>
-                            <div className="space-y-1.5 max-h-[400px] overflow-y-auto pr-1 flex-1">
+                            <div 
+                              ref={rightScrollRef}
+                              className="space-y-1.5 max-h-[450px] overflow-y-auto pr-1 flex-1 scrollbar-thin"
+                            >
                               {tgtCols.length === 0 ? (
                                 <div className="text-center text-xs text-slate-400 py-8">No destination columns loaded</div>
                               ) : (
                                 tgtCols.map(col => {
                                   const mapped = (mappings || []).find(m => m && m.target === col);
                                   const isKey = mapped?.isKey;
+                                  const isSelected = selectedTargetCol === col;
+                                  const isHovered = hoveredMappingIdx !== null && mappings[hoveredMappingIdx]?.target === col;
                                   return (
-                                    <div key={col} className="flex items-center justify-between p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 text-xs shadow-sm">
-                                      <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold truncate mr-2" title={col}>{col}</span>
-                                      {mapped ? (
+                                    <div
+                                      key={col}
+                                      id={`tgt-col-${col}`}
+                                      draggable={true}
+                                      onDragStart={(e) => {
+                                        e.dataTransfer.setData("text/plain", JSON.stringify({ side: 'target', column: col }));
+                                        e.dataTransfer.effectAllowed = "copy";
+                                      }}
+                                      onDragOver={(e) => e.preventDefault()}
+                                      onDrop={(e) => {
+                                        e.preventDefault();
+                                        try {
+                                          const raw = e.dataTransfer.getData("text/plain");
+                                          if (!raw) return;
+                                          const data = JSON.parse(raw);
+                                          if (data.side === 'source') {
+                                            const filtered = (mappings || []).filter(m => m.source !== data.column && m.target !== col);
+                                            const updated = [...filtered, { source: data.column, target: col, isKey: false }];
+                                            syncInputsFromMappings(updated);
+                                            toast.success(`Mapped ${data.column} to ${col}`);
+                                          }
+                                        } catch (err) {}
+                                      }}
+                                      onClick={() => handleTargetClick(col)}
+                                      className={`flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-slate-900 border text-xs shadow-sm cursor-pointer transition-all duration-150 ${
+                                        isSelected
+                                          ? 'ring-2 ring-blue-500 bg-blue-50/30 border-blue-400 dark:bg-blue-900/20'
+                                          : isHovered
+                                            ? 'bg-blue-50/50 dark:bg-blue-900/10 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/10 scale-[1.01] shadow-sm'
+                                            : 'border-slate-100 dark:border-slate-800 hover:border-slate-355 dark:hover:border-slate-700 hover:bg-slate-50/50'
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                        <GripVertical size={12} className="text-slate-400 shrink-0 cursor-grab" />
+                                        <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold truncate mr-2" title={col}>{col}</span>
+                                      </div>
+                                      {mapped && (
                                         isKey ? (
-                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-100">Key</span>
+                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-55 text-blue-700 border border-blue-100 shrink-0">Key</span>
                                         ) : (
-                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-50 text-green-700 border border-green-100">Compare</span>
+                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-55 text-green-700 border border-green-100 shrink-0">Compare</span>
                                         )
-                                      ) : (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            const updatedMappings = [...(mappings || []), { source: col, target: col, isKey: false }];
-                                            syncInputsFromMappings(updatedMappings);
-                                          }}
-                                          className="text-blue-500 hover:text-blue-700 font-semibold text-[10px] hover:underline"
-                                        >
-                                          + Map Column
-                                        </button>
                                       )}
                                     </div>
                                   );
@@ -3421,6 +3901,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                               )}
                             </div>
                           </div>
+                          
                         </div>
                       );
                     })()}
@@ -3554,100 +4035,290 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     </div>
                   )}
 
-                  {/* Assertions editor */}
+                  {/* Column Assertions Matrix */}
                   <div className={cardCls + " p-5 space-y-4"}>
-                    <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-                      <div>
-                        <h3 className="text-sm font-semibold text-slate-700">Column-Level Assertions</h3>
-                        <p className="text-xs text-slate-400 mt-0.5">Define data quality constraints to assert on datasets.</p>
+                    <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">Column Assertions Matrix</h3>
+                            <button 
+                              type="button" 
+                              onClick={() => setShowAssertionsInfo(!showAssertionsInfo)}
+                              className={`p-1 rounded-full transition-colors ${showAssertionsInfo ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/50 dark:text-indigo-400' : 'text-slate-400 hover:text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-900/30'}`}
+                              title="How to use the Assertions Matrix"
+                            >
+                              <Info size={14} />
+                            </button>
+                          </div>
+                          <p className="text-xs text-slate-400 mt-0.5">Quickly toggle common quality rules or add advanced constraints per column.</p>
+                        </div>
                       </div>
+                      
+                      {showAssertionsInfo && (
+                        <div className="mt-4 p-4 rounded-lg bg-indigo-50/80 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 text-xs text-slate-600 dark:text-slate-300 leading-relaxed space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+                          <div>
+                            <p className="font-semibold text-slate-700 dark:text-slate-200 text-[13px] mb-1">How it works:</p>
+                            <p>The Assertions Matrix lets you define strict data quality rules that the data must follow. If records violate these rules during a validation run, they will be flagged as anomalies.</p>
+                          </div>
+                          
+                          <div className="grid grid-cols-2 gap-3 pt-2">
+                            <div className="bg-white/60 dark:bg-slate-900/60 p-2.5 rounded border border-indigo-100/50 dark:border-indigo-800/50">
+                              <p className="font-medium text-slate-700 dark:text-slate-200 text-[11px] mb-1 flex items-center gap-1.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Not Null & Unique
+                              </p>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                Click <strong className="text-slate-700 dark:text-slate-300">Src</strong> to enforce rules on the source table, <strong className="text-slate-700 dark:text-slate-300">Tgt</strong> for destination, or <strong className="text-blue-600 dark:text-blue-400">Both</strong>.
+                                <br/><em>Example: Setting `user_email` to Unique (Both) ensures no duplicates exist in either database.</em>
+                              </p>
+                            </div>
+                            <div className="bg-white/60 dark:bg-slate-900/60 p-2.5 rounded border border-indigo-100/50 dark:border-indigo-800/50">
+                              <p className="font-medium text-slate-700 dark:text-slate-200 text-[11px] mb-1 flex items-center gap-1.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span> Advanced Assertions
+                              </p>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                Click <strong className="text-indigo-600 dark:text-indigo-400">+ Add Rule</strong> to set specific conditions based on data type.
+                                <br/><em>Example: Rule `Min Value = 0` on an `account_balance` column.</em>
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
-                    <div className="grid grid-cols-5 gap-2 items-end bg-slate-50 p-4 rounded-lg border border-slate-100">
-                      <div>
-                        <label className={labelCls}>Column</label>
-                        <select id="rule_col_selector" className={selectCls}>
-                          <option value="">Select Column</option>
-                          {Array.from(new Set([...sourceColumns, ...targetColumns])).map(c => (
-                            <option key={c} value={c}>{c}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className={labelCls}>Assertion Type</label>
-                        <select id="rule_type_selector" className={selectCls}>
-                          <option value="not_null">Not Null</option>
-                          <option value="unique">Unique</option>
-                          <option value="min_value">Min Value</option>
-                          <option value="max_value">Max Value</option>
-                          <option value="regex">Regex Match</option>
-                          <option value="z_score">Z-Score Outlier (σ threshold)</option>
-                          <option value="iqr">IQR Outlier (fence multiplier)</option>
-                          <option value="freshness">Freshness (e.g. 24h)</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className={labelCls}>Constraint Value</label>
-                        <input type="text" id="rule_val_input" placeholder="e.g. 0, ^[A-Z]+$" className={inputCls} />
-                      </div>
-                      <div>
-                        <label className={labelCls}>Target Dataset</label>
-                        <select id="rule_target_selector" className={selectCls}>
-                          <option value="Source">Source</option>
-                          <option value="Target">Target</option>
-                          <option value="Both">Both</option>
-                        </select>
-                      </div>
-                      <div>
-                        <button type="button"
-                          onClick={() => {
-                            const colEl = document.getElementById("rule_col_selector") as HTMLSelectElement;
-                            const typeEl = document.getElementById("rule_type_selector") as HTMLSelectElement;
-                            const valEl = document.getElementById("rule_val_input") as HTMLInputElement;
-                            const targetEl = document.getElementById("rule_target_selector") as HTMLSelectElement;
-                            if (!colEl.value) { setError("Please select a column for the quality rule."); return; }
-                            setValidationRules(prev => [...prev, { column: colEl.value, rule: typeEl.value, value: valEl.value || "", target: targetEl.value }]);
-                            colEl.value = ""; valEl.value = ""; setError("");
-                          }}
-                          className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors">
-                          Add Rule
-                        </button>
-                      </div>
-                    </div>
+                    {(() => {
+                      const uniqueColumns = Array.from(new Set([
+                        ...sourceColumns,
+                        ...targetColumns,
+                        ...(validationRules || []).map(r => r?.column).filter(Boolean)
+                      ]));
 
-                    {validationRules.length === 0 ? (
-                      <div className="py-6 text-center text-sm text-slate-400 bg-slate-50 rounded-lg border border-slate-100 border-dashed">
-                        No quality rules configured yet.
-                      </div>
-                    ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left">
-                          <thead className="bg-slate-50 border-b border-slate-200">
-                            <tr>
-                              {['Column', 'Rule Type', 'Constraint Value', 'Target Layer', ''].map(h => (
-                                <th key={h} className="px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">{h}</th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {validationRules.map((r, i) => (
-                              <tr key={i} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
-                                <td className="px-3 py-2.5 font-mono text-xs text-blue-700">{r.column}</td>
-                                <td className="px-3 py-2.5 text-xs font-semibold text-slate-700 uppercase">{r.rule.replace('_', ' ')}</td>
-                                <td className="px-3 py-2.5 font-mono text-xs text-slate-500">{r.value || "—"}</td>
-                                <td className="px-3 py-2.5 text-xs text-slate-500">{r.target}</td>
-                                <td className="px-3 py-2.5 text-right">
-                                  <button type="button" onClick={() => setValidationRules(prev => prev.filter((_, idx) => idx !== i))}
-                                    className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors">
-                                    <Trash2 size={13} />
-                                  </button>
-                                </td>
+                      const badgeColors = {
+                        numeric: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/30 dark:text-indigo-400 border-indigo-100 dark:border-indigo-900/50',
+                        date: 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 border-amber-100 dark:border-amber-900/50',
+                        text: 'bg-slate-50 text-slate-700 dark:bg-slate-800 dark:text-slate-355 border-slate-200 dark:border-slate-700'
+                      };
+
+                      const typeLabels = {
+                        numeric: 'Num',
+                        date: 'Date',
+                        text: 'Txt'
+                      };
+
+                      if (uniqueColumns.length === 0) {
+                        return (
+                          <div className="py-8 text-center text-sm text-slate-400 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-100 dark:border-slate-800 border-dashed">
+                            No columns loaded. Please configure connections and tables in Step 2.
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse">
+                            <thead className="bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800">
+                              <tr>
+                                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Column</th>
+                                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Not Null</th>
+                                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Unique</th>
+                                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Advanced Assertions</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                              {uniqueColumns.map(col => {
+                                const colType = inferColumnType(col);
+                                const otherRules = (validationRules || []).filter(r => r && r.column === col && r.rule !== 'not_null' && r.rule !== 'unique' && r.rule !== 'custom_sql');
+                                
+                                return (
+                                  <React.Fragment key={col}>
+                                    <tr className="hover:bg-slate-50/50 dark:hover:bg-slate-900/20 transition-colors">
+                                      <td className="px-4 py-3.5">
+                                        <div className="flex items-center gap-2">
+                                          <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">{col}</span>
+                                          <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded border uppercase tracking-wider ${badgeColors[colType]}`}>
+                                            {typeLabels[colType]}
+                                          </span>
+                                        </div>
+                                      </td>
+                                      <td className="px-4 py-3.5">
+                                        <div className="inline-flex rounded-lg p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                                          {(['None', 'Both', 'Source', 'Target'] as const).map(state => {
+                                            const active = getToggleState(col, 'not_null') === state;
+                                            const labelMap = { None: 'Off', Both: 'Both', Source: 'Src', Target: 'Tgt' };
+                                            const colorMap = {
+                                              None: 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-205 shadow-sm border border-slate-200 dark:border-slate-600',
+                                              Both: 'bg-blue-600 text-white shadow-sm',
+                                              Source: 'bg-indigo-600 text-white shadow-sm',
+                                              Target: 'bg-emerald-600 text-white shadow-sm'
+                                            };
+                                            return (
+                                              <button
+                                                key={state}
+                                                type="button"
+                                                onClick={() => {
+                                                  setValidationRules(prev => {
+                                                    const filtered = prev.filter(r => !(r.column === col && r.rule === 'not_null'));
+                                                    if (state === 'None') return filtered;
+                                                    return [...filtered, { column: col, rule: 'not_null', value: '', target: state }];
+                                                  });
+                                                }}
+                                                className={`px-2 py-1 text-[10px] font-bold rounded-md transition-all ${
+                                                  active ? colorMap[state] : 'text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-400'
+                                                }`}
+                                              >
+                                                {labelMap[state]}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                      </td>
+                                      <td className="px-4 py-3.5">
+                                        <div className="inline-flex rounded-lg p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                                          {(['None', 'Both', 'Source', 'Target'] as const).map(state => {
+                                            const active = getToggleState(col, 'unique') === state;
+                                            const labelMap = { None: 'Off', Both: 'Both', Source: 'Src', Target: 'Tgt' };
+                                            const colorMap = {
+                                              None: 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-205 shadow-sm border border-slate-200 dark:border-slate-600',
+                                              Both: 'bg-blue-600 text-white shadow-sm',
+                                              Source: 'bg-indigo-600 text-white shadow-sm',
+                                              Target: 'bg-emerald-600 text-white shadow-sm'
+                                            };
+                                            return (
+                                              <button
+                                                key={state}
+                                                type="button"
+                                                onClick={() => {
+                                                  setValidationRules(prev => {
+                                                    const filtered = prev.filter(r => !(r.column === col && r.rule === 'unique'));
+                                                    if (state === 'None') return filtered;
+                                                    return [...filtered, { column: col, rule: 'unique', value: '', target: state }];
+                                                  });
+                                                }}
+                                                className={`px-2 py-1 text-[10px] font-bold rounded-md transition-all ${
+                                                  active ? colorMap[state] : 'text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-400'
+                                                }`}
+                                              >
+                                                {labelMap[state]}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                      </td>
+                                      <td className="px-4 py-3.5">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          {otherRules.map((r, idx) => (
+                                            <span key={idx} className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-1.5 py-0.5 text-[10px] font-mono text-slate-600 dark:text-slate-350">
+                                              <span className="font-semibold uppercase text-blue-600 dark:text-blue-400">{r.rule.replace('_value', '')}</span>
+                                              {r.value && <span>({r.value})</span>}
+                                              <span className="text-slate-400 dark:text-slate-500 text-[8px] bg-slate-200 dark:bg-slate-700 px-1 rounded uppercase">{r.target.substring(0, 3)}</span>
+                                              <button
+                                                type="button"
+                                                onClick={() => setValidationRules(prev => prev.filter(item => item !== r))}
+                                                className="text-slate-400 hover:text-red-500 dark:hover:text-red-400 ml-0.5 transition-colors font-bold text-xs"
+                                              >
+                                                &times;
+                                              </button>
+                                            </span>
+                                          ))}
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setAdvRuleVal('');
+                                              setAdvRuleTarget('Both');
+                                              if (colType === 'date') setAdvRuleType('freshness');
+                                              else if (colType === 'numeric') setAdvRuleType('min_value');
+                                              else setAdvRuleType('regex');
+
+                                              setActiveAdvanceCol(activeAdvanceCol === col ? null : col);
+                                            }}
+                                            className="text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-semibold flex items-center gap-1 hover:underline"
+                                          >
+                                            <Plus size={11} /> Add constraint
+                                          </button>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                    
+                                    {activeAdvanceCol === col && (
+                                      <tr className="bg-slate-50/50 dark:bg-slate-900/30">
+                                        <td colSpan={4} className="px-4 py-3">
+                                          <div className="flex flex-wrap items-end gap-3 bg-white dark:bg-slate-950 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm max-w-2xl">
+                                            <div className="flex-1 min-w-[150px]">
+                                              <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Assertion Type</label>
+                                              <select
+                                                value={advRuleType}
+                                                onChange={(e) => setAdvRuleType(e.target.value)}
+                                                className={selectCls + " !py-1.5 !text-xs"}
+                                              >
+                                                <option value="min_value">Min Value</option>
+                                                <option value="max_value">Max Value</option>
+                                                <option value="regex">Regex Match</option>
+                                                {colType === 'numeric' && <option value="z_score">Z-Score Outlier (σ threshold)</option>}
+                                                {colType === 'numeric' && <option value="iqr">IQR Outlier (fence multiplier)</option>}
+                                                {colType === 'date' && <option value="freshness">Freshness (e.g. 24h)</option>}
+                                              </select>
+                                            </div>
+                                            <div className="flex-1 min-w-[120px]">
+                                              <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Constraint Value</label>
+                                              <input
+                                                type="text"
+                                                value={advRuleVal}
+                                                onChange={(e) => setAdvRuleVal(e.target.value)}
+                                                placeholder={advRuleType === 'regex' ? 'e.g. ^[A-Z]+$' : advRuleType === 'freshness' ? 'e.g. 24h' : 'e.g. 0'}
+                                                className={inputCls + " !py-1.5 !text-xs"}
+                                              />
+                                            </div>
+                                            <div>
+                                              <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Target Layer</label>
+                                              <select
+                                                value={advRuleTarget}
+                                                onChange={(e) => setAdvRuleTarget(e.target.value as any)}
+                                                className={selectCls + " !py-1.5 !text-xs"}
+                                              >
+                                                <option value="Both">Both</option>
+                                                <option value="Source">Source</option>
+                                                <option value="Target">Target</option>
+                                              </select>
+                                            </div>
+                                            <div className="flex gap-2">
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  if ((advRuleType === 'regex' || advRuleType === 'min_value' || advRuleType === 'max_value' || advRuleType === 'freshness') && !advRuleVal.trim()) {
+                                                    toast.error("Please enter a constraint value.");
+                                                    return;
+                                                  }
+                                                  setValidationRules(prev => [
+                                                    ...prev,
+                                                    { column: col, rule: advRuleType, value: advRuleVal.trim(), target: advRuleTarget }
+                                                  ]);
+                                                  setAdvRuleVal('');
+                                                  setActiveAdvanceCol(null);
+                                                }}
+                                                className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors shadow-sm"
+                                              >
+                                                Add
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => setActiveAdvanceCol(null)}
+                                                className="bg-slate-100 hover:bg-slate-200 text-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-350 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+                                              >
+                                                Cancel
+                                              </button>
+                                            </div>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    )}
+                                  </React.Fragment>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Custom SQL Assertions */}

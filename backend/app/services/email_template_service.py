@@ -97,11 +97,19 @@ def wrap_email_layout(
 
 def markdown_to_html(md_text: str) -> str:
     """
-    Converts a lightweight subset of Markdown (headings, lists, bold, inline code)
+    Converts a lightweight subset of Markdown (headings, lists, bold, inline code, fenced code blocks)
     into formatted, responsive, inline-styled HTML blocks suitable for email clients.
     """
     if not md_text:
         return ""
+
+    import re
+
+    # Helper to apply bold and inline code styles to normal text blocks
+    def apply_inline_styles(text: str) -> str:
+        text = re.sub(r'\*\*(.*?)\*\*', r'<strong style="color:#0f172a;">\1</strong>', text)
+        text = re.sub(r'`(.*?)`', r'<code style="font-family:Consolas,Monaco,monospace;background-color:#f1f5f9;padding:2px 5px;border-radius:4px;font-size:12px;color:#0f172a;border:1px solid #e2e8f0;">\1</code>', text)
+        return text
 
     # Escape HTML safely
     html = md_text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
@@ -110,16 +118,39 @@ def markdown_to_html(md_text: str) -> str:
     output_lines = []
     in_list = False
     list_type = None
+    
+    in_code_block = False
+    code_block_lines = []
 
     for line in lines:
         line_stripped = line.strip()
+
+        # Handle fenced code block toggling
+        if line_stripped.startswith("```"):
+            if not in_code_block:
+                in_code_block = True
+                if in_list:
+                    output_lines.append(f"</{list_type}>")
+                    in_list = False
+                code_block_lines = []
+            else:
+                in_code_block = False
+                code_content = "\n".join(code_block_lines)
+                output_lines.append(
+                    f'<pre style="font-family:Consolas,Monaco,monospace;background-color:#1e293b;color:#f8fafc;padding:12px 16px;border-radius:8px;font-size:12px;border:1px solid #334155;overflow-x:auto;margin:12px 0;white-space:pre-wrap;word-break:break-all;text-align:left;"><code>{code_content}</code></pre>'
+                )
+            continue
+
+        if in_code_block:
+            code_block_lines.append(line)
+            continue
 
         if line_stripped.startswith("#### "):
             if in_list:
                 output_lines.append(f"</{list_type}>")
                 in_list = False
             title = line_stripped[5:].strip()
-            output_lines.append(f'<h4 style="font-size: 13px; font-weight: 700; margin: 14px 0 6px; color: #1e293b;">{title}</h4>')
+            output_lines.append(f'<h4 style="font-size: 13px; font-weight: 700; margin: 14px 0 6px; color: #1e293b;">{apply_inline_styles(title)}</h4>')
             continue
 
         if line_stripped.startswith("### "):
@@ -127,7 +158,7 @@ def markdown_to_html(md_text: str) -> str:
                 output_lines.append(f"</{list_type}>")
                 in_list = False
             title = line_stripped[4:].strip()
-            output_lines.append(f'<h3 style="font-size: 15px; font-weight: 700; margin: 18px 0 8px; color: #1e293b; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px;">{title}</h3>')
+            output_lines.append(f'<h3 style="font-size: 15px; font-weight: 700; margin: 18px 0 8px; color: #1e293b; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px;">{apply_inline_styles(title)}</h3>')
             continue
 
         if line_stripped.startswith("- ") or line_stripped.startswith("* "):
@@ -138,7 +169,7 @@ def markdown_to_html(md_text: str) -> str:
                 in_list = True
                 list_type = "ul"
             item = line_stripped[2:].strip()
-            output_lines.append(f'<li style="margin-bottom: 4px; line-height: 1.5; color: #475569; font-size: 13px;">{item}</li>')
+            output_lines.append(f'<li style="margin-bottom: 4px; line-height: 1.5; color: #475569; font-size: 13px;">{apply_inline_styles(item)}</li>')
             continue
 
         if line_stripped and line_stripped[0].isdigit() and line_stripped[1:3] == ". ":
@@ -149,7 +180,7 @@ def markdown_to_html(md_text: str) -> str:
                 in_list = True
                 list_type = "ol"
             item = line_stripped[3:].strip()
-            output_lines.append(f'<li style="margin-bottom: 4px; line-height: 1.5; color: #475569; font-size: 13px;">{item}</li>')
+            output_lines.append(f'<li style="margin-bottom: 4px; line-height: 1.5; color: #475569; font-size: 13px;">{apply_inline_styles(item)}</li>')
             continue
 
         if not line_stripped:
@@ -161,18 +192,18 @@ def markdown_to_html(md_text: str) -> str:
         if in_list:
             output_lines.append(f"</{list_type}>")
             in_list = False
-        output_lines.append(f'<p style="margin: 6px 0 10px; line-height: 1.6; color: #475569; font-size: 13px;">{line_stripped}</p>')
+        output_lines.append(f'<p style="margin: 6px 0 10px; line-height: 1.6; color: #475569; font-size: 13px;">{apply_inline_styles(line_stripped)}</p>')
 
     if in_list:
         output_lines.append(f"</{list_type}>")
 
-    result_html = "\n".join(output_lines)
+    if in_code_block:
+        code_content = "\n".join(code_block_lines)
+        output_lines.append(
+            f'<pre style="font-family:Consolas,Monaco,monospace;background-color:#1e293b;color:#f8fafc;padding:12px 16px;border-radius:8px;font-size:12px;border:1px solid #334155;overflow-x:auto;margin:12px 0;white-space:pre-wrap;word-break:break-all;text-align:left;"><code>{code_content}</code></pre>'
+        )
 
-    import re
-    result_html = re.sub(r'\*\*(.*?)\*\*', r'<strong style="color:#0f172a;">\1</strong>', result_html)
-    result_html = re.sub(r'`(.*?)`', r'<code style="font-family:Consolas,Monaco,monospace;background-color:#f1f5f9;padding:2px 5px;border-radius:4px;font-size:12px;color:#0f172a;border:1px solid #e2e8f0;">\1</code>', result_html)
-
-    return result_html
+    return "\n".join(output_lines)
 
 
 def build_completion_report_html(job: models.ValidationJob, pipeline: models.Pipeline, db: Session, note: str = None) -> str:

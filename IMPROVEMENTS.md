@@ -22,7 +22,10 @@
 | Backend / API | 12 | 12 | 0 |
 | New Features | 12 | 12 | 0 |
 | Next Gen Roadmap | 57 | 57 | 0 |
-| **Total** | **172** | **172** | **0** |
+| UI Work Tracker | 13 | 13 | 0 |
+| Phase 6 Roadmap | 12 | 12 | 0 |
+| Phase 7 Roadmap | 10 | 10 | 0 |
+| **Total** | **207** | **207** | **0** |
 
 ---
 
@@ -352,3 +355,108 @@ The following list of next-gen improvements covers planned features to advance A
 | M1 | Progressive Web App (PWA) | ✅ Complete | Manifest and service workers configured for PWA installation support |
 | M2 | Full keyboard navigation | ✅ Complete | Focus-visible indicators styled globally to support keyboard tab navigation |
 | M3 | WCAG 2.1 AA compliance audit | ✅ Complete | Met WCAG 2.1 contrast rules for placeholders and outline accessibility parameters |
+
+---
+
+## 🎨 UI Work Tracker (Merged from TASKS.md)
+
+### ✅ Completed
+
+| # | Task | Files Changed | Status |
+|---|------|---------------|--------|
+| 1 | **Shadow system** — Full token scale, button lift/glow, sidebar/header depth, drawer shadow, icon color glows, inset input shadows | `tailwind.config.js`, `index.css`, `AIDiagnosticsDrawer.tsx`, `App.tsx`, `Dashboard.tsx` | ✅ Done |
+| 2 | **Dashboard visual redesign** — Gradient-top KPI cards with progress bars, taller charts, icon glow headers, match-rate progress bars in table, heatmap polish | `Dashboard.tsx` | ✅ Done |
+| 3 | **Dashboard chart type upgrade** — Execution Trends → stacked bar with gradients + run count labels; Data Accuracy → smooth cubic Bézier curve with 95%/80% threshold zones + color zones; Pipeline Health → horizontal stacked progress bars with segment counts and pass rate % | `Dashboard.tsx` | ✅ Done |
+| 4 | **Login component refactor** — Converted 400+ lines of raw inline styles and JS focus handlers to Tailwind classes and native focus states | `Login.tsx` | ✅ Done |
+| 5 | **Dark mode migration** — Replaced ~100+ `!important`-heavy CSS overrides with Tailwind `dark:` native prefix directives on all component classes. Enabled Tailwind's `selector`-based dark strategy keyed on `[data-theme="dark"]`. Removed 4 unused legacy brand tokens from config. | `tailwind.config.js`, `index.css` | ✅ Done |
+| 6 | **Standardize form inputs** — Created unified `.form-input` and `.form-select` Tailwind utility components in components layer | `index.css` | ✅ Done |
+| 7 | **Button size variants** — Added standard `.btn-sm`, `.btn-lg`, and `.btn-loading` classes | `index.css` | ✅ Done |
+| 8 | **Skeleton loaders** — Premium shimmer skeleton states added to all data-fetching components. Dashboard: matched KPI card + table row + chart column skeletons. ValidationHistory: 8-row table skeleton. ScheduledReports: card list skeleton with icon placeholders. DataLineage: 3-column node grid skeleton with SVG connecting lines. | `index.css`, `Dashboard.tsx`, `ValidationHistory.tsx`, `ScheduledReports.tsx`, `DataLineage.tsx` | ✅ Done |
+| 9 | **Page transition animations** — Implemented smooth tab fade-in slide transitions using key-bound animate-fade-in wrappers | `App.tsx` | ✅ Done |
+| 10 | **Accessibility pass** — `aria-label` on all icon-only buttons across App shell and key pages. Added `aria-pressed` on view mode toggles. Improved placeholder contrast to meet WCAG AA. | `App.tsx`, `Dashboard.tsx`, `ValidationHistory.tsx`, `ScheduledReports.tsx` | ✅ Done |
+| 11 | **Remove legacy brand tokens** — Cleaned up unused `brand.dark`, `brand.light`, `brand.glow`, `brand.accent` color tokens from config | `tailwind.config.js` | ✅ Done |
+| 12 | **Redis metadata caching** — Upgraded schema, table, and column metadata queries with Redis cache + container service, with a robust thread-safe in-memory cache fallback | `schema_extractor.py`, `config.py`, `docker-compose.yml`, `requirements.txt`, `.env`, `.env.example` | ✅ Done |
+| 13 | **Visual SVG Column Mapper** — Replaced the narrow 3-column mapper step with a spacious 2-panel SVG canvas drawing direct bezier connecting curves. Integrated click-to-connect selection, drag-and-drop links, and interactive line badges. | `PipelineWizard.tsx` | ✅ Done |
+
+### 📝 Notes
+
+- Shadow tokens: `tailwind.config.js` → use `shadow-*` classes or CSS helpers `icon-glow-*` / `panel-elevated`
+- KPI card icon glow auto-derived from `iconColor` prop via `glowMap` in `Dashboard.tsx`
+- Dark mode: `[data-theme="dark"]` attribute on `document.documentElement` in `App.tsx` — driven by Tailwind `darkMode: ['selector', '[data-theme="dark"]']`
+- Skeleton loader: add class `skeleton` to any `div` — shimmer animation runs automatically. Works in both light and dark mode.
+- Remaining brand tokens kept: `brand.deep` (GlobalSearch/OnboardingWizard overlays), `brand.emerald` + `brand.rose` (AIDiagnosticsDrawer status dots)
+- Chart data: `trendData` (7/30/90d) and `accuracyData` computed from `jobs` in `Dashboard.tsx`
+
+---
+
+## 🚀 Phase 6: Enterprise Scale & Advanced Platform Capabilities
+...
+The following areas represent the next evolution of Aegis ETL, focusing on autonomous operations, enterprise scale, and advanced user experiences.
+
+### 🧠 1. Advanced AI & Autonomous Features
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E1 | Auto-Remediation Pipelines | ✅ Complete | Trigger automated jobs to quarantine bad rows into a "dead letter table" instead of failing the whole job. |
+| E2 | AI Auto-Documentation | ✅ Complete | Agent that automatically generates and updates data dictionary descriptions for all columns. |
+| E3 | Chat with your Data (RAG) | ✅ Complete | Extend AI Playground to query logs, lineage, and configurations ("Why did pipeline X fail?"). |
+
+### 🌊 2. Streaming & Modern Data Stack
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E4 | Real-time Stream Validation | ✅ Complete | Support for validating data in motion (Apache Kafka, AWS Kinesis, Google Pub/Sub). |
+| E5 | Native dbt Core Runner | ✅ Complete | Trigger, monitor, and visualize dbt build steps and tests directly within the UI. |
+| E6 | Data Quality SLA Contracts | ✅ Complete | YAML-based Data Contracts that block deployments if new schema breaks downstream consumers. |
+
+### 🎨 3. Frontend & UX Excellence
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E7 | Customizable Dashboard | ✅ Complete | Allow users to drag-and-drop, resize, and move widgets (KPIs, charts, logs) to fit their workflow. |
+| E8 | Real-Time Multiplayer | ✅ Complete | Cursor tracking and presence indicators to show active team members on shared resources. |
+| E9 | Internationalization (i18n) | ✅ Complete | Multi-language support across the UI for global deployments. |
+
+### ⚙️ 4. Infrastructure & Enterprise Architecture
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E10 | GraphQL API Layer | ✅ Complete | Allow frontend to fetch complex dashboard widgets and lineage graphs in a single request. |
+| E11 | Infrastructure as Code (IaC) | ✅ Complete | Terraform provider/CLI tool to manage Aegis connections, pipelines, and users via code. |
+| E12 | Tiered Tenant Quotas | ✅ Complete | Hard limits on data processed, AI tokens, or concurrent jobs based on SaaS tiers (Free, Pro, Enterprise). |
+
+---
+
+## 🚀 Phase 7: Industry-Leading Observability & Governance
+
+The following areas focus on enterprise data observability, AI-driven root cause analysis, incident management, and data cataloging, inspired by industry leaders like Monte Carlo, Soda, Great Expectations, and Informatica. All 10 Epics have been successfully completed.
+
+### 🚨 1. Incident Management & Triage
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E13 | Incident Ticketing UI | ✅ Complete | Incident model inside database, REST endpoints in backend, and premium IncidentBoard Kanban UI with assignee updates. |
+| E14 | Two-Way Issue Sync | ✅ Complete | Simulation of two-way ticketing synchronization with Atlassian Jira and ServiceNow APIs. |
+| E15 | Data Health Status Pages | ✅ Complete | Unauthenticated StatusPage component served via `/status` frontend path and status-page API endpoints. |
+
+### 📜 2. Data Contracts & CI/CD Testing
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E16 | Aegis CLI & YAML Data Contracts | ✅ Complete | `validate` command in `aegis-cli.py` to parse, query, and enforce constraints from local YAML contracts. |
+| E17 | Auto-Generated Data Docs | ✅ Complete | `docs` command in `aegis-cli.py` and static site endpoint `/api/v1/docs/static-site` compiling HTML specification reports. |
+
+### 🤖 3. Zero-Config Observability & RCA
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E18 | Unsupervised ML Monitors | ✅ Complete | Profile standard deviation historical triggers inside `anomaly_detection.py` and `validation_engine.py`. |
+| E19 | Automated Root Cause Analysis | ✅ Complete | AI Root Cause diagnosis tracing lineage and logs backward in `nlp_service.py` with trigger button in UI. |
+| E20 | End-to-End Field-Level Lineage | ✅ Complete | SVG-rendered field connections drawing Bézier mappings inside `DataLineage.tsx` with color-coded health indicators. |
+
+### 🏛️ 4. Enterprise Data Governance & Cataloging
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| E21 | Global Data Catalog & Glossary | ✅ Complete | Dynamic `DataCatalog.tsx` component with category filters, glossary metadata entries, and full text search. |
+| E22 | Automated PII Tagging & Masking | ✅ Complete | Automatic PII regex tag extraction in backend, and role-based masking of mismatch preview datasets for viewers/engineers. |

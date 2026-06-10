@@ -341,3 +341,77 @@ def suggest_pipeline_from_nlp(
         logger.warning(f"CrewAI NLP Pipeline Suggestion failed ({e}). Falling back to local rules.", exc_info=True)
         
     return rule_suggestion
+
+
+def diagnose_root_cause(db: Session, job_id: int, provider: Optional[str] = None) -> str:
+    """
+    E19: Automated Root Cause Analysis.
+    Extracts lineage, changes, and anomalies, then runs an AI diagnostic via LLM.
+    """
+    job = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_id).first()
+    if not job:
+        raise ValueError("Job not found")
+        
+    pipeline = job.pipeline
+    tenant_id = job.tenant_id
+    
+    anomalies = [r.metric_name + ": " + (r.source_value or "") + " vs " + (r.target_value or "")
+                 for r in job.results if r.is_anomaly]
+                 
+    audit_logs = db.query(models.PipelineAuditLog).filter(
+        models.PipelineAuditLog.pipeline_id == pipeline.id
+    ).order_by(models.PipelineAuditLog.created_at.desc()).limit(5).all()
+    change_history = []
+    for log in audit_logs:
+        change_history.append(f"[{log.created_at}] Action: {log.action} by {log.changed_by}. Changes: {log.changes}")
+        
+    lineage_context = []
+    if pipeline.parent_pipeline_id:
+        parent = db.query(models.Pipeline).filter(models.Pipeline.id == pipeline.parent_pipeline_id).first()
+        if parent:
+            lineage_context.append(f"Parent Pipeline: {parent.name} (ID: {parent.id})")
+    children = db.query(models.Pipeline).filter(models.Pipeline.parent_pipeline_id == pipeline.id).all()
+    for child in children:
+        lineage_context.append(f"Child Pipeline: {child.name} (ID: {child.id})")
+        
+    context_prompt = (
+        f"Pipeline Name: {pipeline.name}\n"
+        f"Source Table: {pipeline.source_table}\n"
+        f"Target Table: {pipeline.target_table}\n"
+        f"Lineage: {', '.join(lineage_context) if lineage_context else 'No linked parent/child pipelines'}\n"
+        f"Recent Changes (Audit Log):\n" + "\n".join(change_history) + "\n"
+        f"Validation Anomalies:\n" + "\n".join(f"- {a}" for a in anomalies)
+    )
+    
+    llm_provider = provider or settings.LLM_PROVIDER
+    if not llm_provider or llm_provider.lower() == "none" or settings.OPENAI_API_KEY == "NA" and llm_provider.lower() == "openai":
+        return f"### AI Diagnostic Report (Fallback)\n\nAnomalies:\n" + "\n".join(f"- {a}" for a in anomalies) + f"\n\nLineage Context:\n{context_prompt}"
+        
+    try:
+        model = get_llm(llm_provider)
+        agent = Agent(
+            role="ETL Root Cause Analyst",
+            goal="Analyze anomalies, lineage pathways, and recent configuration changes to identify the exact cause of ETL validation failure.",
+            backstory="You are a senior data engineer specializing in ETL debugging, data drift analysis, and root cause diagnostics.",
+            verbose=False,
+            allow_delegation=False,
+            llm=model
+        )
+        task = Task(
+            description=(
+                f"Analyze the following ETL validation failure and generate a concise root cause analysis report.\n\n"
+                f"Context Details:\n{context_prompt}\n\n"
+                "Report Structure:\n"
+                "1. Summary of findings\n"
+                "2. Probable root cause (highlighting if configuration changes or upstream/parent pipeline failures contributed)\n"
+                "3. Step-by-step remediation actions"
+            ),
+            expected_output="A markdown-formatted root cause analysis report.",
+            agent=agent
+        )
+        crew = Crew(agents=[agent], tasks=[task], process=Process.sequential, verbose=False)
+        analysis = crew.kickoff()
+        return str(analysis).strip()
+    except Exception as e:
+        return f"### AI Diagnostic Report (Fallback - Error: {str(e)})\n\nAnomalies:\n" + "\n".join(f"- {a}" for a in anomalies)
+

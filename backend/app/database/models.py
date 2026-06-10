@@ -161,6 +161,11 @@ class Pipeline(TenantAwareBase):
     checksum_mode = Column(Boolean, default=False, nullable=False, server_default="0")
     folder = Column(String, nullable=True)
     
+    # Phase 6 Additions
+    contract_yaml = Column(Text, nullable=True)
+    dead_letter_conn_id = Column(Integer, ForeignKey("data_connections.id", ondelete="SET NULL"), nullable=True)
+    dead_letter_table = Column(String, nullable=True)
+    
     tenant = relationship("Tenant", back_populates="pipelines")
     jobs = relationship("ValidationJob", back_populates="pipeline")
 
@@ -392,6 +397,29 @@ def verify_audit_chain(db, pipeline_id: int) -> bool:
             
         prev_hash = log.entry_hash
     return True
+
+
+class Incident(TenantAwareBase):
+    """
+    E13: Represents a detected anomaly incident, trackable by teams.
+    """
+    __tablename__ = "incidents"
+    id = Column(Integer, primary_key=True, index=True)
+    pipeline_id = Column(Integer, ForeignKey("pipelines.id", ondelete="CASCADE"), nullable=False, index=True)
+    job_id = Column(Integer, ForeignKey("validation_jobs.id", ondelete="SET NULL"), nullable=True)
+    title = Column(String, nullable=False)
+    description = Column(Text, nullable=False)
+    status = Column(String, default="open", nullable=False) # open, investigating, resolved, false_positive
+    severity = Column(String, default="critical", nullable=False) # critical, warning, info
+    assigned_to = Column(String, nullable=True) # user email
+    jira_ticket_id = Column(String, nullable=True)
+    servicenow_ticket_id = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    tenant = relationship("Tenant")
+    pipeline = relationship("Pipeline")
+    job = relationship("ValidationJob")
 
 
 

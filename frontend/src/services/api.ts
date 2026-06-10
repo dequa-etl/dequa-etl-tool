@@ -216,6 +216,37 @@ Detailed row-level analysis detected specific data mismatches on compared column
   }
 ];
 
+let mockIncidents = [
+  {
+    id: 1,
+    pipeline_id: 1,
+    job_id: 101,
+    title: "Anomaly alert in pipeline: Sales Source to Destination Reconciliation",
+    description: "ETL Pipeline validation failed for job run #101. Detected 1 anomalous row(s) during checks.\n\nRoot Cause Analysis:\nFound 1 source record missing from target. Check downstream insert statements and transaction write timeouts.",
+    status: "open",
+    severity: "critical",
+    assigned_to: "engineer@aegis.com",
+    jira_ticket_id: "AEGIS-101",
+    servicenow_ticket_id: "INC1001",
+    created_at: getRelativeISOString(2, 3),
+    updated_at: getRelativeISOString(2, 3)
+  },
+  {
+    id: 2,
+    pipeline_id: 2,
+    job_id: 102,
+    title: "Anomaly alert in pipeline: Customer Silver Master Sync",
+    description: "ETL Pipeline validation failed for job run #102. Value mismatch on email field for 2 rows.",
+    status: "resolved",
+    severity: "warning",
+    assigned_to: "admin@aegis.com",
+    jira_ticket_id: "AEGIS-102",
+    servicenow_ticket_id: "INC1002",
+    created_at: getRelativeISOString(4, 5),
+    updated_at: getRelativeISOString(4, 4.9)
+  }
+];
+
 let mockUsers = [
   { id: 1, email: "super@aegis.com", role: "superadmin", is_active: true, tenant_id: 1, created_at: "2026-05-22T12:00:00Z", last_login_at: "2026-05-25T11:45:00Z", last_action: "Authorized SSH Tunnel DB Tunnel" },
   { id: 2, email: "admin@aegis.com", role: "tenant_admin", is_active: true, tenant_id: 1, created_at: "2026-05-22T12:00:00Z", last_login_at: "2026-05-25T12:15:00Z", last_action: "Updated PagerDuty Webhook Severity" },
@@ -2038,6 +2069,114 @@ export const apiService = {
       headers: getAuthHeaders()
     });
     if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to delete custom agent'); }
+  },
+
+  // --- Observability & Incidents (Phase 7) ---
+  getIncidents: async () => {
+    if (isSimulated) return mockIncidents;
+    const res = await fetch(`${BASE_API_URL}/incidents/`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch incidents: ${res.status}`); }
+    return res.json();
+  },
+
+  updateIncident: async (id: number, data: any) => {
+    if (isSimulated) {
+      const idx = mockIncidents.findIndex(inc => inc.id === id);
+      if (idx !== -1) {
+        mockIncidents[idx] = { ...mockIncidents[idx], ...data, updated_at: new Date().toISOString() };
+        return mockIncidents[idx];
+      }
+      throw new Error("Incident not found");
+    }
+    const res = await fetch(`${BASE_API_URL}/incidents/${id}`, {
+      method: 'PUT',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to update incident: ${res.status}`); }
+    return res.json();
+  },
+
+  syncIncident: async (id: number) => {
+    if (isSimulated) {
+      const idx = mockIncidents.findIndex(inc => inc.id === id);
+      if (idx !== -1) {
+        const inc = mockIncidents[idx];
+        if (inc.status === "resolved" || inc.status === "false_positive") {
+          // No change
+        } else {
+          inc.status = "resolved";
+          inc.description += `\n[System Sync - ${new Date().toISOString()}] Automatically marked resolved because Jira ticket ${inc.jira_ticket_id} was closed by assignee.`;
+        }
+        mockIncidents[idx] = { ...inc, updated_at: new Date().toISOString() };
+        return mockIncidents[idx];
+      }
+      throw new Error("Incident not found");
+    }
+    const res = await fetch(`${BASE_API_URL}/incidents/${id}/sync`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to sync incident: ${res.status}`); }
+    return res.json();
+  },
+
+  getStatusPageData: async (tenantId: number = 1) => {
+    if (isSimulated) {
+      const pipelineSummaries = mockPipelines.map(p => {
+        const jobs = mockJobs.filter(j => j.pipeline_id === p.id);
+        const lastJob = jobs.length > 0 ? jobs[0] : null;
+        return {
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          status: p.status,
+          last_run_status: lastJob ? lastJob.status : "none",
+          last_run_at: lastJob ? lastJob.started_at : null
+        };
+      });
+      const passedCount = pipelineSummaries.filter(ps => ps.last_run_status === "passed").length;
+      const totalChecked = pipelineSummaries.filter(ps => ps.last_run_status !== "none").length;
+      const score = totalChecked > 0 ? Number(((passedCount / totalChecked) * 100).toFixed(1)) : 100.0;
+      const status = score >= 95 ? "healthy" : score >= 80 ? "degraded" : "major_outage";
+
+      return {
+        overall_status: status,
+        overall_score: score,
+        pipelines: pipelineSummaries,
+        incidents: mockIncidents.filter(inc => inc.created_at >= getRelativeISOString(7) || inc.status === "open"),
+        checked_at: new Date().toISOString()
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/status-pages/?tenant_id=${tenantId}`);
+    if (!res.ok) throw new Error(`Failed to fetch status page data: ${res.status}`);
+    return res.json();
+  },
+
+  diagnoseJob: async (jobId: number, provider: string = "ollama") => {
+    if (isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      const job = mockJobs.find(j => j.id === jobId);
+      if (job) {
+        job.ai_root_cause_analysis = `### 🔍 AI Root Cause Diagnosis (Manual Trigger)
+Based on an on-demand audit of execution anomalies:
+1. **Anomaly Category:** Row Count Drift.
+2. **Details:** Source table has 4 records, Target has 3 records.
+3. **Probable Cause:** Out-of-sync ETL transaction sequence or write execution timeout.
+4. **Remediation:** Rerun validation after triggering upstream extraction task.`;
+        return { status: "success", text: job.ai_root_cause_analysis };
+      }
+      throw new Error("Job not found");
+    }
+    const res = await fetch(`${BASE_API_URL}/ai/diagnose`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ job_id: jobId, provider })
+    });
+    if (!res.ok) throw new Error(`Diagnosis trigger failed: ${res.status}`);
+    return res.json();
   }
 };
 

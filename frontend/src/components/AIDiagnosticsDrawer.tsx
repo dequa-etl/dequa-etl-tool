@@ -2,6 +2,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter, Power, RotateCcw, Maximize2, Minimize2, EyeOff, Trash2, ShieldCheck, AlertCircle, Sparkles, Lock } from 'lucide-react';
 import { apiService } from '../services/api';
+import { toast } from '../utils/toast';
 
 const maskValue = (val: any, column: string): string => {
   if (val === null || val === undefined) return '—';
@@ -166,6 +167,33 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
   const [ackModalOpen, setAckModalOpen] = React.useState(false);
   const [selectedSample, setSelectedSample] = React.useState<MismatchSample | null>(null);
   const [reasonText, setReasonText] = React.useState('');
+  const [diagnosing, setDiagnosing] = React.useState(false);
+  const [aiRca, setAiRca] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (job) {
+      setAiRca(job.ai_root_cause_analysis);
+    } else {
+      setAiRca(null);
+    }
+  }, [job]);
+
+  const handleDiagnose = async () => {
+    if (!job) return;
+    try {
+      setDiagnosing(true);
+      const res = await apiService.diagnoseJob(job.id);
+      if (res.status === 'success') {
+        setAiRca(res.text);
+        job.ai_root_cause_analysis = res.text;
+        toast.success("AI Diagnostics Complete", "Root cause analysis report generated successfully.");
+      }
+    } catch (err: any) {
+      toast.error("AI Diagnosis Failed", err.message || "Failed to trigger automated root cause analysis.");
+    } finally {
+      setDiagnosing(false);
+    }
+  };
 
   const fetchAcknowledgedAnomalies = React.useCallback(async () => {
     if (!job?.pipeline_id) return;
@@ -1265,9 +1293,41 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
             </div>
           )}
 
+          {/* Manual AI Root Cause Diagnosis Trigger */}
+          {job.status === 'failed' && (
+            <div className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 space-y-4 font-sans">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="text-xs font-bold text-slate-850 dark:text-slate-200 uppercase tracking-wide">Automated Root Cause Diagnostics</h4>
+                  <p className="text-2xs text-slate-500 mt-1">Run an AI analysis tracing anomalies, lineage context, and configuration changes.</p>
+                </div>
+                <button
+                  onClick={handleDiagnose}
+                  disabled={diagnosing}
+                  className="flex items-center gap-2 bg-indigo-650 hover:bg-indigo-700 disabled:bg-indigo-850 text-white rounded-lg px-4 py-2 text-xs font-semibold transition-all shrink-0 font-sans shadow-sm"
+                >
+                  {diagnosing ? (
+                    <>
+                      <svg className="animate-spin text-white h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                      </svg>
+                      Analyzing...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles size={13} />
+                      {aiRca ? 'Re-run Diagnosis' : 'Run AI Diagnosis'}
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* AI Root Cause Analysis Reports */}
-          {job.ai_root_cause_analysis && (() => {
-            const parsed = parseDiagnosis(job.ai_root_cause_analysis);
+          {aiRca && (() => {
+            const parsed = parseDiagnosis(aiRca);
             const hasStructuredData = !!(parsed.explanation || parsed.fixActions);
             return (
               <div className="space-y-4 font-sans">
@@ -1339,7 +1399,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                       </div>
                     </div>
                     <div className="space-y-2 prose prose-slate dark:prose-invert max-w-none text-xs text-slate-750 dark:text-slate-300">
-                      {renderMarkdown(job.ai_root_cause_analysis)}
+                      {renderMarkdown(aiRca)}
                     </div>
                   </div>
                 )}

@@ -99,7 +99,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
       {/* Login card — always dark glass */}
       <div className="w-full max-w-md relative overflow-hidden bg-gradient-to-br from-slate-900/90 to-slate-950/95 backdrop-blur-xl border border-white/10 rounded-[24px] shadow-[0_32px_64px_rgba(0,0,0,0.5)] p-8">
-        
+
         {/* Top gradient accent line */}
         <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-indigo-500/60 via-purple-500/40 to-transparent" />
 
@@ -122,17 +122,17 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
             {step === '2fa'
               ? 'Two-Factor Auth'
               : step === 'forgot' || step === 'reset_sent'
-              ? 'Reset Password'
-              : 'Aegis ETL Platform'}
+                ? 'Reset Password'
+                : 'Aegis ETL Platform'}
           </h1>
           <p className="text-xs mt-1.5 font-medium text-slate-400/90">
             {step === '2fa'
               ? 'Enter the 6-digit code from your authenticator app'
               : step === 'forgot'
-              ? 'Enter your email to receive a reset link'
-              : step === 'reset_sent'
-              ? 'Check your inbox for the reset link'
-              : 'AI-Powered Data Reconciliation & Quality'}
+                ? 'Enter your email to receive a reset link'
+                : step === 'reset_sent'
+                  ? 'Check your inbox for the reset link'
+                  : 'AI-Powered Data Reconciliation & Quality'}
           </p>
         </div>
 
@@ -336,14 +336,14 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
             </span>
             <div className="grid grid-cols-2 gap-2">
               {[
-                { label: 'Tenant Admin',    email: 'admin@aegis.com',    color: 'text-indigo-400 border-indigo-500/30 hover:bg-indigo-500/5 hover:border-indigo-500/50' },
-                { label: 'Data Engineer',   email: 'engineer@aegis.com', color: 'text-cyan-400 border-cyan-500/30 hover:bg-cyan-500/5 hover:border-cyan-500/50' },
-                { label: 'Viewer / Client', email: 'viewer@aegis.com',   color: 'text-slate-400 border-slate-500/30 hover:bg-slate-500/5 hover:border-slate-500/50' },
-                { label: 'Super Admin',     email: 'super@aegis.com',    color: 'text-purple-400 border-purple-500/30 hover:bg-purple-500/5 hover:border-purple-500/50' },
+                { label: 'Tenant Admin', email: 'admin@aegis.com', color: 'text-indigo-400 border-indigo-500/30 hover:bg-indigo-500/5 hover:border-indigo-500/50' },
+                { label: 'Data Engineer', email: 'engineer@aegis.com', color: 'text-cyan-400 border-cyan-500/30 hover:bg-cyan-500/5 hover:border-cyan-500/50' },
+                { label: 'Viewer / Client', email: 'viewer@aegis.com', color: 'text-slate-400 border-slate-500/30 hover:bg-slate-500/5 hover:border-slate-500/50' },
+                { label: 'Super Admin', email: 'super@aegis.com', color: 'text-purple-400 border-purple-500/30 hover:bg-purple-500/5 hover:border-purple-500/50' },
               ].map(({ label, email: demoEmail, color }) => (
                 <button
                   key={demoEmail}
-                  onClick={() => { setEmail(demoEmail); setPassword('demo'); setError(''); }}
+                  onClick={() => { setEmail(demoEmail); setPassword('Test@123'); setError(''); }}
                   className={`px-3 py-2.5 rounded-xl text-left flex flex-col gap-0.5 transition-all bg-white/5 border border-white/10 ${color}`}
                 >
                   <span className="text-[10px] font-bold uppercase tracking-wider">{label}</span>

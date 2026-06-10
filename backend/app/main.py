@@ -50,6 +50,9 @@ try:
                 ("watermark_column", "VARCHAR"),
                 ("last_watermark_value", "VARCHAR"),
                 ("checksum_mode", "BOOLEAN DEFAULT FALSE"),
+                ("contract_yaml", "TEXT"),
+                ("dead_letter_conn_id", "INTEGER"),
+                ("dead_letter_table", "VARCHAR"),
             ]),
             ("validation_jobs", [
                 ("mismatch_samples", "JSON"),

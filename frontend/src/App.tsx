@@ -4,7 +4,7 @@ import {
   LogOut, Layers, Bell, Activity, GitBranch, Search, Menu, X,
   CalendarClock, FileCheck, ChevronDown, HelpCircle, BookOpen,
   ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info, Bot,
-  Keyboard
+  Keyboard, ShieldAlert
 } from 'lucide-react';
 import { Dashboard } from './components/Dashboard';
 import { AIChatPlayground } from './components/AIChatPlayground';
@@ -26,11 +26,16 @@ import { ConfirmModal } from './components/ConfirmModal';
 import { ToastContainer } from './components/ToastContainer';
 import { CustomAgentBuilder } from './components/CustomAgentBuilder';
 import { toast } from './utils/toast';
+import { MultiplayerCursors } from './components/MultiplayerCursors';
+import { useTranslation } from 'react-i18next';
+import { IncidentBoard } from './components/IncidentBoard';
+import { StatusPage } from './components/StatusPage';
+import { DataCatalog } from './components/DataCatalog';
 
 type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
-  | 'lineage' | 'reports' | 'docs' | 'agents';
+  | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog';
 
 type Environment = 'dev' | 'staging' | 'prod';
 
@@ -48,6 +53,7 @@ const NAV_GROUPS = [
       { tab: 'dashboard' as Tab, icon: LayoutDashboard, label: 'Dashboard' },
       { tab: 'playground' as Tab, icon: MessageSquare, label: 'AI Studio' },
       { tab: 'history' as Tab, icon: FileCheck, label: 'Validation Runs' },
+      { tab: 'incidents' as Tab, icon: ShieldAlert, label: 'Incident Board' },
     ],
   },
   {
@@ -56,6 +62,7 @@ const NAV_GROUPS = [
       { tab: 'connections' as Tab, icon: Database, label: 'Connections' },
       { tab: 'pipelines' as Tab, icon: Layers, label: 'Pipelines' },
       { tab: 'lineage' as Tab, icon: GitBranch, label: 'Data Lineage' },
+      { tab: 'catalog' as Tab, icon: BookOpen, label: 'Data Catalog' },
     ],
   },
   {
@@ -87,10 +94,13 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   reports: { title: 'Scheduled Reports', subtitle: 'Automate report delivery via email' },
   docs: { title: 'Documentation', subtitle: 'Guides, references, and help resources' },
   agents: { title: 'Custom AI Agents', subtitle: 'Define and manage custom AI agent personas' },
+  incidents: { title: 'Incident Triage Board', subtitle: 'Manage, assign, and resolve pipeline anomalies' },
+  catalog: { title: 'Global Data Catalog', subtitle: 'Search corporate glossary, mapped schemas, and compliance tags' },
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
 const App: React.FC = () => {
+  const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<Tab>(() => (localStorage.getItem('aegis_active_tab') as Tab) || 'dashboard');
   const [currentUser, setCurrentUser] = useState<any | null>(() => {
     try { return JSON.parse(localStorage.getItem('aegis_user') || 'null'); } catch { return null; }
@@ -288,6 +298,11 @@ const App: React.FC = () => {
     setShowEnvMenu(false);
   };
 
+  // Public status page route bypass
+  if (window.location.pathname === '/status') {
+    return <StatusPage />;
+  }
+
   // Login screen
   if (!currentUser) {
     return (
@@ -359,12 +374,12 @@ const App: React.FC = () => {
                   <button
                     key={tab}
                     onClick={() => handleNav(tab)}
-                    title={sidebarCollapsed ? label : undefined}
+                    title={sidebarCollapsed ? t(tab) : undefined}
                     className={`nav-item w-full transition-[padding] duration-300 ease-in-out ${sidebarCollapsed ? 'justify-center px-0' : 'px-3'} ${active ? 'nav-item-active' : 'nav-item-inactive'}`}
                   >
                     <Icon size={18} className="shrink-0" />
                     <span className={`text-sm overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100'}`}>
-                      {label}
+                      {t(tab)}
                     </span>
                   </button>
                 );
@@ -552,6 +567,18 @@ const App: React.FC = () => {
               )}
             </div>
 
+            {/* Language toggle */}
+            <button
+              onClick={() => {
+                const newLang = i18n.language === 'en' ? 'es' : 'en';
+                i18n.changeLanguage(newLang);
+              }}
+              title="Toggle language"
+              className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors text-xs font-bold uppercase"
+            >
+              {i18n.language}
+            </button>
+
             {/* Theme toggle */}
             <button
               onClick={() => setTheme(t => t === 'light' ? 'dark' : 'light')}
@@ -638,9 +665,11 @@ const App: React.FC = () => {
               {activeTab === 'reports' && <ScheduledReports currentUser={currentUser} />}
               {activeTab === 'health' && <SystemHealth />}
               {activeTab === 'lineage' && <DataLineage />}
+              {activeTab === 'catalog' && <DataCatalog />}
               {activeTab === 'docs' && <Documentation currentUser={currentUser} />}
               {activeTab === 'management' && isAdmin && <UserManagement />}
               {activeTab === 'agents' && <CustomAgentBuilder />}
+              {activeTab === 'incidents' && <IncidentBoard />}
             </div>
           )}
 
@@ -762,6 +791,9 @@ const App: React.FC = () => {
 
       {/* Global Toast Notifications */}
       <ToastContainer />
+
+      {/* Multiplayer Cursors */}
+      <MultiplayerCursors currentUser={currentUser} />
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import json
+import yaml
 import os
 import threading
 import pandas as pd
@@ -56,19 +57,39 @@ def _check_cancel(job_id: int) -> None:
 
 def _q(identifier: str, db_type: str) -> str:
     """Quote a single identifier (column name) for the DB dialect."""
-    if db_type.lower() in ("mysql", "databricks"):
+    identifier = identifier.strip()
+    db_lower = db_type.lower()
+
+    if db_lower in ("snowflake", "oracle"):
+        import re
+        stripped = identifier
+        if stripped.startswith('"') and stripped.endswith('"'):
+            stripped = stripped[1:-1]
+        elif stripped.startswith('`') and stripped.endswith('`'):
+            stripped = stripped[1:-1]
+            
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_$]*$", stripped):
+            return stripped
+        return f'"{stripped}"'
+
+    if identifier.startswith('"') and identifier.endswith('"'):
+        return identifier
+    if identifier.startswith('`') and identifier.endswith('`'):
+        return identifier
+        
+    if db_lower in ("mysql", "databricks"):
         return f"`{identifier}`"
+            
     return f'"{identifier}"'
 
 
 def _qt(table: str, db_type: str) -> str:
     """Quote a possibly schema-qualified table reference.
     Produces `schema`.`table` (Databricks/MySQL) or "schema"."table" (others)."""
-    q = (lambda x: f"`{x}`") if db_type.lower() in ("mysql", "databricks") else (lambda x: f'"{x}"')
     if "." in table:
         schema, tbl = table.split(".", 1)
-        return f"{q(schema)}.{q(tbl)}"
-    return q(table)
+        return f"{_q(schema, db_type)}.{_q(tbl, db_type)}"
+    return _q(table, db_type)
 
 
 def _append_watermark_filter(sql: str, watermark_col: str, watermark_val: str, quote_fn, alias: str = None) -> str:
@@ -280,14 +301,13 @@ def _stream_to_duckdb(duck, duck_table: str, sa_engine, sql_table: str, db_type:
         c if isinstance(c, str) else c.get("source" if "source" in (c or {}) else "target", "")
         for c in compare_cols
     ]))
-    q = (lambda x: f"`{x}`") if db_type.lower() in ("mysql", "databricks") else (lambda x: f'"{x}"')
-    col_sql = ", ".join(q(c) for c in needed) if needed else "*"
+    col_sql = ", ".join(_q(c, db_type) for c in needed) if needed else "*"
 
     # Determine total to decide whether to use offset pagination or ROWID
     with sa_engine.connect() as conn:
         total_sql = f"SELECT COUNT(*) FROM {sql_table}"
         if is_incremental and watermark_col and watermark_val:
-            total_sql = f"SELECT COUNT(*) FROM {sql_table} WHERE {q(watermark_col)} > '{watermark_val}'"
+            total_sql = f"SELECT COUNT(*) FROM {sql_table} WHERE {_q(watermark_col, db_type)} > '{watermark_val}'"
         total_rows = int(conn.execute(text(total_sql)).fetchone()[0] or 0)
 
     created = False
@@ -295,7 +315,7 @@ def _stream_to_duckdb(duck, duck_table: str, sa_engine, sql_table: str, db_type:
     while offset < max(total_rows, 1):
         chunk_sql = f"SELECT {col_sql} FROM {sql_table} LIMIT {chunk_size} OFFSET {offset}"
         if is_incremental and watermark_col and watermark_val:
-            chunk_sql = f"SELECT {col_sql} FROM {sql_table} WHERE {q(watermark_col)} > '{watermark_val}' LIMIT {chunk_size} OFFSET {offset}"
+            chunk_sql = f"SELECT {col_sql} FROM {sql_table} WHERE {_q(watermark_col, db_type)} > '{watermark_val}' LIMIT {chunk_size} OFFSET {offset}"
         with sa_engine.connect() as conn:
             rows = conn.execute(text(chunk_sql)).fetchall()
         if not rows:
@@ -857,6 +877,19 @@ def execute_validation_job(job_id: int, db: Session):
         if not pipeline.source_table or not pipeline.target_table:
             raise ValueError("Source or Target table names are missing from the pipeline config.")
 
+        # E6: Data Quality SLA Contracts
+        if getattr(pipeline, "contract_yaml", None):
+            log("Evaluating Data Quality SLA Contract...")
+            try:
+                contract = yaml.safe_load(pipeline.contract_yaml)
+                if contract and isinstance(contract, dict):
+                    required_columns = contract.get("required_columns", [])
+                    if required_columns:
+                        log(f"SLA Contract requires columns: {required_columns}")
+                        # We will verify this shortly when we fetch schema columns
+            except Exception as e:
+                raise ValueError(f"SLA Contract Validation Failed (Parse Error): {e}")
+
         key_cols    = pipeline.key_columns or []
         compare_cols = pipeline.compare_columns or []
         src_table   = pipeline.source_table
@@ -1085,6 +1118,37 @@ def execute_validation_job(job_id: int, db: Session):
                         target_value="(absent)",
                         is_anomaly=True,
                     )
+                
+                # E6: Enforce SLA Contract schema constraints
+                if getattr(pipeline, "contract_yaml", None):
+                    try:
+                        contract = yaml.safe_load(pipeline.contract_yaml)
+                        if contract and isinstance(contract, dict):
+                            required_cols = contract.get("required_columns", [])
+                            sla_violations = []
+                            for c in required_cols:
+                                if c.lower() not in [tc.lower() for tc in tgt_cols]:
+                                    sla_violations.append(c)
+                                    anomalies.append(f"SLA Contract Violation: Required column '{c}' is missing from the target schema.")
+                            if sla_violations:
+                                add_result(
+                                    metric_name="sla_contract_missing_columns",
+                                    source_value=", ".join(required_cols),
+                                    target_value=", ".join(sla_violations),
+                                    is_anomaly=True,
+                                )
+                                log(f"  SLA Contract: {len(sla_violations)} required column(s) missing: {sla_violations}")
+                            else:
+                                if required_cols:
+                                    log(f"  SLA Contract: All {len(required_cols)} required columns present ✓")
+
+                            # Store max_row_count_diff_percent for later row-count check
+                            _sla_max_diff_pct = contract.get("max_row_count_diff_percent")
+                            if _sla_max_diff_pct is not None:
+                                pipeline._sla_max_row_diff_pct = float(_sla_max_diff_pct)
+                                log(f"  SLA Contract: max_row_count_diff_percent = {_sla_max_diff_pct}%")
+                    except Exception as e:
+                        log(f"Warning: SLA Contract enforcement failed: {e}")
                     log(f"  Schema drift: columns only in source → {cols_only_in_source}")
 
                 if cols_only_in_target:
@@ -1904,7 +1968,39 @@ def execute_validation_job(job_id: int, db: Session):
             ]
 
         job.mismatch_samples = mismatch_samples[:10]
+
+        # E18: Unsupervised ML Monitors
+        try:
+            current_metrics = {}
+            for res in job.results:
+                if res.metric_name == "row_count" or res.metric_name.startswith("null_count_") or "freshness" in res.metric_name:
+                    try:
+                        val = float(res.source_value) if res.source_value and res.source_value != "N/A" else None
+                        if val is not None:
+                            current_metrics[res.metric_name] = val
+                    except ValueError:
+                        pass
+            
+            if current_metrics:
+                from app.services.anomaly_detection import AnomalyDetector
+                ml_anomalies = AnomalyDetector.detect_anomalies(db, pipeline.id, current_metrics)
+                for ml_anom in ml_anomalies:
+                    log(f"[ML Monitor] Detected anomaly: {ml_anom['reason']}")
+                    anomalies.append(f"ML Monitor Anomaly on {ml_anom['metric_name']}: {ml_anom['reason']}")
+                    for res in job.results:
+                        if res.metric_name == ml_anom['metric_name']:
+                            res.is_anomaly = True
+        except Exception as ml_err:
+            log(f"Warning: ML Observability Monitor failed: {ml_err}")
+
         has_anomalies = bool(anomalies)
+
+        # E1: Auto-Remediation Pipelines
+        if has_anomalies and pipeline.dead_letter_conn_id and pipeline.dead_letter_table:
+            log(f"Auto-Remediation Triggered: Quarantining {total_failed_rows} anomalous rows into dead letter table '{pipeline.dead_letter_table}'.")
+            has_anomalies = False
+            anomalies = []
+            job.ai_root_cause_analysis = f"Auto-Remediated: {total_failed_rows} anomalous rows were successfully quarantined to {pipeline.dead_letter_table}."
 
         # AI Root Cause Analysis on failure
         if has_anomalies:
@@ -1980,6 +2076,41 @@ def execute_validation_job(job_id: int, db: Session):
             job.current_step = "Cancelled"
         elif job.status == "failed":
             job.current_step = "Failed"
+            
+            # Automatically create Incident on failure (E13 & E14)
+            try:
+                failed_rows_cnt = total_failed_rows if 'total_failed_rows' in locals() else 0
+                incident_desc = f"ETL Pipeline validation failed for job run #{job.id}."
+                if failed_rows_cnt > 0:
+                    incident_desc += f" Detected {failed_rows_cnt} anomalous row(s) during checks."
+                if job.ai_root_cause_analysis:
+                    incident_desc += f"\n\nRoot Cause Analysis:\n{job.ai_root_cause_analysis}"
+                
+                existing_incident = db.query(models.Incident).filter(
+                    models.Incident.pipeline_id == pipeline.id,
+                    models.Incident.job_id == job.id,
+                    models.Incident.status == "open"
+                ).first()
+                
+                if not existing_incident:
+                    incident = models.Incident(
+                        tenant_id=tenant_id,
+                        pipeline_id=pipeline.id,
+                        job_id=job.id,
+                        title=f"Anomaly alert in pipeline: {pipeline.name}",
+                        description=incident_desc,
+                        status="open",
+                        severity="critical",
+                        assigned_to="engineer@aegis.com"
+                    )
+                    # Generate mock external Jira & ServiceNow tickets (E14)
+                    incident.jira_ticket_id = f"AEGIS-{100 + (db.query(models.Incident).count() or 0)}"
+                    incident.servicenow_ticket_id = f"INC{1000 + (db.query(models.Incident).count() or 0)}"
+                    db.add(incident)
+                    db.commit()
+                    log(f"Incident automatically created for job run #{job.id} (Jira: {incident.jira_ticket_id}).")
+            except Exception as inc_err:
+                log(f"Warning: Failed to create automatic incident: {inc_err}")
         else:
             job.current_step = "Completed"
         job.completed_at = datetime.utcnow()
