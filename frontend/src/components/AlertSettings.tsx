@@ -68,12 +68,6 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
 
   const [pipelines, setPipelines] = useState<{ id: number; name: string }[]>([]);
 
-  const [showSmtpPanel, setShowSmtpPanel] = useState(false);
-  const [smtpConfig, setSmtpConfig] = useState<any>(null);
-  const [smtpPassword, setSmtpPassword] = useState('');
-  const [showSmtpPassword, setShowSmtpPassword] = useState(false);
-  const [smtpConfigSaving, setSmtpConfigSaving] = useState(false);
-
   const [showModalSmtpPassword, setShowModalSmtpPassword] = useState(false);
   const [pipelineSearch, setPipelineSearch] = useState('');
   const [pipelineDropdownOpen, setPipelineDropdownOpen] = useState(false);
@@ -148,19 +142,10 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     }
   };
 
-  const loadSmtpConfig = async () => {
-    try {
-      setSmtpConfig(await apiService.getSmtpConfig());
-    } catch (e) {
-      console.error("Failed to load SMTP config", e);
-    }
-  };
-
   useEffect(() => {
     loadChannels();
     loadFeeds();
     loadPipelines();
-    loadSmtpConfig();
   }, []);
 
   const resetModal = () => {
@@ -440,23 +425,6 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
       setError(e.message || "Failed to save notification channel.");
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleSaveSmtpConfig = async () => {
-    setSmtpConfigSaving(true);
-    try {
-      const payload: any = { ...smtpConfig };
-      if (smtpPassword) payload.smtp_password = smtpPassword;
-      delete payload.has_password;
-      await apiService.updateSmtpConfig(payload);
-      setSuccessMsg("Global SMTP configuration saved.");
-      setSmtpPassword('');
-      await loadSmtpConfig();
-    } catch (e: any) {
-      setError(e.message || "Failed to save SMTP config.");
-    } finally {
-      setSmtpConfigSaving(false);
     }
   };
 
@@ -1224,7 +1192,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
 
       {/* Main Grid: Channels + SMTP */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">        {/* Left: Configured Channels */}
-        <div className="lg:col-span-8 space-y-4">
+        <div className="lg:col-span-12 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
             <div>
               <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
@@ -1677,186 +1645,6 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
           )}
         </div>
 
-        {/* Right: Global SMTP Configuration */}
-        <div className="lg:col-span-4 space-y-4">
-          <div>
-            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-              <ShieldCheck size={15} className="text-blue-600" />
-              SMTP Gateway
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Core server defaults & fallbacks</p>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
-            {!showSmtpPanel ? (
-              <div className="space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-blue-50 dark:bg-blue-950/20 rounded-xl border border-blue-100 dark:border-blue-900/50 shrink-0">
-                    <EmailLogo className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">Default Server</h4>
-                    <span className="text-xs text-slate-500 dark:text-slate-450 block mt-0.5">
-                      {smtpConfig?.smtp_host ? "Server active" : "Gateway offline"}
-                    </span>
-                  </div>
-                </div>
-
-                {smtpConfig?.smtp_host ? (
-                  <div className="space-y-2 bg-slate-50 dark:bg-slate-950 rounded-lg p-3 border border-slate-200 dark:border-slate-800 text-sm">
-                    <div className="flex justify-between items-center">
-                      <span className="text-slate-500 dark:text-slate-450">Host:</span>
-                      <span className="text-slate-800 dark:text-slate-200 font-mono font-semibold">{smtpConfig.smtp_host}</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-slate-500 dark:text-slate-450">Port:</span>
-                      <span className="text-slate-700 dark:text-slate-300 font-mono">{smtpConfig.smtp_port}</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-slate-500 dark:text-slate-450">TLS Security:</span>
-                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{smtpConfig.smtp_use_tls ? "TLS / STARTTLS" : "None"}</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-slate-500 dark:text-slate-455">From Address:</span>
-                      <span className="text-slate-700 dark:text-slate-300 truncate max-w-[140px]" title={smtpConfig.smtp_from_email}>{smtpConfig.smtp_from_email || '—'}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-center text-slate-400">
-                    <p className="text-xs">Global SMTP configuration allows fallback alerts via email integration channels.</p>
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setShowSmtpPanel(true)}
-                  className="w-full py-2.5 px-4 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold transition-all flex items-center justify-center gap-2"
-                >
-                  <Edit3 size={12} />
-                  Configure Server
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-                  <span className="text-sm font-semibold text-blue-600 dark:text-blue-450">Configure SMTP</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowSmtpPanel(false)}
-                    className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-305 transition-all font-semibold"
-                  >
-                    Collapse
-                  </button>
-                </div>
-
-                {smtpConfig ? (
-                  <div className="space-y-3">
-                    <div>
-                      <label htmlFor="panel-smtp-host" className={labelCls}>SMTP Host</label>
-                      <input
-                        id="panel-smtp-host"
-                        value={smtpConfig.smtp_host || ''}
-                        onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_host: e.target.value }))}
-                        placeholder="smtp.gmail.com"
-                        className={inputCls}
-                      />
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      <div className="col-span-2">
-                        <label htmlFor="panel-smtp-from" className={labelCls}>From Address</label>
-                        <input
-                          id="panel-smtp-from"
-                          value={smtpConfig.smtp_from_email || ''}
-                          onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_from_email: e.target.value }))}
-                          placeholder="alerts@company.com"
-                          className={inputCls}
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="panel-smtp-port" className={labelCls}>Port</label>
-                        <input
-                          id="panel-smtp-port"
-                          type="number"
-                          value={smtpConfig.smtp_port || ''}
-                          onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_port: parseInt(e.target.value) || 587 }))}
-                          placeholder="587"
-                          className={inputCls}
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label htmlFor="panel-smtp-username" className={labelCls}>Username</label>
-                      <input
-                        id="panel-smtp-username"
-                        value={smtpConfig.smtp_username || ''}
-                        onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_username: e.target.value }))}
-                        placeholder="user@gmail.com"
-                        className={inputCls}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="panel-smtp-password" className={labelCls}>
-                        Password{' '}
-                        {smtpConfig.has_password && (
-                          <span className="text-emerald-600 text-xs normal-case tracking-normal font-normal">&#9679; active</span>
-                        )}
-                      </label>
-                      <div className="relative">
-                        <input
-                          id="panel-smtp-password"
-                          type={showSmtpPassword ? 'text' : 'password'}
-                          value={smtpPassword}
-                          onChange={e => setSmtpPassword(e.target.value)}
-                          placeholder={smtpConfig.has_password ? "••••••••••" : "Enter password"}
-                          className={`${inputCls} pr-8`}
-                        />
-                        <button
-                          type="button"
-                          aria-label={showSmtpPassword ? 'Hide password' : 'Show password'}
-                          onClick={() => setShowSmtpPassword(p => !p)}
-                          className="absolute right-2.5 top-3 text-slate-400 hover:text-slate-600 transition-colors"
-                        >
-                          {showSmtpPassword ? <EyeOff size={13} /> : <Eye size={13} />}
-                        </button>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 pt-1 pb-2">
-                      <input
-                        id="panel-smtp-tls"
-                        type="checkbox"
-                        checked={!!smtpConfig.smtp_use_tls}
-                        onChange={e => setSmtpConfig((p: any) => ({ ...p, smtp_use_tls: e.target.checked }))}
-                        className="rounded border-slate-300"
-                      />
-                      <label htmlFor="panel-smtp-tls" className="text-sm text-slate-700 dark:text-slate-300 cursor-pointer select-none">Use TLS / STARTTLS</label>
-                    </div>
-
-                    <div className="flex gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                      <button
-                        type="button"
-                        onClick={() => setShowSmtpPanel(false)}
-                        className="flex-1 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold transition-all"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleSaveSmtpConfig}
-                        disabled={smtpConfigSaving}
-                        className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-all disabled:opacity-50"
-                      >
-                        {smtpConfigSaving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
-                        Save Config
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-4 text-center"><Loader2 className="animate-spin text-blue-500 inline" /></div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
       </div>
 
       {/* Alert Feed Log */}

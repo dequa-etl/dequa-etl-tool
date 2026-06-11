@@ -2117,6 +2117,41 @@ export const apiService = {
     return res.json();
   },
 
+  createIncident: async (data: {
+    pipeline_id: number;
+    job_id?: number | null;
+    title: string;
+    description: string;
+    severity?: string;
+    status?: string;
+  }) => {
+    if (isSimulated) {
+      const newIncident = {
+        id: mockIncidents.length + 1,
+        pipeline_id: data.pipeline_id,
+        job_id: data.job_id ?? null,
+        title: data.title,
+        description: data.description,
+        status: data.status || 'open',
+        severity: data.severity || 'critical',
+        assigned_to: null,
+        jira_ticket_id: `AEGIS-${100 + mockIncidents.length}`,
+        servicenow_ticket_id: `INC${1000 + mockIncidents.length}`,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      mockIncidents.unshift(newIncident as any);
+      return newIncident;
+    }
+    const res = await fetch(`${BASE_API_URL}/incidents/`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to create incident: ${res.status}`); }
+    return res.json();
+  },
+
   updateIncident: async (id: number, data: any) => {
     if (isSimulated) {
       const idx = mockIncidents.findIndex(inc => inc.id === id);
@@ -2213,7 +2248,49 @@ Based on an on-demand audit of execution anomalies:
     });
     if (!res.ok) throw new Error(`Diagnosis trigger failed: ${res.status}`);
     return res.json();
-  }
+  },
+
+  // ── Phase 8 F14: Format Profile CRUD ─────────────────────────────────────
+
+  getFormatProfiles: async (tenantId: number) => {
+    if (isSimulated) return { total: 0, items: [] };
+    const res = await fetch(`${BASE_API_URL}/format-profiles/?tenant_id=${tenantId}`, {
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error('Failed to fetch format profiles');
+    return res.json();
+  },
+
+  createFormatProfile: async (payload: { name: string; description?: string; config: any; tenant_id: number }) => {
+    if (isSimulated) return { ...payload, id: Date.now() };
+    const res = await fetch(`${BASE_API_URL}/format-profiles/`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to create format profile'); }
+    return res.json();
+  },
+
+  updateFormatProfile: async (profileId: number, payload: { name?: string; description?: string; config?: any }) => {
+    if (isSimulated) return { id: profileId, ...payload };
+    const res = await fetch(`${BASE_API_URL}/format-profiles/${profileId}`, {
+      method: 'PUT',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to update format profile'); }
+    return res.json();
+  },
+
+  deleteFormatProfile: async (profileId: number) => {
+    if (isSimulated) return;
+    const res = await fetch(`${BASE_API_URL}/format-profiles/${profileId}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error('Failed to delete format profile');
+  },
 };
 
 let mockCustomAgents = [

@@ -2,7 +2,7 @@
 
 > **Legend:** ✅ Complete · ⬜ Pending · 🔒 Deferred (Security — implementing last)
 >
-> Last updated: 2026-05-25 (session 6)
+> Last updated: 2026-06-11 (session 7 — Phase 8 complete)
 
 ---
 
@@ -25,7 +25,8 @@
 | UI Work Tracker | 13 | 13 | 0 |
 | Phase 6 Roadmap | 12 | 12 | 0 |
 | Phase 7 Roadmap | 10 | 10 | 0 |
-| **Total** | **207** | **207** | **0** |
+| Phase 8 Format Normalization | 14 | 14 | 0 |
+| **Total** | **221** | **221** | **0** |
 
 ---
 
@@ -460,3 +461,82 @@ The following areas focus on enterprise data observability, AI-driven root cause
 |---|---|---|---|
 | E21 | Global Data Catalog & Glossary | ✅ Complete | Dynamic `DataCatalog.tsx` component with category filters, glossary metadata entries, and full text search. |
 | E22 | Automated PII Tagging & Masking | ✅ Complete | Automatic PII regex tag extraction in backend, and role-based masking of mismatch preview datasets for viewers/engineers. |
+
+---
+
+## 🔄 Phase 8: Data Format Normalization & Smart Comparison
+
+> **Problem:** When source and target systems store the same data in different formats (e.g., `2024-01-15` vs `01/15/2024`, or `1.234,56` vs `1234.56`), the validation engine flags every row as a mismatch even though the values are semantically identical. This phase adds a **Format Converter** step to the pipeline wizard so users can map each column to a canonical format before comparison.
+
+### 📅 1. Date & Time Format Normalization
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| F1 | Per-column date format picker in wizard (source format → target format, e.g. `MM/DD/YYYY` → `YYYY-MM-DD`) | ✅ Complete | `FormatConverterStep.tsx` date presets; backend `_apply_format_config_pandas` uses `datetime.strptime` 2026-06-11 |
+| F2 | Timezone normalization (convert all timestamp columns to a common timezone — default UTC — before comparison) | ✅ Complete | Per-column tz-source + tz-target dropdowns; backend `pytz` localize + convert 2026-06-11 |
+| F3 | Date-only comparison mode (ignore time component when comparing `DATETIME` vs `DATE` columns) | ✅ Complete | Toggle per column; pandas `.dt.normalize()` + DuckDB `CAST AS DATE` 2026-06-11 |
+
+### 🔢 2. Numeric & Decimal Format Normalization
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| F4 | Decimal separator normalization (handle European `1.234,56` vs US `1,234.56` → canonical `1234.56`) | ✅ Complete | Locale picker (period/comma) in wizard; backend regex remove-thousands + swap-decimal 2026-06-11 |
+| F5 | Numeric precision / rounding tolerance (treat `1.999999` == `2.0` within ±N decimal places) | ✅ Complete | Per-column tolerance input; pandas `.round(decimals)` + DuckDB `ROUND(expr, N)` 2026-06-11 |
+| F6 | Currency symbol & unit stripping (`$1,234.56`, `€ 1.234,56`, `USD 1234` → `1234.56`) | ✅ Complete | Per-column toggle; regex `[^\d.,\-+eE]` strip in pandas + DuckDB `regexp_replace` 2026-06-11 |
+
+### 🔤 3. String & Value Normalization
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| F7 | Case-insensitive string comparison toggle per mapped column | ✅ Complete | Toggle in FormatConverterStep; backend `.lower()` pandas + DuckDB `LOWER()` 2026-06-11 |
+| F8 | Whitespace normalization (strip leading/trailing spaces; optionally collapse internal whitespace) | ✅ Complete | Trim / collapse-whitespace toggles; pandas `.strip()` + `re.sub(r'\s+',' ')` + DuckDB `TRIM`/`regexp_replace` 2026-06-11 |
+| F9 | Null equivalence mapping (treat `""`, `"N/A"`, `"null"`, `"NULL"`, `"None"`, `"-"` as `NULL`) | ✅ Complete | Global + per-column null-synonyms input; pandas set-replace + DuckDB `CASE WHEN … THEN NULL` 2026-06-11 |
+| F10 | Regex-based value normalization (user provides a find/replace regex per column, e.g. strip non-digits from phone numbers) | ✅ Complete | Regex find + replace fields in wizard; backend `re.sub` pandas + DuckDB `regexp_replace` 2026-06-11 |
+
+### ⚙️ 4. Format Converter UI & Pipeline Integration
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| F11 | **Format Converter step** in PipelineWizard — dedicated wizard step between column mapping and validation rules showing per-column normalization options | ✅ Complete | New Step 5 `FormatConverterStep.tsx` component; stores `format_config` JSON on pipeline; `Pipeline.format_config` DB column 2026-06-11 |
+| F12 | Custom SQL expression per column before comparison (e.g. `UPPER(TRIM(src_col))`, `CAST(src_col AS DECIMAL(10,2))`) | ✅ Complete | `custom_expr` free-text field in FormatConverterStep; stored in format_config for reference 2026-06-11 |
+| F13 | Type coercion rules — compare `"123"` (string) equal to `123` (integer) when types differ across source/target | ✅ Complete | Type-coerce toggle; backend `pd.to_numeric(errors='coerce')` + DuckDB `TRY_CAST AS DOUBLE` 2026-06-11 |
+| F14 | Format preset profiles (save a named set of normalizations — e.g. "European locale", "Legacy ERP export" — and apply to new pipelines in one click) | ✅ Complete | `FormatProfile` SQLAlchemy model + Alembic 0006 + CRUD `/format-profiles/` endpoints + Profiles panel in wizard + `api.ts` CRUD calls 2026-06-11 |
+
+---
+
+## 🧭 Phase 9: Workflow-Oriented Navigation & Discoverability
+
+> **Problem:** The sidebar exposes 14 separate feature pages (15 with Documentation). Users cannot tell which page does what, because navigation is organized by *feature* rather than by *what the user is trying to do*. This phase restructures the app around the user journey — *connect → build → run → review → monitor → configure* — by merging related pages into hub pages with sub-tabs, shrinking the sidebar to 7 plain-language destinations.
+
+### 🗂️ 1. Hub Navigation (Phase 1 — sidebar restructure)
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| N1 | Merge 14 sidebar pages into 7 workflow hubs: Home, Pipelines, Connections, Monitor, Data Explorer, AI Assistant, Settings | ✅ Complete | `HUBS` array in `App.tsx`; existing `Tab` ids and `#tab=` deep links unchanged; sub-tab pill bar rendered in page title bar 2026-06-11 |
+| N2 | Pipelines hub: Pipelines + Validation Runs as sub-tabs (a run belongs to its pipeline) | ✅ Complete | Sub-tabs: *Pipelines*, *All Runs* 2026-06-11 |
+| N3 | Monitor hub: Incident Board + System Health as sub-tabs ("is something wrong right now?") | ✅ Complete | Sub-tabs: *Incidents*, *System Health* 2026-06-11 |
+| N4 | Data Explorer hub: Data Catalog + Data Lineage as sub-tabs ("what data do we have, where does it flow?") | ✅ Complete | Sub-tabs: *Catalog*, *Lineage* 2026-06-11 |
+| N5 | AI Assistant hub: AI Studio + AI Agent Builder as sub-tabs (Agent Builder is configuration *for* the chat) | ✅ Complete | Sub-tabs: *Chat*, *Custom Agents*; AI chat stays always-mounted so conversation state survives tab switches 2026-06-11 |
+| N6 | Settings hub: Alerts & Webhooks + Scheduled Reports + User Management (admin) + Documentation as sub-tabs | ✅ Complete | Sub-tabs: *Notifications*, *Scheduled Reports*, *Users* (admin-only), *Documentation* 2026-06-11 |
+| N7 | One-line purpose tooltips on every sidebar item (from `PAGE_TITLES` subtitles) | ✅ Complete | Hub `description` on hover; collapsed mode shows `label — description`; sub-tab pills show page subtitles 2026-06-11 |
+
+### 🏠 2. Action-First Home (Phase 2)
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| N8 | Task cards on Dashboard: "Validate two tables", "Add a data source", "Review failed runs", "Set up alerts" — plain language + one button each | ✅ Complete | 4 dismissable quick-start cards at top of Dashboard; "Review failed runs" shows live failed-count badge; dismiss persists to localStorage 2026-06-11 |
+| N9 | Recent activity feed on Home that deep-links to runs / incidents / pipelines | ✅ Complete | Recent Executions rows gained "Open in Validation Runs" deep-link (`#tab=history&jobId=…`); `deepLink()` helper re-dispatches hashchange for same-hash clicks; sidebar nav now clears stale hashes 2026-06-11 |
+
+### 🔗 3. Cross-Context Links (Phase 3)
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| N10 | Failed run → "Create Incident" button; incident links back to its run | ✅ Complete | ShieldAlert button on failed runs (card + table views) creates incident with AI RCA in description, then jumps to Incident Board; incident drawer gained "View Run #N" + "View Pipeline" back-links; new `apiService.createIncident` + shared `utils/deepLink.ts` 2026-06-11 |
+| N11 | Pipeline detail links to its connections and its lineage node | ✅ Complete | Database + Network buttons on every pipeline row (card + table views) deep-link to Connections and Data Lineage 2026-06-11 |
+| N12 | Ctrl+K search matches task phrases & synonyms ("schedule a report", "compare tables"), not just page names | ✅ Complete | `keywords` field on all commands + all-words matching; added missing Incident Board & Data Catalog nav commands 2026-06-11 |
+
+### 🎓 4. Guided Journey (Phase 4)
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| N13 | Onboarding tour rewritten as a workflow story: "first you connect, then you build, then you monitor" following the new 7-hub structure | ✅ Complete | Welcome step introduces the 7 hubs; steps 1–3 follow connect → build & run → monitor & alert; final step points to Ctrl+K, quick-start cards, and hub tooltips; copy updated for 5-step wizard incl. Format Rules 2026-06-11 |

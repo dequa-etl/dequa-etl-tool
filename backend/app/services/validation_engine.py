@@ -1,4 +1,5 @@
 import json
+import re as _re
 import yaml
 import os
 import threading
@@ -49,6 +50,233 @@ def _check_cancel(job_id: int) -> None:
         if job_id in _CANCEL_REQUESTED:
             _CANCEL_REQUESTED.discard(job_id)
             raise _JobCancelled()
+
+
+# ---------------------------------------------------------------------------
+# Phase 8 — Format Normalization helpers (F1–F13)
+# ---------------------------------------------------------------------------
+
+def _apply_format_config_pandas(
+    df: pd.DataFrame,
+    col_configs: dict,
+    global_cfg: dict,
+    side: str,
+) -> pd.DataFrame:
+    """
+    Apply per-column format normalization rules to a pandas DataFrame before
+    comparison.  ``side`` is ``"source"`` or ``"target"`` so date-format and
+    timezone keys resolve to the correct side.
+    """
+    df = df.copy()
+    global_null_syns: list = global_cfg.get("null_synonyms", [])
+
+    for col, rules in col_configs.items():
+        if col not in df.columns:
+            continue
+
+        # F9 — null synonym mapping (column-level overrides global list)
+        null_syns = rules.get("null_synonyms", global_null_syns)
+        if null_syns:
+            syns_set = {str(s) for s in null_syns}
+            df[col] = df[col].apply(
+                lambda v, ss=syns_set: None
+                if (isinstance(v, str) and v.strip() in ss) else v
+            )
+
+        # F8 — whitespace normalization
+        if rules.get("collapse_whitespace"):
+            df[col] = df[col].apply(
+                lambda v: _re.sub(r"\s+", " ", v).strip() if isinstance(v, str) else v
+            )
+        elif rules.get("trim_whitespace"):
+            df[col] = df[col].apply(
+                lambda v: v.strip() if isinstance(v, str) else v
+            )
+
+        # F7 — case-insensitive comparison (lowercase both sides)
+        if rules.get("case_insensitive"):
+            df[col] = df[col].apply(
+                lambda v: v.lower() if isinstance(v, str) else v
+            )
+
+        # F10 — regex normalization
+        regex_find = rules.get("regex_find")
+        if regex_find:
+            regex_repl = rules.get("regex_replace", "")
+            pattern = _re.compile(regex_find)
+            df[col] = df[col].apply(
+                lambda v, p=pattern, r=regex_repl: p.sub(r, v)
+                if isinstance(v, str) else v
+            )
+
+        # F6 — currency symbol / unit stripping
+        if rules.get("currency_strip"):
+            df[col] = df[col].apply(
+                lambda v: _re.sub(r"[^\d.,\-+eE]", "", str(v)).strip()
+                if pd.notna(v) else v
+            )
+
+        # F4 — decimal separator normalization
+        decimal_sep = rules.get("decimal_separator")
+        if decimal_sep == "comma":
+            # European format  1.234,56  →  1234.56
+            df[col] = df[col].apply(
+                lambda v: v.replace(".", "").replace(",", ".")
+                if isinstance(v, str) else v
+            )
+        elif decimal_sep == "period":
+            # US format  1,234.56  →  1234.56
+            df[col] = df[col].apply(
+                lambda v: v.replace(",", "") if isinstance(v, str) else v
+            )
+
+        # F13 — type coercion to numeric (also needed by F4/F5/F6)
+        if rules.get("type_coerce") or decimal_sep or rules.get("currency_strip"):
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+
+        # F5 — numeric precision / rounding tolerance
+        tolerance = rules.get("numeric_tolerance")
+        if tolerance is not None and float(tolerance) > 0:
+            tol_str = str(tolerance)
+            decimals = len(tol_str.split(".")[-1]) if "." in tol_str else 0
+            df[col] = pd.to_numeric(df[col], errors="coerce").round(decimals)
+
+        # F1 — date format normalization (parse to datetime then compare uniformly)
+        date_fmt_key = "date_format_src" if side == "source" else "date_format_tgt"
+        date_fmt = rules.get(date_fmt_key) or rules.get("date_format_src")
+        if date_fmt:
+            def _parse_date(v, fmt=date_fmt):
+                if pd.isna(v):
+                    return v
+                try:
+                    return datetime.strptime(str(v).strip(), fmt)
+                except (ValueError, TypeError):
+                    return v
+            df[col] = df[col].apply(_parse_date)
+
+        # F2 — timezone normalization
+        tz_key = "tz_source" if side == "source" else "tz_target"
+        tz_src = rules.get(tz_key)
+        if tz_src:
+            tz_tgt = rules.get("tz_target", "UTC")
+            try:
+                import pytz
+                src_tz = pytz.timezone(tz_src)
+                tgt_tz = pytz.timezone(tz_tgt)
+                df[col] = pd.to_datetime(df[col], errors="coerce")
+                df[col] = df[col].apply(
+                    lambda v: src_tz.localize(v).astimezone(tgt_tz).replace(tzinfo=None)
+                    if pd.notna(v) else v
+                )
+            except Exception:
+                pass
+
+        # F3 — date-only comparison (strip time component)
+        if rules.get("date_only"):
+            df[col] = pd.to_datetime(df[col], errors="coerce").dt.normalize()
+
+    return df
+
+
+def _build_duckdb_transform_expr(col: str, rules: dict, global_null_syns: list) -> str:
+    """
+    Build a DuckDB SQL expression that applies normalization to a column.
+    Returns an aliased expression string suitable for use in a SELECT list.
+    """
+    expr = f'"{col}"'
+
+    # F6 — currency strip
+    if rules.get("currency_strip"):
+        expr = f"regexp_replace(CAST({expr} AS VARCHAR), '[^0-9.,\\-+eE]', '', 'g')"
+
+    # F4 — decimal separator
+    decimal_sep = rules.get("decimal_separator")
+    if decimal_sep == "comma":
+        expr = (
+            f"regexp_replace(regexp_replace(CAST({expr} AS VARCHAR), '\\.', ''), ',', '.')"
+        )
+    elif decimal_sep == "period":
+        expr = f"regexp_replace(CAST({expr} AS VARCHAR), ',', '')"
+
+    # F13/F5 — numeric coerce + optional rounding
+    tolerance = rules.get("numeric_tolerance")
+    if rules.get("type_coerce") or decimal_sep or rules.get("currency_strip"):
+        expr = f"TRY_CAST({expr} AS DOUBLE)"
+        if tolerance and float(tolerance) > 0:
+            tol_str = str(tolerance)
+            decimals = len(tol_str.split(".")[-1]) if "." in tol_str else 0
+            expr = f"ROUND({expr}, {decimals})"
+
+    # F9 — null synonym mapping
+    null_syns = rules.get("null_synonyms", global_null_syns)
+    if null_syns:
+        cases = " ".join(
+            f"WHEN TRIM(CAST({expr} AS VARCHAR)) = {repr(str(s))} THEN NULL"
+            for s in null_syns
+        )
+        expr = f"CASE {cases} ELSE {expr} END"
+
+    # F8 — whitespace
+    if rules.get("collapse_whitespace"):
+        expr = f"regexp_replace(TRIM(CAST({expr} AS VARCHAR)), '\\s+', ' ')"
+    elif rules.get("trim_whitespace"):
+        expr = f"TRIM(CAST({expr} AS VARCHAR))"
+
+    # F7 — case-insensitive
+    if rules.get("case_insensitive"):
+        expr = f"LOWER(CAST({expr} AS VARCHAR))"
+
+    # F10 — regex normalization
+    regex_find = rules.get("regex_find")
+    if regex_find:
+        regex_repl = rules.get("regex_replace", "").replace("'", "''")
+        expr = f"regexp_replace(CAST({expr} AS VARCHAR), '{regex_find}', '{regex_repl}', 'g')"
+
+    # F3 — date-only
+    if rules.get("date_only"):
+        expr = f"CAST({expr} AS DATE)"
+
+    return f"{expr} AS \"{col}\""
+
+
+def _apply_format_config_duckdb(duck, table_name: str, format_config: dict) -> str:
+    """
+    Create a transformed DuckDB view named ``<table_name>_fmt`` that applies
+    format normalization expressions from ``format_config``.
+
+    Returns the view name to use in subsequent queries.
+    """
+    if not format_config:
+        return table_name
+
+    col_configs = format_config.get("columns", {})
+    global_cfg = format_config.get("global", {})
+    global_null_syns = global_cfg.get("null_synonyms", [])
+
+    if not col_configs:
+        return table_name
+
+    # Fetch the column list from the table
+    try:
+        existing_cols = [row[0] for row in duck.execute(f'DESCRIBE "{table_name}"').fetchall()]
+    except Exception:
+        return table_name
+
+    select_parts = []
+    for col in existing_cols:
+        if col in col_configs:
+            select_parts.append(
+                _build_duckdb_transform_expr(col, col_configs[col], global_null_syns)
+            )
+        else:
+            select_parts.append(f'"{col}"')
+
+    view_name = f"{table_name}_fmt"
+    duck.execute(
+        f'CREATE OR REPLACE VIEW "{view_name}" AS '
+        f'SELECT {", ".join(select_parts)} FROM "{table_name}"'
+    )
+    return view_name
 
 
 # ---------------------------------------------------------------------------
@@ -242,9 +470,9 @@ class _DuckDBFileEngine:
         except Exception:
             pass
         if not os.path.exists(self._folder):
-            return conn
+            raise Exception(f"File connection folder '{self._folder}' does not exist.")
         for fname in os.listdir(self._folder):
-            fpath = os.path.join(self._folder, fname).replace("\\", "/")
+            fpath = os.path.abspath(os.path.join(self._folder, fname)).replace("\\", "/")
             ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
             try:
                 if ext == "csv":
@@ -345,6 +573,7 @@ def _duckdb_full_recon(
     anomalies: list, mismatch_samples: list,
     log, add_result, job_id: int,
     is_incremental: bool = False, watermark_col: str = None, watermark_val: str = None,
+    format_config: dict = None,
 ) -> int:
     """
     Full row-level reconciliation using DuckDB as a neutral comparison engine.
@@ -393,6 +622,14 @@ def _duckdb_full_recon(
                           key_cols, tgt_compare_cols, is_incremental=is_incremental,
                           watermark_col=watermark_col, watermark_val=watermark_val)
 
+        # Phase 8 — apply format normalization views after streaming
+        src_view = "src_full"
+        tgt_view = "tgt_full"
+        if format_config and format_config.get("columns"):
+            log("  Applying format normalization rules (DuckDB path)...")
+            src_view = _apply_format_config_duckdb(duck, "src_full", format_config)
+            tgt_view = _apply_format_config_duckdb(duck, "tgt_full", format_config)
+
         pk = key_cols[0] if key_cols else None
 
         # --- 2. Orphan detection: rows in src not in tgt ---------------------
@@ -400,11 +637,11 @@ def _duckdb_full_recon(
             join_cond = " AND ".join(f's."{k}" = t."{k}"' for k in key_cols)
 
             missing_in_tgt = int(duck.execute(
-                f'SELECT COUNT(*) FROM src_full s LEFT JOIN tgt_full t ON {join_cond} WHERE t."{pk}" IS NULL'
+                f'SELECT COUNT(*) FROM "{src_view}" s LEFT JOIN "{tgt_view}" t ON {join_cond} WHERE t."{pk}" IS NULL'
             ).fetchone()[0] or 0)
 
             missing_in_src = int(duck.execute(
-                f'SELECT COUNT(*) FROM tgt_full t LEFT JOIN src_full s ON {join_cond} WHERE s."{pk}" IS NULL'
+                f'SELECT COUNT(*) FROM "{tgt_view}" t LEFT JOIN "{src_view}" s ON {join_cond} WHERE s."{pk}" IS NULL'
             ).fetchone()[0] or 0)
 
             if missing_in_tgt > 0:
@@ -413,7 +650,7 @@ def _duckdb_full_recon(
                 add_result(metric_name="missing_in_target_row_count",
                            source_value=str(missing_in_tgt), target_value="0", is_anomaly=True)
                 rows = duck.execute(
-                    f'SELECT s."{pk}" FROM src_full s LEFT JOIN tgt_full t ON {join_cond} '
+                    f'SELECT s."{pk}" FROM "{src_view}" s LEFT JOIN "{tgt_view}" t ON {join_cond} '
                     f'WHERE t."{pk}" IS NULL LIMIT {_MAX_MISMATCH_SAMPLES}'
                 ).fetchall()
                 for r in rows[:5]:
@@ -429,7 +666,7 @@ def _duckdb_full_recon(
                 add_result(metric_name="orphan_in_target_row_count",
                            source_value="0", target_value=str(missing_in_src), is_anomaly=True)
                 rows = duck.execute(
-                    f'SELECT t."{pk}" FROM tgt_full t LEFT JOIN src_full s ON {join_cond} '
+                    f'SELECT t."{pk}" FROM "{tgt_view}" t LEFT JOIN "{src_view}" s ON {join_cond} '
                     f'WHERE s."{pk}" IS NULL LIMIT {_MAX_MISMATCH_SAMPLES}'
                 ).fetchall()
                 for r in rows[:5]:
@@ -448,7 +685,7 @@ def _duckdb_full_recon(
             )
             if where_parts:
                 mismatch_count = int(duck.execute(
-                    f'SELECT COUNT(*) FROM src_full s JOIN tgt_full t ON {join_cond} WHERE {where_parts}'
+                    f'SELECT COUNT(*) FROM "{src_view}" s JOIN "{tgt_view}" t ON {join_cond} WHERE {where_parts}'
                 ).fetchone()[0] or 0)
 
                 if mismatch_count > 0:
@@ -462,7 +699,7 @@ def _duckdb_full_recon(
                         f's."{sc}" as src_{sc}, t."{tc}" as tgt_{tc}' for sc, tc in pairs[:5] if sc and tc
                     )
                     sample_rows = duck.execute(
-                        f'SELECT s."{pk}", {select_cols} FROM src_full s JOIN tgt_full t '
+                        f'SELECT s."{pk}", {select_cols} FROM "{src_view}" s JOIN "{tgt_view}" t '
                         f'ON {join_cond} WHERE {where_parts} LIMIT {_MAX_MISMATCH_SAMPLES}'
                     ).fetchall()
 
@@ -1019,6 +1256,16 @@ def execute_validation_job(job_id: int, db: Session):
                         new_watermark = str(df_target[watermark_col].max())
             src_count = len(df_source)
             log(f"Loaded source={src_count} rows, target={len(df_target)} rows.")
+            # Phase 8: apply per-column format normalization before comparison
+            fmt_cfg = getattr(pipeline, "format_config", None) or {}
+            if fmt_cfg.get("columns"):
+                log("Applying format normalization rules (pandas path)...")
+                df_source = _apply_format_config_pandas(
+                    df_source, fmt_cfg.get("columns", {}), fmt_cfg.get("global", {}), "source"
+                )
+                df_target = _apply_format_config_pandas(
+                    df_target, fmt_cfg.get("columns", {}), fmt_cfg.get("global", {}), "target"
+                )
             _run_pandas_checks(
                 job_id, tenant_id, pipeline, db,
                 df_source, df_target, key_cols, compare_cols,
@@ -1529,7 +1776,7 @@ def execute_validation_job(job_id: int, db: Session):
 
                                 def _fpath(conn, tname):
                                     folder = conn.connection_details.get("folder_path") or conn.connection_details.get("database") or "test_files"
-                                    return _os.path.join(folder, tname).replace("\\", "/")
+                                    return _os.path.abspath(_os.path.join(folder, tname)).replace("\\", "/")
 
                                 def _reader(fpath, fname):
                                     ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else "csv"
@@ -1633,6 +1880,7 @@ def execute_validation_job(job_id: int, db: Session):
                                     is_incremental=is_incremental,
                                     watermark_col=watermark_col,
                                     watermark_val=watermark_val,
+                                    format_config=getattr(pipeline, "format_config", None) or {},
                                 )
                             else:
                                 log(f"Cross-DB full reconciliation → 3-tier hash engine "

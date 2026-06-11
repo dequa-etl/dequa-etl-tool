@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  LayoutDashboard, MessageSquare, Database, RefreshCw, Users,
-  LogOut, Layers, Bell, Activity, GitBranch, Search, Menu, X,
-  CalendarClock, FileCheck, ChevronDown, HelpCircle, BookOpen,
-  ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info, Bot,
-  Keyboard, ShieldAlert
+  LayoutDashboard, MessageSquare, Database,
+  LogOut, Layers, Activity, Search, Menu, X,
+  ChevronDown, HelpCircle, BookOpen,
+  ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info,
+  Keyboard
 } from 'lucide-react';
 import { Dashboard } from './components/Dashboard';
 import { AIChatPlayground } from './components/AIChatPlayground';
@@ -45,41 +45,47 @@ const ENV_STYLES: Record<Environment, { label: string; badge: string; dot: strin
   prod: { label: 'Production', badge: 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800', dot: 'bg-red-500' },
 };
 
-/* ─── Nav Groups ──────────────────────────────────────────────────────────── */
-const NAV_GROUPS = [
-  {
-    label: null,
-    items: [
-      { tab: 'dashboard' as Tab, icon: LayoutDashboard, label: 'Dashboard' },
-      { tab: 'playground' as Tab, icon: MessageSquare, label: 'AI Studio' },
-      { tab: 'history' as Tab, icon: FileCheck, label: 'Validation Runs' },
-      { tab: 'incidents' as Tab, icon: ShieldAlert, label: 'Incident Board' },
-    ],
-  },
-  {
-    label: 'DATA',
-    items: [
-      { tab: 'connections' as Tab, icon: Database, label: 'Connections' },
-      { tab: 'pipelines' as Tab, icon: Layers, label: 'Pipelines' },
-      { tab: 'lineage' as Tab, icon: GitBranch, label: 'Data Lineage' },
-      { tab: 'catalog' as Tab, icon: BookOpen, label: 'Data Catalog' },
-    ],
-  },
-  {
-    label: 'NOTIFICATIONS',
-    items: [
-      { tab: 'alerts' as Tab, icon: Bell, label: 'Alerts & Webhooks' },
-      { tab: 'reports' as Tab, icon: CalendarClock, label: 'Scheduled Reports' },
-    ],
-  },
-  {
-    label: 'SYSTEM',
-    items: [
-      { tab: 'health' as Tab, icon: Activity, label: 'System Health' },
-      { tab: 'agents' as Tab, icon: Bot, label: 'AI Agent Builder' },
-    ],
-  },
+/* ─── Workflow Hubs ───────────────────────────────────────────────────────────
+   The sidebar is organized by user journey (connect → build → run → monitor →
+   configure) instead of one entry per feature. Each hub groups related pages
+   as sub-tabs; the existing Tab ids and #tab= deep links keep working. */
+interface Hub {
+  key: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  label: string;
+  description: string;
+  tabs: Tab[];
+  /* Colored icon tile — gives each hub a visual identity in the sidebar */
+  tint: string;
+}
+
+const HUBS: Hub[] = [
+  { key: 'home', icon: LayoutDashboard, label: 'Home', description: 'Overview, KPIs and recent activity', tabs: ['dashboard'], tint: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400' },
+  { key: 'pipelines', icon: Layers, label: 'Pipelines', description: 'Build, schedule and review validation runs', tabs: ['pipelines', 'history'], tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' },
+  { key: 'connections', icon: Database, label: 'Connections', description: 'Manage database connections and local datasets', tabs: ['connections'], tint: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400' },
+  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['incidents', 'health'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
+  { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
+  { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, test generation and custom agents', tabs: ['playground', 'agents'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
+  { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, and users', tabs: ['alerts', 'reports', 'management'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
 ];
+
+/* Short labels for the sub-tab bar inside a hub */
+const TAB_LABELS: Record<Tab, string> = {
+  dashboard: 'Overview',
+  pipelines: 'Pipelines',
+  history: 'All Runs',
+  connections: 'Connections',
+  incidents: 'Incidents',
+  health: 'System Health',
+  catalog: 'Catalog',
+  lineage: 'Lineage',
+  playground: 'Chat',
+  agents: 'Custom Agents',
+  alerts: 'Notifications',
+  reports: 'Scheduled Reports',
+  management: 'Users',
+  docs: 'Documentation',
+};
 
 const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   dashboard: { title: 'Reconciliation Dashboard', subtitle: 'Real-time insights and execution history' },
@@ -100,7 +106,7 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
 const App: React.FC = () => {
-  const { t, i18n } = useTranslation();
+  const { i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<Tab>(() => (localStorage.getItem('aegis_active_tab') as Tab) || 'dashboard');
   const [currentUser, setCurrentUser] = useState<any | null>(() => {
     try { return JSON.parse(localStorage.getItem('aegis_user') || 'null'); } catch { return null; }
@@ -134,6 +140,15 @@ const App: React.FC = () => {
 
   const envCfg = ENV_STYLES[environment];
   const isAdmin = currentUser?.role === 'superadmin' || currentUser?.role === 'tenant_admin';
+  const isViewer = currentUser?.role === 'viewer';
+
+  const getVisibleTabs = useCallback((tabs: Tab[]) => {
+    return tabs.filter(tb => {
+      if (['management', 'health', 'agents'].includes(tb)) return isAdmin;
+      if (['connections', 'alerts', 'playground'].includes(tb)) return !isViewer;
+      return true;
+    });
+  }, [isAdmin, isViewer]);
 
   const [initialPipelineId, setInitialPipelineId] = useState<number | null>(null);
   const [initialJobId, setInitialJobId] = useState<number | null>(null);
@@ -288,6 +303,11 @@ const App: React.FC = () => {
   };
 
   const handleNav = (tab: Tab) => {
+    // Drop any stale #tab= deep-link so a reload lands on the page the user
+    // actually navigated to, not the old hash target.
+    if (window.location.hash) {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
     setActiveTab(tab);
     setSidebarOpen(false);
   };
@@ -301,6 +321,15 @@ const App: React.FC = () => {
   // Public status page route bypass
   if (window.location.pathname === '/status') {
     return <StatusPage />;
+  }
+
+  // Documentation full page bypass
+  if (window.location.pathname === '/docs') {
+    return (
+      <div className="h-screen w-full flex bg-slate-50 dark:bg-slate-950 font-sans p-2 sm:p-4 md:p-6">
+        <Documentation currentUser={currentUser} />
+      </div>
+    );
   }
 
   // Login screen
@@ -357,61 +386,73 @@ const App: React.FC = () => {
           </button>
         </div>
 
-        {/* Nav groups */}
-        <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5">
-          {NAV_GROUPS.map((group, gi) => (
-            <div key={gi} className={gi > 0 ? 'mt-4' : ''}>
-              {group.label && (
-                <div className={`overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-h-0 opacity-0' : 'max-h-10 opacity-100'}`}>
-                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-3 py-1.5 mb-1 whitespace-nowrap">
-                    {group.label}
-                  </p>
-                </div>
-              )}
-              {group.items.map(({ tab, icon: Icon, label }) => {
-                const active = activeTab === tab;
-                return (
-                  <button
-                    key={tab}
-                    onClick={() => handleNav(tab)}
-                    title={sidebarCollapsed ? t(tab) : undefined}
-                    className={`nav-item w-full transition-[padding] duration-300 ease-in-out ${sidebarCollapsed ? 'justify-center px-0' : 'px-3'} ${active ? 'nav-item-active' : 'nav-item-inactive'}`}
+        {/* Workflow hubs */}
+        <nav className="flex-1 overflow-y-auto py-3 px-2.5">
+          <p className={`text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-[0.14em] px-2 pb-2 overflow-hidden whitespace-nowrap transition-[max-height,opacity] duration-300 ${sidebarCollapsed ? 'max-h-0 opacity-0 pb-0' : 'max-h-8 opacity-100'}`}>
+            Workspace
+          </p>
+          {HUBS.map(hub => {
+            const visibleTabs = getVisibleTabs(hub.tabs);
+            if (visibleTabs.length === 0) return null;
+            const active = visibleTabs.includes(activeTab);
+            const Icon = hub.icon;
+            return (
+              <div key={hub.key}>
+                <button
+                  onClick={() => handleNav(active ? activeTab : visibleTabs[0])}
+                  title={sidebarCollapsed ? `${hub.label} — ${hub.description}` : hub.description}
+                  className={`group relative flex items-center gap-3 w-full rounded-xl my-0.5 py-1.5 text-sm font-medium transition-all duration-200 ${sidebarCollapsed ? 'justify-center px-0' : 'px-2'} ${
+                    active
+                      ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-[0_4px_14px_rgba(59,130,246,0.35)]'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  <span
+                    className={`flex h-8 w-8 items-center justify-center rounded-lg shrink-0 transition-transform duration-200 ${
+                      active ? 'bg-white/15 text-white' : `${hub.tint} group-hover:scale-105`
+                    }`}
                   >
-                    <Icon size={18} className="shrink-0" />
-                    <span className={`text-sm overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100'}`}>
-                      {t(tab)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+                    <Icon size={16} />
+                  </span>
+                  <span className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[140px] opacity-100'}`}>
+                    {hub.label}
+                  </span>
+                </button>
 
-          {/* Admin — only for admins */}
-          {isAdmin && (
-            <div className="mt-4">
-              <div className={`overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-h-0 opacity-0' : 'max-h-10 opacity-100'}`}>
-                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-3 py-1.5 mb-1 whitespace-nowrap">
-                  ADMINISTRATION
-                </p>
+                {/* Nested sub-pages of the active hub */}
+                {active && !sidebarCollapsed && visibleTabs.length > 1 && (
+                  <div className="ml-[26px] mt-1 mb-1.5 space-y-0.5 border-l-2 border-slate-100 dark:border-slate-800 pl-2.5 animate-fade-in">
+                    {visibleTabs.map(tb => (
+                      <button
+                        key={tb}
+                        onClick={() => handleNav(tb)}
+                        title={PAGE_TITLES[tb].subtitle}
+                        className={`flex items-center gap-2 w-full text-left px-2.5 py-1.5 rounded-lg text-[13px] transition-colors duration-150 ${
+                          activeTab === tb
+                            ? 'text-blue-700 dark:text-blue-400 font-semibold bg-blue-50 dark:bg-blue-950/40'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
+                        }`}
+                      >
+                        <span className={`h-1.5 w-1.5 rounded-full shrink-0 transition-colors ${activeTab === tb ? 'bg-blue-500' : 'bg-slate-300 dark:bg-slate-600'}`} />
+                        {TAB_LABELS[tb]}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-              <button
-                onClick={() => handleNav('management')}
-                title={sidebarCollapsed ? 'User Management' : undefined}
-                className={`nav-item w-full transition-[padding] duration-300 ease-in-out ${sidebarCollapsed ? 'justify-center px-0' : 'px-3'} ${activeTab === 'management' ? 'nav-item-active' : 'nav-item-inactive'}`}
-              >
-                <Users size={18} className="shrink-0" />
-                <span className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100'}`}>
-                  User Management
-                </span>
-              </button>
-            </div>
-          )}
+            );
+          })}
         </nav>
 
-        {/* Bottom footer — version only */}
+        {/* Bottom footer — version + system status */}
         <div className={`border-t border-slate-100 dark:border-slate-800 overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out shrink-0 ${sidebarCollapsed ? 'max-h-0 opacity-0' : 'max-h-16 opacity-100'}`}>
-          <p className="text-[10px] text-slate-400 dark:text-slate-500 px-6 py-2.5">v1.1.0 · Aegis ETL</p>
+          <div className="flex items-center justify-between px-4 py-2.5">
+            <p className="text-[10px] font-medium text-slate-400 dark:text-slate-500">v1.1.0 · Aegis ETL</p>
+            <span className="flex items-center gap-1.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 pulse-green" />
+              Online
+            </span>
+          </div>
         </div>
       </aside>
 
@@ -510,7 +551,7 @@ const App: React.FC = () => {
                     </div>
                     <div className="py-1">
                       <button
-                        onClick={() => { handleNav('docs'); setShowHelpMenu(false); }}
+                        onClick={() => { window.open('/docs', '_blank'); setShowHelpMenu(false); }}
                         className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
                       >
                         <HelpCircle size={15} className="text-blue-500 shrink-0" />
@@ -520,7 +561,7 @@ const App: React.FC = () => {
                         </div>
                       </button>
                       <button
-                        onClick={() => { handleNav('docs'); setShowHelpMenu(false); }}
+                        onClick={() => { window.open('/docs', '_blank'); setShowHelpMenu(false); }}
                         className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
                       >
                         <BookOpen size={15} className="text-indigo-500 shrink-0" />
@@ -530,7 +571,7 @@ const App: React.FC = () => {
                         </div>
                       </button>
                       <button
-                        onClick={() => { handleNav('docs'); setShowHelpMenu(false); }}
+                        onClick={() => { window.open('/docs', '_blank'); setShowHelpMenu(false); }}
                         className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
                       >
                         <Keyboard size={15} className="text-purple-500 shrink-0" />
@@ -631,6 +672,29 @@ const App: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-4 shrink-0">
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">{page.title}</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{page.subtitle}</p>
+          {(() => {
+            const hub = HUBS.find(h => h.tabs.includes(activeTab));
+            const visibleTabs = hub ? getVisibleTabs(hub.tabs) : [];
+            if (visibleTabs.length < 2) return null;
+            return (
+              <div className="flex items-center gap-1.5 mt-3">
+                {visibleTabs.map(tb => (
+                  <button
+                    key={tb}
+                    onClick={() => handleNav(tb)}
+                    title={PAGE_TITLES[tb].subtitle}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                      activeTab === tb
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {TAB_LABELS[tb]}
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
         </div>
 
         {/* ── Page content ── */}
@@ -652,7 +716,7 @@ const App: React.FC = () => {
                   onClearInitialJob={() => setInitialJobId(null)}
                 />
               )}
-              {activeTab === 'connections' && <DataConnections currentUser={currentUser} />}
+              {activeTab === 'connections' && !isViewer && <DataConnections currentUser={currentUser} />}
               {activeTab === 'pipelines' && (
                 <PipelineWizard 
                   currentUser={currentUser} 
@@ -661,25 +725,27 @@ const App: React.FC = () => {
                   onClearInitialPipeline={() => setInitialPipelineId(null)}
                 />
               )}
-              {activeTab === 'alerts' && <AlertSettings currentUser={currentUser} />}
+              {activeTab === 'alerts' && !isViewer && <AlertSettings currentUser={currentUser} />}
               {activeTab === 'reports' && <ScheduledReports currentUser={currentUser} />}
-              {activeTab === 'health' && <SystemHealth />}
+              {activeTab === 'health' && isAdmin && <SystemHealth />}
               {activeTab === 'lineage' && <DataLineage />}
               {activeTab === 'catalog' && <DataCatalog />}
               {activeTab === 'docs' && <Documentation currentUser={currentUser} />}
               {activeTab === 'management' && isAdmin && <UserManagement />}
-              {activeTab === 'agents' && <CustomAgentBuilder />}
+              {activeTab === 'agents' && isAdmin && <CustomAgentBuilder />}
               {activeTab === 'incidents' && <IncidentBoard />}
             </div>
           )}
 
           {/* AI Playground — always mounted to preserve chat state, fills full height */}
-          <div
-            style={{ display: activeTab === 'playground' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0, padding: '16px' }}
-            aria-hidden={activeTab !== 'playground'}
-          >
-            <AIChatPlayground currentUser={currentUser} />
-          </div>
+          {!isViewer && (
+            <div
+              style={{ display: activeTab === 'playground' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0, padding: '16px' }}
+              aria-hidden={activeTab !== 'playground'}
+            >
+              <AIChatPlayground currentUser={currentUser} />
+            </div>
+          )}
         </main>
       </div>
 

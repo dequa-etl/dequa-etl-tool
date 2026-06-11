@@ -2,9 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info } from 'lucide-react';
 import { apiService } from '../services/api';
+import { deepLink } from '../utils/deepLink';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
 import { ConfirmModal } from './ConfirmModal';
 import { toast } from '../utils/toast';
+import { FormatConverterStep, type FormatConfig, type FormatProfile } from './FormatConverterStep';
 
 interface Connection {
   id: number;
@@ -29,6 +31,7 @@ interface Pipeline {
   is_incremental?: boolean;
   watermark_column?: string | null;
   last_watermark_value?: string | null;
+  format_config?: FormatConfig | null;
 }
 
 interface Job {
@@ -304,6 +307,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loadingAuditLogs, setLoadingAuditLogs] = useState(false);
   const [validationRules, setValidationRules] = useState<any[]>([]);
+  const [formatConfig, setFormatConfig] = useState<FormatConfig>({ columns: {}, global: {} });
+  const [formatProfiles, setFormatProfiles] = useState<FormatProfile[]>([]);
   const [geImportResult, setGeImportResult] = useState<{ count: number; rules: any[] } | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -1211,6 +1216,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   useEffect(() => { loadData(); }, []);
 
   useEffect(() => {
+    const tenantId = currentUser?.tenant_id ?? 1;
+    apiService.getFormatProfiles(tenantId).then((res: any) => {
+      setFormatProfiles(Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []));
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
     if (initialPipelineId && pipelines.length > 0 && connections.length > 0) {
       const match = pipelines.find(p => p.id === initialPipelineId);
       if (match) {
@@ -1378,6 +1390,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       is_incremental: false, watermark_column: '', last_watermark_value: ''
     });
     setValidationRules([]);
+    setFormatConfig({ columns: {}, global: {} });
     setSelectedSourceSchema('public');
     setSelectedTargetSchema('public');
     setSourceSchemas([]); setTargetSchemas([]);
@@ -1441,6 +1454,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       last_watermark_value: pipe.last_watermark_value || ''
     });
     setValidationRules((pipe as any).validation_rules || []);
+    const savedFmtCfg = (pipe as any).format_config;
+    setFormatConfig(savedFmtCfg && typeof savedFmtCfg === 'object'
+      ? savedFmtCfg
+      : { columns: {}, global: {} });
     setFormTagInput((pipelineTags[pipe.id] || []).join(', '));
     setEditingPipelineId(pipe.id);
     setMode('edit'); setStep(1); setError('');
@@ -1559,7 +1576,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       validation_rules: validationRules,
       is_incremental: formData.is_incremental,
       watermark_column: formData.is_incremental ? formData.watermark_column : null,
-      last_watermark_value: formData.is_incremental ? formData.last_watermark_value : null
+      last_watermark_value: formData.is_incremental ? formData.last_watermark_value : null,
+      format_config: Object.keys(formatConfig.columns || {}).length > 0 || (formatConfig.global?.null_synonyms?.length ?? 0) > 0
+        ? formatConfig
+        : null,
     };
     const newTags = formTagInput.split(',').map(t => t.trim()).filter(Boolean);
     try {
@@ -2252,6 +2272,16 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           <Trash2 size={13} />
                         </button>
                       </>)}
+                      {!isViewer && (
+                        <button type="button" onClick={() => deepLink('tab=connections')} title="View source & target connections"
+                          className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-teal-600 transition-colors">
+                          <Database size={13} />
+                        </button>
+                      )}
+                      <button type="button" onClick={() => deepLink('tab=lineage')} title="View in data lineage"
+                        className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-indigo-600 transition-colors">
+                        <Network size={13} />
+                      </button>
                       {isViewer ? (
                         <span className="text-xs text-slate-400 bg-slate-50 border border-slate-200 px-2 py-1 rounded-lg">Read Only</span>
                       ) : isPipeRunning ? (
@@ -2602,6 +2632,16 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-505 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
                         <Link size={12} />
                       </button>
+                      {!isViewer && (
+                        <button type="button" onClick={() => deepLink('tab=connections')} title="View source & target connections"
+                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-teal-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                          <Database size={12} />
+                        </button>
+                      )}
+                      <button type="button" onClick={() => deepLink('tab=lineage')} title="View in data lineage"
+                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-indigo-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
+                        <Network size={12} />
+                      </button>
                       {!isViewer && (<>
                         <button type="button" onClick={() => handleOpenCicdModal(pipe.id)} title="CI/CD Integration"
                           className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
@@ -2815,9 +2855,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       {/* ── CREATE / EDIT WIZARD ── */}
       {(mode === 'create' || mode === 'edit') && (
         <ErrorBoundary>
-          <div className={`max-w-4xl mx-auto space-y-6 transition-all duration-200`}>
+          <div className="w-full space-y-5 transition-all duration-200">
             {/* Wizard header card */}
-            <div className={cardCls + " p-6 relative"}>
+            <div className={cardCls + " p-6 relative overflow-hidden"}>
+              {/* Subtle top accent */}
+              <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 via-indigo-500 to-violet-500" />
+
               {/* Close Button in Top Right */}
               <button
                 type="button"
@@ -2829,39 +2872,48 @@ export const PipelineWizard: React.FC<WizardProps> = ({
               </button>
 
               <div className="flex items-center gap-3 mb-6">
-                <div className="h-9 w-9 rounded-lg bg-blue-50 flex items-center justify-center border border-blue-100">
+                <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-950/50 dark:to-indigo-950/50 flex items-center justify-center border border-blue-100 dark:border-blue-900/50 shadow-sm">
                   <Network size={18} className="text-blue-600" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-slate-800">
+                  <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">
                     {mode === 'create' ? 'Create Validation Pipeline' : 'Edit Validation Pipeline'}
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">Set up automated schema and row-level reconciliation jobs</p>
                 </div>
               </div>
 
-              {/* Step indicator */}
+              {/* Step indicator — completed steps are clickable to jump back */}
               <div className="flex items-center gap-2">
                 {[
                   { n: 1, label: 'Connections' },
                   { n: 2, label: 'Tables' },
                   { n: 3, label: 'Configuration' },
                   { n: 4, label: 'Columns & Rules' },
+                  { n: 5, label: 'Format Rules' },
                 ].map(({ n, label }) => (
                   <React.Fragment key={n}>
-                    <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => { if (n < step) { setError(''); setStep(n); } }}
+                      disabled={n >= step}
+                      title={n < step ? `Go back to ${label}` : label}
+                      className={`flex items-center gap-2 rounded-full transition-all ${n < step ? 'cursor-pointer group/step' : 'cursor-default'}`}
+                    >
                       <div className={`flex items-center justify-center h-8 w-8 rounded-full text-sm font-semibold transition-all ${step > n
-                        ? 'bg-green-500 text-white'
+                        ? 'bg-emerald-500 text-white shadow-[0_2px_8px_rgba(16,185,129,0.35)] group-hover/step:scale-110'
                         : step === n
-                          ? 'bg-blue-600 text-white'
+                          ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-[0_2px_10px_rgba(59,130,246,0.45)] ring-4 ring-blue-500/15'
                           : 'bg-white dark:bg-slate-800 text-slate-400 dark:text-slate-500 border-2 border-slate-200 dark:border-slate-700'
                         }`}>
                         {step > n ? <Check size={14} /> : n}
                       </div>
-                      <span className={`text-xs font-semibold hidden sm:block ${step === n ? 'text-blue-600' : step > n ? 'text-green-600' : 'text-slate-400'}`}>{label}</span>
-                    </div>
-                    {n < 4 && (
-                      <div className={`flex-1 h-0.5 rounded transition-all ${step > n ? 'bg-green-400' : 'bg-slate-200'}`} />
+                      <span className={`text-xs font-semibold hidden sm:block transition-colors ${step === n ? 'text-blue-600' : step > n ? 'text-emerald-600 group-hover/step:underline' : 'text-slate-400'}`}>{label}</span>
+                    </button>
+                    {n < 5 && (
+                      <div className="flex-1 h-1 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                        <div className={`h-full rounded-full bg-gradient-to-r from-emerald-400 to-emerald-500 transition-all duration-500 ${step > n ? 'w-full' : 'w-0'}`} />
+                      </div>
                     )}
                   </React.Fragment>
                 ))}
@@ -2872,9 +2924,16 @@ export const PipelineWizard: React.FC<WizardProps> = ({
               {/* ── STEP 1 ── */}
               {step === 1 && (
                 <div className={cardCls + " p-6 space-y-5"}>
-                  <h3 className="text-sm font-semibold text-slate-700 mb-3">Pipeline Connections</h3>
+                  <div className="mb-3">
+                    <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Pipeline Connections</h3>
+                    <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Pick where the data comes from and where it should match — Aegis compares the two.</p>
+                  </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div className="relative grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-10">
+                    {/* Source → destination flow marker */}
+                    <div className="hidden md:flex absolute left-1/2 top-[34px] -translate-x-1/2 z-10 h-8 w-8 items-center justify-center rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm">
+                      <ArrowRight size={14} className="text-blue-500" />
+                    </div>
                     <div>
                       <label className={labelCls}>Source Connection *</label>
                       <div className="flex gap-2">
@@ -2886,7 +2945,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             <option key={c.id} value={c.id}>{getDialectIcon(c.db_type)} {c.name} ({c.db_type.toUpperCase()})</option>
                           ))}
                         </select>
-                        {formData.source_conn_id && formData.source_conn_id !== 'direct_upload' && (
+                        {!isViewer && formData.source_conn_id && formData.source_conn_id !== 'direct_upload' && (
                           <button
                             type="button"
                             onClick={() => handleInlineTestConnection(parseInt(formData.source_conn_id), 'source')}
@@ -2948,7 +3007,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             <option key={c.id} value={c.id}>{getDialectIcon(c.db_type)} {c.name} ({c.db_type.toUpperCase()})</option>
                           ))}
                         </select>
-                        {formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && (
+                        {!isViewer && formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && (
                           <button
                             type="button"
                             onClick={() => handleInlineTestConnection(parseInt(formData.target_conn_id), 'target')}
@@ -4538,6 +4597,43 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                 </div>
               )}
 
+              {/* ── STEP 5 ── */}
+              {step === 5 && (
+                <div className={cardCls + ' p-6'}>
+                  <FormatConverterStep
+                    mappings={mappings}
+                    formatConfig={formatConfig}
+                    onChange={setFormatConfig}
+                    formatProfiles={formatProfiles}
+                    onSaveProfile={async (name, description) => {
+                      try {
+                        const tenantId = currentUser?.tenant_id ?? 1;
+                        const created = await apiService.createFormatProfile({
+                          name, description, config: formatConfig, tenant_id: tenantId,
+                        });
+                        setFormatProfiles(prev => [...prev, created]);
+                        toast.success(`Profile "${name}" saved`);
+                      } catch {
+                        toast.error('Failed to save profile');
+                      }
+                    }}
+                    onDeleteProfile={async (id) => {
+                      try {
+                        await apiService.deleteFormatProfile(id);
+                        setFormatProfiles(prev => prev.filter(p => p.id !== id));
+                        toast.success('Profile deleted');
+                      } catch {
+                        toast.error('Failed to delete profile');
+                      }
+                    }}
+                    onApplyProfile={(profile) => {
+                      setFormatConfig(profile.config);
+                      toast.success(`Applied profile "${profile.name}"`);
+                    }}
+                  />
+                </div>
+              )}
+
               {/* Navigation footer */}
               <div className={cardCls + " p-4 mt-4 flex items-center justify-between"}>
                 <button type="button" onClick={step === 1 ? handleCancel : handleBack}
@@ -4545,7 +4641,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   <ArrowLeft size={14} />
                   {step === 1 ? 'Cancel' : 'Back'}
                 </button>
-                {step < 4 ? (
+                <span className="hidden sm:block text-xs font-semibold text-slate-400 dark:text-slate-500">
+                  Step {step} of 5 — {['Connections', 'Tables', 'Configuration', 'Columns & Rules', 'Format Rules'][step - 1]}
+                </span>
+                {step < 5 ? (
                   <button type="button" onClick={handleNext} className={btnPrimary}>
                     Continue <ArrowRight size={14} />
                   </button>

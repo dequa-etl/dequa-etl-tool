@@ -6,6 +6,7 @@ import {
   Eye, Zap, Search, SlidersHorizontal, ArrowUpDown, ChevronDown
 } from 'lucide-react';
 import { apiService } from '../services/api';
+import { deepLink } from '../utils/deepLink';
 import { ConfirmModal } from './ConfirmModal';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
 import { Responsive, WidthProvider } from 'react-grid-layout';
@@ -93,20 +94,20 @@ const KpiCard: React.FC<{
   };
   const glow = glowMap[iconColor] ?? '';
   return (
-    <div className={`kpi-card border-l-4 ${accent} p-4 transition-all duration-200`}>
+    <div className={`kpi-card border-l-4 ${accent} p-4 transition-all duration-200 group hover:shadow-md dark:bg-slate-800`}>
       <div className="flex items-start justify-between">
         <div>
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">{label}</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1 leading-none">{value}</p>
-          {sub && <p className="text-xs text-slate-400 mt-1">{sub}</p>}
+          <p className="text-2xl font-bold text-slate-900 mt-1 leading-none dark:text-slate-100">{value}</p>
+          {sub && <p className="text-xs text-slate-400 mt-1 dark:text-slate-500">{sub}</p>}
           {trend && (
-            <div className={`flex items-center gap-1 mt-1.5 text-xs font-medium ${trend.dir === 'up' ? 'text-green-600' : trend.dir === 'down' ? 'text-red-500' : 'text-slate-400'}`}>
+            <div className={`flex items-center gap-1 mt-1.5 text-xs font-medium ${trend.dir === 'up' ? 'text-green-600 dark:text-green-400' : trend.dir === 'down' ? 'text-red-500 dark:text-red-400' : 'text-slate-400 dark:text-slate-500'}`}>
               {trend.dir === 'up' ? <TrendingUp size={12} /> : trend.dir === 'down' ? <TrendingDown size={12} /> : null}
               {trend.text}
             </div>
           )}
         </div>
-        <div className={`h-10 w-10 rounded-xl ${iconBg} flex items-center justify-center shrink-0 ${glow}`}>
+        <div className={`h-10 w-10 rounded-xl ${iconBg} flex items-center justify-center shrink-0 ${glow} dark:bg-slate-900/50`}>
           <Icon size={18} className={iconColor} />
         </div>
       </div>
@@ -212,6 +213,7 @@ const StatusBadge: React.FC<{ job: Job }> = ({ job }) => {
 
 /* ── Main Component ──────────────────────────────────────────────────────── */
 export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onViewHistoryClick, currentUser }) => {
+  const isViewer = currentUser?.role === 'viewer';
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
@@ -244,6 +246,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
   const [isGridMode, setIsGridMode] = useState<boolean>(() => {
     return localStorage.getItem('aegis_dashboard_grid_mode') === 'true';
+  });
+
+  const [taskCardsHidden, setTaskCardsHidden] = useState<boolean>(() => {
+    return localStorage.getItem('aegis_task_cards_hidden') === 'true';
   });
 
   const defaultLayouts = {
@@ -940,8 +946,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             className="absolute z-20 p-2.5 bg-slate-900/95 dark:bg-slate-950/95 backdrop-blur-md border border-slate-700/50 rounded-xl text-white text-[11px] font-semibold shadow-xl flex flex-col gap-1 transition-all pointer-events-none animate-fade-in"
             style={{
               left: `${Math.min(90, Math.max(10, (getX(hoveredIdx) / W) * 100))}%`,
-              top: `-45px`,
-              transform: 'translate(-50%, -50%)',
+              top: `10px`,
+              transform: 'translateX(-50%)',
             }}
           >
             <div className="text-[10px] text-slate-400 font-bold border-b border-slate-700/50 pb-1 mb-1">{data[hoveredIdx].label}</div>
@@ -963,7 +969,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         )}
 
         <div className="min-w-full">
-          <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-[180px] xl:h-[200px]" preserveAspectRatio="xMidYMid meet">
+          <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto max-h-[300px]">
             <defs>
               <linearGradient id="bar-pass-grad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#10b981" />
@@ -1240,8 +1246,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             className="absolute z-20 p-2.5 bg-slate-900/95 dark:bg-slate-950/95 backdrop-blur-md border border-slate-700/50 rounded-xl text-white text-[11px] font-semibold shadow-xl flex flex-col gap-1 transition-all pointer-events-none animate-fade-in"
             style={{
               left: `${Math.min(92, Math.max(8, (pts[hoveredIdx].x / W) * 100))}%`,
-              top: `-15px`,
-              transform: 'translate(-50%, -50%)',
+              top: `10px`,
+              transform: 'translateX(-50%)',
             }}
           >
             <div className="text-[10px] text-slate-400 font-bold border-b border-slate-700/50 pb-1 mb-1">
@@ -1257,7 +1263,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           </div>
         )}
 
-        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: '100%', minHeight: 240, display: 'block' }}>
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto max-h-[350px]">
           <defs>
             <linearGradient id="accuracy-area-grad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#10b981" stopOpacity="0.25" />
@@ -2165,7 +2171,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       }
 
       svgContent = (
-        <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto max-h-[300px]" preserveAspectRatio="xMidYMid meet">
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto max-h-[350px]">
           <defs>
             <filter id="shadow-glow" x="-20%" y="-20%" width="140%" height="140%">
               <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.1" />
@@ -2798,7 +2804,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         ) : (
           <>
             <div className="overflow-x-auto border border-slate-100 rounded-xl">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full text-left border-collapse min-w-[850px]">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-150 text-slate-500 text-[10px] font-bold uppercase tracking-wider select-none">
                     <th className="px-4 py-3">
@@ -2918,7 +2924,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                                 await apiService.runPipeline(job.pipeline_id);
                                 loadData();
                               }}
-                              disabled={job.status === 'running' || job.status === 'pending'}
+                              disabled={isViewer || job.status === 'running' || job.status === 'pending'}
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 dark:border-slate-700 hover:border-blue-200 dark:hover:border-blue-700 rounded-xl text-[10px] font-bold uppercase text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition-all shadow-sm focus:outline-none shrink-0"
                             >
                               <Play size={8} fill="currentColor" />
@@ -2932,6 +2938,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                               title="View Details"
                             >
                               <Eye size={12} />
+                            </button>
+
+                            {/* Deep-link to this run in Validation Runs */}
+                            <button
+                              onClick={() => deepLink(`tab=history&jobId=${job.id}`)}
+                              className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 transition-colors flex items-center justify-center shrink-0 shadow-sm"
+                              title="Open in Validation Runs"
+                            >
+                              <FileCheck size={12} />
                             </button>
                           </div>
                         </td>
@@ -3363,7 +3378,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           </button>
           <button
             onClick={handleRunAll}
-            disabled={runningAll || pipelines.length === 0}
+            disabled={isViewer || runningAll || pipelines.length === 0}
             className="btn-primary text-xs py-2 disabled:opacity-50"
           >
             {runningAll ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />}
@@ -3375,7 +3390,89 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         </div>
       </div>
 
-      
+      {/* ── Task cards: "what do you want to do?" (N8) ── */}
+      {!taskCardsHidden && (
+        <div className="relative" style={fadeIn(60)}>
+          <button
+            onClick={() => { setTaskCardsHidden(true); localStorage.setItem('aegis_task_cards_hidden', 'true'); }}
+            title="Hide quick-start cards"
+            className="absolute -top-2 -right-2 z-10 h-6 w-6 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold shadow-sm transition-colors"
+          >
+            ×
+          </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              {
+                icon: Layers, iconBg: 'bg-blue-50', iconColor: 'text-blue-600', accent: 'border-l-blue-500', glow: 'icon-glow-blue',
+                title: 'Validate two tables',
+                desc: 'Compare a source and target table and find every mismatch.',
+                cta: 'New Pipeline',
+                onClick: onCreatePipelineClick,
+                badge: null as string | null,
+                label: 'Quick Action'
+              },
+              {
+                icon: Database, iconBg: 'bg-teal-50', iconColor: 'text-teal-600', accent: 'border-l-teal-500', glow: 'icon-glow-teal',
+                title: 'Add a data source',
+                desc: 'Connect a database or upload a local dataset to validate.',
+                cta: 'Open Connections',
+                onClick: () => deepLink('tab=connections'),
+                badge: null as string | null,
+                label: 'Configuration'
+              },
+              {
+                icon: AlertTriangle, iconBg: 'bg-red-50', iconColor: 'text-red-500', accent: 'border-l-red-500', glow: 'icon-glow-red',
+                title: 'Review failed runs',
+                desc: 'See which validations failed and what went wrong.',
+                cta: 'View Failures',
+                onClick: onViewHistoryClick,
+                badge: failedRuns > 0 ? `${failedRuns} failed` : null,
+                label: 'Monitoring'
+              },
+              {
+                icon: Zap, iconBg: 'bg-orange-50', iconColor: 'text-orange-500', accent: 'border-l-orange-500', glow: 'icon-glow-amber',
+                title: 'Set up alerts',
+                desc: 'Get an email or webhook the moment a validation fails.',
+                cta: 'Open Notifications',
+                onClick: () => deepLink('tab=alerts'),
+                badge: null as string | null,
+                label: 'Alerts'
+              },
+            ].map(card => (
+              <button
+                key={card.title}
+                onClick={card.onClick}
+                className={`kpi-card text-left border-l-4 ${card.accent} p-4 transition-all duration-200 group w-full`}
+              >
+                <div className="flex items-start justify-between">
+                  <div className="pr-2">
+                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">{card.label}</p>
+                    <p className="text-lg font-bold text-slate-900 mt-1 leading-tight dark:text-slate-100">{card.title}</p>
+                    <p className="text-xs text-slate-400 mt-1 leading-relaxed dark:text-slate-500">{card.desc}</p>
+                    
+                    <div className="flex items-center gap-2 mt-2.5">
+                      <p className="text-xs font-semibold text-blue-600 dark:text-blue-400 group-hover:text-blue-700 group-hover:underline">
+                        {card.cta} →
+                      </p>
+                      {card.badge && (
+                        <span className="flex items-center gap-1 text-[10px] font-bold text-red-700 bg-red-50 px-2 py-0.5 rounded-full border border-red-100 dark:bg-red-950/40 dark:text-red-400 dark:border-red-900/50">
+                          <TrendingDown size={10} />
+                          {card.badge}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className={`h-10 w-10 rounded-xl ${card.iconBg} flex items-center justify-center shrink-0 ${card.glow} dark:bg-slate-800`}>
+                    <card.icon size={18} className={card.iconColor} />
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+
       {isGridMode ? (
         <ResponsiveGridLayout
           className="layout"

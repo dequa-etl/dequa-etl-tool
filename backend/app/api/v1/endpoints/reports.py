@@ -101,10 +101,29 @@ def send_report(report: models.ScheduledReport, db: Session, raise_on_error: boo
     html = _build_report_html(pipelines, jobs, report)
     subject = f"Aegis ETL — {'Daily' if report.frequency == 'daily' else 'Weekly'} Pipeline Health Report"
 
+    # SMTP resolution order: legacy tenant-level smtp_settings (kept for
+    # backward compatibility) → any active email notification channel with
+    # custom SMTP configured (the supported configuration path) → env vars.
     tenant = db.query(models.Tenant).filter(models.Tenant.id == report.tenant_id).first()
     global_smtp = {}
     if tenant and tenant.branding_config:
         global_smtp = tenant.branding_config.get("smtp_settings", {})
+
+    if not global_smtp.get("smtp_host"):
+        smtp_channel = db.query(models.NotificationChannel).filter(
+            models.NotificationChannel.tenant_id == report.tenant_id,
+            models.NotificationChannel.channel_type == "email",
+            models.NotificationChannel.is_active == True,
+            models.NotificationChannel.smtp_host != None,
+        ).first()
+        if smtp_channel:
+            global_smtp = {
+                "smtp_host": smtp_channel.smtp_host,
+                "smtp_port": smtp_channel.smtp_port,
+                "smtp_username": smtp_channel.smtp_username,
+                "smtp_password": smtp_channel.smtp_password,
+                "smtp_use_tls": smtp_channel.smtp_use_tls,
+            }
 
     smtp_host = global_smtp.get("smtp_host") or settings.SMTP_HOST
     smtp_port = global_smtp.get("smtp_port") or settings.SMTP_PORT

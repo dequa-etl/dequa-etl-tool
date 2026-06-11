@@ -539,6 +539,8 @@ const GlossaryTermModal: React.FC<ModalProps> = ({ mode, term, connections, onSa
 // ── Main Component ────────────────────────────────────────────────────────────
 
 export const DataCatalog: React.FC = () => {
+  const currentUser = apiService.getCurrentUser();
+  const isViewer = currentUser?.role === 'viewer';
   const [activeSubTab, setActiveSubTab] = useState<'glossary' | 'explorer'>('glossary');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -674,20 +676,24 @@ export const DataCatalog: React.FC = () => {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Cataloged Glossary Terms', value: glossaryTerms.length, badge: '+1 this week', badgeColor: 'text-blue-500', bg: 'bg-blue-500/5', icon: BookOpen, iconColor: 'text-blue-500', sub: 'Structured business mappings' },
-          { label: 'PII Sensitive Fields', value: 8, badge: '100% Masked', badgeColor: 'text-purple-500', bg: 'bg-purple-500/5', icon: Shield, iconColor: 'text-purple-500', sub: 'Monitored with dynamic RBAC' },
-          { label: 'Catalog Health Score', value: '92.4%', badge: 'SLA Compliant', badgeColor: 'text-emerald-500', bg: 'bg-emerald-500/5', icon: Activity, iconColor: 'text-emerald-500', sub: 'Passed validation constraints' },
-          { label: 'Monitored Connections', value: connections.length || 4, badge: 'Active Sources', badgeColor: 'text-indigo-500', bg: 'bg-indigo-500/5', icon: Database, iconColor: 'text-indigo-500', sub: 'Schema metadata sync active' },
-        ].map(({ label, value, badge, badgeColor, bg, icon: Icon, iconColor, sub }) => (
-          <div key={label} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm hover:shadow transition-all relative overflow-hidden group">
-            <div className={`absolute right-0 top-0 h-16 w-16 ${bg} rounded-bl-full group-hover:scale-110 transition-transform`} />
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{label}</p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-black text-slate-800 dark:text-slate-100">{value}</span>
-              <span className={`text-xs font-semibold ${badgeColor}`}>{badge}</span>
-            </div>
-            <div className="flex items-center gap-1.5 text-[10px] text-slate-450 mt-3 pt-2 border-t border-slate-100 dark:border-slate-800/80">
-              <Icon size={10} className={iconColor} /><span>{sub}</span>
+          { label: 'Cataloged Glossary Terms', value: glossaryTerms.length, badge: '+1 this week', badgeColor: 'text-blue-500 dark:text-blue-400', accent: 'border-l-blue-500', iconBg: 'bg-blue-50', icon: BookOpen, iconColor: 'text-blue-600', glow: 'icon-glow-blue', sub: 'Structured business mappings' },
+          { label: 'PII Sensitive Fields', value: 8, badge: '100% Masked', badgeColor: 'text-purple-500 dark:text-purple-400', accent: 'border-l-purple-500', iconBg: 'bg-purple-50', icon: Shield, iconColor: 'text-purple-600', glow: 'icon-glow-purple', sub: 'Monitored with dynamic RBAC' },
+          { label: 'Catalog Health Score', value: '92.4%', badge: 'SLA Compliant', badgeColor: 'text-emerald-500 dark:text-emerald-400', accent: 'border-l-emerald-500', iconBg: 'bg-emerald-50', icon: Activity, iconColor: 'text-emerald-600', glow: 'icon-glow-green', sub: 'Passed validation constraints' },
+          { label: 'Monitored Connections', value: connections.length || 4, badge: 'Active Sources', badgeColor: 'text-indigo-500 dark:text-indigo-400', accent: 'border-l-indigo-500', iconBg: 'bg-indigo-50', icon: Database, iconColor: 'text-indigo-600', glow: 'icon-glow-blue', sub: 'Schema metadata sync active' },
+        ].map(({ label, value, badge, badgeColor, accent, iconBg, icon: Icon, iconColor, glow, sub }) => (
+          <div key={label} className={`kpi-card border-l-4 ${accent} p-4 transition-all duration-200 group hover:shadow-md dark:bg-slate-800`}>
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">{label}</p>
+                <p className="text-2xl font-bold text-slate-900 mt-1 leading-none dark:text-slate-100">{value}</p>
+                <p className="text-xs text-slate-400 mt-1 dark:text-slate-500">{sub}</p>
+                <div className={`flex items-center gap-1 mt-1.5 text-xs font-medium ${badgeColor}`}>
+                  {badge}
+                </div>
+              </div>
+              <div className={`h-10 w-10 rounded-xl ${iconBg} flex items-center justify-center shrink-0 ${glow} dark:bg-slate-900/50`}>
+                <Icon size={18} className={iconColor} />
+              </div>
             </div>
           </div>
         ))}
@@ -728,13 +734,15 @@ export const DataCatalog: React.FC = () => {
                     className="w-full pl-9 pr-4 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-450 focus:outline-none focus:border-blue-500 transition-all"
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => { setEditingTerm(null); setModalMode('create'); }}
-                  className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shrink-0"
-                >
-                  <Plus size={13} /> Create Term
-                </button>
+                {!isViewer && (
+                  <button
+                    type="button"
+                    onClick={() => { setEditingTerm(null); setModalMode('create'); }}
+                    className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shrink-0"
+                  >
+                    <Plus size={13} /> Create Term
+                  </button>
+                )}
               </div>
 
               {/* Category pills */}
@@ -789,20 +797,24 @@ export const DataCatalog: React.FC = () => {
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <span className="text-[10px] text-slate-400 font-mono">{item.mappedColumns.length} conn{item.mappedColumns.length !== 1 ? 's' : ''}</span>
-                        <button
-                          type="button"
-                          onClick={e => { e.stopPropagation(); setEditingTerm(item); setModalMode('edit'); }}
-                          className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-blue-500 transition-colors"
-                        >
-                          <Pencil size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={e => { e.stopPropagation(); handleDeleteTerm(item.id); }}
-                          className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-rose-500 transition-colors"
-                        >
-                          <Trash2 size={12} />
-                        </button>
+                        {!isViewer && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={e => { e.stopPropagation(); setEditingTerm(item); setModalMode('edit'); }}
+                              className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-blue-500 transition-colors"
+                            >
+                              <Pencil size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={e => { e.stopPropagation(); handleDeleteTerm(item.id); }}
+                              className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-rose-500 transition-colors"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -842,22 +854,24 @@ export const DataCatalog: React.FC = () => {
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <span className={`text-[9px] font-bold border px-2 py-0.5 rounded-md ${getCatColor(selectedTerm.category)}`}>{selectedTerm.category}</span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => { setEditingTerm(selectedTerm); setModalMode('edit'); }}
-                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-blue-500 transition-colors"
-                        >
-                          <Pencil size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteTerm(selectedTerm.id)}
-                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-rose-500 transition-colors"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
+                      {!isViewer && (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => { setEditingTerm(selectedTerm); setModalMode('edit'); }}
+                            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-blue-500 transition-colors"
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTerm(selectedTerm.id)}
+                            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-rose-500 transition-colors"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      )}
                     </div>
                     <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">{selectedTerm.term}</h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{selectedTerm.description}</p>
@@ -967,7 +981,7 @@ export const DataCatalog: React.FC = () => {
                   <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200">Table Schema Definitions</h3>
                   <p className="text-[10px] text-slate-400">{selectedTable ? `Inspecting ${selectedTable}` : 'Select a table to start auto-tagging'}</p>
                 </div>
-                {selectedTable && (
+                {selectedTable && !isViewer && (
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] font-bold text-purple-700 bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900/40 px-2.5 py-0.5 rounded-full flex items-center gap-1">
                       <Shield size={10} /> PII Auto-Tagging
@@ -1031,6 +1045,7 @@ export const DataCatalog: React.FC = () => {
                                 <td className="px-4 py-3">
                                   <div className="flex items-center gap-2">
                                     <select
+                                      disabled={isViewer}
                                       value={piiOverrides[col.name] ?? (col.pii_tag ?? 'None')}
                                       onChange={e => handlePiiOverride(col.name, e.target.value)}
                                       className={`text-[10px] font-semibold px-2 py-1 rounded-lg border cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-500 transition-colors ${

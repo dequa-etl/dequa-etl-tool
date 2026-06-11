@@ -385,12 +385,14 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                 <List size={13} />
               </button>
             </div>
-            <button
-              onClick={openCreate}
-              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold transition-all shadow-sm"
-            >
-              <Plus size={14} /> New Report
-            </button>
+            {currentUser?.role !== 'viewer' && (
+              <button
+                onClick={openCreate}
+                className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold transition-all shadow-sm"
+              >
+                <Plus size={14} /> New Report
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -424,12 +426,14 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
           </div>
           <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">No scheduled reports yet</p>
           <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Create a report to receive automatic pipeline health digests by email.</p>
-          <button
-            onClick={openCreate}
-            className="mt-4 flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/50 text-blue-700 dark:text-blue-400 text-sm font-semibold hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-all"
-          >
-            <Plus size={13} /> Create First Report
-          </button>
+          {currentUser?.role !== 'viewer' && (
+            <button
+              onClick={openCreate}
+              className="mt-4 flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/50 text-blue-700 dark:text-blue-400 text-sm font-semibold hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-all"
+            >
+              <Plus size={13} /> Create First Report
+            </button>
+          )}
         </div>
       ) : filteredReports.length === 0 ? (
         <div className="flex flex-col items-center py-12 text-center bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
@@ -490,44 +494,48 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  onClick={() => handleToggleActive(r)}
-                  title={r.is_active ? 'Pause report' : 'Resume report'}
-                  aria-label={r.is_active ? `Pause report "${r.name}"` : `Resume report "${r.name}"`}
-                  className={`p-2 rounded-lg border transition-all ${
-                    r.is_active
-                      ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50 text-emerald-600 dark:text-emerald-450 hover:bg-emerald-100 dark:hover:bg-emerald-900/30'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {r.is_active ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
-                </button>
-                <button
-                  onClick={() => openEdit(r)}
-                  title="Edit report"
-                  aria-label={`Edit report "${r.name}"`}
-                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
-                >
-                  <Edit3 size={13} />
-                </button>
-                <button
-                  onClick={() => handleSendNow(r)}
-                  disabled={sendingId === r.id}
-                  title="Send now"
-                  aria-label={`Send report "${r.name}" now`}
-                  className="p-2 rounded-lg border border-blue-200 dark:border-blue-900/50 bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-all disabled:opacity-50"
-                >
-                  {sendingId === r.id ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
-                </button>
-                <button
-                  onClick={() => handleDelete(r)}
-                  disabled={deletingId === r.id}
-                  title="Delete report"
-                  aria-label={`Delete report "${r.name}"`}
-                  className="p-2 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 transition-all disabled:opacity-50"
-                >
-                  {deletingId === r.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
-                </button>
+                {currentUser?.role !== 'viewer' && (
+                  <>
+                    <button
+                      onClick={() => handleToggleActive(r)}
+                      title={r.is_active ? 'Pause report' : 'Resume report'}
+                      aria-label={r.is_active ? `Pause report "${r.name}"` : `Resume report "${r.name}"`}
+                      className={`p-2 rounded-lg border transition-all ${
+                        r.is_active
+                          ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50 text-emerald-600 dark:text-emerald-450 hover:bg-emerald-100 dark:hover:bg-emerald-900/30'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {r.is_active ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
+                    </button>
+                    <button
+                      onClick={() => openEdit(r)}
+                      title="Edit report"
+                      aria-label={`Edit report "${r.name}"`}
+                      className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
+                    >
+                      <Edit3 size={13} />
+                    </button>
+                    <button
+                      onClick={() => handleSendNow(r)}
+                      disabled={sendingId === r.id}
+                      title="Send now"
+                      aria-label={`Send report "${r.name}" now`}
+                      className="p-2 rounded-lg border border-blue-200 dark:border-blue-900/50 bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-all disabled:opacity-50"
+                    >
+                      {sendingId === r.id ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
+                    </button>
+                    <button
+                      onClick={() => handleDelete(r)}
+                      disabled={deletingId === r.id}
+                      title="Delete report"
+                      aria-label={`Delete report "${r.name}"`}
+                      className="p-2 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 transition-all disabled:opacity-50"
+                    >
+                      {deletingId === r.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           ))}
@@ -616,7 +624,9 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                       <ArrowUpDown size={11} className={sortField === 'is_active' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
                     </button>
                   </th>
-                  <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
+                  {currentUser?.role !== 'viewer' && (
+                    <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100/60 dark:divide-slate-800/60 text-xs">
@@ -661,32 +671,34 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                       </span>
                     </td>
                     <td className="px-4 py-3.5" onClick={e => e.stopPropagation()}>
-                      <div className="flex items-center gap-1.5 justify-end">
-                        <button onClick={() => handleToggleActive(r)} title={r.is_active ? 'Pause' : 'Resume'}
-                          aria-label={r.is_active ? `Pause report "${r.name}"` : `Resume report "${r.name}"`}
-                          className={`h-7 w-7 rounded-full border flex items-center justify-center shadow-sm transition-colors shrink-0 ${
-                            r.is_active
-                              ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100/50 hover:border-emerald-300'
-                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                          }`}>
-                          {r.is_active ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
-                        </button>
-                        <button onClick={() => openEdit(r)} title="Edit"
-                          aria-label={`Edit report "${r.name}"`}
-                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-blue-600 flex items-center justify-center shadow-sm transition-colors shrink-0">
-                          <Edit3 size={12} />
-                        </button>
-                        <button onClick={() => handleSendNow(r)} disabled={sendingId === r.id} title="Send now"
-                          aria-label={`Send report "${r.name}" now`}
-                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-green-600 flex items-center justify-center shadow-sm transition-colors shrink-0 disabled:opacity-50">
-                          {sendingId === r.id ? <Loader2 size={12} className="animate-spin text-green-500" /> : <Send size={12} />}
-                        </button>
-                        <button onClick={() => handleDelete(r)} disabled={deletingId === r.id} title="Delete"
-                          aria-label={`Delete report "${r.name}"`}
-                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-red-500 hover:border-red-200 hover:bg-red-50/50 flex items-center justify-center shadow-sm transition-colors shrink-0 disabled:opacity-50">
-                          {deletingId === r.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
-                        </button>
-                      </div>
+                      {currentUser?.role !== 'viewer' && (
+                        <div className="flex items-center gap-1.5 justify-end">
+                          <button onClick={() => handleToggleActive(r)} title={r.is_active ? 'Pause' : 'Resume'}
+                            aria-label={r.is_active ? `Pause report "${r.name}"` : `Resume report "${r.name}"`}
+                            className={`h-7 w-7 rounded-full border flex items-center justify-center shadow-sm transition-colors shrink-0 ${
+                              r.is_active
+                                ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100/50 hover:border-emerald-300'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                            }`}>
+                            {r.is_active ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
+                          </button>
+                          <button onClick={() => openEdit(r)} title="Edit"
+                            aria-label={`Edit report "${r.name}"`}
+                            className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-blue-600 flex items-center justify-center shadow-sm transition-colors shrink-0">
+                            <Edit3 size={12} />
+                          </button>
+                          <button onClick={() => handleSendNow(r)} disabled={sendingId === r.id} title="Send now"
+                            aria-label={`Send report "${r.name}" now`}
+                            className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-green-600 flex items-center justify-center shadow-sm transition-colors shrink-0 disabled:opacity-50">
+                            {sendingId === r.id ? <Loader2 size={12} className="animate-spin text-green-500" /> : <Send size={12} />}
+                          </button>
+                          <button onClick={() => handleDelete(r)} disabled={deletingId === r.id} title="Delete"
+                            aria-label={`Delete report "${r.name}"`}
+                            className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-red-500 hover:border-red-200 hover:bg-red-50/50 flex items-center justify-center shadow-sm transition-colors shrink-0 disabled:opacity-50">
+                            {deletingId === r.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -357,6 +357,7 @@ function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runni
   onTraceColumn: (col: string) => void;
   onRunPipeline: (pipelineId: number) => Promise<void>;
   runningPipelineId: number | null;
+  isViewer?: boolean;
 }) {
   const { pipeline, lastJob } = node;
 
@@ -397,16 +398,16 @@ function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runni
         <div className="p-5 space-y-5">
           {/* Source → Target */}
           <div className="grid grid-cols-3 gap-3 text-center">
-            <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200">
-              <span className="text-[10px] text-indigo-500 uppercase font-semibold block mb-1">Source Table</span>
-              <span className="text-xs font-bold text-indigo-700 font-mono">{pipeline.source_table}</span>
+            <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-col justify-center">
+              <span className="text-[10px] text-indigo-500 uppercase font-semibold block mb-1 shrink-0">Source Table</span>
+              <span className="text-xs font-bold text-indigo-700 font-mono block break-all">{pipeline.source_table}</span>
             </div>
-            <div className="flex items-center justify-center">
+            <div className="flex items-center justify-center shrink-0">
               <ArrowRight size={16} className="text-slate-300" />
             </div>
-            <div className="p-3 rounded-xl bg-green-50 border border-green-200">
-              <span className="text-[10px] text-green-600 uppercase font-semibold block mb-1">Target Table</span>
-              <span className="text-xs font-bold text-green-700 font-mono">{pipeline.target_table}</span>
+            <div className="p-3 rounded-xl bg-green-50 border border-green-200 flex flex-col justify-center">
+              <span className="text-[10px] text-green-600 uppercase font-semibold block mb-1 shrink-0">Target Table</span>
+              <span className="text-xs font-bold text-green-700 font-mono block break-all">{pipeline.target_table}</span>
             </div>
           </div>
 
@@ -437,30 +438,29 @@ function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runni
               <div className="space-y-1.5 max-h-48 overflow-y-auto">
                 {compareCols.map((col, i) => (
                   <div key={i} className="flex items-center gap-3 p-2.5 rounded-lg bg-slate-50 border border-slate-100 hover:bg-slate-100 transition-colors group">
-                    <span className="text-xs font-mono text-slate-600 flex-1">{col.source}</span>
+                    <span className="text-xs font-mono text-slate-600 flex-1 truncate" title={col.source}>{col.source}</span>
                     <button
                       type="button"
                       onClick={() => { onTraceColumn(col.source); onClose(); }}
-                      className="opacity-0 group-hover:opacity-100 px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[10px] font-semibold text-blue-600 transition-all flex items-center gap-1 cursor-pointer"
+                      className="opacity-0 group-hover:opacity-100 px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[10px] font-semibold text-blue-600 transition-all flex items-center gap-1 cursor-pointer shrink-0"
                       title={`Trace '${col.source}' column globally`}
                     >
                       <GitBranch size={9} /> Trace
                     </button>
-                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-semibold border ${
+                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-semibold border shrink-0 ${
                       col.type === 'direct'
                         ? 'bg-green-50 text-green-700 border-green-200'
                         : 'bg-amber-50 text-amber-700 border-amber-200'
                     }`}>
                       {col.type === 'direct' ? 'Match' : 'Alias'}
                     </span>
-                    <span className="text-xs font-mono text-slate-600 flex-1 text-right">{col.target}</span>
+                    <span className="text-xs font-mono text-slate-600 flex-1 text-right truncate" title={col.target}>{col.target}</span>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          {/* Footer: last job + run button */}
           <div className="flex items-center justify-between pt-4 border-t border-slate-100">
             <div className="flex-1">
               {lastJob ? (
@@ -486,21 +486,23 @@ function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runni
               )}
             </div>
 
-            <button
-              type="button"
-              disabled={runningPipelineId === pipeline.id}
-              onClick={() => onRunPipeline(pipeline.id)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
-                runningPipelineId === pipeline.id
-                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
-                  : 'bg-blue-600 hover:bg-blue-700 text-white'
-              }`}
-            >
-              {runningPipelineId === pipeline.id
-                ? <Loader2 size={13} className="animate-spin" />
-                : <Play size={12} fill="currentColor" />}
-              {runningPipelineId === pipeline.id ? 'Validating...' : 'Execute'}
-            </button>
+            {!isViewer && (
+              <button
+                type="button"
+                disabled={runningPipelineId === pipeline.id}
+                onClick={() => onRunPipeline(pipeline.id)}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
+                  runningPipelineId === pipeline.id
+                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
+                    : 'bg-blue-600 hover:bg-blue-700 text-white'
+                }`}
+              >
+                {runningPipelineId === pipeline.id
+                  ? <Loader2 size={13} className="animate-spin" />
+                  : <Play size={12} fill="currentColor" />}
+                {runningPipelineId === pipeline.id ? 'Validating...' : 'Execute'}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -511,6 +513,7 @@ function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runni
 
 export const DataLineage: React.FC = () => {
   const currentUser = apiService.getCurrentUser();
+  const isViewer = currentUser?.role === 'viewer';
   const tenantId = currentUser?.tenant_id ?? 1;
   const [lineageData, setLineageData] = useState<LineageNode[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1476,21 +1479,23 @@ export const DataLineage: React.FC = () => {
                               >
                                 <GitBranch size={12} />
                               </button>
-                              <button
-                                type="button"
-                                disabled={runningPipelineId === node.pipeline.id}
-                                onClick={e => handleRunPipeline(node.pipeline.id, e)}
-                                title="Execute Pipeline"
-                                className={`h-7 w-7 rounded-full border transition-all flex items-center justify-center shrink-0 shadow-sm ${
-                                  runningPipelineId === node.pipeline.id
-                                    ? 'bg-slate-50 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 cursor-not-allowed'
-                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-green-50 hover:border-green-300 text-slate-400 hover:text-green-600'
-                                }`}
-                              >
-                                {runningPipelineId === node.pipeline.id
-                                  ? <Loader2 size={12} className="animate-spin text-green-500" />
-                                  : <Play size={10} className="fill-slate-800 text-slate-800" />}
-                              </button>
+                              {!isViewer && (
+                                <button
+                                  type="button"
+                                  disabled={runningPipelineId === node.pipeline.id}
+                                  onClick={e => handleRunPipeline(node.pipeline.id, e)}
+                                  title="Execute Pipeline"
+                                  className={`h-7 w-7 rounded-full border transition-all flex items-center justify-center shrink-0 shadow-sm ${
+                                    runningPipelineId === node.pipeline.id
+                                      ? 'bg-slate-50 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 cursor-not-allowed'
+                                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-green-50 hover:border-green-300 text-slate-400 hover:text-green-600'
+                                  }`}
+                                >
+                                  {runningPipelineId === node.pipeline.id
+                                    ? <Loader2 size={12} className="animate-spin text-green-500" />
+                                    : <Play size={10} className="fill-slate-800 text-slate-800" />}
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1574,6 +1579,7 @@ export const DataLineage: React.FC = () => {
           onTraceColumn={setTracedColumn}
           onRunPipeline={handleRunPipeline}
           runningPipelineId={runningPipelineId}
+          isViewer={isViewer}
         />
       )}
       {selectedConn && (

@@ -1332,7 +1332,7 @@ export const Documentation: React.FC<DocumentationProps> = () => {
   };
 
   return (
-    <div className="flex h-full min-h-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+    <div className="flex w-full h-full min-h-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
 
       {/* ── Mobile nav overlay ── */}
       {navOpen && (

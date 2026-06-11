@@ -84,7 +84,7 @@ def get_tenant_connections(
     skip: int = 0,
     limit: int = 50,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.require_data_engineer),
+    current_user: models.User = Depends(deps.get_current_active_user),
 ):
     deps.require_tenant_access(tenant_id, current_user)
     base = db.query(models.DataConnection).filter(
@@ -100,7 +100,7 @@ def get_trash_connections(
     skip: int = 0,
     limit: int = 50,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.require_data_engineer),
+    current_user: models.User = Depends(deps.get_current_active_user),
 ):
     deps.require_tenant_access(tenant_id, current_user)
     base = db.query(models.DataConnection).filter(
@@ -115,7 +115,7 @@ def update_connection(
     connection_id: int,
     conn_update: schemas.DataConnectionUpdate,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.require_data_engineer),
+    current_user: models.User = Depends(deps.get_current_active_user),
 ):
     db_conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
     if not db_conn:
@@ -371,7 +371,7 @@ def run_connection_test_query(
 def get_connection_schemas(
     connection_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.require_data_engineer),
+    current_user: models.User = Depends(deps.get_current_active_user),
     _rl=Depends(rate_limit_introspection),
 ):
     conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
@@ -390,7 +390,7 @@ def get_connection_tables(
     connection_id: int,
     schema: str = None,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.require_data_engineer),
+    current_user: models.User = Depends(deps.get_current_active_user),
     _rl=Depends(rate_limit_introspection),
 ):
     conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
@@ -409,7 +409,7 @@ def get_table_columns(
     connection_id: int,
     table_name: str,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.require_data_engineer),
+    current_user: models.User = Depends(deps.get_current_active_user),
     _rl=Depends(rate_limit_introspection),
 ):
     conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
@@ -452,7 +452,7 @@ def get_column_profile(
     table_name: str,
     column_name: str,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.require_data_engineer),
+    current_user: models.User = Depends(deps.get_current_active_user),
     _rl=Depends(rate_limit_introspection),
 ):
     """Return min/max/avg/null%/distinct for a single column via a live SQL profile query."""
@@ -534,7 +534,7 @@ def get_column_profile(
 def get_dbt_models(
     connection_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.require_data_engineer),
+    current_user: models.User = Depends(deps.get_current_active_user),
     _rl=Depends(rate_limit_introspection),
 ):
     """List tables/views from a dbt-linked connection, grouped by schema (layer)."""
@@ -596,7 +596,7 @@ def upload_file_to_connection(
     file: UploadFile = File(...),
     overwrite: bool = False,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.require_data_engineer),
+    current_user: models.User = Depends(deps.get_current_active_user),
 ):
     import os
     import shutil
@@ -634,7 +634,7 @@ def upload_file_to_connection(
 def list_connection_files(
     connection_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.require_data_engineer),
+    current_user: models.User = Depends(deps.get_current_active_user),
 ):
     import os
     conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
