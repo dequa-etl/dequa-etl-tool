@@ -58,6 +58,60 @@ def _validate_smtp(smtp_override: dict = None) -> str | None:
     return None
 
 
+def _build_smtp_override(db: Session, channel, tenant=None) -> dict | None:
+    """
+    Resolve the SMTP override for an email channel, in priority order:
+    1. The channel's own custom SMTP settings.
+    2. Legacy tenant-level smtp_settings in branding_config (kept for
+       backward compatibility with workspaces configured before the
+       SMTP Gateway panel was removed).
+    3. Any other active email channel of the same tenant that has custom
+       SMTP configured — so one configured channel serves the whole tenant.
+    Returns None to fall back to environment settings.
+    """
+    if channel.smtp_host:
+        return {
+            "smtp_host": channel.smtp_host,
+            "smtp_port": channel.smtp_port,
+            "smtp_username": channel.smtp_username,
+            "smtp_password": channel.smtp_password,
+            "smtp_use_tls": channel.smtp_use_tls if channel.smtp_use_tls is not None else True,
+        }
+
+    global_smtp = {}
+    if tenant is None and db is not None:
+        tenant = db.query(models.Tenant).filter(models.Tenant.id == channel.tenant_id).first()
+    if tenant and tenant.branding_config:
+        global_smtp = tenant.branding_config.get("smtp_settings", {})
+    if global_smtp.get("smtp_host"):
+        return {
+            "smtp_host": global_smtp.get("smtp_host"),
+            "smtp_port": global_smtp.get("smtp_port"),
+            "smtp_username": global_smtp.get("smtp_username"),
+            "smtp_password": global_smtp.get("smtp_password"),
+            "smtp_use_tls": global_smtp.get("smtp_use_tls") if "smtp_use_tls" in global_smtp else True,
+        }
+
+    if db is not None:
+        sibling = db.query(models.NotificationChannel).filter(
+            models.NotificationChannel.tenant_id == channel.tenant_id,
+            models.NotificationChannel.channel_type == "email",
+            models.NotificationChannel.is_active == True,
+            models.NotificationChannel.smtp_host != None,
+            models.NotificationChannel.id != channel.id,
+        ).first()
+        if sibling:
+            return {
+                "smtp_host": sibling.smtp_host,
+                "smtp_port": sibling.smtp_port,
+                "smtp_username": sibling.smtp_username,
+                "smtp_password": sibling.smtp_password,
+                "smtp_use_tls": sibling.smtp_use_tls if sibling.smtp_use_tls is not None else True,
+            }
+
+    return None
+
+
 def _send_smtp_email(
     to_addresses: list,
     subject: str,
@@ -689,23 +743,7 @@ class AlertService:
                     if not to_addrs:
                         raise ValueError("No valid TO addresses in channel destination.")
 
-                    global_smtp = {}
-                    if tenant and tenant.branding_config:
-                        global_smtp = tenant.branding_config.get("smtp_settings", {})
-
-                    smtp_override = None
-                    if channel.smtp_host:
-                        smtp_override = {
-                            "smtp_host": channel.smtp_host, "smtp_port": channel.smtp_port,
-                            "smtp_username": channel.smtp_username, "smtp_password": channel.smtp_password,
-                            "smtp_use_tls": channel.smtp_use_tls if channel.smtp_use_tls is not None else True,
-                        }
-                    elif global_smtp:
-                        smtp_override = {
-                            "smtp_host": global_smtp.get("smtp_host"), "smtp_port": global_smtp.get("smtp_port"),
-                            "smtp_username": global_smtp.get("smtp_username"), "smtp_password": global_smtp.get("smtp_password"),
-                            "smtp_use_tls": global_smtp.get("smtp_use_tls", True),
-                        }
+                    smtp_override = _build_smtp_override(db, channel, tenant)
 
                     smtp_err = _validate_smtp(smtp_override)
                     if smtp_err:
@@ -1074,29 +1112,8 @@ class AlertService:
                 # Parse destinations
                 to_addresses = [addr.strip() for addr in channel.destination.split(",") if addr.strip()]
 
-                # Build SMTP credentials: prefer per-channel, fall back to global SMTP from Tenant UI, fall back to environment settings
-                tenant = db.query(models.Tenant).filter(models.Tenant.id == channel.tenant_id).first()
-                global_smtp = {}
-                if tenant and tenant.branding_config:
-                    global_smtp = tenant.branding_config.get("smtp_settings", {})
-
-                smtp_override = None
-                if channel.smtp_host:
-                    smtp_override = {
-                        "smtp_host": channel.smtp_host,
-                        "smtp_port": channel.smtp_port,
-                        "smtp_username": channel.smtp_username,
-                        "smtp_password": channel.smtp_password,
-                        "smtp_use_tls": channel.smtp_use_tls if channel.smtp_use_tls is not None else True,
-                    }
-                elif global_smtp:
-                    smtp_override = {
-                        "smtp_host": global_smtp.get("smtp_host"),
-                        "smtp_port": global_smtp.get("smtp_port"),
-                        "smtp_username": global_smtp.get("smtp_username"),
-                        "smtp_password": global_smtp.get("smtp_password"),
-                        "smtp_use_tls": global_smtp.get("smtp_use_tls") if "smtp_use_tls" in global_smtp else True,
-                    }
+                # Build SMTP credentials: per-channel → legacy tenant config → sibling channel → environment
+                smtp_override = _build_smtp_override(db, channel)
 
                 _send_smtp_email(
                     to_addresses=to_addresses,
@@ -1208,30 +1225,8 @@ class AlertService:
                 if not to_addresses:
                     raise ValueError("No valid destination email address found. Please enter at least one email in the Destination field.")
 
-                # Build SMTP override from per-channel or global settings
-                global_smtp = {}
-                if db:
-                    tenant = db.query(models.Tenant).filter(models.Tenant.id == channel.tenant_id).first()
-                    if tenant and tenant.branding_config:
-                        global_smtp = tenant.branding_config.get("smtp_settings", {})
-
-                smtp_override = None
-                if channel.smtp_host:
-                    smtp_override = {
-                        "smtp_host": channel.smtp_host,
-                        "smtp_port": channel.smtp_port,
-                        "smtp_username": channel.smtp_username,
-                        "smtp_password": channel.smtp_password,
-                        "smtp_use_tls": channel.smtp_use_tls if channel.smtp_use_tls is not None else True,
-                    }
-                elif global_smtp:
-                    smtp_override = {
-                        "smtp_host": global_smtp.get("smtp_host"),
-                        "smtp_port": global_smtp.get("smtp_port"),
-                        "smtp_username": global_smtp.get("smtp_username"),
-                        "smtp_password": global_smtp.get("smtp_password"),
-                        "smtp_use_tls": global_smtp.get("smtp_use_tls") if "smtp_use_tls" in global_smtp else True,
-                    }
+                # Build SMTP override: per-channel → legacy tenant config → sibling channel → environment
+                smtp_override = _build_smtp_override(db, channel)
 
                 # Validate SMTP config BEFORE attempting connection
                 smtp_err = _validate_smtp(smtp_override)

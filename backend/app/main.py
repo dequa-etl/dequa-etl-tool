@@ -53,6 +53,7 @@ try:
                 ("contract_yaml", "TEXT"),
                 ("dead_letter_conn_id", "INTEGER"),
                 ("dead_letter_table", "VARCHAR"),
+                ("format_config", "JSON"),
             ]),
             ("validation_jobs", [
                 ("mismatch_samples", "JSON"),

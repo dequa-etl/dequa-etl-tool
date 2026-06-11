@@ -1,5 +1,4 @@
-/* ── Google Fonts: Inter ────────────────────────────────────────────────── */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+/* Inter is loaded once via <link> in index.html (with preconnect). */
 
 @tailwind base;
 @tailwind components;
@@ -7,6 +6,13 @@
 
 /* ── Base Reset ─────────────────────────────────────────────────────────── */
 @layer base {
+
+  /* Global UI scale: 90% of the browser default (16px → 14.4px).
+     Every Tailwind size, spacing, and radius is rem-based, so the whole
+     app renders at 90% density without touching individual components. */
+  html {
+    font-size: 90%;
+  }
 
   html,
   body,
@@ -21,7 +27,47 @@
     background-color: #f1f5f9;
     font-family: 'Inter', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
     color: #0f172a;
+    accent-color: #3b82f6; /* native checkboxes/radios match the brand */
+  }
+
+  /* Form controls do NOT inherit fonts by default — without this, selects
+     and inputs render in the OS font and break typographic consistency. */
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  /* Consistent display-type headings across every page */
+  h1, h2, h3, h4 {
+    letter-spacing: -0.015em;
+  }
+
+  /* Numbers in tables and KPIs align in columns instead of wobbling */
+  table,
+  .kpi-card {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Brand-tinted text selection */
+  ::selection {
+    background-color: rgba(59, 130, 246, 0.22);
+  }
+
+  /* Every interactive control behaves the same on hover */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
   }
 
   /* Dark mode base overrides */
@@ -511,11 +557,20 @@
   }
 }
 
-/* ── Fade-in animation ───────────────────────────────────────────────────── */
+/* ── Unified motion system ───────────────────────────────────────────────────
+   One easing curve and duration scale for the whole app, so every page,
+   drawer, and modal moves the same way:
+   - page enter:   fadeIn      0.28s decelerate
+   - side drawers: slideLeft   0.3s  decelerate
+   - micro:        0.15s ease  (buttons — defined per component class)       */
+:root {
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
 
   to {
@@ -525,7 +580,7 @@
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.2s ease-out both;
+  animation: fadeIn 0.28s var(--ease-out-soft) both;
 }
 
 /* ── Slide-in from left ──────────────────────────────────────────────────── */
@@ -542,7 +597,55 @@
 }
 
 .animate-slide-in-left {
-  animation: slideInLeft 0.25s ease-out both;
+  animation: slideInLeft 0.3s var(--ease-out-soft) both;
+}
+
+/* Drawer entrance used by AIDiagnosticsDrawer / IncidentBoard detail panel */
+@keyframes slideLeft {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-slide-left {
+  animation: slideLeft 0.3s var(--ease-out-soft) both;
+}
+
+/* Scale-pop for modals */
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-scale-in {
+  animation: scaleIn 0.24s var(--ease-out-soft) both;
+}
+
+/* Accessibility & production readiness: users who ask the OS for less motion
+   get instant transitions instead of animations. */
+@media (prefers-reduced-motion: reduce) {
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* ── Pulse ring for status dots ──────────────────────────────────────────── */

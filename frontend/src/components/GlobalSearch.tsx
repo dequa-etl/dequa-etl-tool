@@ -19,26 +19,31 @@ interface GlobalSearchProps {
   onNavigate: (tab: string) => void;
 }
 
+/* `keywords` holds task phrases and synonyms (N12) so users can search by what
+   they want to DO ("compare tables", "schedule a report") instead of needing
+   to know the page's name. */
 const COMMANDS = [
-  { id: 'goto-dashboard', name: 'Go to Dashboard', subtitle: 'Navigate to reconciliation dashboard', category: 'Navigation', icon: 'LayoutDashboard', tab: 'dashboard' },
-  { id: 'goto-playground', name: 'Go to AI Studio', subtitle: 'Navigate to AI Playground code helper', category: 'Navigation', icon: 'MessageSquare', tab: 'playground' },
-  { id: 'goto-history', name: 'Go to Validation Runs', subtitle: 'Navigate to history audit list', category: 'Navigation', icon: 'FileCheck', tab: 'history' },
-  { id: 'goto-connections', name: 'Go to Connections', subtitle: 'Navigate to connections page', category: 'Navigation', icon: 'Database', tab: 'connections' },
-  { id: 'goto-pipelines', name: 'Go to Pipelines', subtitle: 'Navigate to pipeline configurations', category: 'Navigation', icon: 'Layers', tab: 'pipelines' },
-  { id: 'goto-lineage', name: 'Go to Data Lineage', subtitle: 'Navigate to column lineage graph', category: 'Navigation', icon: 'GitBranch', tab: 'lineage' },
-  { id: 'goto-alerts', name: 'Go to Alerts & Webhooks', subtitle: 'Navigate to alert configuration settings', category: 'Navigation', icon: 'Bell', tab: 'alerts' },
-  { id: 'goto-reports', name: 'Go to Scheduled Reports', subtitle: 'Navigate to scheduled email reports list', category: 'Navigation', icon: 'CalendarClock', tab: 'reports' },
-  { id: 'goto-health', name: 'Go to System Health', subtitle: 'Navigate to service & logs monitor', category: 'Navigation', icon: 'Activity', tab: 'health' },
-  { id: 'goto-agents', name: 'Go to AI Agent Builder', subtitle: 'Navigate to custom AI personas page', category: 'Navigation', icon: 'Bot', tab: 'agents' },
-  { id: 'goto-docs', name: 'Go to Documentation', subtitle: 'Open guides and API reference manuals', category: 'Navigation', icon: 'BookOpen', tab: 'docs' },
-  
+  { id: 'goto-dashboard', name: 'Go to Dashboard', subtitle: 'Navigate to reconciliation dashboard', category: 'Navigation', icon: 'LayoutDashboard', tab: 'dashboard', keywords: 'home overview kpi metrics summary stats landing start' },
+  { id: 'goto-playground', name: 'Go to AI Studio', subtitle: 'Navigate to AI Playground code helper', category: 'Navigation', icon: 'MessageSquare', tab: 'playground', keywords: 'chat assistant ask ai generate test script sql query help copilot llm' },
+  { id: 'goto-history', name: 'Go to Validation Runs', subtitle: 'Navigate to history audit list', category: 'Navigation', icon: 'FileCheck', tab: 'history', keywords: 'review failed runs results executions job log audit what went wrong errors' },
+  { id: 'goto-connections', name: 'Go to Connections', subtitle: 'Navigate to connections page', category: 'Navigation', icon: 'Database', tab: 'connections', keywords: 'add data source database connect postgres mysql snowflake upload csv file dataset credentials' },
+  { id: 'goto-pipelines', name: 'Go to Pipelines', subtitle: 'Navigate to pipeline configurations', category: 'Navigation', icon: 'Layers', tab: 'pipelines', keywords: 'compare tables validate two tables reconcile reconciliation build workflow etl check data quality cron' },
+  { id: 'goto-lineage', name: 'Go to Data Lineage', subtitle: 'Navigate to column lineage graph', category: 'Navigation', icon: 'GitBranch', tab: 'lineage', keywords: 'where does data flow provenance dependency graph upstream downstream impact' },
+  { id: 'goto-catalog', name: 'Go to Data Catalog', subtitle: 'Search glossary, schemas and compliance tags', category: 'Navigation', icon: 'BookOpen', tab: 'catalog', keywords: 'glossary dictionary metadata pii compliance what data do we have discover browse' },
+  { id: 'goto-incidents', name: 'Go to Incident Board', subtitle: 'Triage, assign and resolve pipeline anomalies', category: 'Navigation', icon: 'Activity', tab: 'incidents', keywords: 'incident triage outage problem broken investigate assign jira servicenow ticket anomaly kanban' },
+  { id: 'goto-alerts', name: 'Go to Alerts & Webhooks', subtitle: 'Navigate to alert configuration settings', category: 'Navigation', icon: 'Bell', tab: 'alerts', keywords: 'set up alerts notify notifications email slack teams webhook when validation fails threshold' },
+  { id: 'goto-reports', name: 'Go to Scheduled Reports', subtitle: 'Navigate to scheduled email reports list', category: 'Navigation', icon: 'CalendarClock', tab: 'reports', keywords: 'schedule a report daily weekly digest email pdf summary automated recurring' },
+  { id: 'goto-health', name: 'Go to System Health', subtitle: 'Navigate to service & logs monitor', category: 'Navigation', icon: 'Activity', tab: 'health', keywords: 'is anything down uptime status infrastructure services monitor logs cpu memory' },
+  { id: 'goto-agents', name: 'Go to AI Agent Builder', subtitle: 'Navigate to custom AI personas page', category: 'Navigation', icon: 'Bot', tab: 'agents', keywords: 'custom agent persona prompt configure ai behaviour model' },
+  { id: 'goto-docs', name: 'Go to Documentation', subtitle: 'Open guides and API reference manuals', category: 'Navigation', icon: 'BookOpen', tab: 'docs', keywords: 'help how do i guide manual faq api reference learn tutorial' },
+
   // Actions
-  { id: 'action-theme', name: 'Toggle Light/Dark Theme', subtitle: 'Switch color modes matching system/preference', category: 'Actions', icon: 'Sun', event: 'aegis:toggle-theme' },
-  { id: 'action-changelog', name: 'Open Release Notes', subtitle: 'View latest changes in the Aegis v1.1.0 update', category: 'Actions', icon: 'Zap', event: 'aegis:show-changelog' },
-  { id: 'action-onboarding', name: 'Restart Setup Tour', subtitle: 'Re-run the step-by-step tour guide onboarding wizard', category: 'Actions', icon: 'Settings', event: 'aegis:show-onboarding' },
-  { id: 'action-run-all', name: 'Run All Active Pipelines', subtitle: 'Trigger execution of all configured data pipelines', category: 'Actions', icon: 'Play', event: 'aegis:trigger-all-pipelines' },
-  { id: 'action-create-connection', name: 'Create New Connection', subtitle: 'Configure and add a new database connection source', category: 'Actions', icon: 'Database', event: 'aegis:create-connection' },
-  { id: 'action-create-pipeline', name: 'Create New Pipeline', subtitle: 'Launch the wizard to build a new validation pipeline', category: 'Actions', icon: 'Layers', event: 'aegis:create-pipeline' },
+  { id: 'action-theme', name: 'Toggle Light/Dark Theme', subtitle: 'Switch color modes matching system/preference', category: 'Actions', icon: 'Sun', event: 'aegis:toggle-theme', keywords: 'dark mode light mode appearance night' },
+  { id: 'action-changelog', name: 'Open Release Notes', subtitle: 'View latest changes in the Aegis v1.1.0 update', category: 'Actions', icon: 'Zap', event: 'aegis:show-changelog', keywords: 'whats new version changelog updates features' },
+  { id: 'action-onboarding', name: 'Restart Setup Tour', subtitle: 'Re-run the step-by-step tour guide onboarding wizard', category: 'Actions', icon: 'Settings', event: 'aegis:show-onboarding', keywords: 'getting started walkthrough intro learn the app tutorial first time' },
+  { id: 'action-run-all', name: 'Run All Active Pipelines', subtitle: 'Trigger execution of all configured data pipelines', category: 'Actions', icon: 'Play', event: 'aegis:trigger-all-pipelines', keywords: 'execute everything trigger validate all start runs' },
+  { id: 'action-create-connection', name: 'Create New Connection', subtitle: 'Configure and add a new database connection source', category: 'Actions', icon: 'Database', event: 'aegis:create-connection', keywords: 'add data source new database connect upload dataset' },
+  { id: 'action-create-pipeline', name: 'Create New Pipeline', subtitle: 'Launch the wizard to build a new validation pipeline', category: 'Actions', icon: 'Layers', event: 'aegis:create-pipeline', keywords: 'compare two tables validate data new validation wizard build check' },
 ];
 
 const renderIcon = (iconName: string) => {
@@ -71,13 +76,15 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ isOpen, onClose, onN
   const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const filteredCommands = COMMANDS.filter(cmd => {
-    const q = query.startsWith('>') ? query.slice(1).trim() : query.trim();
+    const q = (query.startsWith('>') ? query.slice(1).trim() : query.trim()).toLowerCase();
     if (!q) return true;
-    return (
-      cmd.name.toLowerCase().includes(q.toLowerCase()) ||
-      cmd.subtitle.toLowerCase().includes(q.toLowerCase()) ||
-      cmd.category.toLowerCase().includes(q.toLowerCase())
-    );
+    const haystack = `${cmd.name} ${cmd.subtitle} ${cmd.category} ${cmd.keywords || ''}`.toLowerCase();
+    if (haystack.includes(q)) return true;
+    // Task-phrase matching (N12): every meaningful word of the query must
+    // appear somewhere, so "schedule a report" or "compare two tables" match
+    // even when the exact phrase isn't in the command text.
+    const words = q.split(/\s+/).filter(w => w.length > 2);
+    return words.length > 0 && words.every(w => haystack.includes(w));
   });
 
   const allItems = [

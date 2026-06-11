@@ -74,6 +74,8 @@ class PipelineBase(BaseModel):
     contract_yaml: Optional[str] = None
     dead_letter_conn_id: Optional[int] = None
     dead_letter_table: Optional[str] = None
+    # Phase 8: per-column format normalization rules
+    format_config: Optional[Dict[str, Any]] = None
 
 class PipelineCreate(PipelineBase):
     tenant_id: int
@@ -101,6 +103,7 @@ class PipelineUpdate(BaseModel):
     contract_yaml: Optional[str] = None
     dead_letter_conn_id: Optional[int] = None
     dead_letter_table: Optional[str] = None
+    format_config: Optional[Dict[str, Any]] = None
 
 class PipelineResponse(PipelineBase):
     id: int
@@ -461,6 +464,29 @@ class StatusPageResponse(BaseModel):
     pipelines: List[PipelineStatusSummary]
     incidents: List[IncidentResponse]
     checked_at: datetime
+
+
+# --- Format Profile Schemas (Phase 8 F14) ---
+class FormatProfileBase(BaseModel):
+    name: str
+    description: Optional[str] = None
+    # Mirrors Pipeline.format_config structure:
+    # {"columns": {"col": {rule: value, ...}}, "global": {...}}
+    config: Dict[str, Any] = {}
+
+class FormatProfileCreate(FormatProfileBase):
+    tenant_id: int
+
+class FormatProfileUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    config: Optional[Dict[str, Any]] = None
+
+class FormatProfileResponse(FormatProfileBase):
+    id: int
+    tenant_id: int
+    class Config:
+        from_attributes = True
 
 
 

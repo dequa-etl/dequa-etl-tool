@@ -2,10 +2,12 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Search, ArrowLeft, ArrowRight, LayoutGrid, List,
   Download, RefreshCw, AlertTriangle, ArrowUpRight, Eye, ArrowUpDown,
-  Check, ChevronDown, ChevronLeft, ChevronRight, X, RotateCcw, Trash2, Clock
+  Check, ChevronDown, ChevronLeft, ChevronRight, X, RotateCcw, Trash2, Clock,
+  ShieldAlert
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { apiService } from '../services/api';
+import { deepLink } from '../utils/deepLink';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
 import { toast } from '../utils/toast';
 import { ConfirmModal } from './ConfirmModal';
@@ -46,6 +48,7 @@ export const ValidationHistory: React.FC<Props> = ({
 }) => {
   const tenantId = currentUser?.tenant_id ?? 1;
   const isAdmin = currentUser?.role === 'superadmin' || currentUser?.role === 'tenant_admin' || currentUser?.role === 'admin';
+  const isViewer = currentUser?.role === 'viewer';
 
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -350,6 +353,35 @@ export const ValidationHistory: React.FC<Props> = ({
       toast.error('Re-run failed', e?.message || `Could not re-run job #${job.id}`);
     }
   }, [tenantId, loadData]);
+
+  // N10: promote a failed run to an incident on the triage board
+  const [creatingIncidentId, setCreatingIncidentId] = useState<number | null>(null);
+  const handleCreateIncident = useCallback(async (job: Job) => {
+    if (creatingIncidentId) return;
+    try {
+      setCreatingIncidentId(job.id);
+      const pipeName = getPipelineName(job.pipeline_id);
+      const anomalies = (job.results || []).filter((r: any) => r.is_anomaly);
+      const description = [
+        `Validation run #${job.id} for pipeline "${pipeName}" failed at ${job.completed_at || job.started_at}.`,
+        anomalies.length > 0 ? `${anomalies.length} anomalous assertion(s) detected.` : '',
+        job.ai_root_cause_analysis ? `\nAI Root Cause Analysis:\n${job.ai_root_cause_analysis}` : '',
+      ].filter(Boolean).join('\n');
+      await apiService.createIncident({
+        pipeline_id: job.pipeline_id,
+        job_id: job.id,
+        title: `Validation failed: ${pipeName} (run #${job.id})`,
+        description,
+        severity: 'critical',
+      });
+      toast.success('Incident Created', 'The failed run is now on the Incident Board.');
+      deepLink('tab=incidents');
+    } catch (e: any) {
+      toast.error('Failed to create incident', e?.message || 'Could not create incident from this run.');
+    } finally {
+      setCreatingIncidentId(null);
+    }
+  }, [creatingIncidentId, getPipelineName]);
 
   const handleExportCSV = () => {
     const rows = [
@@ -948,7 +980,7 @@ export const ValidationHistory: React.FC<Props> = ({
                             <Trash2 size={11} />
                           </button>
                         )}
-                        {!isRunning && job.status !== 'passed' && (
+                        {!isViewer && !isRunning && job.status !== 'passed' && (
                           <button
                             type="button"
                             onClick={(e) => { e.stopPropagation(); handleRerun(job); }}
@@ -957,6 +989,18 @@ export const ValidationHistory: React.FC<Props> = ({
                             aria-label={`Re-run job #${job.id}`}
                           >
                             <RotateCcw size={11} />
+                          </button>
+                        )}
+                        {!isViewer && job.status === 'failed' && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); handleCreateIncident(job); }}
+                            disabled={creatingIncidentId === job.id}
+                            className="h-6 w-6 flex items-center justify-center rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:bg-amber-50 dark:hover:bg-amber-950/20 hover:text-amber-600 hover:border-amber-200 transition-all shadow-sm"
+                            title="Create incident from this run"
+                            aria-label={`Create incident from run #${job.id}`}
+                          >
+                            <ShieldAlert size={11} className={creatingIncidentId === job.id ? 'animate-pulse' : ''} />
                           </button>
                         )}
                         <span className={`text-[10px] font-bold uppercase tracking-wide text-${statusColor}-600`}>
@@ -1207,7 +1251,7 @@ export const ValidationHistory: React.FC<Props> = ({
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
-                          {!isRunning && job.status !== 'passed' && (
+                          {!isViewer && !isRunning && job.status !== 'passed' && (
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); handleRerun(job); }}
@@ -1216,6 +1260,18 @@ export const ValidationHistory: React.FC<Props> = ({
                               aria-label={`Re-run job #${job.id}`}
                             >
                               <RotateCcw size={12} />
+                            </button>
+                          )}
+                          {!isViewer && job.status === 'failed' && (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); handleCreateIncident(job); }}
+                              disabled={creatingIncidentId === job.id}
+                              className="h-7 w-7 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-amber-50 dark:hover:bg-amber-950/20 hover:text-amber-600 dark:hover:text-amber-400 hover:border-amber-200 dark:hover:border-amber-800 transition-all shadow-sm"
+                              title="Create incident from this run"
+                              aria-label={`Create incident from run #${job.id}`}
+                            >
+                              <ShieldAlert size={12} className={creatingIncidentId === job.id ? 'animate-pulse' : ''} />
                             </button>
                           )}
                           <button

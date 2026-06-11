@@ -1,3 +1,5 @@
+import tailwindcssAnimate from 'tailwindcss-animate';
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
@@ -80,5 +82,7 @@ export default {
       },
     },
   },
-  plugins: [],
+  // tailwindcss-animate powers the `animate-in fade-in zoom-in-95 …` entrance
+  // classes already used by toasts, modals, and drawers across the app.
+  plugins: [tailwindcssAnimate],
 }

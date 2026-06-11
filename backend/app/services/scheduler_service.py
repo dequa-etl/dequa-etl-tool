@@ -5,12 +5,71 @@ Replaces Airflow for scheduling validation pipelines.
 Jobs are persisted to PostgreSQL so they survive backend restarts.
 Airflow remains available as an optional secondary mechanism via USE_AIRFLOW=true.
 """
+import errno as _errno
 import logging
 import os
+import socket as _socket
 from datetime import datetime, timezone
 from typing import Optional
 
 logger = logging.getLogger(__name__)
+
+# ── Scheduler leader election ─────────────────────────────────────────────────
+# Gunicorn spawns N worker processes, each triggering FastAPI's on_startup.
+# Without a guard, every worker starts its own BackgroundScheduler that reads
+# from the same SQLAlchemyJobStore — resulting in N independent schedulers all
+# firing the same job at the same cron time (→ N emails, N ValidationJobs).
+#
+# Fix: the FIRST worker to bind a loopback socket on a fixed port becomes the
+# "scheduler leader" and starts APScheduler.  Every subsequent worker finds the
+# port occupied and skips scheduler startup entirely.  When the leader process
+# exits, the socket is released and the next worker can take over on restart.
+_SCHEDULER_LEADER_PORT = 47847  # arbitrary unregistered port used as a mutex
+_leader_socket: Optional[_socket.socket] = None
+
+
+def _try_become_scheduler_leader() -> bool:
+    """
+    Attempt to acquire the scheduler-leader role for this OS process.
+
+    Returns True  → this process should start APScheduler.
+    Returns False → another process already owns the scheduler; skip startup.
+    """
+    global _leader_socket
+    if _leader_socket is not None:
+        return True  # Already leader in this process
+
+    try:
+        sock = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
+        # Explicitly disable address reuse so the bind fails if another process
+        # already holds the port (SO_REUSEADDR would let us steal it).
+        sock.setsockopt(_socket.SOL_SOCKET, _socket.SO_REUSEADDR, 0)
+        sock.bind(("127.0.0.1", _SCHEDULER_LEADER_PORT))
+        sock.listen(0)
+        _leader_socket = sock  # Keep alive — GC would release the port lock
+        logger.info(
+            "[Scheduler] Worker PID %d acquired scheduler leadership (port %d)",
+            os.getpid(),
+            _SCHEDULER_LEADER_PORT,
+        )
+        return True
+    except OSError as exc:
+        if exc.errno in (_errno.EADDRINUSE, 10048):  # 10048 = WSAEADDRINUSE on Windows
+            logger.info(
+                "[Scheduler] Worker PID %d: scheduler already owned by another "
+                "process — skipping APScheduler startup to prevent duplicate job "
+                "execution",
+                os.getpid(),
+            )
+            return False
+        # Unexpected socket error — fail open so the scheduler still runs
+        logger.warning(
+            "[Scheduler] Worker PID %d: leader-election socket error (%s) — "
+            "proceeding as scheduler leader",
+            os.getpid(),
+            exc,
+        )
+        return True
 
 # ── Shortcuts: @-style → 5-part cron ─────────────────────────────────────────
 _CRON_SHORTCUTS = {
@@ -65,6 +124,24 @@ def _execute_pipeline(pipeline_id: int, tenant_id: int) -> None:
 
         if not pipeline:
             logger.warning("[Scheduler] Pipeline %d not found — skipping run", pipeline_id)
+            return
+
+        # Belt-and-suspenders duplicate guard: if a job is already pending or
+        # running for this pipeline (e.g., because multiple workers each started
+        # their own scheduler despite the leader-election guard), skip this
+        # invocation to avoid duplicate ValidationJobs and duplicate alert emails.
+        active_job = db.query(models.ValidationJob).filter(
+            models.ValidationJob.pipeline_id == pipeline_id,
+            models.ValidationJob.status.in_(["pending", "running"]),
+        ).first()
+        if active_job:
+            logger.warning(
+                "[Scheduler] Pipeline %d already has active job %d (%s) — "
+                "skipping duplicate scheduled execution",
+                pipeline_id,
+                active_job.id,
+                active_job.status,
+            )
             return
 
         job = models.ValidationJob(
@@ -128,6 +205,12 @@ class SchedulerService:
     def start(cls) -> None:
         if cls._scheduler is not None and cls._scheduler.running:
             return
+
+        # Only the leader process runs APScheduler.  Non-leaders return here so
+        # they never start a competing BackgroundScheduler instance.
+        if not _try_become_scheduler_leader():
+            return
+
         cls._scheduler = cls._build()
         cls._scheduler.start()
         
@@ -188,9 +271,16 @@ class SchedulerService:
 
     @classmethod
     def shutdown(cls) -> None:
+        global _leader_socket
         if cls._scheduler and cls._scheduler.running:
             cls._scheduler.shutdown(wait=False)
             logger.info("[Scheduler] APScheduler stopped")
+        if _leader_socket is not None:
+            try:
+                _leader_socket.close()
+            except Exception:
+                pass
+            _leader_socket = None
 
     @classmethod
     def is_running(cls) -> bool:

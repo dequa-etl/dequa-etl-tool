@@ -32,6 +32,7 @@ class Tenant(Base):
     connections = relationship("DataConnection", back_populates="tenant")
     notification_channels = relationship("NotificationChannel", back_populates="tenant", cascade="all, delete-orphan")
     alert_feeds = relationship("AlertFeed", back_populates="tenant", cascade="all, delete-orphan")
+    format_profiles = relationship("FormatProfile", back_populates="tenant", cascade="all, delete-orphan")
 
 
 class TenantAwareBase(Base):
@@ -165,7 +166,11 @@ class Pipeline(TenantAwareBase):
     contract_yaml = Column(Text, nullable=True)
     dead_letter_conn_id = Column(Integer, ForeignKey("data_connections.id", ondelete="SET NULL"), nullable=True)
     dead_letter_table = Column(String, nullable=True)
-    
+
+    # Phase 8: per-column format normalization rules applied before comparison
+    # Structure: {"columns": {"col_name": {<rule>: <value>, ...}}, "global": {...}}
+    format_config = Column(JSON, nullable=True)
+
     tenant = relationship("Tenant", back_populates="pipelines")
     jobs = relationship("ValidationJob", back_populates="pipeline")
 
@@ -422,6 +427,18 @@ class Incident(TenantAwareBase):
     job = relationship("ValidationJob")
 
 
+class FormatProfile(TenantAwareBase):
+    """
+    F14: Reusable named set of per-column format normalization rules.
+    Users can save a profile (e.g. "European locale") and apply it to new pipelines.
+    """
+    __tablename__ = "format_profiles"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    description = Column(String, nullable=True)
+    # Same structure as Pipeline.format_config:
+    # {"columns": {"col": {rule: value, ...}}, "global": {...}}
+    config = Column(JSON, nullable=False, default=dict)
 
-
+    tenant = relationship("Tenant", back_populates="format_profiles")
 
