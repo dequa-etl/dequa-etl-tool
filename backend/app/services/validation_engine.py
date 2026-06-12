@@ -314,6 +314,8 @@ def _q(identifier: str, db_type: str) -> str:
 def _qt(table: str, db_type: str) -> str:
     """Quote a possibly schema-qualified table reference.
     Produces `schema`.`table` (Databricks/MySQL) or "schema"."table" (others)."""
+    if db_type.lower() == "file":
+        return _q(table, db_type)
     if "." in table:
         schema, tbl = table.split(".", 1)
         return f"{_q(schema, db_type)}.{_q(tbl, db_type)}"
@@ -476,7 +478,7 @@ class _DuckDBFileEngine:
             ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
             try:
                 if ext == "csv":
-                    conn.execute(f"CREATE OR REPLACE VIEW \"{fname}\" AS SELECT * FROM read_csv_auto('{fpath}')")
+                    conn.execute(f"CREATE OR REPLACE VIEW \"{fname}\" AS SELECT * FROM read_csv_auto('{fpath}', all_varchar=true)")
                 elif ext == "json":
                     conn.execute(f"CREATE OR REPLACE VIEW \"{fname}\" AS SELECT * FROM read_json_auto('{fpath}')")
                 elif ext in ("xlsx", "xls"):
@@ -533,17 +535,17 @@ def _stream_to_duckdb(duck, duck_table: str, sa_engine, sql_table: str, db_type:
 
     # Determine total to decide whether to use offset pagination or ROWID
     with sa_engine.connect() as conn:
-        total_sql = f"SELECT COUNT(*) FROM {sql_table}"
+        total_sql = f"SELECT COUNT(*) FROM {_qt(sql_table, db_type)}"
         if is_incremental and watermark_col and watermark_val:
-            total_sql = f"SELECT COUNT(*) FROM {sql_table} WHERE {_q(watermark_col, db_type)} > '{watermark_val}'"
+            total_sql = f"SELECT COUNT(*) FROM {_qt(sql_table, db_type)} WHERE {_q(watermark_col, db_type)} > '{watermark_val}'"
         total_rows = int(conn.execute(text(total_sql)).fetchone()[0] or 0)
 
     created = False
     offset = 0
     while offset < max(total_rows, 1):
-        chunk_sql = f"SELECT {col_sql} FROM {sql_table} LIMIT {chunk_size} OFFSET {offset}"
+        chunk_sql = f"SELECT {col_sql} FROM {_qt(sql_table, db_type)} LIMIT {chunk_size} OFFSET {offset}"
         if is_incremental and watermark_col and watermark_val:
-            chunk_sql = f"SELECT {col_sql} FROM {sql_table} WHERE {_q(watermark_col, db_type)} > '{watermark_val}' LIMIT {chunk_size} OFFSET {offset}"
+            chunk_sql = f"SELECT {col_sql} FROM {_qt(sql_table, db_type)} WHERE {_q(watermark_col, db_type)} > '{watermark_val}' LIMIT {chunk_size} OFFSET {offset}"
         with sa_engine.connect() as conn:
             rows = conn.execute(text(chunk_sql)).fetchall()
         if not rows:
@@ -1350,8 +1352,34 @@ def execute_validation_job(job_id: int, db: Session):
                 # Schema drift: columns present in source but missing from target
                 src_cols_lower = [c.lower() for c in src_cols]
                 tgt_cols_lower = [c.lower() for c in tgt_cols]
-                cols_only_in_source = [c for c in src_cols if c.lower() not in tgt_cols_lower]
-                cols_only_in_target = [c for c in tgt_cols if c.lower() not in src_cols_lower]
+
+                mapped_src_to_tgt = {}
+                mapped_tgt_to_src = {}
+                for item in compare_cols:
+                    if isinstance(item, dict):
+                        s_c = item.get("source", "")
+                        t_c = item.get("target", "")
+                        if s_c and t_c:
+                            mapped_src_to_tgt[s_c.lower()] = t_c.lower()
+                            mapped_tgt_to_src[t_c.lower()] = s_c.lower()
+
+                cols_only_in_source = []
+                for c in src_cols:
+                    cl = c.lower()
+                    if cl in tgt_cols_lower:
+                        continue
+                    if cl in mapped_src_to_tgt and mapped_src_to_tgt[cl] in tgt_cols_lower:
+                        continue
+                    cols_only_in_source.append(c)
+
+                cols_only_in_target = []
+                for c in tgt_cols:
+                    cl = c.lower()
+                    if cl in src_cols_lower:
+                        continue
+                    if cl in mapped_tgt_to_src and mapped_tgt_to_src[cl] in src_cols_lower:
+                        continue
+                    cols_only_in_target.append(c)
 
                 if cols_only_in_source:
                     anomalies.append(

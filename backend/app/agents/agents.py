@@ -136,6 +136,26 @@ def build_custom_crewai_agent(custom_agent_model, provider: str = None) -> Agent
     )
 
 
+def create_data_test_advisor_agent(provider: str = None) -> Agent:
+    """
+    Phase 10 (AT2/AT3): Agent that proposes data quality validation rules —
+    either from a statistical table profile or from a natural-language request.
+    """
+    model = get_llm(provider)
+    return Agent(
+        role="Data Quality Test Advisor",
+        goal="Propose precise, high-signal data validation rules (not_null, unique, min/max, regex, freshness, custom SQL) from table profiles or natural-language requirements.",
+        backstory=(
+            "You are a veteran data reliability engineer. Given column statistics or a plain-English "
+            "requirement, you produce machine-readable validation rules that catch real data quality "
+            "regressions without flooding teams with noisy false positives."
+        ),
+        verbose=True,
+        allow_delegation=False,
+        llm=model
+    )
+
+
 def create_schema_mapper_agent(provider: str = None) -> Agent:
     """
     Agent responsible for analyzing source and target columns to suggest optimal mappings.

@@ -1,5 +1,8 @@
 from crewai import Crew, Process
-from .tasks import task_generate_pyspark_script, task_analyze_failure, task_general_assistant, task_validate_data_samples
+from .tasks import (
+    task_generate_pyspark_script, task_analyze_failure, task_general_assistant,
+    task_validate_data_samples, task_suggest_validation_rules, task_compile_nl_rule
+)
 
 class ETLAgentCrew:
     """
@@ -47,7 +50,33 @@ class ETLAgentCrew:
 
     def validate_data(self, source_sample: list, target_sample: list, key_cols: list, compare_cols: list, provider: str = None, custom_agent = None) -> str:
         task = task_validate_data_samples(source_sample, target_sample, key_cols, compare_cols, provider, custom_agent)
-        
+
+        crew = Crew(
+            agents=[task.agent],
+            tasks=[task],
+            process=Process.sequential,
+            verbose=True
+        )
+        result = crew.kickoff()
+        return str(result)
+
+    def suggest_validation_rules(self, profile_json: str, provider: str = None) -> str:
+        """Phase 10 (AT2): propose validation rules from a table profile."""
+        task = task_suggest_validation_rules(profile_json, provider)
+
+        crew = Crew(
+            agents=[task.agent],
+            tasks=[task],
+            process=Process.sequential,
+            verbose=True
+        )
+        result = crew.kickoff()
+        return str(result)
+
+    def compile_nl_rule(self, requirement: str, columns: list, table_name: str, provider: str = None) -> str:
+        """Phase 10 (AT3): compile a natural-language requirement into one rule."""
+        task = task_compile_nl_rule(requirement, columns, table_name, provider)
+
         crew = Crew(
             agents=[task.agent],
             tasks=[task],

@@ -4,7 +4,8 @@ from .agents import (
     create_root_cause_analyzer_agent,
     create_general_assistant_agent,
     create_data_validator_agent,
-    create_schema_mapper_agent
+    create_schema_mapper_agent,
+    create_data_test_advisor_agent
 )
 
 def task_generate_pyspark_script(source_details: dict, target_details: dict, requirements: str, provider: str = None) -> Task:
@@ -115,3 +116,64 @@ def task_suggest_column_mappings(source_columns: list, target_columns: list, pro
         agent=agent
     )
 
+
+def task_suggest_validation_rules(profile_json: str, provider: str = None) -> Task:
+    """
+    Phase 10 (AT2): Task to propose validation rules from a table profile.
+    """
+    agent = create_data_test_advisor_agent(provider)
+    return Task(
+        description=(
+            f"You are given a statistical profile of a database table as JSON:\n\n{profile_json}\n\n"
+            "Propose data quality validation rules for this table. Only propose rules the statistics "
+            "clearly support (e.g. not_null only when the column has 0% nulls over a meaningful sample).\n"
+            "Allowed rule types: not_null, unique, min_value, max_value, regex, freshness.\n"
+            "Output your response strictly as a raw JSON list with NO surrounding chat or code block "
+            "delimiters. Expected format:\n"
+            "[\n"
+            "  {\n"
+            "    \"column\": \"col_name\",\n"
+            "    \"rule\": \"not_null\",\n"
+            "    \"value\": null,\n"
+            "    \"reason\": \"Why this rule is justified by the profile\",\n"
+            "    \"confidence\": 0.9\n"
+            "  }\n"
+            "]\n"
+            "For min_value/max_value the value is a number; for regex the value is the pattern string; "
+            "for freshness the value is the max age in hours."
+        ),
+        expected_output="A raw JSON array of validation rule objects.",
+        agent=agent
+    )
+
+
+def task_compile_nl_rule(requirement: str, columns: list, table_name: str, provider: str = None) -> Task:
+    """
+    Phase 10 (AT3): Task to compile a natural-language requirement into one validation rule.
+    """
+    agent = create_data_test_advisor_agent(provider)
+    return Task(
+        description=(
+            f"Convert this plain-English data quality requirement into exactly ONE machine-readable "
+            f"validation rule.\n\n"
+            f"Requirement: \"{requirement}\"\n"
+            f"Table: {table_name}\n"
+            f"Available columns: {columns}\n\n"
+            "Allowed rule types: not_null, unique, min_value, max_value, regex, freshness, custom_sql.\n"
+            "Prefer the simplest rule type that satisfies the requirement; use custom_sql only when no "
+            "simple type fits. For custom_sql, the SQL must be a SELECT COUNT(*) of VIOLATING rows and "
+            "may use {table} as a placeholder for the table name.\n"
+            "Output strictly ONE raw JSON object with NO surrounding chat or code block delimiters:\n"
+            "{\n"
+            "  \"column\": \"col_name\",\n"
+            "  \"rule\": \"min_value\",\n"
+            "  \"value\": 0,\n"
+            "  \"sql\": null,\n"
+            "  \"threshold\": 0,\n"
+            "  \"reason\": \"How this rule maps to the requirement\",\n"
+            "  \"confidence\": 0.9\n"
+            "}\n"
+        ),
+        expected_output="A single raw JSON validation rule object.",
+        agent=agent
+    )

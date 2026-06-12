@@ -31,11 +31,12 @@ import { useTranslation } from 'react-i18next';
 import { IncidentBoard } from './components/IncidentBoard';
 import { StatusPage } from './components/StatusPage';
 import { DataCatalog } from './components/DataCatalog';
+import { AIDataTesting } from './components/AIDataTesting';
 
 type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
-  | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog';
+  | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing';
 
 type Environment = 'dev' | 'staging' | 'prod';
 
@@ -65,7 +66,7 @@ const HUBS: Hub[] = [
   { key: 'connections', icon: Database, label: 'Connections', description: 'Manage database connections and local datasets', tabs: ['connections'], tint: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400' },
   { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['incidents', 'health'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
   { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
-  { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, test generation and custom agents', tabs: ['playground', 'agents'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
+  { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'agents'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
   { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, and users', tabs: ['alerts', 'reports', 'management'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
 ];
 
@@ -80,6 +81,7 @@ const TAB_LABELS: Record<Tab, string> = {
   catalog: 'Catalog',
   lineage: 'Lineage',
   playground: 'Chat',
+  testing: 'Data Testing',
   agents: 'Custom Agents',
   alerts: 'Notifications',
   reports: 'Scheduled Reports',
@@ -102,6 +104,7 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   agents: { title: 'Custom AI Agents', subtitle: 'Define and manage custom AI agent personas' },
   incidents: { title: 'Incident Triage Board', subtitle: 'Manage, assign, and resolve pipeline anomalies' },
   catalog: { title: 'Global Data Catalog', subtitle: 'Search corporate glossary, mapped schemas, and compliance tags' },
+  testing: { title: 'AI Data Testing', subtitle: 'Profile tables, generate tests, detect drift, and triage mismatches with AI' },
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
@@ -145,7 +148,7 @@ const App: React.FC = () => {
   const getVisibleTabs = useCallback((tabs: Tab[]) => {
     return tabs.filter(tb => {
       if (['management', 'health', 'agents'].includes(tb)) return isAdmin;
-      if (['connections', 'alerts', 'playground'].includes(tb)) return !isViewer;
+      if (['connections', 'alerts', 'playground', 'testing'].includes(tb)) return !isViewer;
       return true;
     });
   }, [isAdmin, isViewer]);
@@ -734,6 +737,7 @@ const App: React.FC = () => {
               {activeTab === 'management' && isAdmin && <UserManagement />}
               {activeTab === 'agents' && isAdmin && <CustomAgentBuilder />}
               {activeTab === 'incidents' && <IncidentBoard />}
+              {activeTab === 'testing' && !isViewer && <AIDataTesting currentUser={currentUser} />}
             </div>
           )}
 

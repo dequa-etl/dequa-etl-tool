@@ -2,7 +2,7 @@
 
 > **Legend:** ✅ Complete · ⬜ Pending · 🔒 Deferred (Security — implementing last)
 >
-> Last updated: 2026-06-11 (session 7 — Phase 8 complete)
+> Last updated: 2026-06-12 (session 8 — Phase 10 AI-Powered Data Testing)
 
 ---
 
@@ -26,7 +26,8 @@
 | Phase 6 Roadmap | 12 | 12 | 0 |
 | Phase 7 Roadmap | 10 | 10 | 0 |
 | Phase 8 Format Normalization | 14 | 14 | 0 |
-| **Total** | **221** | **221** | **0** |
+| Phase 10 AI-Powered Data Testing | 14 | 14 | 0 |
+| **Total** | **235** | **235** | **0** |
 
 ---
 
@@ -540,3 +541,48 @@ The following areas focus on enterprise data observability, AI-driven root cause
 | # | Improvement | Status | Notes |
 |---|---|---|---|
 | N13 | Onboarding tour rewritten as a workflow story: "first you connect, then you build, then you monitor" following the new 7-hub structure | ✅ Complete | Welcome step introduces the 7 hubs; steps 1–3 follow connect → build & run → monitor & alert; final step points to Ctrl+K, quick-start cards, and hub tooltips; copy updated for 5-step wizard incl. Format Rules 2026-06-11 |
+
+---
+
+## 🧪 Phase 10: AI-Powered Data Testing
+
+> **Goal:** Make Aegis generate, explain, and maintain data tests itself. Today users hand-author validation rules, anomaly baselines are a flat z-score over the last 15 runs, and mismatch triage is manual. This phase adds AI/ML-driven test generation (profile → suggested rules, NL → rule, dbt tests, SLA contracts), smarter anomaly detection (seasonality, distribution drift, cross-metric correlation), AI triage (mismatch clustering → format-rule suggestions, false-positive suppression), synthetic edge-case data, and freshness breach forecasting.
+
+### 🤖 1. AI-Generated Tests & Rules
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| AT1 | Table data profiler — per-column null %, distinct count, min/max/avg, top values, inferred semantic type (email, phone, date, id, currency) | ✅ Complete | `data_profiler.py` profile_table(): COUNT(*) push-down + pandas sample; semantic types (email/phone/date/uuid/currency/id) + PII hints; `POST /ai-testing/profile` 2026-06-12 |
+| AT2 | AI rule suggestion engine — feed profile to agent → proposed `validation_rules` (not_null, unique, min/max, regex, accepted-values) with one-click apply to pipeline | ✅ Complete | `test_advisor.suggest_rules_ai`: CrewAI Data Test Advisor agent with heuristic fallback; `POST /ai-testing/suggest-rules` + `/apply-rules` merge into `Pipeline.validation_rules`; review-checkbox UI 2026-06-12 |
+| AT3 | Natural-language → validation rule compiler ("amount should never be negative" → min_value/custom_sql rule) | ✅ Complete | `compile_nl_rule_ai`: LLM task + deterministic pattern compiler (not-null, unique, negative, between, one-of, freshness, future-date, custom_sql scaffold); `POST /ai-testing/nl-rule` 2026-06-12 |
+| AT4 | AI dbt test generator — emit `schema.yml` test blocks (unique, not_null, accepted_values, relationships) from profiled schema | ✅ Complete | `test_advisor.generate_dbt_tests` emits schema.yml with not_null/unique/accepted_values/dbt_utils.accepted_range; `POST /ai-testing/dbt-tests` 2026-06-12 |
+| AT5 | AI SLA contract drafter — generate `contract_yaml` data contract from schema + profile instead of hand-written YAML | ✅ Complete | `draft_contract_yaml` from profile (nullability bands, ranges, formats, freshness SLA); `POST /ai-testing/draft-contract` with apply_to_pipeline → `contract_yaml` 2026-06-12 |
+
+### 📈 2. ML Anomaly Detection Upgrades
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| AT6 | Seasonality-aware anomaly baselines — day-of-week segmented mean/σ so Monday spikes aren't flagged against a flat 15-run mean | ✅ Complete | Day-of-week segmented mean/σ in `anomaly_detection.py` (60-job window, ≥3 same-weekday samples, baseline labeled in reason) 2026-06-12 |
+| AT7 | Distribution drift tests — PSI + Kolmogorov–Smirnov comparison of column distributions between source and target (catches "valid but changed shape" data) | ✅ Complete | `data_profiler.compute_drift`: decile PSI + two-sample KS (scipy-free) for numerics, category PSI for strings; `POST /ai-testing/drift`; verdict bands 0.1/0.25 2026-06-12 |
+| AT8 | Cross-metric correlation anomaly check — e.g. row count up sharply while distinct keys flat ⇒ duplicate inflation warning | ✅ Complete | `detect_correlation_anomalies`: null-rate inflation (rate>2× historical) + duplicate-load signature (rows +25% while distinct flat) 2026-06-12 |
+
+### 🧰 3. AI Triage & Self-Healing
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| AT9 | Mismatch clustering advisor — group `mismatch_samples` by root cause (case, whitespace, date format, decimal locale, currency, null synonyms, precision) and auto-suggest the matching F1–F13 format rule | ✅ Complete | `mismatch_advisor.classify_pair` → clusters mapped to F1/F2/F3/F4/F5/F6/F7/F8/F9/F13 with ready `format_config` patch; one-click apply via `POST /ai-testing/analyze-mismatches` 2026-06-12 |
+| AT10 | Smart false-positive suppression — score new anomalies against `AcknowledgedAnomaly` history and flag "likely known issue" matches | ✅ Complete | `score_known_anomalies`: exact key+column and ≥3-ack column-pattern matching vs `AcknowledgedAnomaly`; surfaced in Mismatch Advisor UI 2026-06-12 |
+
+### 🧬 4. Synthetic Data & Prediction
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| AT11 | Synthetic edge-case test data generator — boundary rows (max-length strings, unicode, leap days, negatives, null combos) as CSV / INSERT statements from any table schema | ✅ Complete | `generate_synthetic_rows`: seeded boundary numerics, unicode/SQL-quote strings, leap days, null combos, unknown categories → rows + CSV + INSERTs; `POST /ai-testing/synthetic-data` 2026-06-12 |
+| AT12 | Data freshness breach forecast — learn run/arrival cadence from job history and predict next expected run + breach risk before the SLA fires | ✅ Complete | `AnomalyDetector.forecast_freshness`: median cadence + 1.5×IQR breach threshold + failure-rate weighting; `GET /ai-testing/freshness-forecast[/{id}]`; fleet view UI 2026-06-12 |
+
+### 🖥️ 5. UI & API Integration
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| AT13 | "Data Testing" page under the AI Assistant hub — profiler, rule suggestions, NL rule builder, drift check, dbt/contract generators, synthetic data, freshness forecast | ✅ Complete | `AIDataTesting.tsx` 6-tool page (Profiler & Rules / NL Builder / Drift / Generators / Mismatch Advisor / Freshness); new `testing` sub-tab in AI Assistant hub 2026-06-12 |
+| AT14 | `api.ts` client methods + simulated-mode fallbacks for all Phase 10 endpoints | ✅ Complete | 11 apiService methods with high-fidelity simulated fallbacks; 48/48 logic tests pass (`backend/scratch/verify_phase10.py`); vite build clean 2026-06-12 |

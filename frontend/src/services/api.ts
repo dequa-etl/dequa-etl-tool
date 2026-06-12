@@ -2291,6 +2291,251 @@ Based on an on-demand audit of execution anomalies:
     });
     if (!res.ok) throw new Error('Failed to delete format profile');
   },
+
+  // ═══ Phase 10 — AI-Powered Data Testing (AT1–AT14) ═══════════════════════
+
+  // AT1 — full-table statistical profile
+  profileTable: async (connectionId: number, tableName: string, sampleLimit = 5000) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 800));
+      return { status: 'success', profile: mockTableProfile(tableName, connectionId) };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/profile`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ connection_id: connectionId, table_name: tableName, sample_limit: sampleLimit }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Profiling failed'); }
+    return res.json();
+  },
+
+  // AT2 — profile → suggested validation rules
+  suggestValidationRules: async (connectionId: number, tableName: string, provider = 'ollama') => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 1100));
+      const profile = mockTableProfile(tableName, connectionId);
+      return {
+        status: 'success', engine: 'heuristic', profile,
+        rules: [
+          { column: 'id', rule: 'not_null', value: null, target: 'Source', confidence: 0.9, reason: '0 of 5000 sampled rows are NULL — column appears mandatory.', source: 'heuristic' },
+          { column: 'id', rule: 'unique', value: null, target: 'Source', confidence: 0.85, reason: 'All sampled values are distinct — likely a key.', source: 'heuristic' },
+          { column: 'amount', rule: 'min_value', value: 0, target: 'Source', confidence: 0.8, reason: 'No negative values observed — guard against sign-flip regressions.', source: 'heuristic' },
+          { column: 'amount', rule: 'max_value', value: 10450.5, target: 'Source', confidence: 0.6, reason: 'Observed maximum 9500.45 — alert if values exceed +10% headroom.', source: 'heuristic' },
+          { column: 'status', rule: 'regex', value: '^(active|inactive|pending|archived)$', target: 'Source', confidence: 0.7, reason: 'Only 4 distinct values observed: active, inactive, pending, archived.', source: 'heuristic' },
+          { column: 'email', rule: 'regex', value: '^[\\w.+-]+@[\\w-]+\\.[\\w.-]+$', target: 'Source', confidence: 0.75, reason: 'Values match the email format — enforce it going forward.', source: 'heuristic' },
+        ],
+        token_usage: { prompt_tokens: 410, completion_tokens: 220, total_tokens: 630, estimated_cost: 0, provider, model: 'mistral' },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/suggest-rules`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ connection_id: connectionId, table_name: tableName, provider }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Rule suggestion failed'); }
+    return res.json();
+  },
+
+  // AT2 — merge accepted rules into a pipeline
+  applySuggestedRules: async (pipelineId: number, rules: any[], replace = false) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 400));
+      return { status: 'success', pipeline_id: pipelineId, rules_added: rules.length, total_rules: rules.length };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/apply-rules`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ pipeline_id: pipelineId, rules, replace }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Applying rules failed'); }
+    return res.json();
+  },
+
+  // AT3 — natural language → validation rule
+  compileNlRule: async (text: string, columns: string[] = [], tableName = '', connectionId?: number, provider = 'ollama') => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 900));
+      const t = text.toLowerCase();
+      const col = columns.find(c => t.includes(c.toLowerCase())) || columns[0] || 'amount';
+      let rule: any = { column: col, rule: 'custom_sql', sql: `SELECT COUNT(*) FROM ${tableName || '{table}'} WHERE /* ${text} */ 1=0`, threshold: 0, confidence: 0.3 };
+      if (/(never|not|no).{0,20}negative|positive/.test(t)) rule = { column: col, rule: 'min_value', value: 0, confidence: 0.85 };
+      else if (/null|empty|missing|required|mandatory/.test(t)) rule = { column: col, rule: 'not_null', value: null, confidence: 0.9 };
+      else if (/unique|duplicate/.test(t)) rule = { column: col, rule: 'unique', value: null, confidence: 0.9 };
+      return { status: 'success', engine: 'deterministic', rule: { ...rule, target: 'Source', reason: `Compiled from: "${text}"`, source: 'nl_compiler' }, token_usage: { prompt_tokens: 60, completion_tokens: 40, total_tokens: 100, estimated_cost: 0, provider, model: 'mistral' } };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/nl-rule`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ text, columns, table_name: tableName, connection_id: connectionId ?? null, provider }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Rule compilation failed'); }
+    return res.json();
+  },
+
+  // AT4 — dbt schema.yml test generation
+  generateDbtTests: async (connectionId: number, tableName: string) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 900));
+      return {
+        status: 'success', profile_rows: 5000,
+        schema_yml: `version: 2\n\nmodels:\n  - name: ${tableName.toLowerCase()}\n    description: "Auto-generated by Aegis AI Data Testing from a profile of 5000 sampled rows."\n    columns:\n      - name: id\n        description: "numeric"\n        tests:\n          - not_null\n          - unique\n      - name: amount\n        description: "numeric"\n        tests:\n          - not_null\n          - dbt_utils.accepted_range:\n              min_value: 0\n              max_value: 10450.5\n              config: {severity: warn}\n      - name: status\n        description: "string"\n        tests:\n          - accepted_values:\n              values: ["active", "inactive", "pending", "archived"]\n`,
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/dbt-tests`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ connection_id: connectionId, table_name: tableName }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'dbt test generation failed'); }
+    return res.json();
+  },
+
+  // AT5 — SLA data contract drafting
+  draftDataContract: async (connectionId: number, tableName: string, pipelineId?: number, applyToPipeline = false) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 900));
+      return {
+        status: 'success', applied_to_pipeline: applyToPipeline,
+        contract_yaml: `# Aegis Data Quality SLA Contract — drafted by AI Data Testing (Phase 10)\n# Review thresholds before enabling enforcement.\ncontract:\n  name: ${tableName}-contract\n  dataset: ${tableName}\n  version: 1\n  sla:\n    freshness_hours: 24\n    max_row_count_drop_percent: 20\n  required_columns:\n    - name: id\n      type: numeric\n      nullable: false\n      unique: true\n    - name: amount\n      type: numeric\n      nullable: false\n      range: [0, 10450.5]\n    - name: status\n      type: string\n      nullable: true\n      max_null_percent: 5\n    - name: email\n      type: string\n      nullable: true\n      max_null_percent: 5\n      format: email\n`,
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/draft-contract`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ connection_id: connectionId, table_name: tableName, pipeline_id: pipelineId ?? null, apply_to_pipeline: applyToPipeline }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Contract drafting failed'); }
+    return res.json();
+  },
+
+  // AT7 — distribution drift (PSI + KS)
+  detectDrift: async (sourceConnectionId: number, sourceTable: string, targetConnectionId: number, targetTable: string, columns?: string[]) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 1200));
+      return {
+        status: 'success',
+        drift: {
+          source_table: sourceTable, target_table: targetTable,
+          sampled_rows: { source: 5000, target: 5000 },
+          columns_compared: 4, drifted_columns: 1, overall_verdict: 'moderate_drift',
+          results: [
+            { column: 'amount', kind: 'numeric', psi: 0.182, ks_statistic: 0.09, verdict: 'moderate_drift', source_nulls_pct: 0.2, target_nulls_pct: 0.2 },
+            { column: 'id', kind: 'numeric', psi: 0.01, ks_statistic: 0.01, verdict: 'stable', source_nulls_pct: 0, target_nulls_pct: 0 },
+            { column: 'status', kind: 'categorical', psi: 0.04, ks_statistic: null, verdict: 'stable', source_nulls_pct: 1.1, target_nulls_pct: 1.0 },
+            { column: 'date', kind: 'categorical', psi: 0.06, ks_statistic: null, verdict: 'stable', source_nulls_pct: 0, target_nulls_pct: 0 },
+          ],
+        },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/drift`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ source_connection_id: sourceConnectionId, source_table: sourceTable, target_connection_id: targetConnectionId, target_table: targetTable, columns: columns ?? null }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Drift analysis failed'); }
+    return res.json();
+  },
+
+  // AT9 + AT10 — mismatch clustering & false-positive scoring
+  analyzeMismatches: async (jobId: number, applyFormatPatch = false) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 1000));
+      return {
+        status: 'success', job_id: jobId, pipeline_id: 1, format_patch_applied: applyFormatPatch,
+        analysis: {
+          total_samples_analyzed: 10, formatting_fixable: 7, genuine_differences: 3, fixable_percent: 70,
+          clusters: [
+            { cause: 'date_format', label: 'Same instant, different date format', column: 'date', f_rule: 'F1', count: 4, suggested_format_rule: { date_format_src: 'auto', date_format_tgt: 'auto' }, examples: [{ key: '1001', source_value: '01/15/2024', target_value: '2024-01-15' }] },
+            { cause: 'case', label: 'Case-only difference', column: 'status', f_rule: 'F7', count: 3, suggested_format_rule: { case_insensitive: true, trim_whitespace: true }, examples: [{ key: '1002', source_value: 'Active', target_value: 'ACTIVE' }] },
+            { cause: 'numeric_value', label: 'Genuinely different numeric values', column: 'amount', f_rule: null, count: 3, suggested_format_rule: null, examples: [{ key: '1003', source_value: '120.50', target_value: '98.10' }] },
+          ],
+          format_config_patch: { columns: { date: { date_format_src: 'auto', date_format_tgt: 'auto' }, status: { case_insensitive: true, trim_whitespace: true } } },
+          summary: 'Analyzed 10 mismatched value samples across 3 cluster(s). 70% look like formatting differences that a Format Rule (Phase 8) can normalize away. Largest cluster: 4× "Same instant, different date format" on column \'date\' — suggested fix: F1.',
+        },
+        false_positive_scores: {
+          acknowledged_history: 5, likely_known: 2,
+          scored: [{ key: '1002', column: 'status', match_type: 'exact', confidence: 1.0, explanation: 'This exact key/column pair was previously acknowledged.' }],
+          summary: '2 of 10 mismatches match previously acknowledged anomalies and are likely known issues.',
+        },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/analyze-mismatches`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ job_id: jobId, apply_format_patch: applyFormatPatch }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Mismatch analysis failed'); }
+    return res.json();
+  },
+
+  // AT11 — synthetic edge-case test data
+  generateSyntheticData: async (connectionId: number, tableName: string, rowCount = 25) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 900));
+      const rows = Array.from({ length: Math.min(rowCount, 25) }, (_, i) => ({
+        id: 900000 + i,
+        amount: [0, -9500, 9.99e15, 0.000001, 10450.5][i % 5],
+        status: ['active', '__UNKNOWN_CATEGORY__', '', 'N/A', 'très_höße_ünïcode'][i % 5],
+        date: ['2024-02-29', '1970-01-01', '2099-12-31', '1900-01-01', '2000-02-29'][i % 5],
+      }));
+      const csv = ['id,amount,status,date', ...rows.map(r => `${r.id},${r.amount},${r.status},${r.date}`)].join('\n');
+      return {
+        status: 'success', table: tableName, row_count: rows.length, rows, csv,
+        insert_sql: rows.map(r => `INSERT INTO ${tableName} (id, amount, status, date) VALUES (${r.id}, ${r.amount}, '${r.status}', '${r.date}');`).join('\n'),
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/synthetic-data`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ connection_id: connectionId, table_name: tableName, row_count: rowCount }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Synthetic data generation failed'); }
+    return res.json();
+  },
+
+  // AT12 — freshness breach forecast
+  getFreshnessForecast: async (pipelineId: number) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 500));
+      return {
+        status: 'success',
+        forecast: {
+          pipeline_id: pipelineId, pipeline_name: mockPipelines.find(p => p.id === pipelineId)?.name || 'Pipeline',
+          status: 'on_schedule', breach_risk: 0.12, runs_analyzed: 24,
+          median_interval_seconds: 86400, median_interval_human: '1.0 d',
+          last_run_at: getRelativeISOString(0, 5), expected_next_run_at: getRelativeISOString(-1, 5),
+          breach_threshold_at: getRelativeISOString(-1, 0), overdue_seconds: 0, recent_failure_rate: 0.1,
+          message: 'On schedule. Next run expected in about 19 hours (cadence: every 1.0 d).',
+        },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/freshness-forecast/${pipelineId}`, { headers: getAuthHeaders() });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Freshness forecast failed'); }
+    return res.json();
+  },
+
+  getFreshnessForecasts: async (tenantId: number = 1) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 700));
+      return {
+        status: 'success',
+        forecasts: mockPipelines.map((p, i) => ({
+          pipeline_id: p.id, pipeline_name: p.name,
+          status: i === 0 ? 'on_schedule' : 'at_risk', breach_risk: i === 0 ? 0.12 : 0.68,
+          runs_analyzed: 24 - i * 6, median_interval_seconds: 86400, median_interval_human: '1.0 d',
+          last_run_at: getRelativeISOString(i, 5), expected_next_run_at: getRelativeISOString(i - 1, 5),
+          breach_threshold_at: getRelativeISOString(i - 1, 0), overdue_seconds: i === 0 ? 0 : 7200,
+          recent_failure_rate: 0.1 * (i + 1),
+          message: i === 0
+            ? 'On schedule. Next run expected in about 19 hours (cadence: every 1.0 d).'
+            : 'Expected run has not arrived yet. Breach threshold approaching — keep an eye on it.',
+        })),
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/freshness-forecast?tenant_id=${tenantId}`, { headers: getAuthHeaders() });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Freshness forecasts failed'); }
+    return res.json();
+  },
 };
 
 let mockCustomAgents = [
@@ -2428,3 +2673,22 @@ If you want me to generate a script, simply let me know what you want to reconci
   };
 }
 
+
+// ── Phase 10 simulated-mode helper: realistic AT1 table profile ─────────────
+function mockTableProfile(tableName: string, connectionId: number) {
+  return {
+    table: tableName,
+    connection_id: connectionId,
+    db_type: 'sqlite',
+    total_rows: 10500,
+    sampled_rows: 5000,
+    is_sampled: true,
+    columns: [
+      { name: 'id', dtype: 'int64', inferred_type: 'numeric', null_count: 0, null_percent: 0, distinct_count: 5000, distinct_percent: 100, is_unique: true, pii_suspect: false, min: 1, max: 10500, mean: 5250, std_dev: 3031.1, negative_count: 0, zero_count: 0, is_low_cardinality: false },
+      { name: 'amount', dtype: 'float64', inferred_type: 'numeric', null_count: 12, null_percent: 0.24, distinct_count: 4710, distinct_percent: 94.2, is_unique: false, pii_suspect: false, min: 0.5, max: 9500.45, mean: 1240.8, std_dev: 980.4, negative_count: 0, zero_count: 3, is_low_cardinality: false },
+      { name: 'status', dtype: 'object', inferred_type: 'string', null_count: 55, null_percent: 1.1, distinct_count: 4, distinct_percent: 0.08, is_unique: false, pii_suspect: false, min_length: 6, max_length: 8, blank_count: 0, is_low_cardinality: true, top_values: [{ value: 'active', count: 2900 }, { value: 'inactive', count: 1200 }, { value: 'pending', count: 600 }, { value: 'archived', count: 245 }] },
+      { name: 'email', dtype: 'object', inferred_type: 'string', semantic_type: 'email', null_count: 80, null_percent: 1.6, distinct_count: 4880, distinct_percent: 97.6, is_unique: false, pii_suspect: true, min_length: 9, max_length: 42, blank_count: 0, is_low_cardinality: false },
+      { name: 'date', dtype: 'object', inferred_type: 'string', semantic_type: 'date', null_count: 0, null_percent: 0, distinct_count: 365, distinct_percent: 7.3, is_unique: false, pii_suspect: false, min_length: 10, max_length: 10, blank_count: 0, is_low_cardinality: false },
+    ],
+  };
+}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info, MoreHorizontal } from 'lucide-react';
 import { apiService } from '../services/api';
 import { deepLink } from '../utils/deepLink';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
@@ -190,6 +190,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [editingPipelineId, setEditingPipelineId] = useState<number | null>(null);
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [draggedPipelineId, setDraggedPipelineId] = useState<number | null>(null);
+  const [activeMenuPipelineId, setActiveMenuPipelineId] = useState<number | null>(null);
 
   const handlePipelineDragStart = (e: React.DragEvent, id: number) => {
     setDraggedPipelineId(id);
@@ -260,6 +261,41 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [cicdTab, setCicdTab] = useState<'yaml' | 'bash'>('yaml');
   const [copiedText, setCopiedText] = useState(false);
 
+  // Move Folder Modal States
+  const [isMoveFolderModalOpen, setIsMoveFolderModalOpen] = useState(false);
+  const [pipelineToMove, setPipelineToMove] = useState<Pipeline | null>(null);
+  const [targetFolderName, setTargetFolderName] = useState('');
+  const [isMovingFolder, setIsMovingFolder] = useState(false);
+
+  const handleMoveToFolderOpen = (pipe: Pipeline) => {
+    setPipelineToMove(pipe);
+    setTargetFolderName((pipe as any).folder || '');
+    setIsMoveFolderModalOpen(true);
+  };
+
+  const handleMoveToFolderClose = () => {
+    setIsMoveFolderModalOpen(false);
+    setPipelineToMove(null);
+    setTargetFolderName('');
+  };
+
+  const handleMoveToFolderSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pipelineToMove) return;
+    
+    setIsMovingFolder(true);
+    try {
+      await apiService.updatePipeline(pipelineToMove.id, { folder: targetFolderName.trim() });
+      toast.success(`Pipeline moved to folder '${targetFolderName.trim() || 'General'}'`);
+      await loadData();
+      handleMoveToFolderClose();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to move pipeline to folder');
+    } finally {
+      setIsMovingFolder(false);
+    }
+  };
+
   const handleOpenCicdModal = async (pipeId: number) => {
     setCicdPipelineId(pipeId);
     setShowCicdModal(true);
@@ -301,6 +337,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     try { return JSON.parse(localStorage.getItem('aegis_pipeline_tags') || '{}'); } catch { return {}; }
   });
   const [formTagInput, setFormTagInput] = useState('');
+  const [isNewFolderMode, setIsNewFolderMode] = useState(false);
   const [historyPipelineId, setHistoryPipelineId] = useState<number | null>(null);
   const [historyTab, setHistoryTab] = useState<'runs' | 'audit'>('runs');
 
@@ -1402,6 +1439,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     setIsSourceDirectUpload(false);
     setIsTargetDirectUpload(false);
     setFormTagInput('');
+    setIsNewFolderMode(false);
     setMode('create'); setStep(1); setError('');
   };
 
@@ -2598,7 +2636,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
                   {/* Actions circular buttons */}
                   <td className="px-4 py-3.5 text-right">
-                    <div className="flex items-center justify-end gap-1.5">
+                    <div className="flex items-center justify-end gap-1.5 relative">
+                      
+                      {/* Primary Action (Always visible) */}
                       {!isViewer && (
                         isPipeRunning ? (
                           <button
@@ -2622,44 +2662,65 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         )
                       )}
 
-                      {lastJob && (
-                        <button type="button" onClick={() => handleViewJobDetails(lastJob, pipe.name)} title="Diagnostics"
-                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
-                          <Eye size={12} />
-                        </button>
-                      )}
-                      <button type="button" onClick={() => handleCopyShareableLink(pipe.id)} title="Copy shareable link"
-                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-505 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
-                        <Link size={12} />
+                      {/* Hint Icon (Visible on the far right) */}
+                      <button 
+                        type="button"
+                        onClick={() => setActiveMenuPipelineId(activeMenuPipelineId === pipe.id ? null : pipe.id)}
+                        className={`h-7 w-7 rounded-full flex items-center justify-center shrink-0 transition-colors focus:outline-none ${activeMenuPipelineId === pipe.id ? 'bg-slate-100 dark:bg-slate-800 text-blue-600' : 'text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-300'}`} 
+                        title="More actions"
+                      >
+                        <MoreHorizontal size={16} />
                       </button>
-                      {!isViewer && (
-                        <button type="button" onClick={() => deepLink('tab=connections')} title="View source & target connections"
-                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-teal-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
-                          <Database size={12} />
-                        </button>
+
+                      {/* Dropdown Menu */}
+                      {activeMenuPipelineId === pipe.id && (
+                        <div className="absolute top-full right-0 mt-2 w-44 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] dark:shadow-none z-[100] overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
+                          <div className="py-1 flex flex-col text-left">
+                            {!isViewer && (
+                              <button type="button" onClick={() => { handleEditClick(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left">
+                                <Edit3 size={13} className="text-slate-400 shrink-0" /> Edit Pipeline
+                              </button>
+                            )}
+                            {!isViewer && (
+                              <button type="button" onClick={() => { handleClonePipeline(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left">
+                                <Copy size={13} className="text-slate-400 shrink-0" /> Clone Pipeline
+                              </button>
+                            )}
+                            {!isViewer && (
+                              <button type="button" onClick={() => { handleQuickScheduleOpen(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left">
+                                <Clock size={13} className="text-slate-400 shrink-0" /> Schedule
+                              </button>
+                            )}
+                            {!isViewer && (
+                              <button type="button" onClick={() => { handleMoveToFolderOpen(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left">
+                                <Folder size={13} className="text-slate-400 shrink-0" /> Move to Folder
+                              </button>
+                            )}
+                            {!isViewer && (
+                              <button type="button" onClick={() => { handleExportPipeline(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left">
+                                <Download size={13} className="text-slate-400 shrink-0" /> Export Config
+                              </button>
+                            )}
+
+                            <div className="h-px bg-slate-100 dark:bg-slate-700 my-1 mx-2" />
+
+                            <button type="button" onClick={() => { handleViewHistory(pipe.id); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left">
+                              <History size={13} className="text-slate-400 shrink-0" /> Run History
+                            </button>
+                            <button type="button" onClick={() => { if (lastJob) handleViewJobDetails(lastJob, pipe.name); setActiveMenuPipelineId(null); }} disabled={!lastJob} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left disabled:opacity-50 disabled:cursor-not-allowed">
+                              <Eye size={13} className="text-slate-400 shrink-0" /> Audit Logs
+                            </button>
+
+                            <div className="h-px bg-slate-100 dark:bg-slate-700 my-1 mx-2" />
+
+                            {!isViewer && (
+                              <button type="button" onClick={() => { handleDeleteClick(pipe.id, pipe.name); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-red-600 dark:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center gap-2 transition-colors w-full text-left">
+                                <Trash2 size={13} className="text-red-500 shrink-0" /> Delete
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       )}
-                      <button type="button" onClick={() => deepLink('tab=lineage')} title="View in data lineage"
-                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-indigo-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
-                        <Network size={12} />
-                      </button>
-                      {!isViewer && (<>
-                        <button type="button" onClick={() => handleOpenCicdModal(pipe.id)} title="CI/CD Integration"
-                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
-                          <GitBranch size={12} />
-                        </button>
-                        <button type="button" onClick={() => handleEditClick(pipe)} title="Edit"
-                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-555 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
-                          <Edit3 size={12} />
-                        </button>
-                        <button type="button" onClick={() => handleClonePipeline(pipe)} title="Clone"
-                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-555 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors">
-                          <Copy size={12} />
-                        </button>
-                        <button type="button" onClick={() => handleDeleteClick(pipe.id, pipe.name)} title="Delete"
-                          className="h-7 w-7 rounded-full bg-white dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-955/30 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-555 hover:text-red-500 flex items-center justify-center shrink-0 shadow-sm transition-colors">
-                          <Trash2 size={12} />
-                        </button>
-                      </>)}
                     </div>
                   </td>
                 </tr>
@@ -3324,20 +3385,47 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         <label className={labelCls + " flex items-center gap-1.5"}>
                           <Folder size={11} className="text-blue-500" /> Folder / Domain Collection
                         </label>
-                        <input
-                          type="text"
-                          name="folder"
-                          value={formData.folder}
-                          onChange={handleChange}
-                          list="folder-suggestions"
-                          placeholder="e.g. Finance, Marketing, Operations"
-                          className={inputCls}
-                        />
-                        <datalist id="folder-suggestions">
-                          {Array.from(new Set(pipelines.map(p => (p as any).folder).filter(Boolean))).map((f: any) => (
-                            <option key={f} value={f} />
-                          ))}
-                        </datalist>
+                        {!isNewFolderMode ? (
+                          <select
+                            name="folder"
+                            value={formData.folder || ''}
+                            onChange={(e) => {
+                              if (e.target.value === '__CREATE_NEW__') {
+                                setIsNewFolderMode(true);
+                                setFormData(prev => ({ ...prev, folder: '' }));
+                              } else {
+                                handleChange(e);
+                              }
+                            }}
+                            className={selectCls}
+                          >
+                            <option value="">No Folder (General)</option>
+                            {Array.from(new Set(pipelines.map(p => (p as any).folder).filter(Boolean))).map((f: any) => (
+                              <option key={f} value={f}>{f}</option>
+                            ))}
+                            <option value="__CREATE_NEW__" className="font-semibold text-blue-600">+ Create New Folder...</option>
+                          </select>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              name="folder"
+                              value={formData.folder}
+                              onChange={handleChange}
+                              placeholder="e.g. Finance, Marketing, Operations"
+                              className={inputCls}
+                              autoFocus
+                            />
+                            <button
+                              type="button"
+                              onClick={() => { setIsNewFolderMode(false); setFormData(prev => ({ ...prev, folder: '' })); }}
+                              className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors flex-shrink-0"
+                              title="Cancel"
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                        )}
                       </div>
                       <div className="md:col-span-2">
                         <label className={labelCls}>Description</label>
@@ -3359,6 +3447,38 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             ))}
                           </div>
                         )}
+                        {/* Suggested Tags Area */}
+                        {(() => {
+                          const uniqueTags = Array.from(new Set(Object.values(pipelineTags).flat()));
+                          const currentTags = formTagInput.split(',').map(t => t.trim().toLowerCase());
+                          const availableTags = uniqueTags.filter(t => !currentTags.includes(t.toLowerCase()));
+                          
+                          if (availableTags.length === 0) return null;
+                          return (
+                            <div className="mt-3">
+                              <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Suggested / Previous Tags</p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {availableTags.map(tag => (
+                                  <button
+                                    key={tag}
+                                    type="button"
+                                    onClick={() => {
+                                      const newVal = formTagInput.trim() 
+                                        ? formTagInput.trim().endsWith(',') 
+                                          ? `${formTagInput.trim()} ${tag}, ` 
+                                          : `${formTagInput.trim()}, ${tag}, `
+                                        : `${tag}, `;
+                                      setFormTagInput(newVal);
+                                    }}
+                                    className="px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 hover:border-slate-300 transition-colors"
+                                  >
+                                    + {tag}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                       <div>
                         <label className={labelCls + " flex items-center gap-1.5"}>
@@ -5031,6 +5151,76 @@ done`;
           document.body
         );
       })()}
+
+      {/* Move Folder Modal */}
+      {isMoveFolderModalOpen && pipelineToMove && createPortal(
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[200] flex justify-center items-center p-4 sm:p-6 animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl flex flex-col border border-slate-200 dark:border-slate-800 animate-in zoom-in-95 duration-200">
+            {/* Header */}
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-850 shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="h-8 w-8 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
+                  <Folder size={16} className="text-blue-600 dark:text-blue-400" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Move to Folder</h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Organize your pipeline</p>
+                </div>
+              </div>
+              <button type="button" onClick={handleMoveToFolderClose}
+                className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <form onSubmit={handleMoveToFolderSubmit} className="flex flex-col overflow-hidden">
+              <div className="p-5 flex-1 overflow-y-auto">
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                      Pipeline
+                    </label>
+                    <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800/50 rounded-lg text-xs text-slate-700 dark:text-slate-300 border border-slate-100 dark:border-slate-800">
+                      {pipelineToMove.name}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5" htmlFor="targetFolderName">
+                      Folder Name
+                    </label>
+                    <input
+                      id="targetFolderName"
+                      type="text"
+                      value={targetFolderName}
+                      onChange={(e) => setTargetFolderName(e.target.value)}
+                      placeholder="e.g. Finance, Marketing, General"
+                      className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200"
+                      autoFocus
+                    />
+                    <p className="mt-1.5 text-[10px] text-slate-400">Leave blank to move to the default 'General' folder.</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="flex items-center justify-end gap-2.5 p-5 border-t border-slate-100 dark:border-slate-850 shrink-0 bg-slate-50 dark:bg-slate-900/60 rounded-b-2xl">
+                <button type="button" onClick={handleMoveToFolderClose} disabled={isMovingFolder}
+                  className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 px-4 py-2 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50">
+                  Cancel
+                </button>
+                <button type="submit" disabled={isMovingFolder}
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-semibold transition-all shadow-sm shadow-blue-600/20 disabled:opacity-50 flex items-center gap-2">
+                  {isMovingFolder ? <Loader2 size={13} className="animate-spin" /> : <Folder size={13} />}
+                  Move
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
 
       <ConfirmModal
         isOpen={confirmDialog.isOpen}
