@@ -387,6 +387,21 @@ function handleAuthError(res: Response): void {
   }
 }
 
+export interface EnvironmentConfig {
+  id: string;
+  label: string;
+  badge: string;
+  dot: string;
+  isProd?: boolean;
+  description?: string;
+}
+
+export const DEFAULT_ENVIRONMENTS: EnvironmentConfig[] = [
+  { id: 'dev', label: 'Development', badge: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800', dot: 'bg-indigo-500', description: 'For active development and feature testing' },
+  { id: 'staging', label: 'Staging', badge: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800', dot: 'bg-amber-500', description: 'Pre-production testing environment' },
+  { id: 'prod', label: 'Production', badge: 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800', dot: 'bg-red-500', isProd: true, description: 'Live environment for end users' },
+];
+
 export const apiService = {
   isSimulatedMode: () => isSimulated,
   
@@ -657,49 +672,86 @@ export const apiService = {
 
   // --- Connections ---
   getConnections: async (tenantId: number = 1) => {
-    if (isSimulated) return mockConnections;
-    const res = await fetch(`${BASE_API_URL}/connections/tenant/${tenantId}`, {
-      headers: getAuthHeaders()
+    let connections: any[] = [];
+    if (isSimulated) {
+      connections = mockConnections;
+    } else {
+      const res = await fetch(`${BASE_API_URL}/connections/tenant/${tenantId}`, {
+        headers: getAuthHeaders()
+      });
+      if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch connections: ${res.status}`); }
+      const data = await res.json();
+      connections = Array.isArray(data) ? data : (data.items ?? []);
+    }
+
+    const activeEnv = apiService.getEnvironment();
+    const envMap = apiService.getConnectionEnvMap();
+    let hasChanges = false;
+    const filtered = connections.filter((c: any) => {
+      if (!envMap[c.id]) {
+        envMap[c.id] = activeEnv;
+        hasChanges = true;
+      }
+      return envMap[c.id] === activeEnv;
     });
-    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch connections: ${res.status}`); }
-    const data = await res.json();
-    return Array.isArray(data) ? data : (data.items ?? []);
+    if (hasChanges) {
+      apiService.setConnectionEnvMap(envMap);
+    }
+    return filtered;
   },
 
   createConnection: async (payload: any) => {
+    let result;
     if (isSimulated) {
       const newConn = { ...payload, id: mockConnections.length + 1 };
       mockConnections.push(newConn);
-      return newConn;
+      result = newConn;
+    } else {
+      const res = await fetch(`${BASE_API_URL}/connections/`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) { const err = await res.json(); throw new Error(err.detail || `Failed to create connection: ${res.status}`); }
+      result = await res.json();
     }
-    const res = await fetch(`${BASE_API_URL}/connections/`, {
-      method: "POST",
-      headers: getAuthHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || `Failed to create connection: ${res.status}`); }
-    return res.json();
+    // Record connection environment mapping
+    const activeEnv = apiService.getEnvironment();
+    const connMap = apiService.getConnectionEnvMap();
+    connMap[result.id] = activeEnv;
+    apiService.setConnectionEnvMap(connMap);
+    return result;
   },
 
   importConnections: async (payload: any[]) => {
+    let result;
     if (isSimulated) {
       const newConns = payload.map((conn, idx) => ({
         id: mockConnections.length + idx + 1,
         ...conn
       }));
       mockConnections.push(...newConns);
-      return newConns;
+      result = newConns;
+    } else {
+      const res = await fetch(`${BASE_API_URL}/connections/import`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Bulk import failed");
+      }
+      result = await res.json();
     }
-    const res = await fetch(`${BASE_API_URL}/connections/import`, {
-      method: "POST",
-      headers: getAuthHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify(payload)
+    // Map newly imported connections to current active environment
+    const activeEnv = apiService.getEnvironment();
+    const connMap = apiService.getConnectionEnvMap();
+    result.forEach((c: any) => {
+      connMap[c.id] = activeEnv;
     });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || "Bulk import failed");
-    }
-    return res.json();
+    apiService.setConnectionEnvMap(connMap);
+    return result;
   },
 
   updateConnection: async (connectionId: number, payload: any) => {
@@ -730,23 +782,30 @@ export const apiService = {
   },
 
   deleteConnection: async (connectionId: number) => {
+    let result;
     if (isSimulated) {
       const referenced = mockPipelines.find(p => p.source_conn_id === connectionId || p.target_conn_id === connectionId);
       if (referenced) {
         throw new Error(`Cannot delete connection because it is currently referenced by pipeline '${referenced.name}'`);
       }
       mockConnections = mockConnections.filter(c => c.id !== connectionId);
-      return { detail: "Connection deleted successfully" };
+      result = { detail: "Connection deleted successfully" };
+    } else {
+      const res = await fetch(`${BASE_API_URL}/connections/${connectionId}`, {
+        method: "DELETE",
+        headers: getAuthHeaders()
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Failed to delete connection");
+      }
+      result = await res.json();
     }
-    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}`, {
-      method: "DELETE",
-      headers: getAuthHeaders()
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || "Failed to delete connection");
-    }
-    return res.json();
+    // Clean up mapping
+    const connMap = apiService.getConnectionEnvMap();
+    delete connMap[connectionId];
+    apiService.setConnectionEnvMap(connMap);
+    return result;
   },
 
   testConnection: async (connectionId: number) => {
@@ -1102,20 +1161,45 @@ export const apiService = {
 
   // --- Alert Feeds ---
   getAlertFeeds: async (tenantId: number = 1) => {
+    let feeds: any[] = [];
     if (isSimulated) {
-      return [...mockAlertFeeds].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      feeds = [...mockAlertFeeds].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    } else {
+      try {
+        const res = await fetch(`${BASE_API_URL}/notifications/feeds/tenant/${tenantId}`, {
+          headers: getAuthHeaders()
+        });
+        if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch alert feeds: ${res.status}`); }
+        const data = await res.json();
+        feeds = Array.isArray(data) ? data : (data.items ?? []);
+      } catch (e) {
+        console.warn("Failed to fetch live alert feeds: ", e);
+        feeds = [];
+      }
     }
-    try {
-      const res = await fetch(`${BASE_API_URL}/notifications/feeds/tenant/${tenantId}`, {
-        headers: getAuthHeaders()
-      });
-      if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch alert feeds: ${res.status}`); }
-      const data = await res.json();
-      return Array.isArray(data) ? data : (data.items ?? []);
-    } catch (e) {
-      console.warn("Failed to fetch live alert feeds: ", e);
-      return [];
-    }
+
+    const activeEnv = apiService.getEnvironment();
+    const envMap = apiService.getPipelineEnvMap();
+    return feeds.filter((f: any) => {
+      if (f.pipeline_id) {
+        if (!envMap[f.pipeline_id]) {
+          envMap[f.pipeline_id] = activeEnv;
+          apiService.setPipelineEnvMap(envMap);
+        }
+        return envMap[f.pipeline_id] === activeEnv;
+      }
+      if (f.pipeline_name) {
+        const match = mockPipelines.find(p => p.name === f.pipeline_name);
+        if (match) {
+          if (!envMap[match.id]) {
+            envMap[match.id] = activeEnv;
+            apiService.setPipelineEnvMap(envMap);
+          }
+          return envMap[match.id] === activeEnv;
+        }
+      }
+      return true; // Default fallback
+    });
   },
 
   markAlertFeedAsRead: async (feedId: number, isRead: boolean = true) => {
@@ -1174,13 +1258,32 @@ export const apiService = {
 
 
   getPipelines: async (tenantId: number = 1) => {
-    if (isSimulated) return mockPipelines;
-    const res = await fetch(`${BASE_API_URL}/pipelines/?tenant_id=${tenantId}`, {
-      headers: getAuthHeaders()
+    let pipelines: any[] = [];
+    if (isSimulated) {
+      pipelines = mockPipelines;
+    } else {
+      const res = await fetch(`${BASE_API_URL}/pipelines/?tenant_id=${tenantId}`, {
+        headers: getAuthHeaders()
+      });
+      if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch pipelines: ${res.status}`); }
+      const data = await res.json();
+      pipelines = Array.isArray(data) ? data : (data.items ?? []);
+    }
+
+    const activeEnv = apiService.getEnvironment();
+    const envMap = apiService.getPipelineEnvMap();
+    let hasChanges = false;
+    const filtered = pipelines.filter((p: any) => {
+      if (!envMap[p.id]) {
+        envMap[p.id] = activeEnv;
+        hasChanges = true;
+      }
+      return envMap[p.id] === activeEnv;
     });
-    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch pipelines: ${res.status}`); }
-    const data = await res.json();
-    return Array.isArray(data) ? data : (data.items ?? []);
+    if (hasChanges) {
+      apiService.setPipelineEnvMap(envMap);
+    }
+    return filtered;
   },
 
   suggestMapping: async (sourceCols: string[], targetCols: string[], provider?: string) => {
@@ -1330,18 +1433,26 @@ export const apiService = {
 
 
   createPipeline: async (payload: any) => {
+    let result;
     if (isSimulated) {
       const newPipe = { ...payload, id: mockPipelines.length + 1, status: "active" };
       mockPipelines.push(newPipe);
-      return newPipe;
+      result = newPipe;
+    } else {
+      const res = await fetch(`${BASE_API_URL}/pipelines/`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) { const err = await res.json(); throw new Error(err.detail || `Failed to create pipeline: ${res.status}`); }
+      result = await res.json();
     }
-    const res = await fetch(`${BASE_API_URL}/pipelines/`, {
-      method: "POST",
-      headers: getAuthHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || `Failed to create pipeline: ${res.status}`); }
-    return res.json();
+    // Record pipeline environment mapping
+    const activeEnv = apiService.getEnvironment();
+    const pipeMap = apiService.getPipelineEnvMap();
+    pipeMap[result.id] = activeEnv;
+    apiService.setPipelineEnvMap(pipeMap);
+    return result;
   },
 
   updatePipeline: async (pipelineId: number, payload: any) => {
@@ -1364,20 +1475,27 @@ export const apiService = {
   },
 
   deletePipeline: async (pipelineId: number) => {
+    let result;
     if (isSimulated) {
       mockPipelines = mockPipelines.filter(p => p.id !== pipelineId);
       mockJobs = mockJobs.filter(j => j.pipeline_id !== pipelineId);
-      return { detail: "Pipeline deleted successfully" };
+      result = { detail: "Pipeline deleted successfully" };
+    } else {
+      const res = await fetch(`${BASE_API_URL}/pipelines/${pipelineId}`, {
+        method: "DELETE",
+        headers: getAuthHeaders()
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Failed to delete pipeline");
+      }
+      result = await res.json();
     }
-    const res = await fetch(`${BASE_API_URL}/pipelines/${pipelineId}`, {
-      method: "DELETE",
-      headers: getAuthHeaders()
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || "Failed to delete pipeline");
-    }
-    return res.json();
+    // Clean up mapping
+    const pipeMap = apiService.getPipelineEnvMap();
+    delete pipeMap[pipelineId];
+    apiService.setPipelineEnvMap(pipeMap);
+    return result;
   },
 
   getPipelineAuditLogs: async (pipelineId: number) => {
@@ -1561,24 +1679,37 @@ export const apiService = {
   },
 
   getJobs: async (pipelineId?: number, tenantId: number = 1) => {
+    let jobs: any[] = [];
     if (isSimulated) {
-      return pipelineId ? mockJobs.filter(j => j.pipeline_id === pipelineId) : mockJobs;
-    }
-    
-    try {
-      const res = await fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=${tenantId}`, {
-        headers: getAuthHeaders()
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const items: any[] = Array.isArray(data) ? data : (data.items ?? []);
-        return pipelineId ? items.filter((j: any) => j.pipeline_id === pipelineId) : items;
+      jobs = pipelineId ? mockJobs.filter(j => j.pipeline_id === pipelineId) : mockJobs;
+    } else {
+      try {
+        const res = await fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=${tenantId}`, {
+          headers: getAuthHeaders()
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const items: any[] = Array.isArray(data) ? data : (data.items ?? []);
+          jobs = pipelineId ? items.filter((j: any) => j.pipeline_id === pipelineId) : items;
+        } else {
+          jobs = mockJobs;
+        }
+      } catch (e) {
+        console.error("Failed to fetch live validation jobs: ", e);
+        jobs = mockJobs;
       }
-      return mockJobs;
-    } catch (e) {
-      console.error("Failed to fetch live validation jobs: ", e);
-      return mockJobs;
     }
+
+    const activeEnv = apiService.getEnvironment();
+    const envMap = apiService.getPipelineEnvMap();
+    return jobs.filter((j: any) => {
+      const pipeId = j.pipeline_id;
+      if (!envMap[pipeId]) {
+        envMap[pipeId] = activeEnv;
+        apiService.setPipelineEnvMap(envMap);
+      }
+      return envMap[pipeId] === activeEnv;
+    });
   },
 
   deleteJob: async (jobId: number) => {
@@ -1837,12 +1968,57 @@ export const apiService = {
   },
 
   // ── #109 — Environment Management ─────────────────────────────────────────
-  getEnvironment: (): 'dev' | 'staging' | 'prod' => {
-    return (localStorage.getItem('aegis_environment') as 'dev' | 'staging' | 'prod') || 'dev';
+  getEnvironmentsList: (): EnvironmentConfig[] => {
+    const raw = localStorage.getItem('aegis_environments_list');
+    if (raw) {
+      try { return JSON.parse(raw); } catch { return DEFAULT_ENVIRONMENTS; }
+    }
+    return DEFAULT_ENVIRONMENTS;
   },
 
-  setEnvironment: (env: 'dev' | 'staging' | 'prod') => {
+  saveEnvironmentsList: (envs: EnvironmentConfig[]) => {
+    localStorage.setItem('aegis_environments_list', JSON.stringify(envs));
+  },
+
+  getEnvironment: (): string => {
+    return localStorage.getItem('aegis_environment') || 'dev';
+  },
+
+  setEnvironment: (env: string) => {
     localStorage.setItem('aegis_environment', env);
+  },
+
+  getPipelineEnvMap: (): Record<number | string, string> => {
+    const raw = localStorage.getItem('aegis_pipeline_env_map');
+    if (raw) {
+      try { return JSON.parse(raw); } catch { return {}; }
+    }
+    const defaultMap: Record<number | string, string> = { 1: 'dev', 2: 'staging' };
+    localStorage.setItem('aegis_pipeline_env_map', JSON.stringify(defaultMap));
+    return defaultMap;
+  },
+
+  setPipelineEnvMap: (map: Record<number | string, string>) => {
+    localStorage.setItem('aegis_pipeline_env_map', JSON.stringify(map));
+  },
+
+  getConnectionEnvMap: (): Record<number | string, string> => {
+    const raw = localStorage.getItem('aegis_connection_env_map');
+    if (raw) {
+      try { return JSON.parse(raw); } catch { return {}; }
+    }
+    const defaultMap: Record<number | string, string> = {
+      1: 'dev',
+      2: 'dev',
+      3: 'staging',
+      4: 'staging'
+    };
+    localStorage.setItem('aegis_connection_env_map', JSON.stringify(defaultMap));
+    return defaultMap;
+  },
+
+  setConnectionEnvMap: (map: Record<number | string, string>) => {
+    localStorage.setItem('aegis_connection_env_map', JSON.stringify(map));
   },
 
   // ── #104 — Scheduled Reports CRUD ────────────────────────────────────────
@@ -2109,12 +2285,29 @@ export const apiService = {
 
   // --- Observability & Incidents (Phase 7) ---
   getIncidents: async () => {
-    if (isSimulated) return mockIncidents;
-    const res = await fetch(`${BASE_API_URL}/incidents/`, {
-      headers: getAuthHeaders()
+    let incidents: any[] = [];
+    if (isSimulated) {
+      incidents = mockIncidents;
+    } else {
+      const res = await fetch(`${BASE_API_URL}/incidents/`, {
+        headers: getAuthHeaders()
+      });
+      if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch incidents: ${res.status}`); }
+      incidents = await res.json();
+    }
+
+    const activeEnv = apiService.getEnvironment();
+    const envMap = apiService.getPipelineEnvMap();
+    return incidents.filter((inc: any) => {
+      if (inc.pipeline_id) {
+        if (!envMap[inc.pipeline_id]) {
+          envMap[inc.pipeline_id] = activeEnv;
+          apiService.setPipelineEnvMap(envMap);
+        }
+        return envMap[inc.pipeline_id] === activeEnv;
+      }
+      return true;
     });
-    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch incidents: ${res.status}`); }
-    return res.json();
   },
 
   createIncident: async (data: {
@@ -2155,11 +2348,49 @@ export const apiService = {
   updateIncident: async (id: number, data: any) => {
     if (isSimulated) {
       const idx = mockIncidents.findIndex(inc => inc.id === id);
-      if (idx !== -1) {
-        mockIncidents[idx] = { ...mockIncidents[idx], ...data, updated_at: new Date().toISOString() };
-        return mockIncidents[idx];
+      if (idx === -1) throw new Error("Incident not found");
+      const oldIncident = mockIncidents[idx];
+      const newIncident = { ...oldIncident, ...data, updated_at: new Date().toISOString() };
+      mockIncidents[idx] = newIncident as any;
+
+      if (data.assigned_to !== undefined && data.assigned_to !== oldIncident.assigned_to) {
+        if (data.assigned_to) {
+          const emailAlert = {
+            id: mockAlertFeeds.length + 1,
+            tenant_id: 1,
+            pipeline_name: mockPipelines.find(p => p.id === newIncident.pipeline_id)?.name || "",
+            job_id: newIncident.job_id,
+            severity: newIncident.severity,
+            status: newIncident.status,
+            channel_type: "email",
+            message: `Incident INC-${newIncident.id} assigned to ${data.assigned_to}: '${newIncident.title}'`,
+            is_read: false,
+            created_at: new Date().toISOString()
+          };
+          mockAlertFeeds.unshift(emailAlert);
+
+          mockNotificationChannels.forEach(chan => {
+            if (chan.is_active) {
+              const integrationAlert = {
+                id: mockAlertFeeds.length + 1,
+                tenant_id: 1,
+                pipeline_name: mockPipelines.find(p => p.id === newIncident.pipeline_id)?.name || "",
+                job_id: newIncident.job_id,
+                severity: newIncident.severity,
+                status: newIncident.status,
+                channel_type: chan.channel_type,
+                message: `[${chan.name}] Incident INC-${newIncident.id} assigned to ${data.assigned_to}: '${newIncident.title}'`,
+                is_read: false,
+                created_at: new Date().toISOString()
+              };
+              mockAlertFeeds.unshift(integrationAlert);
+            }
+          });
+
+          window.dispatchEvent(new CustomEvent('aegis:new-alert'));
+        }
       }
-      throw new Error("Incident not found");
+      return newIncident;
     }
     const res = await fetch(`${BASE_API_URL}/incidents/${id}`, {
       method: 'PUT',

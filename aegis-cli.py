@@ -763,9 +763,52 @@ def compile_docs(contract_path: str, output_path: str, results: list = None, con
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(html)
     _ok(f"Compiled static HTML report to {output_path}")
-
-
 # ── CLI Entry ────────────────────────────────────────────────────────────────
+
+def list_incidents_cli(tenant_id: int, assigned_to: str = None):
+    """List incidents for a tenant, optionally filtered by assignee."""
+    print(f"\n{BOLD}Incidents Registry for Tenant {tenant_id}{RESET}")
+    try:
+        incidents = _get("/incidents/")
+        if assigned_to:
+            incidents = [i for i in incidents if i.get("assigned_to", "").lower() == assigned_to.lower()]
+            
+        if not incidents:
+            print("  No incidents found.")
+            return
+            
+        print(f"  {'ID':<5} | {'Severity':<10} | {'Status':<15} | {'Assignee':<25} | {'Title'}")
+        print("  " + "-" * 80)
+        for inc in incidents:
+            severity = inc.get('severity', 'info')
+            status = inc.get('status', 'open')
+            color = RED if severity == 'critical' else (YELLOW if severity == 'warning' else CYAN)
+            assignee = inc.get('assigned_to') or 'Unassigned'
+            print(f"  {inc.get('id', '?'):<5} | {color}{severity:<10}{RESET} | {status:<15} | {assignee:<25} | {inc.get('title', '')}")
+    except Exception as e:
+        _err(f"Failed to fetch incidents: {e}")
+
+
+def list_alerts_cli(tenant_id: int, limit: int = 10):
+    """List alert feed notifications for a tenant."""
+    print(f"\n{BOLD}Alert Feed Notifications for Tenant {tenant_id}{RESET}")
+    try:
+        feeds_data = _get(f"/notifications/feeds/tenant/{tenant_id}?limit={limit}")
+        feeds = feeds_data.get("items", []) if isinstance(feeds_data, dict) else feeds_data
+        if not feeds:
+            print("  No alerts found.")
+            return
+            
+        print(f"  {'Created At':<20} | {'Channel':<8} | {'Severity':<8} | {'Notification Message'}")
+        print("  " + "-" * 90)
+        for f in feeds[:limit]:
+            severity = f.get('severity', 'info')
+            color = RED if severity == 'error' or severity == 'critical' else (YELLOW if severity == 'warning' else CYAN)
+            created = f.get('created_at', '')[:19].replace('T', ' ')
+            print(f"  {created:<20} | {f.get('channel_type', 'slack'):<8} | {color}{severity:<8}{RESET} | {f.get('message', '')}")
+    except Exception as e:
+        _err(f"Failed to fetch alerts: {e}")
+
 
 def main():
     parser = argparse.ArgumentParser(
@@ -799,6 +842,16 @@ def main():
     p_docs.add_argument("contract", help="Path to the YAML contract file")
     p_docs.add_argument("--output", default="contract_report.html", help="Path to write the HTML report")
 
+    # incidents
+    p_incidents = sub.add_parser("incidents", help="List incidents registry for a tenant")
+    p_incidents.add_argument("--assigned-to", help="Filter by assignee email")
+    p_incidents.add_argument("--tenant-id", type=int, default=1, help="Tenant ID to query")
+
+    # alerts
+    p_alerts = sub.add_parser("alerts", help="List alert feed notifications for a tenant")
+    p_alerts.add_argument("--limit", type=int, default=10, help="Max items to return")
+    p_alerts.add_argument("--tenant-id", type=int, default=1, help="Tenant ID to query")
+
     args = parser.parse_args()
 
     print(f"\n{BOLD}{CYAN}━━━ Aegis ETL • IaC CLI ━━━{RESET}")
@@ -822,6 +875,14 @@ def main():
         except Exception as e:
             _warn(f"Could not connect to database for live validations ({e}). Generating static specification doc instead.")
             compile_docs(args.contract, args.output)
+        return
+
+    if args.command == "incidents":
+        list_incidents_cli(args.tenant_id, args.assigned_to)
+        return
+
+    if args.command == "alerts":
+        list_alerts_cli(args.tenant_id, args.limit)
         return
 
     manifest = load_manifest(args.manifest)

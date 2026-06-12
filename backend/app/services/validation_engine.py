@@ -527,10 +527,16 @@ def _stream_to_duckdb(duck, duck_table: str, sa_engine, sql_table: str, db_type:
     Only the columns we actually need (key + compare) are transferred —
     never the full wide table.
     """
-    needed = list(dict.fromkeys(key_cols + [
-        c if isinstance(c, str) else c.get("source" if "source" in (c or {}) else "target", "")
-        for c in compare_cols
-    ]))
+    _raw_cols: list = []
+    for c in compare_cols:
+        if isinstance(c, str):
+            _raw_cols.append(c)
+        elif isinstance(c, dict) and "sources" in c:
+            # Shape-3 aggregation: include ALL source columns
+            _raw_cols.extend(c["sources"])
+        elif isinstance(c, dict):
+            _raw_cols.append(c.get("source" if "source" in c else "target", ""))
+    needed = list(dict.fromkeys(key_cols + _raw_cols))
     col_sql = ", ".join(_q(c, db_type) for c in needed) if needed else "*"
 
     # Determine total to decide whether to use offset pagination or ROWID
@@ -567,6 +573,42 @@ def _stream_to_duckdb(duck, duck_table: str, sa_engine, sql_table: str, db_type:
         duck.execute(f"CREATE TABLE {duck_table} ({', '.join(c + ' VARCHAR' for c in needed)})")
 
 
+
+def _build_agg_duckdb_expr(sources: list, formula: str, custom_expr: str = None) -> str:
+    """
+    Build a DuckDB SQL expression for a multi-source aggregation mapping (Shape-3).
+
+    Supported formulas:
+      SUM       - COALESCE(col1,0) + COALESCE(col2,0) + ...
+      CONCAT    - CONCAT(col1, col2, ...)
+      COALESCE  - COALESCE(col1, col2, ...)
+      MAX       - GREATEST(col1, col2, ...)
+      MIN       - LEAST(col1, col2, ...)
+      CUSTOM    - raw custom_expr with column names substituted
+    """
+    quoted = [f'"{s}"' for s in sources]
+    f = (formula or "SUM").upper()
+    if f == "SUM":
+        return " + ".join(f"COALESCE({q}, 0)" for q in quoted)
+    elif f == "CONCAT":
+        return f"CONCAT({', '.join(quoted)})"
+    elif f == "COALESCE":
+        return f"COALESCE({', '.join(quoted)})"
+    elif f == "MAX":
+        return f"GREATEST({', '.join(quoted)})" if len(quoted) > 1 else quoted[0]
+    elif f == "MIN":
+        return f"LEAST({', '.join(quoted)})" if len(quoted) > 1 else quoted[0]
+    elif f == "CUSTOM" and custom_expr:
+        expr = custom_expr
+        for src in sources:
+            # Wrap bare column names with double-quotes
+            import re as _re2
+            expr = _re2.sub(rf"\b{_re2.escape(src)}\b", f'"{src}"', expr)
+        return expr
+    # Default: SUM
+    return " + ".join(f"COALESCE({q}, 0)" for q in quoted)
+
+
 def _duckdb_full_recon(
     src_engine, tgt_engine, src_table: str, tgt_table: str,
     src_type: str, tgt_type: str,
@@ -599,12 +641,15 @@ def _duckdb_full_recon(
         f"(src={src_count:,} rows, tgt={tgt_count:,} rows, chunk={_FULL_RECON_CHUNK:,}) ...")
 
     # Build the list of compare pairs [(src_col, tgt_col), ...]
+    # Shape-3 items ({"sources":[...], "target":"...", "formula":"SUM"}) are
+    # handled via virtual DuckDB views — skip them from the raw pairs list.
     pairs: list[tuple[str, str]] = []
     for item in compare_cols:
         if isinstance(item, str):
             pairs.append((item, item))
-        elif isinstance(item, dict):
+        elif isinstance(item, dict) and "sources" not in item:
             pairs.append((item.get("source", ""), item.get("target", "")))
+        # Shape-3: handled below via virtual view
 
     duck = duckdb.connect(":memory:")
     try:
@@ -616,10 +661,15 @@ def _duckdb_full_recon(
 
         log("  Streaming target table into DuckDB...")
         # For target, compare_cols may use different column names — pass target side
-        tgt_compare_cols = [
-            c if isinstance(c, str) else {"source": c.get("target", ""), "target": c.get("target", "")}
-            for c in compare_cols
-        ]
+        tgt_compare_cols = []
+        for c in compare_cols:
+            if isinstance(c, str):
+                tgt_compare_cols.append(c)
+            elif isinstance(c, dict) and "sources" in c:
+                # Shape-3: target side uses the single target column
+                tgt_compare_cols.append({"source": c.get("target", ""), "target": c.get("target", "")})
+            else:
+                tgt_compare_cols.append({"source": c.get("target", ""), "target": c.get("target", "")})
         _stream_to_duckdb(duck, "tgt_full", tgt_engine, tgt_table, tgt_type,
                           key_cols, tgt_compare_cols, is_incremental=is_incremental,
                           watermark_col=watermark_col, watermark_val=watermark_val)
@@ -631,6 +681,34 @@ def _duckdb_full_recon(
             log("  Applying format normalization rules (DuckDB path)...")
             src_view = _apply_format_config_duckdb(duck, "src_full", format_config)
             tgt_view = _apply_format_config_duckdb(duck, "tgt_full", format_config)
+
+        # Shape-3 aggregation: build virtual computed-column view on source side
+        agg_items = [
+            (item, f"__agg_{idx}_{item.get('target', 'col')}")
+            for idx, item in enumerate(compare_cols)
+            if isinstance(item, dict) and "sources" in item
+        ]
+        if agg_items:
+            try:
+                existing_src_cols = [row[0] for row in duck.execute(f'DESCRIBE "{src_view}"').fetchall()]
+                src_selects = [f'"{c}"' for c in existing_src_cols]
+                for item, alias in agg_items:
+                    expr = _build_agg_duckdb_expr(
+                        item["sources"], item.get("formula", "SUM"), item.get("custom_expr")
+                    )
+                    src_selects.append(f"({expr}) AS \"{alias}\"")
+                enhanced_src_view = f"{src_view}_with_agg"
+                duck.execute(
+                    f'CREATE OR REPLACE VIEW "{enhanced_src_view}" AS '
+                    f'SELECT {", ".join(src_selects)} FROM "{src_view}"'
+                )
+                src_view = enhanced_src_view
+                # Register aggregation virtual-column pairs for value comparison
+                for item, alias in agg_items:
+                    pairs.append((alias, item["target"]))
+                log(f"  Aggregation mappings: {len(agg_items)} computed virtual column(s) added to source view.")
+            except Exception as _agg_e:
+                log(f"  Warning: Could not build aggregation virtual view: {_agg_e}")
 
         pk = key_cols[0] if key_cols else None
 
@@ -1136,6 +1214,18 @@ def execute_validation_job(job_id: int, db: Session):
         src_type    = source_conn.db_type.lower()
         tgt_type    = target_conn.db_type.lower()
 
+        # Validation mode — stored in format_config to avoid a DB migration.
+        # Values: "full" (default) | "row_count_only" | "aggregate_only" |
+        #         "schema_only" | "full_row_diff"
+        _fmt_cfg      = getattr(pipeline, "format_config", None) or {}
+        validation_mode = str(_fmt_cfg.get("validation_mode", "full")).lower()
+        _skip_schema    = validation_mode not in ("full", "schema_only")
+        _skip_row_count = validation_mode == "full_row_diff"
+        _skip_agg       = validation_mode in ("row_count_only", "schema_only")
+        _skip_row_diff  = validation_mode in ("row_count_only", "aggregate_only", "schema_only")
+        if validation_mode != "full":
+            log(f"Validation mode: '{validation_mode}' — some check phases will be skipped.")
+
         # Determine incremental validation parameters
         is_incremental = bool(pipeline.is_incremental)
         watermark_col = pipeline.watermark_column
@@ -1331,9 +1421,12 @@ def execute_validation_job(job_id: int, db: Session):
 
                 # --- Check A: Schema ---
                 update_progress(10, "Executing schema validation")
-                log("Executing Schema Validation...")
+                # Always fetch column names (needed by downstream checks) but skip
+                # anomaly reporting when the mode excludes schema validation.
                 src_cols = _col_names(src_eng, src_table)
                 tgt_cols = _col_names(tgt_eng, tgt_table)
+                if not _skip_schema:
+                    log("Executing Schema Validation...")
 
                 # Schema column count
                 col_count_anomaly = len(src_cols) != len(tgt_cols)
@@ -1487,10 +1580,15 @@ def execute_validation_job(job_id: int, db: Session):
                 _check_cancel(job_id)
 
                 # --- Check B: Row count ---
-                update_progress(30, "Executing row count reconciliation")
-                log("Executing Row Count Reconciliation...")
-                src_count = _scalar(src_eng, run_db_query_src(f"SELECT COUNT(*) FROM {qts(src_table)}"))
-                tgt_count = _scalar(tgt_eng, run_db_query_tgt(f"SELECT COUNT(*) FROM {qtt(tgt_table)}"))
+                if _skip_row_count:
+                    log("Skipping row count reconciliation (validation_mode=full_row_diff).")
+                    src_count = _scalar(src_eng, run_db_query_src(f"SELECT COUNT(*) FROM {qts(src_table)}"))
+                    tgt_count = _scalar(tgt_eng, run_db_query_tgt(f"SELECT COUNT(*) FROM {qtt(tgt_table)}"))
+                else:
+                    update_progress(30, "Executing row count reconciliation")
+                    log("Executing Row Count Reconciliation...")
+                    src_count = _scalar(src_eng, run_db_query_src(f"SELECT COUNT(*) FROM {qts(src_table)}"))
+                    tgt_count = _scalar(tgt_eng, run_db_query_tgt(f"SELECT COUNT(*) FROM {qtt(tgt_table)}"))
                 diff      = abs(src_count - tgt_count)
                 is_anomaly = diff > 0
                 if is_anomaly:
@@ -1589,6 +1687,9 @@ def execute_validation_job(job_id: int, db: Session):
 
                     valid_pairs = []
                     for item in compare_cols:
+                        # Skip Shape-3 aggregation items — handled separately below
+                        if isinstance(item, dict) and "sources" in item:
+                            continue
                         sc = item if isinstance(item, str) else item.get("source")
                         tc = item if isinstance(item, str) else item.get("target")
                         if sc not in src_cols or tc not in tgt_cols:
@@ -1679,6 +1780,65 @@ def execute_validation_job(job_id: int, db: Session):
                                     target_value=f"cnt={t_cnt} dist={t_dist}" + (f" sum={t_sum}" if t_sum is not None else ""),
                                     is_anomaly=is_anomaly,
                                 )
+
+                    # Check D ext: Shape-3 Aggregation Reconciliation (push-down SQL per rule)
+                    for item in compare_cols:
+                        if not (isinstance(item, dict) and "sources" in item):
+                            continue
+                        agg_sources = item["sources"]
+                        agg_target  = item["target"]
+                        agg_formula = item.get("formula", "SUM").upper()
+                        valid_srcs  = [s for s in agg_sources if s in src_cols]
+                        if not valid_srcs:
+                            log(f"  Aggregation {agg_sources}→{agg_target}: skipping — source columns not in schema.")
+                            continue
+                        if agg_target not in tgt_cols:
+                            log(f"  Aggregation {agg_sources}→{agg_target}: skipping — target column not in schema.")
+                            continue
+                        try:
+                            if agg_formula == "SUM":
+                                src_expr = " + ".join(f"COALESCE({qs(s)}, 0)" for s in valid_srcs)
+                            elif agg_formula == "CONCAT":
+                                src_expr = f"CONCAT({', '.join(qs(s) for s in valid_srcs)})"
+                            elif agg_formula == "COALESCE":
+                                src_expr = f"COALESCE({', '.join(qs(s) for s in valid_srcs)})"
+                            elif agg_formula == "MAX":
+                                src_expr = f"GREATEST({', '.join(qs(s) for s in valid_srcs)})"
+                            elif agg_formula == "MIN":
+                                src_expr = f"LEAST({', '.join(qs(s) for s in valid_srcs)})"
+                            else:
+                                src_expr = " + ".join(f"COALESCE({qs(s)}, 0)" for s in valid_srcs)
+                            agg_src_row = _fetchmany(
+                                src_eng,
+                                run_db_query_src(f"SELECT SUM({src_expr}) FROM {qts(src_table)}"),
+                                n=1
+                            )
+                            agg_tgt_row = _fetchmany(
+                                tgt_eng,
+                                run_db_query_tgt(f"SELECT SUM({qt(agg_target)}) FROM {qtt(tgt_table)}"),
+                                n=1
+                            )
+                            agg_s_sum = float(agg_src_row[0][0]) if agg_src_row and agg_src_row[0][0] is not None else None
+                            agg_t_sum = float(agg_tgt_row[0][0]) if agg_tgt_row and agg_tgt_row[0][0] is not None else None
+                            agg_is_anomaly = (
+                                agg_s_sum is not None and agg_t_sum is not None
+                                and round(agg_s_sum, 4) != round(agg_t_sum, 4)
+                            )
+                            rule_label = '+'.join(agg_sources)
+                            if agg_is_anomaly:
+                                anomalies.append(
+                                    f"Aggregation mismatch: {rule_label}→{agg_target} "
+                                    f"sum={agg_s_sum} (source) vs {agg_t_sum} (target)"
+                                )
+                            add_result(
+                                metric_name=f"agg_{'_'.join(agg_sources[:3])}_vs_{agg_target}",
+                                source_value=f"sum={agg_s_sum}",
+                                target_value=f"sum={agg_t_sum}",
+                                is_anomaly=agg_is_anomaly,
+                            )
+                            log(f"  Aggregation check {rule_label}→{agg_target}: src_sum={agg_s_sum}, tgt_sum={agg_t_sum} ({'MISMATCH' if agg_is_anomaly else 'OK'})")
+                        except Exception as _agg_err:
+                            log(f"  Aggregation check {agg_sources}→{agg_target} failed: {_agg_err}")
 
                     # Same-DB: orphan detection via LEFT JOIN push-down
                     update_progress(90, "Running row-level comparison & diagnostics")

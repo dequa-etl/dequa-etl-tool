@@ -31,9 +31,10 @@ interface NotificationChannel {
 
 interface AlertSettingsProps {
   currentUser: any;
+  environment: string;
 }
 
-export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => {
+export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, environment }) => {
   const [channels, setChannels] = useState<NotificationChannel[]>([]);
   const [loading, setLoading] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
@@ -146,7 +147,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     loadChannels();
     loadFeeds();
     loadPipelines();
-  }, []);
+  }, [environment]);
 
   const resetModal = () => {
     setIsModalOpen(false);

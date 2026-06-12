@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { 
@@ -25,7 +25,11 @@ interface Incident {
   updated_at: string;
 }
 
-export const IncidentBoard: React.FC = () => {
+interface IncidentBoardProps {
+  environment: string;
+}
+
+export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => {
   const currentUser = apiService.getCurrentUser();
   const isViewer = currentUser?.role === 'viewer';
   const [incidents, setIncidents] = useState<Incident[]>([]);
@@ -51,7 +55,7 @@ export const IncidentBoard: React.FC = () => {
 
   useEffect(() => {
     fetchIncidents();
-  }, []);
+  }, [environment]);
 
   const handleStatusChange = async (incident: Incident, newStatus: Incident['status']) => {
     try {
@@ -142,18 +146,22 @@ export const IncidentBoard: React.FC = () => {
     }
   };
 
-  // Filtering
-  const filteredIncidents = incidents.filter(inc => {
-    const matchesSearch = inc.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          inc.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          (inc.jira_ticket_id && inc.jira_ticket_id.toLowerCase().includes(searchTerm.toLowerCase()));
-    const matchesSeverity = selectedSeverity === 'all' || inc.severity === selectedSeverity;
-    return matchesSearch && matchesSeverity;
-  });
-
-  const openIncidents = filteredIncidents.filter(inc => inc.status === 'open');
-  const investigatingIncidents = filteredIncidents.filter(inc => inc.status === 'investigating');
-  const resolvedIncidents = filteredIncidents.filter(inc => inc.status === 'resolved' || inc.status === 'false_positive');
+  // Filtering — one pass, recomputed only when inputs change
+  const { openIncidents, investigatingIncidents, resolvedIncidents } = useMemo(() => {
+    const term = searchTerm.toLowerCase();
+    const open: typeof incidents = [], investigating: typeof incidents = [], resolved: typeof incidents = [];
+    incidents.forEach(inc => {
+      const matchesSearch = inc.title.toLowerCase().includes(term) ||
+                            inc.description.toLowerCase().includes(term) ||
+                            (inc.jira_ticket_id && inc.jira_ticket_id.toLowerCase().includes(term));
+      const matchesSeverity = selectedSeverity === 'all' || inc.severity === selectedSeverity;
+      if (!matchesSearch || !matchesSeverity) return;
+      if (inc.status === 'open') open.push(inc);
+      else if (inc.status === 'investigating') investigating.push(inc);
+      else if (inc.status === 'resolved' || inc.status === 'false_positive') resolved.push(inc);
+    });
+    return { openIncidents: open, investigatingIncidents: investigating, resolvedIncidents: resolved };
+  }, [incidents, searchTerm, selectedSeverity]);
 
   return (
     <div className="space-y-6">

@@ -35,6 +35,7 @@ interface Connection {
 
 interface DataConnectionsProps {
   currentUser: any;
+  environment: string;
 }
 
 const renderDbBrandIcon = (dbType: string) => {
@@ -151,7 +152,7 @@ const renderDbBrandIcon = (dbType: string) => {
   return <Database size={16} className="text-slate-500" />;
 };
 
-export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser }) => {
+export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, environment }) => {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [loading, setLoading] = useState(false);
   const [testingId, setTestingId] = useState<number | null>(null);
@@ -322,7 +323,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
 
   useEffect(() => {
     loadConnections();
-  }, []);
+  }, [environment]);
 
   useEffect(() => {
     const handleCreateConn = () => {

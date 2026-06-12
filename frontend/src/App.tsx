@@ -1,50 +1,52 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import {
   LayoutDashboard, MessageSquare, Database,
   LogOut, Layers, Activity, Search, Menu, X,
   ChevronDown, HelpCircle, BookOpen,
   ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info,
-  Keyboard
+  Keyboard, Bell
 } from 'lucide-react';
-import { Dashboard } from './components/Dashboard';
-import { AIChatPlayground } from './components/AIChatPlayground';
-import { PipelineWizard } from './components/PipelineWizard';
-import { UserManagement } from './components/UserManagement';
 import { Login } from './components/Login';
 import AegisLogo from './components/AegisLogo';
-import { apiService } from './services/api';
-import { DataConnections } from './components/DataConnections';
-import { AlertSettings } from './components/AlertSettings';
-import { SystemHealth } from './components/SystemHealth';
-import { DataLineage } from './components/DataLineage';
-import { GlobalSearch } from './components/GlobalSearch';
-import { OnboardingWizard } from './components/OnboardingWizard';
-import { ScheduledReports } from './components/ScheduledReports';
-import { ValidationHistory } from './components/ValidationHistory';
-import { Documentation } from './components/Documentation';
+import { apiService, EnvironmentConfig } from './services/api';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ToastContainer } from './components/ToastContainer';
-import { CustomAgentBuilder } from './components/CustomAgentBuilder';
 import { toast } from './utils/toast';
-import { MultiplayerCursors } from './components/MultiplayerCursors';
 import { useTranslation } from 'react-i18next';
-import { IncidentBoard } from './components/IncidentBoard';
-import { StatusPage } from './components/StatusPage';
-import { DataCatalog } from './components/DataCatalog';
-import { AIDataTesting } from './components/AIDataTesting';
+
+// Tab pages are code-split so the initial bundle only ships the app shell —
+// each page's chunk is downloaded the first time the user opens it.
+const Dashboard = lazy(() => import('./components/Dashboard').then(m => ({ default: m.Dashboard })));
+const AIChatPlayground = lazy(() => import('./components/AIChatPlayground').then(m => ({ default: m.AIChatPlayground })));
+const PipelineWizard = lazy(() => import('./components/PipelineWizard').then(m => ({ default: m.PipelineWizard })));
+const UserManagement = lazy(() => import('./components/UserManagement').then(m => ({ default: m.UserManagement })));
+const DataConnections = lazy(() => import('./components/DataConnections').then(m => ({ default: m.DataConnections })));
+const AlertSettings = lazy(() => import('./components/AlertSettings').then(m => ({ default: m.AlertSettings })));
+const SystemHealth = lazy(() => import('./components/SystemHealth').then(m => ({ default: m.SystemHealth })));
+const DataLineage = lazy(() => import('./components/DataLineage').then(m => ({ default: m.DataLineage })));
+const GlobalSearch = lazy(() => import('./components/GlobalSearch').then(m => ({ default: m.GlobalSearch })));
+const OnboardingWizard = lazy(() => import('./components/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })));
+const ScheduledReports = lazy(() => import('./components/ScheduledReports').then(m => ({ default: m.ScheduledReports })));
+const ValidationHistory = lazy(() => import('./components/ValidationHistory').then(m => ({ default: m.ValidationHistory })));
+const Documentation = lazy(() => import('./components/Documentation').then(m => ({ default: m.Documentation })));
+const CustomAgentBuilder = lazy(() => import('./components/CustomAgentBuilder').then(m => ({ default: m.CustomAgentBuilder })));
+const MultiplayerCursors = lazy(() => import('./components/MultiplayerCursors').then(m => ({ default: m.MultiplayerCursors })));
+const ManageEnvironmentsModal = lazy(() => import('./components/ManageEnvironmentsModal').then(m => ({ default: m.ManageEnvironmentsModal })));
+const IncidentBoard = lazy(() => import('./components/IncidentBoard').then(m => ({ default: m.IncidentBoard })));
+const StatusPage = lazy(() => import('./components/StatusPage').then(m => ({ default: m.StatusPage })));
+const DataCatalog = lazy(() => import('./components/DataCatalog').then(m => ({ default: m.DataCatalog })));
+const AIDataTesting = lazy(() => import('./components/AIDataTesting').then(m => ({ default: m.AIDataTesting })));
+
+const TabFallback = () => (
+  <div className="flex items-center justify-center py-24">
+    <div className="h-8 w-8 rounded-full border-2 border-blue-500 border-t-transparent animate-spin" />
+  </div>
+);
 
 type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
   | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing';
-
-type Environment = 'dev' | 'staging' | 'prod';
-
-const ENV_STYLES: Record<Environment, { label: string; badge: string; dot: string }> = {
-  dev: { label: 'Development', badge: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800', dot: 'bg-indigo-500' },
-  staging: { label: 'Staging', badge: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800', dot: 'bg-amber-500' },
-  prod: { label: 'Production', badge: 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800', dot: 'bg-red-500' },
-};
 
 /* ─── Workflow Hubs ───────────────────────────────────────────────────────────
    The sidebar is organized by user journey (connect → build → run → monitor →
@@ -111,10 +113,18 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
 const App: React.FC = () => {
   const { i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<Tab>(() => (localStorage.getItem('aegis_active_tab') as Tab) || 'dashboard');
+  // Mount the AI playground only after its first visit (it stays mounted after
+  // that to preserve chat state) — saves its chunk + render cost at startup.
+  const [playgroundVisited, setPlaygroundVisited] = useState(false);
+  useEffect(() => {
+    if (activeTab === 'playground') setPlaygroundVisited(true);
+  }, [activeTab]);
   const [currentUser, setCurrentUser] = useState<any | null>(() => {
     try { return JSON.parse(localStorage.getItem('aegis_user') || 'null'); } catch { return null; }
   });
-  const [environment, setEnvironmentState] = useState<Environment>(() => apiService.getEnvironment() as Environment);
+  const [environments, setEnvironments] = useState<EnvironmentConfig[]>(() => apiService.getEnvironmentsList());
+  const [environment, setEnvironmentState] = useState<string>(() => apiService.getEnvironment());
+  const [showManageEnvModal, setShowManageEnvModal] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('aegis_sidebar_collapsed') === 'true');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -126,6 +136,9 @@ const App: React.FC = () => {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('aegis_theme') as 'light' | 'dark') || 'light');
   const [showChangelog, setShowChangelog] = useState(false);
   const [showHelpMenu, setShowHelpMenu] = useState(false);
+  const [alerts, setAlerts] = useState<any[]>([]);
+  const [showNotificationMenu, setShowNotificationMenu] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -141,7 +154,7 @@ const App: React.FC = () => {
     onConfirm: () => { }
   });
 
-  const envCfg = ENV_STYLES[environment];
+  const envCfg = environments.find(e => e.id === environment) || environments[0];
   const isAdmin = currentUser?.role === 'superadmin' || currentUser?.role === 'tenant_admin';
   const isViewer = currentUser?.role === 'viewer';
 
@@ -213,6 +226,43 @@ const App: React.FC = () => {
     localStorage.setItem('aegis_theme', theme);
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  const fetchAlerts = useCallback(async () => {
+    try {
+      const data = await apiService.getAlertFeeds(currentUser?.tenant_id || 1);
+      setAlerts(data);
+      setUnreadCount(data.filter((a: any) => !a.is_read).length);
+    } catch (err) {
+      console.warn("Failed to fetch alert feeds", err);
+    }
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    fetchAlerts();
+
+    // Poll every 15 seconds, but skip while the browser tab is hidden and
+    // catch up immediately when the user returns.
+    const interval = setInterval(() => {
+      if (!document.hidden) fetchAlerts();
+    }, 15000);
+    const handleVisibility = () => {
+      if (!document.hidden) fetchAlerts();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    // Real-time custom event listener
+    const handleNewAlert = () => {
+      fetchAlerts();
+    };
+    window.addEventListener('aegis:new-alert', handleNewAlert);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('aegis:new-alert', handleNewAlert);
+    };
+  }, [currentUser, fetchAlerts]);
 
   // Init API
   useEffect(() => {
@@ -315,15 +365,15 @@ const App: React.FC = () => {
     setSidebarOpen(false);
   };
 
-  const switchEnvironment = (env: Environment) => {
-    apiService.setEnvironment(env);
-    setEnvironmentState(env);
+  const switchEnvironment = (envId: string) => {
+    apiService.setEnvironment(envId);
+    setEnvironmentState(envId);
     setShowEnvMenu(false);
   };
 
   // Public status page route bypass
   if (window.location.pathname === '/status') {
-    return <StatusPage />;
+    return <Suspense fallback={<TabFallback />}><StatusPage /></Suspense>;
   }
 
   // Documentation full page bypass
@@ -499,18 +549,30 @@ const App: React.FC = () => {
                 <ChevronDown size={12} />
               </button>
               {showEnvMenu && (
-                <div className="absolute top-full mt-1 left-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-dropdown z-50 overflow-hidden min-w-[160px] animate-fade-in">
-                  {(['dev', 'staging', 'prod'] as Environment[]).map(env => (
-                    <button
-                      key={env}
-                      onClick={() => switchEnvironment(env)}
-                      className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-805 transition-colors ${environment === env ? 'text-blue-600 font-semibold' : 'text-slate-700 dark:text-slate-300'}`}
-                    >
-                      <span className={`h-2 w-2 rounded-full ${ENV_STYLES[env].dot}`} />
-                      {ENV_STYLES[env].label}
-                    </button>
-                  ))}
-                </div>
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowEnvMenu(false)} />
+                  <div className="absolute top-full mt-1 left-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-dropdown z-50 overflow-hidden min-w-[160px] animate-fade-in">
+                    {environments.map(env => (
+                      <button
+                        key={env.id}
+                        onClick={() => switchEnvironment(env.id)}
+                        className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors ${environment === env.id ? 'text-blue-600 font-semibold' : 'text-slate-700 dark:text-slate-300'}`}
+                      >
+                        <span className={`h-2 w-2 rounded-full ${env.dot}`} />
+                        {env.label}
+                      </button>
+                    ))}
+                    <div className="border-t border-slate-100 dark:border-slate-800">
+                      <button
+                        onClick={() => { setShowEnvMenu(false); setShowManageEnvModal(true); }}
+                        className="w-full flex items-center gap-2 px-4 py-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors text-blue-600 font-semibold"
+                      >
+                        <Settings size={13} className="shrink-0" />
+                        Manage Environments
+                      </button>
+                    </div>
+                  </div>
+                </>
               )}
             </div>
 
@@ -533,6 +595,125 @@ const App: React.FC = () => {
               <span className="hidden md:block">Search</span>
               <kbd className="hidden md:block px-1.5 py-0.5 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded text-[10px] font-mono text-slate-400 dark:text-slate-400">ctrl+K</kbd>
             </button>
+
+            {/* Notification Bell */}
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setShowNotificationMenu(v => !v);
+                  setShowHelpMenu(false);
+                }}
+                title="Notifications"
+                aria-label="Notifications"
+                className={`p-2 rounded-lg transition-colors relative ${showNotificationMenu ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'}`}
+              >
+                <Bell size={16} />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full flex items-center justify-center text-[9px] font-bold h-4 w-4 border border-white dark:border-slate-900 animate-pulse">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {showNotificationMenu && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowNotificationMenu(false)} />
+                  <div className="absolute right-0 top-11 z-50 w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl overflow-hidden animate-fade-in">
+                    <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Notifications</p>
+                        {unreadCount > 0 && (
+                          <span className="bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+                            {unreadCount} new
+                          </span>
+                        )}
+                      </div>
+                      {unreadCount > 0 && (
+                        <button
+                          onClick={async () => {
+                            try {
+                              await apiService.markAllAlertFeedsAsRead(currentUser?.tenant_id || 1);
+                              fetchAlerts();
+                              toast.success('Marked All Read', 'All notifications marked as read.');
+                            } catch (e: any) {
+                              toast.error('Failed to mark read', e.message);
+                            }
+                          }}
+                          className="text-[10px] font-bold text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    
+                    <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                      {alerts.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-slate-400 dark:text-slate-500">
+                          No notifications
+                        </div>
+                      ) : (
+                        alerts.map(alert => {
+                          const isUnread = !alert.is_read;
+                          const createdTime = alert.created_at ? new Date(alert.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+                          const createdDate = alert.created_at ? new Date(alert.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
+                          
+                          const handleAlertClick = async () => {
+                            try {
+                              if (isUnread) {
+                                await apiService.markAlertFeedAsRead(alert.id, true);
+                                fetchAlerts();
+                              }
+                              setShowNotificationMenu(false);
+                              
+                              if (alert.message.includes('assigned to') || alert.message.includes('Incident INC-')) {
+                                handleNav('incidents');
+                              } else if (alert.pipeline_name) {
+                                handleNav('history');
+                              }
+                            } catch (e) {
+                              console.warn("Failed to mark alert as read", e);
+                            }
+                          };
+
+                          return (
+                            <div
+                              key={alert.id}
+                              onClick={handleAlertClick}
+                              className={`p-3.5 text-left text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors relative flex items-start gap-2.5 ${isUnread ? 'bg-blue-50/20 dark:bg-blue-950/10' : ''}`}
+                            >
+                              {isUnread && (
+                                <span className="h-2 w-2 rounded-full bg-blue-500 mt-1.5 shrink-0 animate-pulse" />
+                              )}
+                              <div className="flex-1 min-w-0 space-y-1">
+                                <p className={`leading-normal break-words ${isUnread ? 'font-bold text-slate-900 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400'}`}>
+                                  {alert.message}
+                                </p>
+                                <div className="flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">
+                                  <span className="capitalize">{alert.channel_type} · {alert.severity}</span>
+                                  <span>{createdDate} {createdTime}</span>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                    
+                    <div className="p-2.5 border-t border-slate-100 dark:border-slate-800 text-center">
+                      <button
+                        onClick={() => {
+                          setShowNotificationMenu(false);
+                          handleNav('alerts');
+                        }}
+                        className="text-[10px] font-bold text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300 transition-colors"
+                      >
+                        Manage Notification Channels
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
 
             {/* Help & Resources */}
             <div className="relative">
@@ -658,16 +839,16 @@ const App: React.FC = () => {
         </header>
 
         {/* ── Prod warning banner ── */}
-        {environment === 'prod' && (
+        {envCfg?.isProd && (
           <div className="bg-red-50 dark:bg-red-950/30 border-b border-red-200 dark:border-red-900/50 px-6 py-2 flex items-center gap-2 text-xs font-semibold text-red-700 dark:text-red-400 shrink-0">
             <AlertTriangle size={13} />
-            You are in the <strong>PRODUCTION</strong> environment. Changes affect live data.
+            You are in the <strong>{envCfg.label.toUpperCase()}</strong> environment. Changes affect live data.
           </div>
         )}
-        {environment === 'staging' && (
+        {!envCfg?.isProd && envCfg?.id !== 'dev' && (
           <div className="bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-900/50 px-6 py-2 flex items-center gap-2 text-xs font-medium text-amber-700 dark:text-amber-400 shrink-0">
             <Info size={13} />
-            You are in the <strong>Staging</strong> environment.
+            You are in the <strong>{envCfg.label}</strong> environment.
           </div>
         )}
 
@@ -711,24 +892,27 @@ const App: React.FC = () => {
         >
           {activeTab !== 'playground' && (
             <div key={activeTab} className="animate-fade-in h-auto">
-              {activeTab === 'dashboard' && <Dashboard onCreatePipelineClick={() => setActiveTab('pipelines')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} />}
+              <Suspense fallback={<TabFallback />}>
+              {activeTab === 'dashboard' && <Dashboard onCreatePipelineClick={() => setActiveTab('pipelines')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} environment={environment} />}
               {activeTab === 'history' && (
                 <ValidationHistory 
                   currentUser={currentUser} 
                   initialJobId={initialJobId}
                   onClearInitialJob={() => setInitialJobId(null)}
+                  environment={environment}
                 />
               )}
-              {activeTab === 'connections' && !isViewer && <DataConnections currentUser={currentUser} />}
+              {activeTab === 'connections' && !isViewer && <DataConnections currentUser={currentUser} environment={environment} />}
               {activeTab === 'pipelines' && (
                 <PipelineWizard 
                   currentUser={currentUser} 
                   onClose={() => setActiveTab('dashboard')} 
                   initialPipelineId={initialPipelineId}
                   onClearInitialPipeline={() => setInitialPipelineId(null)}
+                  environment={environment}
                 />
               )}
-              {activeTab === 'alerts' && !isViewer && <AlertSettings currentUser={currentUser} />}
+              {activeTab === 'alerts' && !isViewer && <AlertSettings currentUser={currentUser} environment={environment} />}
               {activeTab === 'reports' && <ScheduledReports currentUser={currentUser} />}
               {activeTab === 'health' && isAdmin && <SystemHealth />}
               {activeTab === 'lineage' && <DataLineage />}
@@ -736,25 +920,27 @@ const App: React.FC = () => {
               {activeTab === 'docs' && <Documentation currentUser={currentUser} />}
               {activeTab === 'management' && isAdmin && <UserManagement />}
               {activeTab === 'agents' && isAdmin && <CustomAgentBuilder />}
-              {activeTab === 'incidents' && <IncidentBoard />}
+              {activeTab === 'incidents' && <IncidentBoard environment={environment} />}
               {activeTab === 'testing' && !isViewer && <AIDataTesting currentUser={currentUser} />}
+              </Suspense>
             </div>
           )}
 
-          {/* AI Playground — always mounted to preserve chat state, fills full height */}
-          {!isViewer && (
+          {/* AI Playground — mounted on first visit, then kept alive to preserve chat state */}
+          {!isViewer && (playgroundVisited || activeTab === 'playground') && (
             <div
               style={{ display: activeTab === 'playground' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0, padding: '16px' }}
               aria-hidden={activeTab !== 'playground'}
             >
-              <AIChatPlayground currentUser={currentUser} />
+              <Suspense fallback={<TabFallback />}>
+                <AIChatPlayground currentUser={currentUser} />
+              </Suspense>
             </div>
           )}
         </main>
       </div>
 
-      {/* Close env menu on outside click */}
-      {showEnvMenu && <div className="fixed inset-0 z-40" onClick={() => setShowEnvMenu(false)} />}
+      {/* Close env menu on outside click (moved inside dropdown stacking context) */}
 
       {/* Changelog Modal */}
       {showChangelog && (
@@ -814,15 +1000,21 @@ const App: React.FC = () => {
         </div>
       )}
 
-      {/* Global Search */}
-      <GlobalSearch isOpen={searchOpen} onClose={() => setSearchOpen(false)} onNavigate={(tab) => { setActiveTab(tab as Tab); setSearchOpen(false); }} />
+      {/* Global Search — chunk loads on first open */}
+      {searchOpen && (
+        <Suspense fallback={null}>
+          <GlobalSearch isOpen={searchOpen} onClose={() => setSearchOpen(false)} onNavigate={(tab) => { setActiveTab(tab as Tab); setSearchOpen(false); }} />
+        </Suspense>
+      )}
 
       {/* Onboarding */}
       {showOnboarding && (
-        <OnboardingWizard
-          onComplete={() => setShowOnboarding(false)}
-          onNavigate={(tab) => { setActiveTab(tab as Tab); setSidebarOpen(false); }}
-        />
+        <Suspense fallback={null}>
+          <OnboardingWizard
+            onComplete={() => setShowOnboarding(false)}
+            onNavigate={(tab) => { setActiveTab(tab as Tab); setSidebarOpen(false); }}
+          />
+        </Suspense>
       )}
 
       {/* Global error dialog */}
@@ -862,8 +1054,27 @@ const App: React.FC = () => {
       {/* Global Toast Notifications */}
       <ToastContainer />
 
+      {/* Manage Environments Modal — chunk loads on first open */}
+      {showManageEnvModal && (
+        <Suspense fallback={null}>
+          <ManageEnvironmentsModal
+            isOpen={showManageEnvModal}
+            onClose={() => setShowManageEnvModal(false)}
+            environments={environments}
+            activeEnvironmentId={environment}
+            onSave={(envs) => {
+              apiService.saveEnvironmentsList(envs);
+              setEnvironments(envs);
+              toast.success('Environments Saved', 'Environment settings have been saved successfully.');
+            }}
+          />
+        </Suspense>
+      )}
+
       {/* Multiplayer Cursors */}
-      <MultiplayerCursors currentUser={currentUser} />
+      <Suspense fallback={null}>
+        <MultiplayerCursors currentUser={currentUser} />
+      </Suspense>
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Plus, CheckCircle, AlertTriangle, Layers, Activity, FileCheck,
   RefreshCw, Play, Download, TrendingUp, TrendingDown,
@@ -45,6 +45,7 @@ interface DashboardProps {
   onCreatePipelineClick: () => void;
   onViewHistoryClick: () => void;
   currentUser: any;
+  environment: string;
 }
 
 /* ── Helpers ──────────────────────────────────────────────────────────────── */
@@ -212,7 +213,7 @@ const StatusBadge: React.FC<{ job: Job }> = ({ job }) => {
 };
 
 /* ── Main Component ──────────────────────────────────────────────────────── */
-export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onViewHistoryClick, currentUser }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onViewHistoryClick, currentUser, environment }) => {
   const isViewer = currentUser?.role === 'viewer';
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -292,7 +293,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       // Trigger staggered entrance after data is ready
       setTimeout(() => setIsVisible(true), 60);
     }
-  }, [currentUser]);
+  }, [currentUser, environment]);
 
   useEffect(() => { apiService.initialize().then(loadData); }, [loadData]);
   useEffect(() => { setJobPage(1); }, [jobs]);
@@ -384,7 +385,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     });
   };
 
-  const getPipelineName = (id: number) => pipelines.find(p => p.id === id)?.name || 'Unknown Pipeline';
+  const pipelineNameById = useMemo(() => {
+    const map = new Map<number, string>();
+    pipelines.forEach(p => map.set(p.id, p.name));
+    return map;
+  }, [pipelines]);
+  const getPipelineName = (id: number) => pipelineNameById.get(id) || 'Unknown Pipeline';
 
   const getJobMetrics = (job: Job) => {
     const rc = job.results?.find(r => r.metric_name === 'row_count');
@@ -396,63 +402,84 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     return { sourceRows, targetRows, matchPct };
   };
 
-  /* ── Stats ── */
-  const totalRuns = jobs.length;
-  const passedRuns = jobs.filter(j => j.status === 'passed').length;
-  const successRate = totalRuns > 0 ? (passedRuns / totalRuns * 100).toFixed(2) : '100.00';
-  const totalRows = jobs.reduce((acc, j) => {
-    const m = getJobMetrics(j);
-    return acc + m.sourceRows;
-  }, 0);
-  const avgMatchRate = totalRuns > 0
-    ? (jobs.reduce((acc, j) => acc + parseFloat(getJobMetrics(j).matchPct), 0) / totalRuns).toFixed(2)
-    : '100.00';
-  const failedRuns = jobs.filter(j => j.status === 'failed').length;
+  /* ── Stats (one pass over jobs, recomputed only when jobs change) ── */
+  const { totalRuns, passedRuns, failedRuns, successRate, totalRows, avgMatchRate } = useMemo(() => {
+    let passed = 0, failed = 0, rows = 0, matchSum = 0;
+    jobs.forEach(j => {
+      if (j.status === 'passed') passed++;
+      else if (j.status === 'failed') failed++;
+      const m = getJobMetrics(j);
+      rows += m.sourceRows;
+      matchSum += parseFloat(m.matchPct);
+    });
+    const total = jobs.length;
+    return {
+      totalRuns: total,
+      passedRuns: passed,
+      failedRuns: failed,
+      successRate: total > 0 ? (passed / total * 100).toFixed(2) : '100.00',
+      totalRows: rows,
+      avgMatchRate: total > 0 ? (matchSum / total).toFixed(2) : '100.00',
+    };
+  }, [jobs]);
 
   const getJobPriority = (job: Job) => {
     return job.id % 3 === 0 ? 'high' : job.id % 2 === 0 ? 'low' : 'medium';
   };
 
   /* ── Pagination ── */
-  const sortedJobs = [...jobs].sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime());
-  const filteredJobs = sortedJobs.filter(job => {
-    const pipeName = getPipelineName(job.pipeline_id).toLowerCase();
-    const matchesSearch = pipeName.includes(searchTerm.toLowerCase()) || `job #${job.id}`.includes(searchTerm.toLowerCase());
-    
-    const matchesStatus = statusFilter === 'all' || job.status === statusFilter;
-    
-    const priority = getJobPriority(job);
-    const matchesPriority = priorityFilter === 'all' || priority === priorityFilter;
-    
-    return matchesSearch && matchesStatus && matchesPriority;
-  });
+  const sortedJobs = useMemo(
+    () => [...jobs].sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime()),
+    [jobs]
+  );
+  const filteredJobs = useMemo(() => {
+    const term = searchTerm.toLowerCase();
+    return sortedJobs.filter(job => {
+      const pipeName = (pipelineNameById.get(job.pipeline_id) || 'Unknown Pipeline').toLowerCase();
+      const matchesSearch = pipeName.includes(term) || `job #${job.id}`.includes(term);
+
+      const matchesStatus = statusFilter === 'all' || job.status === statusFilter;
+
+      const priority = getJobPriority(job);
+      const matchesPriority = priorityFilter === 'all' || priority === priorityFilter;
+
+      return matchesSearch && matchesStatus && matchesPriority;
+    });
+  }, [sortedJobs, pipelineNameById, searchTerm, statusFilter, priorityFilter]);
   const totalPages = Math.max(1, Math.ceil(filteredJobs.length / jobsPerPage));
   const pagedJobs = filteredJobs.slice((jobPage - 1) * jobsPerPage, jobPage * jobsPerPage);
 
-  /* ── Trend chart data (last 7/30/90 days) ── */
+  /* ── Trend chart data (last 7/30/90 days) ──
+     Jobs are bucketed by day in ONE pass instead of re-filtering the whole
+     jobs array per day (was O(jobs × 90) on every render). */
   const dayCount = timeRange === '7d' ? 7 : timeRange === '30d' ? 30 : 90;
-  const trendData = Array.from({ length: dayCount }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (dayCount - 1 - i));
-    const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    const dayJobs = jobs.filter(j => {
+  const trendData = useMemo(() => {
+    const buckets = new Map<string, { total: number; passed: number; failed: number; matchSum: number }>();
+    jobs.forEach(j => {
       const jd = new Date(j.started_at);
-      return jd.getDate() === d.getDate() && jd.getMonth() === d.getMonth() && jd.getFullYear() === d.getFullYear();
+      const key = `${jd.getFullYear()}-${jd.getMonth()}-${jd.getDate()}`;
+      let b = buckets.get(key);
+      if (!b) { b = { total: 0, passed: 0, failed: 0, matchSum: 0 }; buckets.set(key, b); }
+      b.total++;
+      if (j.status === 'passed') b.passed++;
+      else if (j.status === 'failed') b.failed++;
+      b.matchSum += parseFloat(getJobMetrics(j).matchPct);
     });
 
-    const dayMatchRates = dayJobs.map(j => parseFloat(getJobMetrics(j).matchPct));
-    const avgMatchRate = dayMatchRates.length > 0
-      ? Math.round(dayMatchRates.reduce((acc, v) => acc + v, 0) / dayMatchRates.length)
-      : null;
-
-    return { 
-      label, 
-      total: dayJobs.length, 
-      passed: dayJobs.filter(j => j.status === 'passed').length, 
-      failed: dayJobs.filter(j => j.status === 'failed').length,
-      avgMatchRate
-    };
-  });
+    return Array.from({ length: dayCount }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - (dayCount - 1 - i));
+      const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const b = buckets.get(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`);
+      return {
+        label,
+        total: b?.total ?? 0,
+        passed: b?.passed ?? 0,
+        failed: b?.failed ?? 0,
+        avgMatchRate: b && b.total > 0 ? Math.round(b.matchSum / b.total) : null,
+      };
+    });
+  }, [jobs, dayCount]);
 
   // null = no runs that day (skipped in chart); number = actual accuracy (data quality score)
   const accuracyData = trendData.map(d => d.avgMatchRate);
@@ -826,7 +853,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           </div>
           <div class="metadata">
             <div><strong>Date Generated:</strong> ${todayStr}</div>
-            <div><strong>Environment:</strong> Production (Main)</div>
+            <div><strong>Environment:</strong> ${apiService.getEnvironmentsList().find(e => e.id === environment)?.label || environment}</div>
             <div><strong>Operator:</strong> ${currentUser?.email || 'System'}</div>
           </div>
         </div>

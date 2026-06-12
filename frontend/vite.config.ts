@@ -9,5 +9,18 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     host: true, // Listen on all interfaces so WSL can access it easily
-  }
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        // Keep long-lived vendor code in separate chunks so app updates don't
+        // re-download React/icons, and the initial page parses less JS.
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom'],
+          'vendor-icons': ['lucide-react'],
+          'vendor-i18n': ['i18next', 'react-i18next'],
+        },
+      },
+    },
+  },
 })

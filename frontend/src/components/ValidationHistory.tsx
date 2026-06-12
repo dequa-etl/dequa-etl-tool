@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Search, ArrowLeft, ArrowRight, LayoutGrid, List,
   Download, RefreshCw, AlertTriangle, ArrowUpRight, Eye, ArrowUpDown,
@@ -39,12 +39,14 @@ interface Props {
   currentUser: any;
   initialJobId?: number | null;
   onClearInitialJob?: () => void;
+  environment: string;
 }
 
 export const ValidationHistory: React.FC<Props> = ({ 
   currentUser,
   initialJobId,
-  onClearInitialJob
+  onClearInitialJob,
+  environment
 }) => {
   const tenantId = currentUser?.tenant_id ?? 1;
   const isAdmin = currentUser?.role === 'superadmin' || currentUser?.role === 'tenant_admin' || currentUser?.role === 'admin';
@@ -97,7 +99,7 @@ export const ValidationHistory: React.FC<Props> = ({
     } finally {
       setLoading(false);
     }
-  }, [tenantId]);
+  }, [tenantId, environment]);
 
   // Silent background refresh — no loading spinner, fires toasts on state transitions
   const silentRefresh = useCallback(async () => {
@@ -129,7 +131,7 @@ export const ValidationHistory: React.FC<Props> = ({
     } catch {
       // silent — don't surface errors on background polls
     }
-  }, [tenantId]);
+  }, [tenantId, environment]);
 
   useEffect(() => {
     loadData();
@@ -236,32 +238,41 @@ export const ValidationHistory: React.FC<Props> = ({
     setCurrentPage(1);
   }, [searchTerm, filterStatus, timeRange]);
 
+  // O(1) pipeline-name lookups — the filter/sort below run them per job
+  const pipelineNameById = useMemo(() => {
+    const map = new Map<number, string>();
+    pipelines.forEach(p => map.set(p.id, p.name));
+    return map;
+  }, [pipelines]);
   const getPipelineName = (pipelineId: number) =>
-    pipelines.find(p => p.id === pipelineId)?.name || `Pipeline #${pipelineId}`;
+    pipelineNameById.get(pipelineId) || `Pipeline #${pipelineId}`;
 
-  // Filter Jobs list
-  const filteredJobs = jobs.filter(job => {
-    const pipeName = getPipelineName(job.pipeline_id);
+  // Filter Jobs list — recomputed only when inputs change, not on every render
+  const filteredJobs = useMemo(() => {
+    const term = searchTerm.toLowerCase();
+    return jobs.filter(job => {
+      const pipeName = pipelineNameById.get(job.pipeline_id) || `Pipeline #${job.pipeline_id}`;
 
-    const matchesSearch = searchTerm.trim() === ''
-      ? true
-      : pipeName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      String(job.id).includes(searchTerm);
+      const matchesSearch = searchTerm.trim() === ''
+        ? true
+        : pipeName.toLowerCase().includes(term) ||
+        String(job.id).includes(searchTerm);
 
-    const matchesStatus = filterStatus === 'all'
-      ? true
-      : filterStatus === 'running'
-        ? (job.status === 'running' || job.status === 'pending')
-        : job.status === filterStatus;
+      const matchesStatus = filterStatus === 'all'
+        ? true
+        : filterStatus === 'running'
+          ? (job.status === 'running' || job.status === 'pending')
+          : job.status === filterStatus;
 
-    let matchesTime = true;
-    if (timeRange !== 'all') {
-      const cutoff = Date.now() - (timeRange === '7d' ? 7 : timeRange === '30d' ? 30 : 90) * 86400000;
-      matchesTime = new Date(job.started_at).getTime() >= cutoff;
-    }
+      let matchesTime = true;
+      if (timeRange !== 'all') {
+        const cutoff = Date.now() - (timeRange === '7d' ? 7 : timeRange === '30d' ? 30 : 90) * 86400000;
+        matchesTime = new Date(job.started_at).getTime() >= cutoff;
+      }
 
-    return matchesSearch && matchesStatus && matchesTime;
-  });
+      return matchesSearch && matchesStatus && matchesTime;
+    });
+  }, [jobs, pipelineNameById, searchTerm, filterStatus, timeRange]);
 
   const handleSort = (field: string) => {
     if (sortField === field) {
@@ -274,13 +285,13 @@ export const ValidationHistory: React.FC<Props> = ({
 
   // Pagination Slice
 
-  const sortedJobs = [...filteredJobs].sort((a, b) => {
+  const sortedJobs = useMemo(() => [...filteredJobs].sort((a, b) => {
     let valA: any = a[sortField as keyof Job];
     let valB: any = b[sortField as keyof Job];
-    
+
     if (sortField === 'pipeline') {
-      valA = getPipelineName(a.pipeline_id);
-      valB = getPipelineName(b.pipeline_id);
+      valA = pipelineNameById.get(a.pipeline_id) || `Pipeline #${a.pipeline_id}`;
+      valB = pipelineNameById.get(b.pipeline_id) || `Pipeline #${b.pipeline_id}`;
     } else if (sortField === 'results') {
       valA = a.results?.length || 0;
       valB = b.results?.length || 0;
@@ -288,14 +299,14 @@ export const ValidationHistory: React.FC<Props> = ({
       valA = a.results?.filter(r => r.is_anomaly).length || 0;
       valB = b.results?.filter(r => r.is_anomaly).length || 0;
     }
-    
+
     if (typeof valA === 'string') valA = valA.toLowerCase();
     if (typeof valB === 'string') valB = valB.toLowerCase();
-    
+
     if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
     if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
     return 0;
-  });
+  }), [filteredJobs, pipelineNameById, sortField, sortDirection]);
 
   const totalPages = Math.ceil(sortedJobs.length / jobsPerPage);
   const pagedJobs = sortedJobs.slice((currentPage - 1) * jobsPerPage, currentPage * jobsPerPage);

@@ -512,6 +512,257 @@ def build_completion_report_html(job, pipeline, db, note: str = None) -> str:
 
 class AlertService:
     @staticmethod
+    def dispatch_incident_assignment_alert(incident: models.Incident, db: Session):
+        """
+        Dispatches email and integration notifications when an incident is assigned.
+        """
+        if not incident.assigned_to:
+            return
+
+        tenant_id = incident.tenant_id
+        pipeline_name = incident.pipeline.name if incident.pipeline else "N/A"
+        
+        # 1. Create alert feed entry
+        feed_msg = f"Incident INC-{incident.id} assigned to {incident.assigned_to}: '{incident.title}'"
+        alert_feed = models.AlertFeed(
+            tenant_id=tenant_id,
+            pipeline_name=pipeline_name,
+            job_id=incident.job_id,
+            severity=incident.severity,
+            status=incident.status,
+            channel_type="email",
+            message=feed_msg,
+            is_read=False
+        )
+        db.add(alert_feed)
+        db.commit()
+
+        # 2. Build email notification
+        # Find active email channel for tenant or build override from global settings
+        email_channel = db.query(models.NotificationChannel).filter(
+            models.NotificationChannel.tenant_id == tenant_id,
+            models.NotificationChannel.channel_type == "email",
+            models.NotificationChannel.is_active == True
+        ).first()
+
+        smtp_override = None
+        if email_channel:
+            smtp_override = _build_smtp_override(db, email_channel)
+        else:
+            # Fall back to tenant branding smtp_settings
+            tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+            if tenant and tenant.branding_config:
+                smtp_settings = tenant.branding_config.get("smtp_settings", {})
+                if smtp_settings.get("smtp_host"):
+                    smtp_override = smtp_settings
+
+        smtp_err = _validate_smtp(smtp_override)
+        if smtp_err:
+            print(f"[AlertService] SMTP validation failed for incident email alert: {smtp_err}")
+            # Log the skip / failure
+            db.add(models.AlertFeed(
+                tenant_id=tenant_id,
+                pipeline_name=pipeline_name,
+                job_id=incident.job_id,
+                severity="warning",
+                status="failed",
+                channel_type="email",
+                message=f"Incident INC-{incident.id} email skipped: SMTP not configured.",
+                is_read=False
+            ))
+            db.commit()
+        else:
+            subject = f"Aegis Incident INC-{incident.id} Assigned: {incident.title}"
+            html_body = f"""<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="margin:0;padding:20px;background-color:#f8fafc;font-family:sans-serif;color:#334155;">
+  <div style="max-width:600px;margin:0 auto;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:32px;box-shadow:0 4px 6px -1px rgba(0,0,0,0.05);">
+    <div style="background-color:{'#ef4444' if incident.severity == 'critical' else '#f59e0b'};color:#ffffff;padding:12px 20px;border-radius:8px;font-weight:bold;font-size:16px;margin-bottom:20px;">
+      🚨 Incident Assignment Alert
+    </div>
+    <p style="font-size:15px;line-height:1.6;">Hello,</p>
+    <p style="font-size:15px;line-height:1.6;">You have been assigned to the following incident in Aegis ETL:</p>
+    <table width="100%" style="border-collapse:collapse;margin:20px 0;font-size:14px;">
+      <tr style="background-color:#f1f5f9;">
+        <td style="padding:10px 14px;font-weight:bold;border:1px solid #e2e8f0;width:30%;">Incident ID</td>
+        <td style="padding:10px 14px;border:1px solid #e2e8f0;font-family:monospace;font-weight:bold;">INC-{incident.id}</td>
+      </tr>
+      <tr>
+        <td style="padding:10px 14px;font-weight:bold;border:1px solid #e2e8f0;">Title</td>
+        <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:600;color:#0f172a;">{incident.title}</td>
+      </tr>
+      <tr style="background-color:#f1f5f9;">
+        <td style="padding:10px 14px;font-weight:bold;border:1px solid #e2e8f0;">Severity</td>
+        <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:bold;text-transform:uppercase;color:{'#ef4444' if incident.severity == 'critical' else '#f59e0b'};">{incident.severity}</td>
+      </tr>
+      <tr>
+        <td style="padding:10px 14px;font-weight:bold;border:1px solid #e2e8f0;">Status</td>
+        <td style="padding:10px 14px;border:1px solid #e2e8f0;text-transform:capitalize;">{incident.status}</td>
+      </tr>
+      <tr style="background-color:#f1f5f9;">
+        <td style="padding:10px 14px;font-weight:bold;border:1px solid #e2e8f0;">Pipeline</td>
+        <td style="padding:10px 14px;border:1px solid #e2e8f0;">{pipeline_name}</td>
+      </tr>
+    </table>
+    <p style="font-weight:bold;font-size:14px;margin-bottom:8px;">Diagnostic / Cause Log:</p>
+    <pre style="background-color:#f8fafc;border:1px solid #e2e8f0;padding:16px;border-radius:8px;font-family:monospace;font-size:12px;white-space:pre-wrap;margin-bottom:24px;line-height:1.5;color:#475569;">{incident.description}</pre>
+    <div style="text-align:center;margin-top:28px;">
+      <a href="{settings.FRONTEND_URL}/#tab=incidents" style="display:inline-block;background-color:#3b82f6;color:#ffffff;font-size:14px;font-weight:bold;text-decoration:none;padding:12px 24px;border-radius:8px;">Open Incident Board</a>
+    </div>
+  </div>
+</body>
+</html>"""
+            try:
+                _send_smtp_email(
+                    to_addresses=[incident.assigned_to],
+                    subject=subject,
+                    html_body=html_body,
+                    smtp_override=smtp_override
+                )
+                db.add(models.AlertFeed(
+                    tenant_id=tenant_id,
+                    pipeline_name=pipeline_name,
+                    job_id=incident.job_id,
+                    severity="info",
+                    status="passed",
+                    channel_type="email",
+                    message=f"Incident INC-{incident.id} assignment notification emailed to {incident.assigned_to}.",
+                    is_read=False
+                ))
+                db.commit()
+            except Exception as e:
+                print(f"[AlertService] Failed to send email alert for incident assignment: {e}")
+                db.add(models.AlertFeed(
+                    tenant_id=tenant_id,
+                    pipeline_name=pipeline_name,
+                    job_id=incident.job_id,
+                    severity="warning",
+                    status="failed",
+                    channel_type="email",
+                    message=f"Incident INC-{incident.id} email notification failed: {str(e)[:300]}",
+                    is_read=False
+                ))
+                db.commit()
+
+        # 3. Webhook/Integration alerts (Slack / Teams / PagerDuty / OpsGenie)
+        channels = db.query(models.NotificationChannel).filter(
+            models.NotificationChannel.tenant_id == tenant_id,
+            models.NotificationChannel.is_active == True,
+            models.NotificationChannel.channel_type != "email"
+        ).all()
+
+        for channel in channels:
+            try:
+                payload = {}
+                url = channel.destination
+                headers = {"Content-Type": "application/json"}
+                
+                # Check channel filters
+                if channel.pipeline_filter is not None and incident.pipeline_id not in channel.pipeline_filter:
+                    continue
+
+                if channel.channel_type == "slack":
+                    payload = {
+                        "text": f"🚨 Aegis Incident INC-{incident.id} Assigned to {incident.assigned_to}",
+                        "blocks": [
+                            {"type": "header", "text": {"type": "plain_text", "text": "🚨 Aegis Incident Assigned", "emoji": True}},
+                            {"type": "context", "elements": [{"type": "mrkdwn", "text": f"*Incident:* `INC-{incident.id}`  |  *Assignee:* `{incident.assigned_to}`"}]},
+                            {"type": "divider"},
+                            {"type": "section", "fields": [
+                                {"type": "mrkdwn", "text": f"*Title:*\n{incident.title}"},
+                                {"type": "mrkdwn", "text": f"*Severity:*\n{incident.severity.upper()}"},
+                                {"type": "mrkdwn", "text": f"*Status:*\n{incident.status.upper()}"},
+                                {"type": "mrkdwn", "text": f"*Pipeline:*\n{pipeline_name}"}
+                            ]},
+                            {"type": "divider"},
+                            {"type": "section", "text": {"type": "mrkdwn", "text": f"*Description / Diagnostic Log:*\n{incident.description[:1000]}"}},
+                            {"type": "divider"},
+                            {"type": "actions", "elements": [{"type": "button", "text": {"type": "plain_text", "text": "Open Incident Board", "emoji": True}, "url": f"{settings.FRONTEND_URL}/#tab=incidents"}]}
+                        ]
+                    }
+                elif channel.channel_type == "teams":
+                    payload = {
+                        "@type": "MessageCard",
+                        "@context": "http://schema.org/extensions",
+                        "themeColor": "DC2626" if incident.severity == "critical" else "F59E0B",
+                        "summary": f"Incident INC-{incident.id} Assigned",
+                        "sections": [{
+                            "activityTitle": f"🚨 Incident INC-{incident.id} Assigned",
+                            "activitySubtitle": f"Assignee: {incident.assigned_to}",
+                            "facts": [
+                                {"name": "Title", "value": incident.title},
+                                {"name": "Severity", "value": incident.severity.upper()},
+                                {"name": "Status", "value": incident.status.upper()},
+                                {"name": "Pipeline", "value": pipeline_name}
+                            ],
+                            "text": f"**Description:**\n{incident.description[:1000]}",
+                            "markdown": True
+                        }],
+                        "potentialAction": [{"@type": "OpenUri", "name": "Open Incident Board", "targets": [{"os": "default", "uri": f"{settings.FRONTEND_URL}/#tab=incidents"}]}]
+                    }
+                elif channel.channel_type == "pagerduty":
+                    payload = {
+                        "routing_key": channel.destination,
+                        "event_action": "trigger",
+                        "dedup_key": f"aegis-incident-{incident.id}",
+                        "payload": {
+                            "summary": f"Incident INC-{incident.id} Assigned to {incident.assigned_to}: {incident.title}",
+                            "severity": "critical" if incident.severity == "critical" else "warning",
+                            "source": "Aegis ETL SaaS",
+                            "custom_details": {
+                                "incident_id": incident.id,
+                                "assignee": incident.assigned_to,
+                                "status": incident.status,
+                                "pipeline": pipeline_name,
+                                "description": incident.description
+                            }
+                        }
+                    }
+                    if not url.startswith("http"):
+                        url = "https://events.pagerduty.com/v2/enqueue"
+                elif channel.channel_type == "opsgenie":
+                    payload = {
+                        "message": f"Incident INC-{incident.id} Assigned: {incident.title}",
+                        "description": f"Assigned to: {incident.assigned_to}\nSeverity: {incident.severity.upper()}\nPipeline: {pipeline_name}\nDescription: {incident.description}",
+                        "priority": "P2" if incident.severity == "critical" else "P4",
+                        "details": {"incident_id": str(incident.id), "assignee": incident.assigned_to}
+                    }
+                    if not url.startswith("http"):
+                        url = "https://api.opsgenie.com/v2/alerts"
+                        headers["Authorization"] = f"GenieKey {channel.destination}"
+                else:
+                    payload = {"event": "incident_assigned", "incident_id": incident.id, "assignee": incident.assigned_to}
+
+                # Dispatch
+                requests.post(url, json=payload, headers=headers, timeout=5)
+                db.add(models.AlertFeed(
+                    tenant_id=tenant_id,
+                    pipeline_name=pipeline_name,
+                    job_id=incident.job_id,
+                    severity="info",
+                    status="passed",
+                    channel_type=channel.channel_type,
+                    message=f"Incident INC-{incident.id} assignment notification pushed to '{channel.name}' ({channel.channel_type}).",
+                    is_read=False
+                ))
+                db.commit()
+
+            except Exception as e:
+                print(f"[AlertService] Webhook notification failed for '{channel.name}': {e}")
+                db.add(models.AlertFeed(
+                    tenant_id=tenant_id,
+                    pipeline_name=pipeline_name,
+                    job_id=incident.job_id,
+                    severity="warning",
+                    status="failed",
+                    channel_type=channel.channel_type,
+                    message=f"Incident INC-{incident.id} alert delivery to '{channel.name}' FAILED: {str(e)[:300]}",
+                    is_read=False
+                ))
+                db.commit()
+
+    @staticmethod
     def dispatch_failure_alert(job_id: int, db: Session):
         """Backward-compat alias — delegates to dispatch_pipeline_alert."""
         AlertService.dispatch_pipeline_alert(job_id, db)

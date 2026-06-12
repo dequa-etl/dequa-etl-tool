@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info, MoreHorizontal } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info, MoreHorizontal, Bell, FileText, GitCompare, SlidersHorizontal } from 'lucide-react';
 import { apiService } from '../services/api';
 import { deepLink } from '../utils/deepLink';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
@@ -51,6 +51,7 @@ interface WizardProps {
   onClose?: () => void;
   initialPipelineId?: number | null;
   onClearInitialPipeline?: () => void;
+  environment: string;
 }
 
 export interface ColumnMapping {
@@ -178,11 +179,105 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
   }
 }
 
+/** Slide-in panel that hosts a canvas node's configuration form. */
+const NodeDrawer: React.FC<{
+  title: string;
+  subtitle?: string;
+  icon?: React.ReactNode;
+  wide?: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+}> = ({ title, subtitle, icon, wide, onClose, children }) => {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <>
+      <div className="fixed inset-0 z-[110] bg-black/30 backdrop-blur-[2px]" onClick={onClose} />
+      <div className={`fixed inset-y-0 right-0 z-[120] flex flex-col bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl animate-in slide-in-from-right duration-200 ${wide ? 'w-[min(96vw,1150px)]' : 'w-[min(94vw,640px)]'}`}>
+        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            {icon && (
+              <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-950/50 dark:to-indigo-950/50 border border-blue-100 dark:border-blue-900/50 flex items-center justify-center shrink-0">
+                {icon}
+              </div>
+            )}
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">{title}</h3>
+              {subtitle && <p className="text-xs text-slate-400 mt-0.5 truncate">{subtitle}</p>}
+            </div>
+          </div>
+          <button type="button" onClick={onClose} title="Close (Esc)"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <X size={16} />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto p-5">{children}</div>
+        <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 flex justify-end shrink-0 bg-slate-50/60 dark:bg-slate-950/40">
+          <button type="button" onClick={onClose}
+            className="flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors">
+            <Check size={14} /> Done
+          </button>
+        </div>
+      </div>
+    </>
+  );
+};
+
+/** Clickable card on the pipeline flow canvas. */
+const CanvasNode: React.FC<{
+  x: number;
+  y: number;
+  icon: React.ReactNode;
+  kind: string;
+  title: string;
+  status: string;
+  state: 'done' | 'todo' | 'optional' | 'auto';
+  active?: boolean;
+  onClick?: () => void;
+}> = ({ x, y, icon, kind, title, status, state, active, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    disabled={state === 'auto'}
+    style={{ left: x, top: y }}
+    className={`absolute w-[210px] text-left rounded-xl border-2 p-3.5 transition-all duration-150 ${state === 'auto'
+      ? 'border-dashed border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 shadow-none cursor-default'
+      : `bg-white dark:bg-slate-900 shadow-md hover:shadow-xl hover:-translate-y-0.5 ${active
+        ? 'border-blue-500 ring-4 ring-blue-500/15'
+        : state === 'done'
+          ? 'border-emerald-300 dark:border-emerald-800'
+          : state === 'todo'
+            ? 'border-dashed border-amber-300 dark:border-amber-700'
+            : 'border-slate-200 dark:border-slate-700'
+        }`
+      }`}
+  >
+    <div className="flex items-center justify-between gap-2">
+      <span className={`flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider ${state === 'auto' ? 'text-slate-300 dark:text-slate-600' : 'text-slate-400'}`}>{icon}{kind}</span>
+      {state === 'done' ? (
+        <span className="h-[18px] w-[18px] rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0"><Check size={11} /></span>
+      ) : state === 'todo' ? (
+        <span className="text-[9px] font-bold uppercase tracking-wide text-amber-600 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-full px-1.5 py-0.5 shrink-0">configure</span>
+      ) : state === 'auto' ? (
+        <span className="text-[9px] font-bold uppercase tracking-wide text-slate-400 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full px-1.5 py-0.5 shrink-0">auto</span>
+      ) : (
+        <span className="text-[9px] font-bold uppercase tracking-wide text-slate-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full px-1.5 py-0.5 shrink-0">optional</span>
+      )}
+    </div>
+    <div className={`mt-1.5 text-[13px] font-bold truncate ${state === 'auto' ? 'text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-100'}`}>{title}</div>
+    <div className={`mt-0.5 text-[11px] truncate ${state === 'auto' ? 'text-slate-300 dark:text-slate-600' : 'text-slate-500 dark:text-slate-400'}`}>{status}</div>
+  </button>
+);
+
 export const PipelineWizard: React.FC<WizardProps> = ({
   currentUser,
   onClose,
   initialPipelineId,
-  onClearInitialPipeline
+  onClearInitialPipeline,
+  environment
 }) => {
   const [mode, setMode] = useState<'list' | 'create' | 'edit'>('list');
   const [stepReady, setStepReady] = useState(true);
@@ -352,6 +447,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [profilingColumn, setProfilingColumn] = useState<string | null>(null);
   const [columnProfile, setColumnProfile] = useState<any | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
+
+  // Aggregation rule state (Shape-3 column mappings)
+  const [aggregationRules, setAggregationRules] = useState<Array<{
+    sources: string[];
+    target: string;
+    formula: 'SUM' | 'CONCAT' | 'COALESCE' | 'MAX' | 'MIN' | 'CUSTOM';
+    custom_expr?: string;
+  }>>([]);
+
+  // Validation mode for this pipeline
+  const [validationMode, setValidationMode] = useState<'full' | 'row_count_only' | 'aggregate_only' | 'full_row_diff' | 'schema_only'>('full');
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -371,7 +477,15 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     setCurrentPage(1);
   }, [searchTerm]);
 
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState(0);
+  // Canvas node currently open in the config drawer. `step` is kept in sync so
+  // the step-keyed effects (schema/table loading, column loading, auto-naming)
+  // keep firing at the right moments: source/target→2, settings/schedule→3,
+  // mapping→4, format→5; 0 = canvas home, no drawer open.
+  const NODE_STEP = { source: 2, target: 2, settings: 3, schedule: 3, notify: 3, mapping: 4, format: 5 } as const;
+  const [activeNode, setActiveNode] = useState<keyof typeof NODE_STEP | null>(null);
+  const openNode = (n: keyof typeof NODE_STEP) => { setError(''); setActiveNode(n); setStep(NODE_STEP[n]); };
+  const closeNode = () => { setActiveNode(null); setStep(0); };
   const [connections, setConnections] = useState<Connection[]>([]);
   const [srcUploadFile, setSrcUploadFile] = useState<File | null>(null);
   const [tgtUploadFile, setTgtUploadFile] = useState<File | null>(null);
@@ -759,7 +873,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   };
 
   const loadSchemasAndTables = async () => {
-    if (!formData.source_conn_id || !formData.target_conn_id) return;
+    // Each side loads independently — in the canvas flow the Source node may be
+    // fully configured before a Target connection exists (and vice versa).
+    const hasSrc = !!formData.source_conn_id && formData.source_conn_id !== 'direct_upload';
+    const hasTgt = !!formData.target_conn_id && formData.target_conn_id !== 'direct_upload';
+    if (!hasSrc && !hasTgt) return;
     const token = ++schemaLoadCancelRef.current;
     setLoadingSchemas(true);
     try {
@@ -769,9 +887,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       const tgtIsFile = isConnectionFile(formData.target_conn_id);
 
       let srcSchemas: string[] = [];
-      if (srcIsSqlite) {
+      if (hasSrc && srcIsSqlite) {
         srcSchemas = ['main'];
-      } else if (!srcIsFile) {
+      } else if (hasSrc && !srcIsFile) {
         try {
           const res = await apiService.getConnectionSchemas(parseInt(formData.source_conn_id));
           srcSchemas = Array.isArray(res) ? res : [];
@@ -783,9 +901,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       // File connections have no schemas — leave srcSchemas as []
 
       let tgtSchemas: string[] = [];
-      if (tgtIsSqlite) {
+      if (hasTgt && tgtIsSqlite) {
         tgtSchemas = ['main'];
-      } else if (!tgtIsFile) {
+      } else if (hasTgt && !tgtIsFile) {
         try {
           const res = await apiService.getConnectionSchemas(parseInt(formData.target_conn_id));
           tgtSchemas = Array.isArray(res) ? res : [];
@@ -798,8 +916,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
       if (token !== schemaLoadCancelRef.current) return;
 
-      setSourceSchemas(srcSchemas);
-      setTargetSchemas(tgtSchemas);
+      if (hasSrc) setSourceSchemas(srcSchemas);
+      if (hasTgt) setTargetSchemas(tgtSchemas);
 
       const defaultSrcSchema = srcSchemas.includes('public') ? 'public' : (srcSchemas[0] || '');
       const defaultTgtSchema = tgtSchemas.includes('public') ? 'public' : (tgtSchemas[0] || '');
@@ -807,16 +925,22 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       const activeSrcSchema = selectedSourceSchema || defaultSrcSchema;
       const activeTgtSchema = selectedTargetSchema || defaultTgtSchema;
 
-      if (!srcIsFile) setSelectedSourceSchema(activeSrcSchema);
-      if (!tgtIsFile) setSelectedTargetSchema(activeTgtSchema);
+      if (hasSrc && !srcIsFile) setSelectedSourceSchema(activeSrcSchema);
+      if (hasTgt && !tgtIsFile) setSelectedTargetSchema(activeTgtSchema);
 
-      const srcTabs = await apiService.getConnectionTables(parseInt(formData.source_conn_id), (srcIsSqlite || srcIsFile) ? undefined : activeSrcSchema);
-      const tgtTabs = await apiService.getConnectionTables(parseInt(formData.target_conn_id), (tgtIsSqlite || tgtIsFile) ? undefined : activeTgtSchema);
+      const srcTabs = hasSrc
+        ? await apiService.getConnectionTables(parseInt(formData.source_conn_id), (srcIsSqlite || srcIsFile) ? undefined : activeSrcSchema)
+          .catch((e: any) => { console.error('Failed to load source tables:', e); return [] as string[]; })
+        : [];
+      const tgtTabs = hasTgt
+        ? await apiService.getConnectionTables(parseInt(formData.target_conn_id), (tgtIsSqlite || tgtIsFile) ? undefined : activeTgtSchema)
+          .catch((e: any) => { console.error('Failed to load target tables:', e); return [] as string[]; })
+        : [];
 
       if (token !== schemaLoadCancelRef.current) return;
 
-      setSourceTables(srcTabs);
-      setTargetTables(tgtTabs);
+      if (hasSrc) setSourceTables(srcTabs);
+      if (hasTgt) setTargetTables(tgtTabs);
 
       if (mode === 'create') {
         setFormData(prev => ({
@@ -1250,14 +1374,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     }
   };
 
-  useEffect(() => { loadData(); }, []);
+  useEffect(() => { loadData(); }, [environment]);
 
   useEffect(() => {
     const tenantId = currentUser?.tenant_id ?? 1;
     apiService.getFormatProfiles(tenantId).then((res: any) => {
       setFormatProfiles(Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []));
     }).catch(() => {});
-  }, []);
+  }, [environment]);
 
   useEffect(() => {
     if (initialPipelineId && pipelines.length > 0 && connections.length > 0) {
@@ -1276,11 +1400,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
-        if (step < 4) {
-          handleNext();
-        } else {
-          handleSubmit();
-        }
+        handleCanvasSave();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -1357,7 +1477,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       }
     };
     loadConnections();
-  }, []);
+  }, [environment]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -1386,36 +1506,43 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     }
   };
 
-  const handleNext = () => {
-    if (step === 1 && (!formData.source_conn_id || !formData.target_conn_id)) {
-      setError('Please select both Source and Destination connection endpoints.');
+  // Validates the whole canvas before saving — opens the first incomplete
+  // node so the user lands exactly where input is still required.
+  const handleCanvasSave = () => {
+    if (!formData.source_conn_id || formData.source_conn_id === 'direct_upload') {
+      openNode('source');
+      setError(formData.source_conn_id === 'direct_upload'
+        ? 'Please finish uploading a file in the Source node before saving.'
+        : 'Please select a Source connection.');
       return;
     }
-    if (step === 1 && (formData.source_conn_id === 'direct_upload' || formData.target_conn_id === 'direct_upload')) {
-      setError('Please upload a file before continuing — drop a file in the upload zone below.');
+    if (!formData.target_conn_id || formData.target_conn_id === 'direct_upload') {
+      openNode('target');
+      setError(formData.target_conn_id === 'direct_upload'
+        ? 'Please finish uploading a file in the Target node before saving.'
+        : 'Please select a Destination connection.');
       return;
     }
-    if (step === 2) {
-      if (!formData.source_table || !formData.target_table) {
-        setError('Please enter source and target table names.');
-        return;
-      }
+    if (!formData.source_table) {
+      openNode('source');
+      setError('Please pick a source table.');
+      return;
     }
-    if (step === 3) {
-      if (!formData.name) {
-        setError('Please enter a pipeline name (you can use the autogenerate button below).');
-        return;
-      }
+    if (!formData.target_table) {
+      openNode('target');
+      setError('Please pick a destination table.');
+      return;
+    }
+    if (!formData.name) {
+      openNode('settings');
+      setError('Please enter a pipeline name (you can use the autogenerate button).');
+      return;
     }
     setError('');
-    setStepReady(false);
-    if (stepReadyTimerRef.current) clearTimeout(stepReadyTimerRef.current);
-    stepReadyTimerRef.current = setTimeout(() => setStepReady(true), 600);
-    setStep(step + 1);
+    handleSubmit();
   };
 
-  const handleBack = () => { setError(''); setStep(step - 1); };
-  const handleCancel = () => { setMode('list'); setStep(1); setError(''); };
+  const handleCancel = () => { setMode('list'); closeNode(); setError(''); };
 
   const handleAddNewClick = () => {
     if (isViewer) return;
@@ -1428,6 +1555,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     });
     setValidationRules([]);
     setFormatConfig({ columns: {}, global: {} });
+    setAggregationRules([]);
+    setValidationMode('full');
     setSelectedSourceSchema('public');
     setSelectedTargetSchema('public');
     setSourceSchemas([]); setTargetSchemas([]);
@@ -1440,7 +1569,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     setIsTargetDirectUpload(false);
     setFormTagInput('');
     setIsNewFolderMode(false);
-    setMode('create'); setStep(1); setError('');
+    setMode('create'); setError('');
+    // Land on the canvas overview — nodes open only when the user clicks them
+    setActiveNode(null); setStep(0);
   };
 
   const handleEditClick = (pipe: Pipeline) => {
@@ -1492,13 +1623,22 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       last_watermark_value: pipe.last_watermark_value || ''
     });
     setValidationRules((pipe as any).validation_rules || []);
-    const savedFmtCfg = (pipe as any).format_config;
+    const savedFmtCfg = (pipe as any).format_config || {};
     setFormatConfig(savedFmtCfg && typeof savedFmtCfg === 'object'
       ? savedFmtCfg
       : { columns: {}, global: {} });
+    // Restore validation mode from format_config
+    setValidationMode((savedFmtCfg?.validation_mode as any) || 'full');
+    // Restore aggregation rules — Shape-3 items in compare_columns
+    const savedAggRules = Array.isArray(pipe.compare_columns)
+      ? pipe.compare_columns.filter((c: any) => c && typeof c === 'object' && 'sources' in c)
+      : [];
+    setAggregationRules(savedAggRules);
     setFormTagInput((pipelineTags[pipe.id] || []).join(', '));
     setEditingPipelineId(pipe.id);
-    setMode('edit'); setStep(1); setError('');
+    setMode('edit'); setError('');
+    // Everything is already configured — land on the canvas overview
+    setActiveNode(null); setStep(0);
   };
 
   const toggleSelect = (id: number) => {
@@ -1586,11 +1726,24 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     }
     setLoading(true); setError('');
     const key_columns = formData.key_column_input.split(',').map(s => s.trim()).filter(Boolean);
-    const compare_columns = formData.compare_column_input.split(',').map(s => {
+    // Build compare_columns: regular pairs + Shape-3 aggregation rules
+    const baseCompareCols = formData.compare_column_input.split(',').map(s => {
       const parts = s.trim().split('->').map(p => p.trim());
       if (parts.length === 2) return { source: parts[0], target: parts[1] };
       return parts[0];
     }).filter(Boolean);
+    const compare_columns = [
+      ...baseCompareCols,
+      ...aggregationRules.filter(r => r.sources.length > 0 && r.target),
+    ];
+    // Build format_config: merge validation_mode into existing format_config
+    const mergedFormatConfig = {
+      ...formatConfig,
+      ...(validationMode !== 'full' ? { validation_mode: validationMode } : {}),
+    };
+    const hasFormatConfig = Object.keys(mergedFormatConfig.columns || {}).length > 0
+      || (mergedFormatConfig.global?.null_synonyms?.length ?? 0) > 0
+      || mergedFormatConfig.validation_mode;
     const srcIsSqlite = isConnectionSqlite(formData.source_conn_id);
     const tgtIsSqlite = isConnectionSqlite(formData.target_conn_id);
     const srcIsFile = isConnectionFile(formData.source_conn_id);
@@ -1615,9 +1768,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       is_incremental: formData.is_incremental,
       watermark_column: formData.is_incremental ? formData.watermark_column : null,
       last_watermark_value: formData.is_incremental ? formData.last_watermark_value : null,
-      format_config: Object.keys(formatConfig.columns || {}).length > 0 || (formatConfig.global?.null_synonyms?.length ?? 0) > 0
-        ? formatConfig
-        : null,
+      format_config: hasFormatConfig ? mergedFormatConfig : null,
     };
     const newTags = formTagInput.split(',').map(t => t.trim()).filter(Boolean);
     try {
@@ -1631,7 +1782,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         else delete updated[editingPipelineId];
         saveTags(updated);
       }
-      setMode('list'); setStep(1); loadData();
+      setMode('list'); closeNode(); loadData();
     } catch (e) {
       setError(`Failed to save pipeline. Check API connectivity or inputs.`);
     } finally {
@@ -1730,7 +1881,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       last_watermark_value: pipe.last_watermark_value || ''
     });
     setEditingPipelineId(null);
-    setMode('create'); setStep(1); setError('');
+    setMode('create'); setError('');
+    // Duplicates arrive fully configured — land on the canvas overview
+    setActiveNode(null); setStep(0);
   };
 
   const handleBulkRun = () => {
@@ -1785,20 +1938,33 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     return null;
   };
 
-  const filteredPipelines = pipelines.filter(p =>
-    p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (p.description && p.description.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  // Group jobs by pipeline once per data refresh — table rows, sorting and the
+  // status column all need "jobs for pipeline X", and filtering the full jobs
+  // array per row made the list view O(pipelines × jobs) on every render.
+  const jobsByPipeline = useMemo(() => {
+    const map = new Map<number, Job[]>();
+    jobs.forEach(j => {
+      const list = map.get(j.pipeline_id);
+      if (list) list.push(j); else map.set(j.pipeline_id, [j]);
+    });
+    return map;
+  }, [jobs]);
 
-  const sortedPipelines = [...filteredPipelines].sort((a, b) => {
+  const filteredPipelines = useMemo(() => {
+    const term = searchTerm.toLowerCase();
+    return pipelines.filter(p =>
+      p.name.toLowerCase().includes(term) ||
+      (p.description && p.description.toLowerCase().includes(term))
+    );
+  }, [pipelines, searchTerm]);
+
+  const sortedPipelines = useMemo(() => [...filteredPipelines].sort((a, b) => {
     let valA = (a as any)[sortField];
     let valB = (b as any)[sortField];
 
     if (sortField === 'status') {
-      const lastJobA = jobs.filter(j => j.pipeline_id === a.id)[0];
-      const lastJobB = jobs.filter(j => j.pipeline_id === b.id)[0];
-      valA = lastJobA?.status || 'never_run';
-      valB = lastJobB?.status || 'never_run';
+      valA = jobsByPipeline.get(a.id)?.[0]?.status || 'never_run';
+      valB = jobsByPipeline.get(b.id)?.[0]?.status || 'never_run';
     }
 
     if (typeof valA === 'string') valA = valA.toLowerCase();
@@ -1807,7 +1973,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
     if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
     return 0;
-  });
+  }), [filteredPipelines, jobsByPipeline, sortField, sortDirection]);
 
   // ── Input class helpers ──
   const inputCls = "w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-colors";
@@ -2110,7 +2276,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
             // Scoping rendering helpers for card, row, and headers
             const renderPipelineCard = (pipe: Pipeline) => {
-              const pipeJobs = jobs.filter(j => j.pipeline_id === pipe.id);
+              const pipeJobs = jobsByPipeline.get(pipe.id) || [];
               const lastJob = pipeJobs[0];
               const isPipeRunning = runningPipelineId === pipe.id || (lastJob && (lastJob.status === 'pending' || lastJob.status === 'running'));
               return (
@@ -2418,7 +2584,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
             };
 
             const renderPipelineRow = (pipe: Pipeline) => {
-              const pipeJobs = jobs.filter(j => j.pipeline_id === pipe.id);
+              const pipeJobs = jobsByPipeline.get(pipe.id) || [];
               const lastJob = pipeJobs[0];
               const isPipeRunning = runningPipelineId === pipe.id || (lastJob && (lastJob.status === 'pending' || lastJob.status === 'running'));
 
@@ -2913,10 +3079,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         document.body
       )}
 
-      {/* ── CREATE / EDIT WIZARD ── */}
-      {(mode === 'create' || mode === 'edit') && (
+      {/* ── CREATE / EDIT WIZARD — full-page overlay ── */}
+      {(mode === 'create' || mode === 'edit') && createPortal(
+        <div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-100 dark:bg-slate-950 animate-in fade-in duration-200">
         <ErrorBoundary>
-          <div className="w-full space-y-5 transition-all duration-200">
+          <div className="max-w-[1280px] mx-auto p-4 md:p-6 space-y-5">
             {/* Wizard header card */}
             <div className={cardCls + " p-6 relative overflow-hidden"}>
               {/* Subtle top accent */}
@@ -2944,194 +3111,287 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                 </div>
               </div>
 
-              {/* Step indicator — completed steps are clickable to jump back */}
-              <div className="flex items-center gap-2">
-                {[
-                  { n: 1, label: 'Connections' },
-                  { n: 2, label: 'Tables' },
-                  { n: 3, label: 'Configuration' },
-                  { n: 4, label: 'Columns & Rules' },
-                  { n: 5, label: 'Format Rules' },
-                ].map(({ n, label }) => (
-                  <React.Fragment key={n}>
-                    <button
-                      type="button"
-                      onClick={() => { if (n < step) { setError(''); setStep(n); } }}
-                      disabled={n >= step}
-                      title={n < step ? `Go back to ${label}` : label}
-                      className={`flex items-center gap-2 rounded-full transition-all ${n < step ? 'cursor-pointer group/step' : 'cursor-default'}`}
-                    >
-                      <div className={`flex items-center justify-center h-8 w-8 rounded-full text-sm font-semibold transition-all ${step > n
-                        ? 'bg-emerald-500 text-white shadow-[0_2px_8px_rgba(16,185,129,0.35)] group-hover/step:scale-110'
-                        : step === n
-                          ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-[0_2px_10px_rgba(59,130,246,0.45)] ring-4 ring-blue-500/15'
-                          : 'bg-white dark:bg-slate-800 text-slate-400 dark:text-slate-500 border-2 border-slate-200 dark:border-slate-700'
-                        }`}>
-                        {step > n ? <Check size={14} /> : n}
-                      </div>
-                      <span className={`text-xs font-semibold hidden sm:block transition-colors ${step === n ? 'text-blue-600' : step > n ? 'text-emerald-600 group-hover/step:underline' : 'text-slate-400'}`}>{label}</span>
-                    </button>
-                    {n < 5 && (
-                      <div className="flex-1 h-1 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                        <div className={`h-full rounded-full bg-gradient-to-r from-emerald-400 to-emerald-500 transition-all duration-500 ${step > n ? 'w-full' : 'w-0'}`} />
-                      </div>
+              {/* Node completion chips — the canvas below is the main navigation */}
+              <div className="flex flex-wrap items-center gap-2">
+                {([
+                  { key: 'schedule', label: 'Schedule', done: formData.is_scheduled, required: false },
+                  { key: 'source', label: 'Dataset 1', done: !!(formData.source_conn_id && formData.source_conn_id !== 'direct_upload' && formData.source_table), required: true },
+                  { key: 'target', label: 'Dataset 2', done: !!(formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && formData.target_table), required: true },
+                  { key: 'mapping', label: 'Mapping', done: mappings.length > 0, required: false },
+                  { key: 'format', label: 'Rules', done: Object.keys(formatConfig.columns || {}).length > 0 || validationMode !== 'full', required: false },
+                  { key: 'settings', label: 'Report', done: !!formData.name, required: true },
+                  { key: 'notify', label: 'Notify', done: formData.alert_threshold_percent > 0, required: false },
+                ] as const).map(({ key, label, done, required }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => openNode(key)}
+                    title={`Open the ${label} node`}
+                    className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all hover:-translate-y-px ${activeNode === key
+                      ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 ring-2 ring-blue-500/15'
+                      : done
+                        ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400'
+                        : required
+                          ? 'border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-500'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                      }`}
+                  >
+                    {done ? (
+                      <span className="h-4 w-4 rounded-full bg-emerald-500 text-white flex items-center justify-center"><Check size={10} /></span>
+                    ) : (
+                      <span className={`h-2 w-2 rounded-full ${required ? 'bg-amber-400' : 'bg-slate-300 dark:bg-slate-600'}`} />
                     )}
-                  </React.Fragment>
+                    {label}
+                  </button>
                 ))}
               </div>
             </div>
 
             <form onSubmit={handleSubmit}>
-              {/* ── STEP 1 ── */}
-              {step === 1 && (
-                <div className={cardCls + " p-6 space-y-5"}>
-                  <div className="mb-3">
-                    <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Pipeline Connections</h3>
-                    <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Pick where the data comes from and where it should match — Aegis compares the two.</p>
-                  </div>
-
-                  <div className="relative grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-10">
-                    {/* Source → destination flow marker */}
-                    <div className="hidden md:flex absolute left-1/2 top-[34px] -translate-x-1/2 z-10 h-8 w-8 items-center justify-center rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm">
-                      <ArrowRight size={14} className="text-blue-500" />
-                    </div>
-                    <div>
-                      <label className={labelCls}>Source Connection *</label>
-                      <div className="flex gap-2">
-                        <select name="source_conn_id" value={formData.source_conn_id} onChange={handleChange}
-                          className={selectCls + " flex-1"} required>
-                          <option value="">Select Connection</option>
-                          <option value="direct_upload">📄 — Direct File Upload —</option>
-                          {connections.map(c => (
-                            <option key={c.id} value={c.id}>{getDialectIcon(c.db_type)} {c.name} ({c.db_type.toUpperCase()})</option>
-                          ))}
-                        </select>
-                        {!isViewer && formData.source_conn_id && formData.source_conn_id !== 'direct_upload' && (
-                          <button
-                            type="button"
-                            onClick={() => handleInlineTestConnection(parseInt(formData.source_conn_id), 'source')}
-                            disabled={testingSrcConn}
-                            className="px-3.5 py-2 text-xs bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg font-semibold flex items-center gap-1.5 shadow-sm active:scale-95 duration-75 transition-all shrink-0"
-                            title="Verify this connection has database access"
-                          >
-                            {testingSrcConn ? (
-                              <Loader2 size={13} className="animate-spin text-blue-500" />
-                            ) : (
-                              <>Ping</>
-                            )}
-                          </button>
-                        )}
-                      </div>
-                      {isSourceDirectUpload && (
-                        <div
-                          onDragOver={(e) => { e.preventDefault(); setIsDragOverSrc(true); }}
-                          onDragLeave={() => setIsDragOverSrc(false)}
-                          onDrop={(e) => { e.preventDefault(); setIsDragOverSrc(false); const f = e.dataTransfer.files[0]; if (f) handleDirectFileUpload(f, 'source'); }}
-                          className={`mt-2.5 rounded-xl border-2 border-dashed transition-colors cursor-pointer ${isDragOverSrc ? 'border-blue-400 bg-blue-50/80 dark:bg-blue-950/30' : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30'} p-5 flex flex-col items-center gap-2 text-center`}
-                        >
-                          {uploadingSrc ? (
-                            <>
-                              <Loader2 size={22} className="animate-spin text-blue-500" />
-                              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Uploading {srcUploadFile?.name}…</span>
-                            </>
-                          ) : srcUploadFile ? (
-                            <>
-                              <div className="h-9 w-9 rounded-full bg-green-100 dark:bg-green-950/40 flex items-center justify-center border border-green-200 dark:border-green-800">
-                                <Check size={16} className="text-green-600 dark:text-green-400" />
-                              </div>
-                              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 font-mono">{srcUploadFile.name}</span>
-                              <span className="text-[11px] text-green-600 dark:text-green-400 font-medium">Staged for source — ready to continue</span>
-                            </>
-                          ) : (
-                            <>
-                              <Upload size={22} className="text-slate-400 dark:text-slate-500" />
-                              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Drag & drop your file here</span>
-                              <span className="text-[11px] text-slate-400 dark:text-slate-500">.csv · .json · .xlsx supported</span>
-                              <label className="mt-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer shadow-sm transition-colors flex items-center gap-1.5">
-                                <Plus size={12} /> Browse File
-                                <input type="file" accept=".csv,.json,.xlsx,.xls" className="hidden"
-                                  onChange={(e) => { const f = e.target.files?.[0]; if (f) handleDirectFileUpload(f, 'source'); }} />
-                              </label>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                    <div>
-                      <label className={labelCls}>Destination Connection *</label>
-                      <div className="flex gap-2">
-                        <select name="target_conn_id" value={formData.target_conn_id} onChange={handleChange}
-                          className={selectCls + " flex-1"} required>
-                          <option value="">Select Connection</option>
-                          <option value="direct_upload">📄 — Direct File Upload —</option>
-                          {connections.map(c => (
-                            <option key={c.id} value={c.id}>{getDialectIcon(c.db_type)} {c.name} ({c.db_type.toUpperCase()})</option>
-                          ))}
-                        </select>
-                        {!isViewer && formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && (
-                          <button
-                            type="button"
-                            onClick={() => handleInlineTestConnection(parseInt(formData.target_conn_id), 'target')}
-                            disabled={testingTgtConn}
-                            className="px-3.5 py-2 text-xs bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg font-semibold flex items-center gap-1.5 shadow-sm active:scale-95 duration-75 transition-all shrink-0"
-                            title="Verify this connection has database access"
-                          >
-                            {testingTgtConn ? (
-                              <Loader2 size={13} className="animate-spin text-blue-500" />
-                            ) : (
-                              <>Ping</>
-                            )}
-                          </button>
-                        )}
-                      </div>
-                      {isTargetDirectUpload && (
-                        <div
-                          onDragOver={(e) => { e.preventDefault(); setIsDragOverTgt(true); }}
-                          onDragLeave={() => setIsDragOverTgt(false)}
-                          onDrop={(e) => { e.preventDefault(); setIsDragOverTgt(false); const f = e.dataTransfer.files[0]; if (f) handleDirectFileUpload(f, 'target'); }}
-                          className={`mt-2.5 rounded-xl border-2 border-dashed transition-colors cursor-pointer ${isDragOverTgt ? 'border-green-400 bg-green-50/80 dark:bg-green-950/30' : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30'} p-5 flex flex-col items-center gap-2 text-center`}
-                        >
-                          {uploadingTgt ? (
-                            <>
-                              <Loader2 size={22} className="animate-spin text-green-500" />
-                              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Uploading {tgtUploadFile?.name}…</span>
-                            </>
-                          ) : tgtUploadFile ? (
-                            <>
-                              <div className="h-9 w-9 rounded-full bg-green-100 dark:bg-green-950/40 flex items-center justify-center border border-green-200 dark:border-green-800">
-                                <Check size={16} className="text-green-600 dark:text-green-400" />
-                              </div>
-                              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 font-mono">{tgtUploadFile.name}</span>
-                              <span className="text-[11px] text-green-600 dark:text-green-400 font-medium">Staged for destination — ready to continue</span>
-                            </>
-                          ) : (
-                            <>
-                              <Upload size={22} className="text-slate-400 dark:text-slate-500" />
-                              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Drag & drop your file here</span>
-                              <span className="text-[11px] text-slate-400 dark:text-slate-500">.csv · .json · .xlsx supported</span>
-                              <label className="mt-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer shadow-sm transition-colors flex items-center gap-1.5">
-                                <Plus size={12} /> Browse File
-                                <input type="file" accept=".csv,.json,.xlsx,.xls" className="hidden"
-                                  onChange={(e) => { const f = e.target.files?.[0]; if (f) handleDirectFileUpload(f, 'target'); }} />
-                              </label>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </div>
+              {/* ── PIPELINE FLOW CANVAS ── */}
+              <div className={cardCls + " p-0 overflow-hidden"}>
+                <div className="overflow-x-auto">
+                  <div
+                    className="relative h-[500px] w-[1660px] mx-auto shrink-0"
+                    style={{ backgroundImage: 'radial-gradient(circle, rgba(100,116,139,0.18) 1px, transparent 1px)', backgroundSize: '18px 18px' }}
+                  >
+                    <svg className="absolute inset-0 h-full w-full pointer-events-none" viewBox="0 0 1660 500">
+                      <defs>
+                        <marker id="flow-arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+                          <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8" />
+                        </marker>
+                      </defs>
+                      {/* schedule triggers both datasets */}
+                      <path d="M 230 250 C 268 250, 268 105, 296 105" stroke="#94a3b8" strokeWidth="1.8" strokeDasharray="6 5" fill="none" markerEnd="url(#flow-arrow-muted)" />
+                      <path d="M 230 250 C 268 250, 268 390, 296 390" stroke="#94a3b8" strokeWidth="1.8" strokeDasharray="6 5" fill="none" markerEnd="url(#flow-arrow-muted)" />
+                      <circle cx="230" cy="250" r="4" fill="#fff" stroke="#94a3b8" strokeWidth="2" />
+                      <text x="244" y="238" fontSize="10" fontWeight="600" fill="#94a3b8">triggers</text>
+                      {/* datasets merge into mapping */}
+                      <path d="M 510 105 C 548 105, 548 250, 576 250" stroke="#94a3b8" strokeWidth="1.8" fill="none" markerEnd="url(#flow-arrow-muted)" />
+                      <path d="M 510 390 C 548 390, 548 250, 576 250" stroke="#94a3b8" strokeWidth="1.8" fill="none" markerEnd="url(#flow-arrow-muted)" />
+                      <circle cx="510" cy="105" r="4" fill="#fff" stroke="#94a3b8" strokeWidth="2" />
+                      <circle cx="510" cy="390" r="4" fill="#fff" stroke="#94a3b8" strokeWidth="2" />
+                      {/* mapping splits into rules & row diff */}
+                      <path d="M 790 250 C 828 250, 828 105, 856 105" stroke="#94a3b8" strokeWidth="1.8" fill="none" markerEnd="url(#flow-arrow-muted)" />
+                      <path d="M 790 250 C 828 250, 828 390, 856 390" stroke="#94a3b8" strokeWidth="1.8" fill="none" markerEnd="url(#flow-arrow-muted)" />
+                      <circle cx="790" cy="250" r="4" fill="#fff" stroke="#94a3b8" strokeWidth="2" />
+                      {/* rules & row diff merge into the report */}
+                      <path d="M 1070 105 C 1108 105, 1108 250, 1136 250" stroke="#94a3b8" strokeWidth="1.8" fill="none" markerEnd="url(#flow-arrow-muted)" />
+                      <path d="M 1070 390 C 1108 390, 1108 250, 1136 250" stroke="#94a3b8" strokeWidth="1.8" fill="none" markerEnd="url(#flow-arrow-muted)" />
+                      <circle cx="1070" cy="105" r="4" fill="#fff" stroke="#94a3b8" strokeWidth="2" />
+                      <circle cx="1070" cy="390" r="4" fill="#fff" stroke="#94a3b8" strokeWidth="2" />
+                      {/* report notifies */}
+                      <path d="M 1350 250 H 1416" stroke="#94a3b8" strokeWidth="1.8" fill="none" markerEnd="url(#flow-arrow-muted)" />
+                      <circle cx="1350" cy="250" r="4" fill="#fff" stroke="#94a3b8" strokeWidth="2" />
+                    </svg>
+                    {(() => {
+                      const srcConnNode = connections.find(c => c.id === parseInt(formData.source_conn_id));
+                      const tgtConnNode = connections.find(c => c.id === parseInt(formData.target_conn_id));
+                      const keyCount = mappings.filter(m => m.isKey).length;
+                      const cmpCount = mappings.length - keyCount;
+                      const fmtRuleCount = Object.keys(formatConfig.columns || {}).length;
+                      const sourceDone = !!(formData.source_conn_id && formData.source_conn_id !== 'direct_upload' && formData.source_table);
+                      const targetDone = !!(formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && formData.target_table);
+                      return (
+                        <>
+                          <CanvasNode x={20} y={205} icon={<Clock size={11} />} kind="Schedule"
+                            title={formData.is_scheduled ? cronToHuman(formData.schedule_interval) : 'Manual trigger'}
+                            status={formData.is_scheduled ? formData.schedule_interval : 'No automated schedule'}
+                            state={formData.is_scheduled ? 'done' : 'optional'}
+                            active={activeNode === 'schedule'} onClick={() => openNode('schedule')} />
+                          <CanvasNode x={300} y={60} icon={<Database size={11} />} kind="Dataset 1 · Source"
+                            title={srcConnNode ? `${getDialectIcon(srcConnNode.db_type)} ${srcConnNode.name}` : formData.source_conn_id === 'direct_upload' ? '📄 Direct upload' : 'No connection'}
+                            status={formData.source_table || 'Pick connection & table'}
+                            state={sourceDone ? 'done' : 'todo'}
+                            active={activeNode === 'source'} onClick={() => openNode('source')} />
+                          <CanvasNode x={300} y={345} icon={<Database size={11} />} kind="Dataset 2 · Target"
+                            title={tgtConnNode ? `${getDialectIcon(tgtConnNode.db_type)} ${tgtConnNode.name}` : formData.target_conn_id === 'direct_upload' ? '📄 Direct upload' : 'No connection'}
+                            status={formData.target_table || 'Pick connection & table'}
+                            state={targetDone ? 'done' : 'todo'}
+                            active={activeNode === 'target'} onClick={() => openNode('target')} />
+                          <CanvasNode x={580} y={205} icon={<GitBranch size={11} />} kind="Mapping"
+                            title={mappings.length > 0 ? `${mappings.length} column${mappings.length === 1 ? '' : 's'} mapped` : 'No mappings yet'}
+                            status={`${keyCount} key · ${cmpCount} compare${aggregationRules.length > 0 ? ` · ${aggregationRules.length} agg` : ''}`}
+                            state={mappings.length > 0 ? 'done' : 'optional'}
+                            active={activeNode === 'mapping'} onClick={() => openNode('mapping')} />
+                          <CanvasNode x={860} y={60} icon={<SlidersHorizontal size={11} />} kind="Rules"
+                            title={validationMode === 'full' ? 'Full validation' : validationMode.replace(/_/g, ' ')}
+                            status={fmtRuleCount > 0 ? `${fmtRuleCount} column rule${fmtRuleCount === 1 ? '' : 's'}` : 'Format profiles & validation mode'}
+                            state={(fmtRuleCount > 0 || validationMode !== 'full') ? 'done' : 'optional'}
+                            active={activeNode === 'format'} onClick={() => openNode('format')} />
+                          <CanvasNode x={860} y={345} icon={<GitCompare size={11} />} kind="Row Diff"
+                            title="Comparison engine"
+                            status="Runs automatically on execute"
+                            state="auto" />
+                          <CanvasNode x={1140} y={205} icon={<FileText size={11} />} kind="Report"
+                            title={formData.name || 'Unnamed pipeline'}
+                            status={formData.folder ? `Folder: ${formData.folder}` : 'Name, folder, tags, incremental'}
+                            state={formData.name ? 'done' : 'todo'}
+                            active={activeNode === 'settings'} onClick={() => openNode('settings')} />
+                          <CanvasNode x={1420} y={205} icon={<Bell size={11} />} kind="Notify"
+                            title={formData.alert_threshold_percent > 0 ? `Suppress below ${formData.alert_threshold_percent}%` : 'Always alert on mismatch'}
+                            status="Alert feed & email"
+                            state={formData.alert_threshold_percent > 0 ? 'done' : 'optional'}
+                            active={activeNode === 'notify'} onClick={() => openNode('notify')} />
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
-              )}
+                <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40">
+                  <p className="text-xs text-slate-400 dark:text-slate-500 font-medium">Click a node to configure it — datasets flow through Mapping, split into Rules &amp; Row Diff, and merge into the Report.</p>
+                  <div className="hidden md:flex items-center gap-4 text-[10px] font-semibold text-slate-400 uppercase tracking-wide">
+                    <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full border-2 border-emerald-400" /> done</span>
+                    <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full border-2 border-dashed border-amber-400" /> required</span>
+                    <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full border-2 border-slate-300 dark:border-slate-600" /> optional</span>
+                    <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full border-2 border-dashed border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800" /> auto</span>
+                  </div>
+                </div>
+              </div>
 
-              {/* ── STEP 2 ── */}
-              {step === 2 && (() => {
+              {/* ── SOURCE / TARGET NODE DRAWER ── */}
+              {(activeNode === 'source' || activeNode === 'target') && (() => {
                 const srcConn = connections.find(c => c.id === parseInt(formData.source_conn_id));
                 const tgtConn = connections.find(c => c.id === parseInt(formData.target_conn_id));
                 const isSrcFile = srcConn?.db_type?.toLowerCase() === 'file';
                 const isTgtFile = tgtConn?.db_type?.toLowerCase() === 'file';
 
                 return (
+                  <NodeDrawer
+                    title={activeNode === 'source' ? 'Source' : 'Target'}
+                    subtitle={activeNode === 'source' ? 'Where the data comes from' : 'Where the data should match'}
+                    icon={<Database size={16} className="text-blue-600" />}
+                    onClose={closeNode}
+                  >
                   <div className="space-y-4">
+                    {/* Connection selector (formerly wizard step 1) */}
+                    {activeNode === 'source' ? (
+                      <div className={cardCls + " p-5"}>
+                        <label className={labelCls}>Source Connection *</label>
+                        <div className="flex gap-2">
+                          <select name="source_conn_id" value={formData.source_conn_id} onChange={handleChange}
+                            className={selectCls + " flex-1"} required>
+                            <option value="">Select Connection</option>
+                            <option value="direct_upload">📄 — Direct File Upload —</option>
+                            {connections.map(c => (
+                              <option key={c.id} value={c.id}>{getDialectIcon(c.db_type)} {c.name} ({c.db_type.toUpperCase()})</option>
+                            ))}
+                          </select>
+                          {!isViewer && formData.source_conn_id && formData.source_conn_id !== 'direct_upload' && (
+                            <button
+                              type="button"
+                              onClick={() => handleInlineTestConnection(parseInt(formData.source_conn_id), 'source')}
+                              disabled={testingSrcConn}
+                              className="px-3.5 py-2 text-xs bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg font-semibold flex items-center gap-1.5 shadow-sm active:scale-95 duration-75 transition-all shrink-0"
+                              title="Verify this connection has database access"
+                            >
+                              {testingSrcConn ? (
+                                <Loader2 size={13} className="animate-spin text-blue-500" />
+                              ) : (
+                                <>Ping</>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                        {isSourceDirectUpload && (
+                          <div
+                            onDragOver={(e) => { e.preventDefault(); setIsDragOverSrc(true); }}
+                            onDragLeave={() => setIsDragOverSrc(false)}
+                            onDrop={(e) => { e.preventDefault(); setIsDragOverSrc(false); const f = e.dataTransfer.files[0]; if (f) handleDirectFileUpload(f, 'source'); }}
+                            className={`mt-2.5 rounded-xl border-2 border-dashed transition-colors cursor-pointer ${isDragOverSrc ? 'border-blue-400 bg-blue-50/80 dark:bg-blue-950/30' : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30'} p-5 flex flex-col items-center gap-2 text-center`}
+                          >
+                            {uploadingSrc ? (
+                              <>
+                                <Loader2 size={22} className="animate-spin text-blue-500" />
+                                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Uploading {srcUploadFile?.name}…</span>
+                              </>
+                            ) : srcUploadFile ? (
+                              <>
+                                <div className="h-9 w-9 rounded-full bg-green-100 dark:bg-green-950/40 flex items-center justify-center border border-green-200 dark:border-green-800">
+                                  <Check size={16} className="text-green-600 dark:text-green-400" />
+                                </div>
+                                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 font-mono">{srcUploadFile.name}</span>
+                                <span className="text-[11px] text-green-600 dark:text-green-400 font-medium">Staged for source — ready to continue</span>
+                              </>
+                            ) : (
+                              <>
+                                <Upload size={22} className="text-slate-400 dark:text-slate-500" />
+                                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Drag & drop your file here</span>
+                                <span className="text-[11px] text-slate-400 dark:text-slate-500">.csv · .json · .xlsx supported</span>
+                                <label className="mt-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer shadow-sm transition-colors flex items-center gap-1.5">
+                                  <Plus size={12} /> Browse File
+                                  <input type="file" accept=".csv,.json,.xlsx,.xls" className="hidden"
+                                    onChange={(e) => { const f = e.target.files?.[0]; if (f) handleDirectFileUpload(f, 'source'); }} />
+                                </label>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className={cardCls + " p-5"}>
+                        <label className={labelCls}>Destination Connection *</label>
+                        <div className="flex gap-2">
+                          <select name="target_conn_id" value={formData.target_conn_id} onChange={handleChange}
+                            className={selectCls + " flex-1"} required>
+                            <option value="">Select Connection</option>
+                            <option value="direct_upload">📄 — Direct File Upload —</option>
+                            {connections.map(c => (
+                              <option key={c.id} value={c.id}>{getDialectIcon(c.db_type)} {c.name} ({c.db_type.toUpperCase()})</option>
+                            ))}
+                          </select>
+                          {!isViewer && formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && (
+                            <button
+                              type="button"
+                              onClick={() => handleInlineTestConnection(parseInt(formData.target_conn_id), 'target')}
+                              disabled={testingTgtConn}
+                              className="px-3.5 py-2 text-xs bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg font-semibold flex items-center gap-1.5 shadow-sm active:scale-95 duration-75 transition-all shrink-0"
+                              title="Verify this connection has database access"
+                            >
+                              {testingTgtConn ? (
+                                <Loader2 size={13} className="animate-spin text-blue-500" />
+                              ) : (
+                                <>Ping</>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                        {isTargetDirectUpload && (
+                          <div
+                            onDragOver={(e) => { e.preventDefault(); setIsDragOverTgt(true); }}
+                            onDragLeave={() => setIsDragOverTgt(false)}
+                            onDrop={(e) => { e.preventDefault(); setIsDragOverTgt(false); const f = e.dataTransfer.files[0]; if (f) handleDirectFileUpload(f, 'target'); }}
+                            className={`mt-2.5 rounded-xl border-2 border-dashed transition-colors cursor-pointer ${isDragOverTgt ? 'border-green-400 bg-green-50/80 dark:bg-green-950/30' : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30'} p-5 flex flex-col items-center gap-2 text-center`}
+                          >
+                            {uploadingTgt ? (
+                              <>
+                                <Loader2 size={22} className="animate-spin text-green-500" />
+                                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Uploading {tgtUploadFile?.name}…</span>
+                              </>
+                            ) : tgtUploadFile ? (
+                              <>
+                                <div className="h-9 w-9 rounded-full bg-green-100 dark:bg-green-950/40 flex items-center justify-center border border-green-200 dark:border-green-800">
+                                  <Check size={16} className="text-green-600 dark:text-green-400" />
+                                </div>
+                                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 font-mono">{tgtUploadFile.name}</span>
+                                <span className="text-[11px] text-green-600 dark:text-green-400 font-medium">Staged for destination — ready to continue</span>
+                              </>
+                            ) : (
+                              <>
+                                <Upload size={22} className="text-slate-400 dark:text-slate-500" />
+                                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Drag & drop your file here</span>
+                                <span className="text-[11px] text-slate-400 dark:text-slate-500">.csv · .json · .xlsx supported</span>
+                                <label className="mt-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer shadow-sm transition-colors flex items-center gap-1.5">
+                                  <Plus size={12} /> Browse File
+                                  <input type="file" accept=".csv,.json,.xlsx,.xls" className="hidden"
+                                    onChange={(e) => { const f = e.target.files?.[0]; if (f) handleDirectFileUpload(f, 'target'); }} />
+                                </label>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-xs text-slate-600 font-medium">
                         {loadingSchemas ? (
@@ -3146,7 +3406,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       </button>
                     </div>
 
-                    {/* Source */}
+                    {/* Source table picker */}
+                    {activeNode === 'source' && (
                     <div className={cardCls + " p-5 space-y-4"}>
                       <div className="flex items-center gap-2">
                         <span className="h-2 w-2 rounded-full bg-blue-500 shrink-0" />
@@ -3247,8 +3508,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         </div>
                       )}
                     </div>
+                    )}
 
-                    {/* Target */}
+                    {/* Target table picker */}
+                    {activeNode === 'target' && (
                     <div className={cardCls + " p-5 space-y-4"}>
                       <div className="flex items-center gap-2">
                         <span className="h-2 w-2 rounded-full bg-green-500 shrink-0" />
@@ -3349,15 +3612,24 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         </div>
                       )}
                     </div>
+                    )}
                   </div>
+                  </NodeDrawer>
                 );
               })()}
 
-              {/* ── STEP 3 ── */}
-              {step === 3 && (
+              {/* ── SETTINGS NODE DRAWER ── */}
+              {(activeNode === 'settings' || activeNode === 'schedule') && (
+                <NodeDrawer
+                  title={activeNode === 'settings' ? 'Report & Pipeline Settings' : 'Schedule'}
+                  subtitle={activeNode === 'settings' ? 'Name, organization & incremental validation' : 'Automated trigger cadence'}
+                  icon={activeNode === 'settings' ? <Settings size={16} className="text-blue-600" /> : <Clock size={16} className="text-blue-600" />}
+                  onClose={closeNode}
+                >
                 <div className="space-y-4">
                   {/* Pipeline Details & Configuration */}
-                  <div className={cardCls + " p-6 space-y-5"}>
+                  <div className="space-y-5">
+                    {activeNode === 'settings' && (<>
                     <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 animate-fade-in">
                       <div className="flex items-center gap-2">
                         <Settings size={16} className="text-blue-500" />
@@ -3491,22 +3763,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           ))}
                         </select>
                       </div>
-                      <div>
-                        <label className={labelCls + " flex items-center justify-between"}>
-                          <span>Alert Suppression Threshold</span>
-                          <span className="font-mono text-blue-600 normal-case">{formData.alert_threshold_percent}%</span>
-                        </label>
-                        <input type="range" min="0" max="100" step="0.5"
-                          name="alert_threshold_percent" value={formData.alert_threshold_percent}
-                          onChange={(e) => setFormData(prev => ({ ...prev, alert_threshold_percent: parseFloat(e.target.value) }))}
-                          className="w-full h-1.5 bg-slate-200 rounded-full appearance-none cursor-pointer accent-blue-600 mt-3"
-                        />
-                        <span className="text-xs text-slate-400 mt-1 block">Suppress alerts if discrepancy is below this threshold</span>
-                      </div>
                     </div>
+                    </>)}
 
                     {/* Scheduling */}
-                    <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
+                    {activeNode === 'schedule' && (
+                    <div className="space-y-4">
                       <div className="flex items-center justify-between">
                         <div>
                           <span className="text-sm font-semibold text-slate-700">Automated Scheduling</span>
@@ -3708,8 +3970,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         </div>
                       )}
                     </div>
+                    )}
 
                     {/* Incremental / Delta Validation */}
+                    {activeNode === 'settings' && (
                     <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
                       <div className="flex items-center justify-between">
                         <div>
@@ -3755,12 +4019,57 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         </div>
                       )}
                     </div>
+                    )}
                   </div>
                 </div>
+                </NodeDrawer>
               )}
 
-              {/* ── STEP 4 ── */}
-              {step === 4 && (
+              {/* ── NOTIFY NODE DRAWER ── */}
+              {activeNode === 'notify' && (
+                <NodeDrawer
+                  title="Notifications"
+                  subtitle="Where mismatch alerts go after a run"
+                  icon={<Bell size={16} className="text-blue-600" />}
+                  onClose={closeNode}
+                >
+                  <div className="space-y-5">
+                    <div className={cardCls + " p-5"}>
+                      <label className={labelCls + " flex items-center justify-between"}>
+                        <span>Alert Suppression Threshold</span>
+                        <span className="font-mono text-blue-600 normal-case">{formData.alert_threshold_percent}%</span>
+                      </label>
+                      <input type="range" min="0" max="100" step="0.5"
+                        name="alert_threshold_percent" value={formData.alert_threshold_percent}
+                        onChange={(e) => setFormData(prev => ({ ...prev, alert_threshold_percent: parseFloat(e.target.value) }))}
+                        className="w-full h-1.5 bg-slate-200 rounded-full appearance-none cursor-pointer accent-blue-600 mt-3"
+                      />
+                      <span className="text-xs text-slate-400 mt-1 block">
+                        {formData.alert_threshold_percent > 0
+                          ? `Alerts are suppressed when the discrepancy is below ${formData.alert_threshold_percent}% — anything above raises an alert.`
+                          : 'Every mismatch raises an alert. Drag the slider to ignore small discrepancies.'}
+                      </span>
+                    </div>
+                    <div className="flex items-start gap-3 p-4 rounded-xl bg-blue-50/60 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/40">
+                      <Info size={15} className="text-blue-500 shrink-0 mt-0.5" />
+                      <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                        Run results above the threshold are published to the in-app <span className="font-semibold text-slate-700 dark:text-slate-200">Alert Feed</span> and
+                        dispatched to the channels configured in <span className="font-semibold text-slate-700 dark:text-slate-200">Alert Settings</span> (email / webhooks).
+                      </p>
+                    </div>
+                  </div>
+                </NodeDrawer>
+              )}
+
+              {/* ── MAPPING NODE DRAWER ── */}
+              {activeNode === 'mapping' && (
+                <NodeDrawer
+                  wide
+                  title="Column Mapping & Rules"
+                  subtitle="Key/compare mappings, validation rules and assertions"
+                  icon={<GitBranch size={16} className="text-blue-600" />}
+                  onClose={closeNode}
+                >
                 <div className="space-y-5">
                   {loadingColumns && (
                     <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-sm font-medium">
@@ -4214,8 +4523,210 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     </div>
                   )}
 
+                  {/* ── Column Aggregation Rules ─────────────────────────── */}
+                  <div className={cardCls + " p-5 space-y-4"}>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-violet-100 dark:bg-violet-900/40 text-violet-600 dark:text-violet-400 text-[10px] font-black">Σ</span>
+                          Column Aggregation Rules
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-0.5">Map multiple source columns into a single target column (e.g. price + tax + shipping → total_price).</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setAggregationRules(prev => [...prev, { sources: [''], target: '', formula: 'SUM' }])}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold transition-colors shadow-sm"
+                      >
+                        <Plus size={12} /> Add Rule
+                      </button>
+                    </div>
+
+                    {aggregationRules.length === 0 ? (
+                      <div className="py-6 text-center text-xs text-slate-400 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-dashed border-slate-200 dark:border-slate-700">
+                        No aggregation rules defined. Click <strong>Add Rule</strong> to combine source columns.
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {aggregationRules.map((rule, ruleIdx) => (
+                          <div key={ruleIdx} className="p-3 rounded-lg border border-violet-100 dark:border-violet-900/40 bg-violet-50/40 dark:bg-violet-950/10 space-y-2">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {/* Formula selector */}
+                              <select
+                                value={rule.formula}
+                                onChange={e => setAggregationRules(prev => prev.map((r, i) => i === ruleIdx ? { ...r, formula: e.target.value as any } : r))}
+                                className="h-7 text-xs rounded-md border border-violet-200 dark:border-violet-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 px-2 font-semibold focus:ring-1 focus:ring-violet-400 outline-none"
+                              >
+                                <option value="SUM">SUM (+)</option>
+                                <option value="CONCAT">CONCAT</option>
+                                <option value="COALESCE">COALESCE</option>
+                                <option value="MAX">MAX</option>
+                                <option value="MIN">MIN</option>
+                                <option value="CUSTOM">CUSTOM</option>
+                              </select>
+
+                              {/* Target column */}
+                              <span className="text-xs text-slate-400">→</span>
+                              <div className="flex items-center gap-1">
+                                <span className="text-xs text-slate-500 font-medium">Target:</span>
+                                {(targetColumns || []).length > 0 ? (
+                                  <select
+                                    value={rule.target}
+                                    onChange={e => setAggregationRules(prev => prev.map((r, i) => i === ruleIdx ? { ...r, target: e.target.value } : r))}
+                                    className="h-7 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 px-2 font-mono focus:ring-1 focus:ring-violet-400 outline-none"
+                                  >
+                                    <option value="">Select target column</option>
+                                    {(targetColumns || []).map(c => <option key={c} value={c}>{c}</option>)}
+                                  </select>
+                                ) : (
+                                  <input
+                                    type="text"
+                                    placeholder="target_col"
+                                    value={rule.target}
+                                    onChange={e => setAggregationRules(prev => prev.map((r, i) => i === ruleIdx ? { ...r, target: e.target.value } : r))}
+                                    className="h-7 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 px-2 font-mono w-32 focus:ring-1 focus:ring-violet-400 outline-none"
+                                  />
+                                )}
+                              </div>
+
+                              <div className="ml-auto">
+                                <button
+                                  type="button"
+                                  onClick={() => setAggregationRules(prev => prev.filter((_, i) => i !== ruleIdx))}
+                                  className="p-1 rounded text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
+                                >
+                                  <X size={12} />
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Source columns */}
+                            <div className="flex items-start gap-2 flex-wrap">
+                              <span className="text-xs text-slate-500 font-medium pt-1">Sources:</span>
+                              <div className="flex flex-wrap gap-1.5 flex-1">
+                                {rule.sources.map((src, srcIdx) => (
+                                  <div key={srcIdx} className="flex items-center gap-1">
+                                    {(sourceColumns || []).length > 0 ? (
+                                      <select
+                                        value={src}
+                                        onChange={e => setAggregationRules(prev => prev.map((r, i) => i === ruleIdx ? { ...r, sources: r.sources.map((s, si) => si === srcIdx ? e.target.value : s) } : r))}
+                                        className="h-6 text-xs rounded border border-violet-200 dark:border-violet-800 bg-white dark:bg-slate-900 text-violet-700 dark:text-violet-300 px-1.5 font-mono focus:ring-1 focus:ring-violet-400 outline-none"
+                                      >
+                                        <option value="">Select column</option>
+                                        {(sourceColumns || []).map(c => <option key={c} value={c}>{c}</option>)}
+                                      </select>
+                                    ) : (
+                                      <input
+                                        type="text"
+                                        placeholder="src_col"
+                                        value={src}
+                                        onChange={e => setAggregationRules(prev => prev.map((r, i) => i === ruleIdx ? { ...r, sources: r.sources.map((s, si) => si === srcIdx ? e.target.value : s) } : r))}
+                                        className="h-6 text-xs rounded border border-violet-200 dark:border-violet-800 bg-white dark:bg-slate-900 text-violet-700 dark:text-violet-300 px-1.5 font-mono w-24 focus:ring-1 focus:ring-violet-400 outline-none"
+                                      />
+                                    )}
+                                    {rule.sources.length > 1 && (
+                                      <button type="button" onClick={() => setAggregationRules(prev => prev.map((r, i) => i === ruleIdx ? { ...r, sources: r.sources.filter((_, si) => si !== srcIdx) } : r))}
+                                        className="text-slate-400 hover:text-red-500 transition-colors">
+                                        <X size={10} />
+                                      </button>
+                                    )}
+                                    {srcIdx < rule.sources.length - 1 && (
+                                      <span className="text-xs text-violet-500 font-bold px-0.5">{rule.formula === 'CONCAT' ? '+' : rule.formula === 'COALESCE' ? '??' : '+'}</span>
+                                    )}
+                                  </div>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() => setAggregationRules(prev => prev.map((r, i) => i === ruleIdx ? { ...r, sources: [...r.sources, ''] } : r))}
+                                  className="h-6 px-2 text-[10px] rounded border border-dashed border-violet-300 dark:border-violet-700 text-violet-500 hover:bg-violet-50 dark:hover:bg-violet-950/20 transition-colors"
+                                >
+                                  + column
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Custom expression input */}
+                            {rule.formula === 'CUSTOM' && (
+                              <div>
+                                <label className="text-xs text-slate-500 font-medium block mb-1">Custom SQL Expression</label>
+                                <input
+                                  type="text"
+                                  placeholder='e.g. price * quantity + COALESCE(tax, 0)'
+                                  value={rule.custom_expr || ''}
+                                  onChange={e => setAggregationRules(prev => prev.map((r, i) => i === ruleIdx ? { ...r, custom_expr: e.target.value } : r))}
+                                  className="w-full h-7 text-xs rounded border border-violet-200 dark:border-violet-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 px-2 font-mono focus:ring-1 focus:ring-violet-400 outline-none"
+                                />
+                              </div>
+                            )}
+
+                            {/* Preview badge */}
+                            {rule.sources.filter(Boolean).length > 0 && rule.target && (
+                              <div className="flex items-center gap-2 pt-1">
+                                <span className="text-[10px] text-slate-400">Preview:</span>
+                                <code className="text-[10px] bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 px-2 py-0.5 rounded font-mono">
+                                  {rule.formula === 'SUM' ? rule.sources.filter(Boolean).join(' + ') :
+                                   rule.formula === 'CONCAT' ? `CONCAT(${rule.sources.filter(Boolean).join(', ')})` :
+                                   rule.formula === 'COALESCE' ? `COALESCE(${rule.sources.filter(Boolean).join(', ')})` :
+                                   rule.formula === 'MAX' ? `MAX(${rule.sources.filter(Boolean).join(', ')})` :
+                                   rule.formula === 'MIN' ? `MIN(${rule.sources.filter(Boolean).join(', ')})` :
+                                   rule.custom_expr || '...'
+                                  } → {rule.target}
+                                </code>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* ── Validation Strategy ───────────────────────────────── */}
+                  <div className={cardCls + " p-5 space-y-4"}>
+                    <div>
+                      <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 text-[10px]">⚡</span>
+                        Validation Strategy
+                      </h3>
+                      <p className="text-xs text-slate-400 mt-0.5">Choose which checks to run. Lighter modes are faster for large tables.</p>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      {([
+                        { value: 'full', label: 'Full Validation', desc: 'Schema + Row Count + Aggregates + Row-Level Diff', icon: '🔍', color: 'blue' },
+                        { value: 'row_count_only', label: 'Row Count Only', desc: 'Fast count comparison, no column checks', icon: '🔢', color: 'teal' },
+                        { value: 'aggregate_only', label: 'Aggregate Compare', desc: 'SUM/COUNT/MIN/MAX per column, no row diff', icon: '📊', color: 'indigo' },
+                        { value: 'full_row_diff', label: 'Full Row Diff', desc: 'Row-level value comparison only (no count check)', icon: '⚖️', color: 'violet' },
+                        { value: 'schema_only', label: 'Schema Only', desc: 'Column presence and type drift detection', icon: '🏗️', color: 'amber' },
+                      ] as const).map(opt => {
+                        const isActive = validationMode === opt.value;
+                        const colorMap: Record<string, string> = {
+                          blue: isActive ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/20 ring-2 ring-blue-500/20' : 'border-slate-200 dark:border-slate-700 hover:border-blue-300',
+                          teal: isActive ? 'border-teal-500 bg-teal-50 dark:bg-teal-950/20 ring-2 ring-teal-500/20' : 'border-slate-200 dark:border-slate-700 hover:border-teal-300',
+                          indigo: isActive ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/20 ring-2 ring-indigo-500/20' : 'border-slate-200 dark:border-slate-700 hover:border-indigo-300',
+                          violet: isActive ? 'border-violet-500 bg-violet-50 dark:bg-violet-950/20 ring-2 ring-violet-500/20' : 'border-slate-200 dark:border-slate-700 hover:border-violet-300',
+                          amber: isActive ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/20 ring-2 ring-amber-500/20' : 'border-slate-200 dark:border-slate-700 hover:border-amber-300',
+                        };
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setValidationMode(opt.value)}
+                            className={`text-left p-3 rounded-xl border-2 transition-all duration-150 ${colorMap[opt.color]}`}
+                          >
+                            <div className="flex items-center gap-1.5 mb-1">
+                              <span className="text-base">{opt.icon}</span>
+                              <span className={`text-xs font-bold ${isActive ? 'text-slate-800 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400'}`}>{opt.label}</span>
+                              {isActive && <span className="ml-auto h-2 w-2 rounded-full bg-green-500 animate-pulse shrink-0" />}
+                            </div>
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight">{opt.desc}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   {/* Column Assertions Matrix */}
                   <div className={cardCls + " p-5 space-y-4"}>
+
                     <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
                       <div className="flex items-start justify-between">
                         <div>
@@ -4715,11 +5226,19 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     </div>
                   )}
                 </div>
+                </NodeDrawer>
               )}
 
-              {/* ── STEP 5 ── */}
-              {step === 5 && (
-                <div className={cardCls + ' p-6'}>
+              {/* ── FORMAT RULES NODE DRAWER ── */}
+              {activeNode === 'format' && (
+                <NodeDrawer
+                  wide
+                  title="Rules"
+                  subtitle="Data format profiles and validation mode"
+                  icon={<SlidersHorizontal size={16} className="text-blue-600" />}
+                  onClose={closeNode}
+                >
+                <div>
                   <FormatConverterStep
                     mappings={mappings}
                     formatConfig={formatConfig}
@@ -4752,44 +5271,41 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     }}
                   />
                 </div>
+                </NodeDrawer>
               )}
 
-              {/* Navigation footer */}
+              {/* Canvas footer */}
               <div className={cardCls + " p-4 mt-4 flex items-center justify-between"}>
-                <button type="button" onClick={step === 1 ? handleCancel : handleBack}
+                <button type="button" onClick={handleCancel}
                   className={btnSecondary}>
                   <ArrowLeft size={14} />
-                  {step === 1 ? 'Cancel' : 'Back'}
+                  Cancel
                 </button>
                 <span className="hidden sm:block text-xs font-semibold text-slate-400 dark:text-slate-500">
-                  Step {step} of 5 — {['Connections', 'Tables', 'Configuration', 'Columns & Rules', 'Format Rules'][step - 1]}
+                  Configure each node on the canvas, then save the pipeline (Ctrl+Enter)
                 </span>
-                {step < 5 ? (
-                  <button type="button" onClick={handleNext} className={btnPrimary}>
-                    Continue <ArrowRight size={14} />
-                  </button>
-                ) : (
-                  <button type="submit" disabled={loading || loadingColumns || !stepReady}
-                    title={loadingColumns ? 'Loading column metadata...' : !stepReady ? 'Please wait...' : ''}
-                    className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${loadingColumns || !stepReady
-                      ? 'bg-slate-200 text-slate-500'
-                      : 'bg-green-600 hover:bg-green-700 text-white'
-                      }`}>
-                    {loadingColumns ? (
-                      <><Loader2 size={14} className="animate-spin" />Loading Columns...</>
-                    ) : loading ? (
-                      <><Loader2 size={14} className="animate-spin" />Saving...</>
-                    ) : !stepReady ? (
-                      <><Loader2 size={14} className="animate-spin" />Please wait...</>
-                    ) : (
-                      <><Check size={14} />Save Pipeline</>
-                    )}
-                  </button>
-                )}
+                <button type="button" onClick={handleCanvasSave} disabled={loading || loadingColumns || !stepReady}
+                  title={loadingColumns ? 'Loading column metadata...' : !stepReady ? 'Please wait...' : ''}
+                  className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${loadingColumns || !stepReady
+                    ? 'bg-slate-200 text-slate-500'
+                    : 'bg-green-600 hover:bg-green-700 text-white'
+                    }`}>
+                  {loadingColumns ? (
+                    <><Loader2 size={14} className="animate-spin" />Loading Columns...</>
+                  ) : loading ? (
+                    <><Loader2 size={14} className="animate-spin" />Saving...</>
+                  ) : !stepReady ? (
+                    <><Loader2 size={14} className="animate-spin" />Please wait...</>
+                  ) : (
+                    <><Check size={14} />Save Pipeline</>
+                  )}
+                </button>
               </div>
             </form>
           </div>
         </ErrorBoundary>
+        </div>,
+        document.body
       )}
 
       {/* ── Run History & Audit Logs Modal ── */}

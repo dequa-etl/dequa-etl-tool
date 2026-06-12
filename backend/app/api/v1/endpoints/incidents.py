@@ -50,6 +50,14 @@ def create_incident(
     db.add(db_incident)
     db.commit()
     db.refresh(db_incident)
+
+    if db_incident.assigned_to:
+        try:
+            from app.services.alert_service import AlertService
+            AlertService.dispatch_incident_assignment_alert(db_incident, db)
+        except Exception as e:
+            print(f"[Incident Endpoint] Failed to dispatch incident assignment alert: {e}")
+
     return db_incident
 
 
@@ -68,6 +76,8 @@ def update_incident(
     if not db_incident:
         raise HTTPException(status_code=404, detail="Incident not found.")
 
+    old_assignee = db_incident.assigned_to
+
     if incident_in.status is not None:
         db_incident.status = incident_in.status
     if incident_in.severity is not None:
@@ -81,6 +91,14 @@ def update_incident(
 
     db.commit()
     db.refresh(db_incident)
+
+    if incident_in.assigned_to is not None and incident_in.assigned_to != old_assignee:
+        try:
+            from app.services.alert_service import AlertService
+            AlertService.dispatch_incident_assignment_alert(db_incident, db)
+        except Exception as e:
+            print(f"[Incident Endpoint] Failed to dispatch incident assignment update alert: {e}")
+
     return db_incident
 
 
