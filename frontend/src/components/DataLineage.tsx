@@ -1508,7 +1508,7 @@ export const DataLineage: React.FC = () => {
           )}
 
           {/* Pagination */}
-          {totalPages > 1 && (
+          {true && (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl shadow-sm mt-4 select-none">
               <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
                 <span>Rows per page:</span>

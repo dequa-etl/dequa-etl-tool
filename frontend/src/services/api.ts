@@ -1861,34 +1861,50 @@ export const apiService = {
 
   // --- Data Lineage ---
   getPipelineLineage: async (tenantId: number = 1) => {
-    if (isSimulated) {
-      return mockPipelines.map(p => ({
-        pipeline: p,
-        sourceConnection: mockConnections.find(c => c.id === p.source_conn_id) || null,
-        targetConnection: mockConnections.find(c => c.id === p.target_conn_id) || null,
-        lastJob: mockJobs.filter(j => j.pipeline_id === p.id).slice(-1)[0] || null,
-      }));
-    }
-    try {
-      const [pipes, conns, jobs] = await Promise.all([
-        fetch(`${BASE_API_URL}/pipelines/?tenant_id=${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
-        fetch(`${BASE_API_URL}/connections/tenant/${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
-        fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
-      ]);
-      const pipesList = Array.isArray(pipes) ? pipes : (pipes?.items ?? []);
-      const connsList = Array.isArray(conns) ? conns : (conns?.items ?? []);
-      const jobsList = Array.isArray(jobs) ? jobs : (jobs?.items ?? []);
+    let rawPipelines: any[] = [];
+    let connsList: any[] = [];
+    let jobsList: any[] = [];
 
-      return pipesList.map((p: any) => ({
-        pipeline: p,
-        sourceConnection: connsList.find((c: any) => c.id === p.source_conn_id) || null,
-        targetConnection: connsList.find((c: any) => c.id === p.target_conn_id) || null,
-        lastJob: jobsList.filter((j: any) => j.pipeline_id === p.id).slice(-1)[0] || null,
-      }));
-    } catch (e) {
-      console.error("Failed to load getPipelineLineage:", e);
-      return [];
+    if (isSimulated) {
+      rawPipelines = mockPipelines;
+      connsList = mockConnections;
+      jobsList = mockJobs;
+    } else {
+      try {
+        const [pipes, conns, jobs] = await Promise.all([
+          fetch(`${BASE_API_URL}/pipelines/?tenant_id=${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
+          fetch(`${BASE_API_URL}/connections/tenant/${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
+          fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
+        ]);
+        rawPipelines = Array.isArray(pipes) ? pipes : (pipes?.items ?? []);
+        connsList = Array.isArray(conns) ? conns : (conns?.items ?? []);
+        jobsList = Array.isArray(jobs) ? jobs : (jobs?.items ?? []);
+      } catch (e) {
+        console.error("Failed to load getPipelineLineage:", e);
+        return [];
+      }
     }
+
+    const activeEnv = apiService.getEnvironment();
+    const envMap = apiService.getPipelineEnvMap();
+    let hasChanges = false;
+    const filteredPipelines = rawPipelines.filter((p: any) => {
+      if (!envMap[p.id]) {
+        envMap[p.id] = activeEnv;
+        hasChanges = true;
+      }
+      return envMap[p.id] === activeEnv;
+    });
+    if (hasChanges) {
+      apiService.setPipelineEnvMap(envMap);
+    }
+
+    return filteredPipelines.map((p: any) => ({
+      pipeline: p,
+      sourceConnection: connsList.find((c: any) => c.id === p.source_conn_id) || null,
+      targetConnection: connsList.find((c: any) => c.id === p.target_conn_id) || null,
+      lastJob: jobsList.filter((j: any) => j.pipeline_id === p.id).slice(-1)[0] || null,
+    }));
   },
 
   // ── #104 — Weekly Digest Trigger ──────────────────────────────────────────

@@ -617,7 +617,7 @@ export const ValidationHistory: React.FC<Props> = ({
         </div>
 
         {/* Pagination */}
-        {totalPages > 1 && (
+        {true && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
               <span>Rows per page:</span>
@@ -1030,7 +1030,7 @@ export const ValidationHistory: React.FC<Props> = ({
           </div>
 
           {/* Card Pagination */}
-          {totalPages > 1 && (
+          {true && (
             <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
               <button
                 type="button"
@@ -1319,7 +1319,7 @@ export const ValidationHistory: React.FC<Props> = ({
           </div>
 
           {/* Table Pagination */}
-          {totalPages > 1 && (
+          {true && (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-b-2xl">
               <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
                 <span>Rows per page:</span>

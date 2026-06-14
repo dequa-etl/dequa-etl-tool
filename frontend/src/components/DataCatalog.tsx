@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   Search, Database, User, Shield, CheckCircle, XCircle, AlertTriangle,
   Layers, ArrowRight, HelpCircle, BookOpen, Activity, Eye, RefreshCw,
-  Plus, Pencil, Trash2, X, DollarSign, Users, Box, GitBranch
+  Plus, Pencil, Trash2, X, DollarSign, Users, Box, GitBranch, ChevronDown, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
@@ -560,6 +560,10 @@ export const DataCatalog: React.FC = () => {
   const [loadingSchema, setLoadingSchema] = useState(false);
   const [loadingTables, setLoadingTables] = useState(false);
   const [colSearch, setColSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [glossaryPage, setGlossaryPage] = useState(1);
+  const [glossaryItemsPerPage, setGlossaryItemsPerPage] = useState(10);
   const [piiOverrides, setPiiOverrides] = useState<Record<string, string>>({});
 
   // Profile drawer
@@ -671,6 +675,13 @@ export const DataCatalog: React.FC = () => {
     return 'bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800';
   };
 
+  const filteredColumns = columns.filter(c => !colSearch || c.name.toLowerCase().includes(colSearch.toLowerCase()));
+  const totalPages = Math.max(1, Math.ceil(filteredColumns.length / itemsPerPage));
+  const paginatedColumns = filteredColumns.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+
+  const totalGlossaryPages = Math.max(1, Math.ceil(filteredTerms.length / glossaryItemsPerPage));
+  const paginatedGlossaryTerms = filteredTerms.slice((glossaryPage - 1) * glossaryItemsPerPage, glossaryPage * glossaryItemsPerPage);
+
   return (
     <div className="space-y-6">
       {/* KPI Cards */}
@@ -729,7 +740,7 @@ export const DataCatalog: React.FC = () => {
                   <input
                     type="text"
                     value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
+                    onChange={e => { setSearchQuery(e.target.value); setGlossaryPage(1); }}
                     placeholder="Search glossary terms, tables, columns, or PII tags..."
                     className="w-full pl-9 pr-4 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-450 focus:outline-none focus:border-blue-500 transition-all"
                   />
@@ -755,7 +766,7 @@ export const DataCatalog: React.FC = () => {
                     <button
                       key={cat}
                       type="button"
-                      onClick={() => setSelectedCategory(cat)}
+                      onClick={() => { setSelectedCategory(cat); setGlossaryPage(1); }}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-all ${
                         isActive
                           ? `${cfg.activeBg} text-white border-transparent shadow-sm`
@@ -780,7 +791,7 @@ export const DataCatalog: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-3">
-                {filteredTerms.map(item => (
+                {paginatedGlossaryTerms.map(item => (
                   <div
                     key={item.id}
                     onClick={() => setSelectedTerm(item)}
@@ -842,6 +853,61 @@ export const DataCatalog: React.FC = () => {
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {filteredTerms.length > 0 && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl shadow-sm mt-4 select-none">
+                <div className="flex items-center gap-2 text-xs text-slate-550 font-medium">
+                  <span>Terms per page:</span>
+                  <div className="relative">
+                    <select
+                      value={glossaryItemsPerPage}
+                      onChange={e => {
+                        setGlossaryItemsPerPage(Number(e.target.value));
+                        setGlossaryPage(1);
+                      }}
+                      className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold dark:text-slate-300 focus:outline-none appearance-none cursor-pointer"
+                    >
+                      <option value={5}>5</option>
+                      <option value={10}>10</option>
+                      <option value={20}>20</option>
+                      <option value={50}>50</option>
+                    </select>
+                    <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                  </div>
+                  <span className="mx-2 text-slate-200 dark:text-slate-800">|</span>
+                  <span>{(glossaryPage - 1) * glossaryItemsPerPage + 1}–{Math.min(glossaryPage * glossaryItemsPerPage, filteredTerms.length)} of {filteredTerms.length} terms</span>
+                </div>
+
+                <div className="flex items-center gap-1 select-none">
+                  <button type="button" onClick={() => setGlossaryPage(p => Math.max(1, p - 1))} disabled={glossaryPage === 1}
+                    className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
+                    <ChevronLeft size={14} />
+                  </button>
+                  {Array.from({ length: totalGlossaryPages }, (_, i) => {
+                    const p = i + 1;
+                    if (p === 1 || p === totalGlossaryPages || Math.abs(glossaryPage - p) <= 1) {
+                      return (
+                        <button
+                          key={p}
+                          onClick={() => setGlossaryPage(p)}
+                          className={`h-8 w-8 rounded-full text-xs font-semibold transition-colors border flex items-center justify-center ${glossaryPage === p ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
+                        >
+                          {p}
+                        </button>
+                      );
+                    }
+                    if (Math.abs(glossaryPage - p) === 2) {
+                      return <span key={p} className="text-slate-400 px-0.5">...</span>;
+                    }
+                    return null;
+                  })}
+                  <button type="button" onClick={() => setGlossaryPage(p => Math.min(totalGlossaryPages, p + 1))} disabled={glossaryPage === totalGlossaryPages}
+                    className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -1018,12 +1084,12 @@ export const DataCatalog: React.FC = () => {
                       type="text"
                       placeholder="Filter inspected columns..."
                       value={colSearch}
-                      onChange={e => setColSearch(e.target.value)}
+                      onChange={e => { setColSearch(e.target.value); setCurrentPage(1); }}
                       className="w-full pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none"
                     />
                   </div>
 
-                  <div className="overflow-x-auto border border-slate-100 dark:border-slate-800 rounded-xl">
+                  <div className="overflow-x-auto border border-slate-100 dark:border-slate-800 rounded-xl min-h-[300px]">
                     <table className="w-full text-left text-xs border-collapse">
                       <thead>
                         <tr className="bg-slate-50 dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800 text-slate-400 text-[10px] font-bold uppercase select-none">
@@ -1034,9 +1100,7 @@ export const DataCatalog: React.FC = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {columns
-                          .filter(c => !colSearch || c.name.toLowerCase().includes(colSearch.toLowerCase()))
-                          .map((col, idx) => {
+                        {paginatedColumns.map((col, idx) => {
                             const effectiveTag = getEffectiveTag(col);
                             const isOverridden = piiOverrides[col.name] !== undefined;
                             return (
@@ -1088,6 +1152,59 @@ export const DataCatalog: React.FC = () => {
                           })}
                       </tbody>
                     </table>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl shadow-sm mt-4 select-none">
+                    <div className="flex items-center gap-2 text-xs text-slate-550 font-medium">
+                      <span>Rows per page:</span>
+                      <div className="relative">
+                        <select
+                          value={itemsPerPage}
+                          onChange={e => {
+                            setItemsPerPage(Number(e.target.value));
+                            setCurrentPage(1);
+                          }}
+                          className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold dark:text-slate-300 focus:outline-none appearance-none cursor-pointer"
+                        >
+                          <option value={5}>5</option>
+                          <option value={10}>10</option>
+                          <option value={20}>20</option>
+                          <option value={50}>50</option>
+                        </select>
+                        <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                      </div>
+                      <span className="mx-2 text-slate-200 dark:text-slate-800">|</span>
+                      <span>{filteredColumns.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1}–{Math.min(currentPage * itemsPerPage, filteredColumns.length)} of {filteredColumns.length} columns</span>
+                    </div>
+
+                    <div className="flex items-center gap-1 select-none">
+                      <button type="button" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}
+                        className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
+                        <ChevronLeft size={14} />
+                      </button>
+                      {Array.from({ length: totalPages }, (_, i) => {
+                        const p = i + 1;
+                        if (p === 1 || p === totalPages || Math.abs(currentPage - p) <= 1) {
+                          return (
+                            <button
+                              key={p}
+                              onClick={() => setCurrentPage(p)}
+                              className={`h-8 w-8 rounded-full text-xs font-semibold transition-colors border flex items-center justify-center ${currentPage === p ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
+                            >
+                              {p}
+                            </button>
+                          );
+                        }
+                        if (Math.abs(currentPage - p) === 2) {
+                          return <span key={p} className="text-slate-400 px-0.5">...</span>;
+                        }
+                        return null;
+                      })}
+                      <button type="button" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}
+                        className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

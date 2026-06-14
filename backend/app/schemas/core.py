@@ -111,6 +111,9 @@ class PipelineResponse(PipelineBase):
     status: str
     is_deleted: Optional[bool] = False
     is_paused: Optional[bool] = False   # persisted pause state
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    created_by: Optional[str] = None
     class Config:
         from_attributes = True
 

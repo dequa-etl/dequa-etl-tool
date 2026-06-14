@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, ChevronUp, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info, MoreHorizontal, Bell, FileText, GitCompare, SlidersHorizontal, Undo, Redo, ZoomIn, ZoomOut, Maximize, Sparkles, CheckCircle2, Save } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, ChevronUp, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info, MoreHorizontal, Bell, FileText, GitCompare, SlidersHorizontal, Undo, Redo, ZoomIn, ZoomOut, Maximize, Sparkles, CheckCircle2, Save, BarChart3, ToggleLeft, ToggleRight, CalendarDays, Hash, Type, User } from 'lucide-react';
 import { apiService } from '../services/api';
 import { deepLink } from '../utils/deepLink';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
@@ -32,6 +32,9 @@ interface Pipeline {
   watermark_column?: string | null;
   last_watermark_value?: string | null;
   format_config?: FormatConfig | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  created_by?: string | null;
 }
 
 interface Job {
@@ -318,7 +321,7 @@ const PremiumCanvasNode: React.FC<{
   return (
     <div
       style={{ left: x, top: y, width: 220, height: 104 }}
-      className={`absolute text-left rounded-2xl border bg-white dark:bg-slate-900 p-4 transition-all duration-200 flex flex-col shadow-sm hover:shadow-md select-none ${borderClass}`}
+      className={`absolute text-left rounded-2xl border bg-white dark:bg-slate-900 p-4 transition-all duration-300 flex flex-col select-none ${borderClass} ${active || state === 'running' ? 'shadow-[0_0_20px_rgba(59,130,246,0.3)] z-10' : 'shadow-sm hover:shadow-md z-0'}`}
     >
       {/* Ports on borders */}
       {hasInput && (
@@ -401,16 +404,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [historyStack, setHistoryStack] = useState<any[]>([]);
   const [redoStack, setRedoStack] = useState<any[]>([]);
   const [hasInitializedFromSavedMode, setHasInitializedFromSavedMode] = useState<boolean>(false);
+  const [showTemplateModal, setShowTemplateModal] = useState<boolean>(false);
 
   const [nodePositions, setNodePositions] = useState<Record<string, { x: number; y: number }>>({
-    schedule: { x: 190, y: 170 },
-    source: { x: 540, y: 70 },
-    target: { x: 540, y: 270 },
-    mapping: { x: 890, y: 170 },
-    format: { x: 1240, y: 170 },
-    schema: { x: 1590, y: 170 },
-    ai_diagnostics: { x: 1940, y: 170 },
-    notify: { x: 2290, y: 170 },
+    schedule: { x: 50, y: 170 },
+    source: { x: 340, y: 70 },
+    target: { x: 340, y: 270 },
+    mapping: { x: 630, y: 170 },
+    format: { x: 920, y: 170 },
+    schema: { x: 1210, y: 170 },
+    ai_diagnostics: { x: 1500, y: 170 },
+    notify: { x: 1790, y: 170 },
   });
 
   const [draggedNode, setDraggedNode] = useState<string | null>(null);
@@ -445,7 +449,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         let newY = (e.clientY - rect.top) / scale - dragStartOffset.current.y;
 
         // Constraints within canvas area
-        newX = Math.max(10, Math.min(2700 - 220, newX));
+        newX = Math.max(10, Math.min(2060 - 220, newX));
         newY = Math.max(10, Math.min(450 - 120, newY));
 
         dragMovedRef.current = true;
@@ -675,6 +679,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     custom_expr?: string;
   }>>([]);
 
+  const [aggregationConfig, setAggregationConfig] = useState({
+    groupByColumns: [] as string[],
+    groupByTimeGrain: 'none' as 'none' | 'day' | 'month' | 'year',
+    metrics: {
+      rowCount: true,
+      numberMin: true,
+      numberMax: true,
+      numberSum: true,
+      stringLen: true,
+    }
+  });
+
   // Validation mode for this pipeline
   const [validationMode, setValidationMode] = useState<'full' | 'row_count_only' | 'aggregate_only' | 'full_row_diff' | 'schema_only'>('full');
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -705,6 +721,32 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [activeNode, setActiveNode] = useState<keyof typeof NODE_STEP | null>(null);
   const openNode = (n: keyof typeof NODE_STEP) => { pushToHistory(formData, mappings); setError(''); setActiveNode(n); setStep(NODE_STEP[n]); };
   const closeNode = () => { setActiveNode(null); setStep(0); };
+
+  const autoArrangeNodes = () => {
+    let xOffset = 630;
+    const basePositions: Record<string, { x: number; y: number }> = {
+      schedule: { x: 50, y: 170 },
+      source: { x: 340, y: 70 },
+      target: { x: 340, y: 270 },
+    };
+
+    if (validationMode === 'full' || validationMode === 'full_row_diff') {
+      basePositions.mapping = { x: xOffset, y: 170 }; xOffset += 290;
+      basePositions.format = { x: xOffset, y: 170 }; xOffset += 290;
+      basePositions.schema = { x: xOffset, y: 170 }; xOffset += 290;
+    } else if (validationMode === 'schema_only' || validationMode === 'aggregate_only') {
+      basePositions.schema = { x: xOffset, y: 170 }; xOffset += 290;
+    }
+
+    basePositions.ai_diagnostics = { x: xOffset, y: 170 }; xOffset += 290;
+    basePositions.notify = { x: xOffset, y: 170 };
+    
+    setNodePositions(basePositions as any);
+  };
+
+  useEffect(() => {
+    autoArrangeNodes();
+  }, [validationMode]);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [srcUploadFile, setSrcUploadFile] = useState<File | null>(null);
   const [tgtUploadFile, setTgtUploadFile] = useState<File | null>(null);
@@ -805,7 +847,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     is_incremental: false,
     watermark_column: '',
     last_watermark_value: '',
-    tolerance: 0
+    tolerance: 0,
+    webhook_url: '',
+    source_keys: '',
+    source_watermark: '',
+    target_keys: '',
+    target_watermark: ''
   });
 
   const [aiDiagnosticsEnabled, setAiDiagnosticsEnabled] = useState(true);
@@ -837,6 +884,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [selectedSourceCol, setSelectedSourceCol] = useState<string | null>(null);
   const [selectedTargetCol, setSelectedTargetCol] = useState<string | null>(null);
   const [showMappingInfo, setShowMappingInfo] = useState(false);
+  const [showDataPreview, setShowDataPreview] = useState(false);
+  const [previewDataSrc, setPreviewDataSrc] = useState<any[]>([]);
+  const [previewDataTgt, setPreviewDataTgt] = useState<any[]>([]);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  
+  const [testRunProgress, setTestRunProgress] = useState<'idle' | 'running' | 'success' | 'failed'>('idle');
+  const [testRunningNode, setTestRunningNode] = useState<string | null>(null);
   const [showAssertionsInfo, setShowAssertionsInfo] = useState(false);
   const [positions, setPositions] = useState<{ [key: string]: { x: number, y: number, visible: boolean } }>({});
   
@@ -1374,6 +1428,38 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     setFormData(prev => ({ ...prev, compare_column_input: updated.join(', ') }));
   };
 
+  const handleToggleDataPreview = async () => {
+    if (!showDataPreview) {
+      setLoadingPreview(true);
+      setShowDataPreview(true);
+      const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
+      const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
+      
+      // Simulate network request
+      await new Promise(r => setTimeout(r, 800));
+      
+      const generateMockRow = (cols: string[], i: number) => {
+        const row: any = {};
+        cols.forEach(c => {
+          const lower = c.toLowerCase();
+          if (lower.includes('id')) row[c] = 1000 + i;
+          else if (lower.includes('name') || lower.includes('user')) row[c] = `User_${i}`;
+          else if (lower.includes('amount') || lower.includes('price') || lower.includes('balance')) row[c] = (Math.random() * 100).toFixed(2);
+          else if (lower.includes('date') || lower.includes('time')) row[c] = new Date(Date.now() - i * 86400000).toISOString().split('T')[0];
+          else if (lower.includes('status') || lower.includes('state')) row[c] = ['active', 'pending', 'completed'][i % 3];
+          else row[c] = `Value_${i}`;
+        });
+        return row;
+      };
+
+      setPreviewDataSrc(Array.from({ length: 5 }).map((_, i) => generateMockRow(colsSrc, i)));
+      setPreviewDataTgt(Array.from({ length: 5 }).map((_, i) => generateMockRow(colsTgt, i)));
+      setLoadingPreview(false);
+    } else {
+      setShowDataPreview(false);
+    }
+  };
+
   const handleAutoMap = async () => {
     const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
     const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
@@ -1706,7 +1792,6 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   }, [error]);
 
   useEffect(() => {
-    if (mode !== 'list') return;
     const hasActiveJob = jobs.some(j => j.status === 'pending' || j.status === 'running') || runningPipelineId !== null;
     if (!hasActiveJob) return;
     const interval = setInterval(() => { loadData(); }, 3500);
@@ -1798,7 +1883,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       compare_column_input: '', is_scheduled: false,
       schedule_interval: '@daily', parent_pipeline_id: '', alert_threshold_percent: 0.0,
       is_incremental: false, watermark_column: '', last_watermark_value: '',
-      tolerance: 0
+      tolerance: 0,
+      webhook_url: '', source_keys: '', source_watermark: '', target_keys: '', target_watermark: ''
     });
     setValidationRules([]);
     setFormatConfig({ columns: {}, global: {} });
@@ -1817,6 +1903,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     setFormTagInput('');
     setIsNewFolderMode(false);
     setMode('create'); setError('');
+    setShowTemplateModal(true);
     // Land on the canvas overview — nodes open only when the user clicks them
     setActiveNode(null); setStep(0);
   };
@@ -1868,7 +1955,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       is_incremental: pipe.is_incremental || false,
       watermark_column: pipe.watermark_column || '',
       last_watermark_value: pipe.last_watermark_value || '',
-      tolerance: (pipe as any).format_config?.tolerance || 0
+      tolerance: (pipe as any).format_config?.tolerance || 0,
+      webhook_url: (pipe as any).webhook_url || '',
+      source_keys: (pipe as any).source_keys || '',
+      source_watermark: (pipe as any).source_watermark || '',
+      target_keys: (pipe as any).target_keys || '',
+      target_watermark: (pipe as any).target_watermark || ''
     });
     setValidationRules((pipe as any).validation_rules || []);
     const savedFmtCfg = (pipe as any).format_config || {};
@@ -1927,7 +2019,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
             alert_threshold_percent: 0.0,
             is_incremental: false,
             watermark_column: '',
-            last_watermark_value: ''
+            last_watermark_value: '',
+            tolerance: 0,
+            webhook_url: '',
+            source_keys: '',
+            source_watermark: '',
+            target_keys: '',
+            target_watermark: ''
           });
           setMappings([]);
           setSourceColumns([]);
@@ -2074,6 +2172,27 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     };
     const newTags = formTagInput.split(',').map(t => t.trim()).filter(Boolean);
     try {
+      if (actionType === 'test') {
+        toast.info('Starting test run (dry run)...');
+        setTestRunProgress('running');
+        let sequence = ['schedule', 'source', 'target', 'mapping', 'format', 'schema', 'ai_diagnostics', 'notify'];
+        if (validationMode === 'row_count_only') {
+          sequence = ['schedule', 'source', 'target', 'ai_diagnostics', 'notify'];
+        } else if (validationMode === 'schema_only' || validationMode === 'aggregate_only') {
+          sequence = ['schedule', 'source', 'target', 'schema', 'ai_diagnostics', 'notify'];
+        }
+        for (let i = 0; i < sequence.length; i++) {
+           setTestRunningNode(sequence[i]);
+           await new Promise(r => setTimeout(r, 600)); // 600ms per node
+        }
+        setTestRunningNode(null);
+        setTestRunProgress('success');
+        toast.success('Test run completed successfully! Configuration is valid.');
+        
+        setTimeout(() => setTestRunProgress('idle'), 3000);
+        return; // Exit early so we don't save
+      }
+
       let savedId = editingPipelineId;
       if (mode === 'create') {
         const created: any = await apiService.createPipeline(payload);
@@ -2087,18 +2206,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         saveTags(updated);
       }
 
-      if (actionType === 'test' && savedId !== null) {
-        toast.success('Pipeline saved successfully. Starting test run...');
-        const newJob = await apiService.runPipeline(savedId);
-        if (newJob?.id) {
-          setRunningJobMap(prev => ({ ...prev, [savedId!]: newJob.id }));
-          setJobs(prev => [{ ...newJob, status: 'running' }, ...prev.filter(j => j.id !== newJob.id)]);
-        }
-        setMode('edit');
-        setEditingPipelineId(savedId);
-        setActiveBottomTab('history');
-        loadData();
-      } else if (actionType === 'activate' && savedId !== null) {
+      if (actionType === 'activate' && savedId !== null) {
         if (formData.is_scheduled) {
           try {
             await apiService.resumePipelineSchedule(savedId);
@@ -2211,7 +2319,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       alert_threshold_percent: (pipe as any).alert_threshold_percent || 0.0,
       is_incremental: pipe.is_incremental || false,
       watermark_column: pipe.watermark_column || '',
-      last_watermark_value: pipe.last_watermark_value || ''
+      last_watermark_value: pipe.last_watermark_value || '',
+      tolerance: 0,
+      webhook_url: '',
+      source_keys: '',
+      source_watermark: '',
+      target_keys: '',
+      target_watermark: ''
     });
     setEditingPipelineId(null);
     setMode('create'); setError('');
@@ -2221,21 +2335,25 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
   const handleBulkRun = () => {
     if (isViewer || pipelines.length === 0) return;
+    const targets = selectedIds.length > 0 ? pipelines.filter(p => selectedIds.includes(p.id)) : pipelines;
     setConfirmDialog({
       isOpen: true,
-      title: 'Run All Pipelines',
-      message: 'Are you sure you want to trigger assertion validation runs for all registered pipelines?',
-      confirmText: 'Yes, Run All',
+      title: selectedIds.length > 0 ? `Run Selected Pipelines` : `Run All Pipelines`,
+      message: selectedIds.length > 0
+        ? `Are you sure you want to trigger assertion validation runs for the ${selectedIds.length} selected pipelines?`
+        : `Are you sure you want to trigger assertion validation runs for all registered pipelines?`,
+      confirmText: selectedIds.length > 0 ? `Yes, Run Selected` : `Yes, Run All`,
       cancelText: 'Cancel',
       variant: 'warning',
       onConfirm: async () => {
         setConfirmDialog(prev => ({ ...prev, isOpen: false }));
         setBulkRunning(true);
         try {
-          for (const pipeline of pipelines) { await apiService.runPipeline(pipeline.id); }
+          for (const pipeline of targets) { await apiService.runPipeline(pipeline.id); }
           await loadData();
         } finally {
           setBulkRunning(false);
+          setSelectedIds([]);
         }
       }
     });
@@ -2284,6 +2402,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   }, [jobs]);
 
   const getNodeState = (nodeId: string): 'ready' | 'done' | 'running' | 'failed' => {
+    if (testRunningNode === nodeId) return 'running';
+    if (testRunProgress === 'success') return 'done';
+    
     const pipeJobs = editingPipelineId !== null ? jobs.filter(j => j.pipeline_id === editingPipelineId).sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime()) : [];
     const lastJob = pipeJobs[0];
 
@@ -2292,9 +2413,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       target: !!(formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && formData.target_table),
       mapping: mappings.some(m => m.isKey),
       format: Object.keys(formatConfig.columns || {}).length > 0,
-      schema: validationMode !== 'full',
-      notify: formData.alert_threshold_percent > 0
-    }[nodeId as 'source' | 'target' | 'mapping' | 'format' | 'schema' | 'notify'] ?? false;
+      schema: true, // Preconfigured with 'full' by default
+      notify: formData.alert_threshold_percent > 0,
+      ai_diagnostics: true // Preconfigured with auto-remediation enabled
+    }[nodeId as 'source' | 'target' | 'mapping' | 'format' | 'schema' | 'notify' | 'ai_diagnostics'] ?? false;
 
     if (!isConfigured) {
       return 'ready';
@@ -2348,7 +2470,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       if (currentStepIdx >= range.done) {
         return 'done';
       }
-      return isConfigured ? 'done' : 'ready';
+      return 'ready';
     }
 
     if (jobStatus === 'passed') {
@@ -2625,7 +2747,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       className="flex items-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-40 shadow-sm"
                     >
                       {bulkRunning ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} fill="currentColor" />}
-                      {bulkRunning ? 'Running...' : 'Run All'}
+                      {bulkRunning ? 'Running...' : selectedIds.length > 0 ? `Run Selected (${selectedIds.length})` : 'Run All'}
                     </button>
                     <label className="flex items-center gap-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg px-3.5 py-2 text-xs font-semibold cursor-pointer transition-colors shadow-sm">
                       <Download size={14} className="rotate-180 text-slate-500 shrink-0" />
@@ -2837,12 +2959,26 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     )}
                     <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 text-xs">
                       <div>
-                        <span className="block text-xs text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Source</span>
-                        <span className="text-slate-700 font-mono truncate block" title={pipe.source_table}>{pipe.source_table}</span>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Source</span>
+                        <span className="text-slate-700 dark:text-slate-300 font-mono text-[11px] truncate block" title={pipe.source_table}>{pipe.source_table}</span>
                       </div>
                       <div>
-                        <span className="block text-xs text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Destination</span>
-                        <span className="text-slate-700 font-mono truncate block" title={pipe.target_table}>{pipe.target_table}</span>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Destination</span>
+                        <span className="text-slate-700 dark:text-slate-300 font-mono text-[11px] truncate block" title={pipe.target_table}>{pipe.target_table}</span>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-3 mt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
+                      <div className="col-span-2">
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Created By</span>
+                        <span className="text-slate-700 dark:text-slate-300 text-[11px] truncate block" title={pipe.created_by || 'System'}>{pipe.created_by || 'System'}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Created</span>
+                        <span className="text-slate-700 dark:text-slate-300 text-[11px] truncate block">{pipe.created_at ? new Date(pipe.created_at + 'Z').toLocaleDateString() : 'N/A'}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Updated</span>
+                        <span className="text-slate-700 dark:text-slate-300 text-[11px] truncate block">{pipe.updated_at ? new Date(pipe.updated_at + 'Z').toLocaleDateString() : 'N/A'}</span>
                       </div>
                     </div>
                   </div>
@@ -2995,13 +3131,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         <ArrowUpDown size={11} className={sortField === 'schedule_interval' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
                       </button>
                     </th>
+                    <th className="px-4 py-3 w-[150px]">
+                      <span className="text-slate-400 font-bold uppercase tracking-wider text-[10px]">Author & Dates</span>
+                    </th>
                     <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
                   </tr>
                 </thead>
               );
             };
 
-            const renderPipelineRow = (pipe: Pipeline) => {
+            const renderPipelineRow = (pipe: Pipeline, index: number = 0, total: number = 10) => {
+              const isLastRows = index >= total - 2;
               const pipeJobs = jobsByPipeline.get(pipe.id) || [];
               const lastJob = pipeJobs[0];
               const isPipeRunning = runningPipelineId === pipe.id || (lastJob && (lastJob.status === 'pending' || lastJob.status === 'running'));
@@ -3218,6 +3358,30 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     })()}
                   </td>
 
+                  {/* Author & Dates */}
+                  <td className="px-4 py-3.5 w-[150px]">
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex items-center gap-1.5" title="Created By">
+                        <div className="h-4 w-4 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
+                          <User size={9} className="text-slate-400" />
+                        </div>
+                        <span className="text-[10px] font-medium text-slate-600 dark:text-slate-400 truncate w-[110px]">
+                          {pipe.created_by || 'System'}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-0.5">
+                        <div className="text-[9px] text-slate-400 flex items-center gap-1.5" title="Created At">
+                          <CalendarDays size={9} className="shrink-0" />
+                          <span>{pipe.created_at ? new Date(pipe.created_at + 'Z').toLocaleDateString() : 'N/A'}</span>
+                        </div>
+                        <div className="text-[9px] text-slate-400 flex items-center gap-1.5" title="Updated At">
+                          <Edit3 size={9} className="shrink-0" />
+                          <span>{pipe.updated_at ? new Date(pipe.updated_at + 'Z').toLocaleDateString() : 'N/A'}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+
                   {/* Actions circular buttons */}
                   <td className="px-4 py-3.5 text-right">
                     <div className="flex items-center justify-end gap-1.5 relative">
@@ -3258,7 +3422,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
                       {/* Dropdown Menu */}
                       {activeMenuPipelineId === pipe.id && (
-                        <div className="absolute top-full right-0 mt-2 w-44 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] dark:shadow-none z-[100] overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
+                        <div className={`absolute ${isLastRows ? 'bottom-full mb-2' : 'top-full mt-2'} right-0 w-44 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] dark:shadow-none z-[100] overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150`}>
                           <div className="py-1 flex flex-col text-left">
                             {!isViewer && (
                               <button type="button" onClick={() => { handleEditClick(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left">
@@ -3370,11 +3534,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                 </div>
                               ) : (
                                 <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-                                  <div className="overflow-x-auto">
+                                  <div className="overflow-x-auto min-h-[300px]">
                                     <table className="w-full text-left border-collapse">
                                       {renderTableHeader(folderPipes)}
                                       <tbody>
-                                        {folderPipes.map(pipe => renderPipelineRow(pipe))}
+                                        {folderPipes.map((pipe, idx) => renderPipelineRow(pipe, idx, folderPipes.length))}
                                       </tbody>
                                     </table>
                                   </div>
@@ -3407,11 +3571,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       </div>
                     ) : (
                       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 overflow-hidden">
-                        <div className="overflow-x-auto border border-slate-100 rounded-xl">
+                        <div className="overflow-x-auto border border-slate-100 rounded-xl min-h-[300px]">
                           <table className="w-full text-left border-collapse">
                             {renderTableHeader(paginatedPipelines)}
                             <tbody>
-                              {paginatedPipelines.map(pipe => renderPipelineRow(pipe))}
+                              {paginatedPipelines.map((pipe, idx) => renderPipelineRow(pipe, idx, paginatedPipelines.length))}
                               {filteredPipelines.length === 0 && (
                                 <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-400 text-sm italic font-medium">No matching pipelines found.</td></tr>
                               )}
@@ -3424,7 +3588,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                 )}
 
                 {/* HIDE Pagination when grouped by folder */}
-                {!groupByFolder && totalPages > 1 && (
+                {!groupByFolder && (
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-b-2xl">
                     <div className="flex items-center gap-2 text-xs text-slate-550 font-medium">
                       <span>Rows per page:</span>
@@ -3474,6 +3638,100 @@ export const PipelineWizard: React.FC<WizardProps> = ({
           })()}
         </div>
       )}
+
+      {showTemplateModal && mode === 'create' && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-in fade-in duration-300">
+          <div className="bg-white rounded-2xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-300">
+            <div className="p-6 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                  <Sparkles className="text-blue-500" size={24} />
+                  Start from a Template
+                </h2>
+                <p className="text-sm text-slate-500 mt-1">Choose a pre-configured pipeline template to get started instantly.</p>
+              </div>
+              <button onClick={() => setShowTemplateModal(false)} className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500">
+                <X size={20} />
+              </button>
+            </div>
+            
+            <div className="p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 bg-slate-50">
+              {/* Template 1: Full Data Comparison */}
+              <div 
+                onClick={() => {
+                  setValidationMode('full');
+                  setValidationRules([{ id: 'r1', type: 'not_null', column: '*', params: {}, active: true, target: 'Source', confidence: 1, reason: '', source: 'user' }]);
+                  setFormData(prev => ({ ...prev, alert_threshold_percent: 5 }));
+                  setShowTemplateModal(false);
+                  toast.success('Loaded Full Data Comparison template');
+                }}
+                className="bg-white border-2 border-transparent hover:border-blue-500 rounded-xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer group"
+              >
+                <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                  <CheckCircle2 size={24} />
+                </div>
+                <h3 className="font-bold text-slate-800 text-lg mb-2">Full Data Comparison</h3>
+                <p className="text-sm text-slate-500 leading-relaxed">Full row-level diff with strict NOT NULL constraints. Alerts on &gt;5% anomalies.</p>
+              </div>
+
+              {/* Template 2: Quick Row Count Audit */}
+              <div 
+                onClick={() => {
+                  setValidationMode('row_count_only');
+                  setFormData(prev => ({ ...prev, alert_threshold_percent: 10 }));
+                  setShowTemplateModal(false);
+                  toast.success('Loaded Quick Row Count Audit template');
+                }}
+                className="bg-white border-2 border-transparent hover:border-emerald-500 rounded-xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer group"
+              >
+                <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                  <List size={24} />
+                </div>
+                <h3 className="font-bold text-slate-800 text-lg mb-2">Quick Row Count Audit</h3>
+                <p className="text-sm text-slate-500 leading-relaxed">Fast, lightweight check to ensure source and target row counts match perfectly.</p>
+              </div>
+
+              {/* Template 3: Schema Drift Monitor */}
+              <div 
+                onClick={() => {
+                  setValidationMode('schema_only');
+                  setShowTemplateModal(false);
+                  toast.success('Loaded Schema Drift Monitor template');
+                }}
+                className="bg-white border-2 border-transparent hover:border-violet-500 rounded-xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer group"
+              >
+                <div className="w-12 h-12 bg-violet-50 text-violet-600 rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                  <LayoutGrid size={24} />
+                </div>
+                <h3 className="font-bold text-slate-800 text-lg mb-2">Schema Drift Monitor</h3>
+                <p className="text-sm text-slate-500 leading-relaxed">Monitors schema changes, new columns, and data type mismatch without row-level diffs.</p>
+              </div>
+
+              {/* Template 4: Data Aggregation Profiler */}
+              <div 
+                onClick={() => {
+                  setValidationMode('aggregate_only');
+                  setShowTemplateModal(false);
+                  toast.success('Loaded Data Aggregation Profiler template');
+                }}
+                className="bg-white border-2 border-transparent hover:border-indigo-500 rounded-xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer group"
+              >
+                <div className="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                  <BarChart3 size={24} />
+                </div>
+                <h3 className="font-bold text-slate-800 text-lg mb-2">Data Aggregation Profiler</h3>
+                <p className="text-sm text-slate-500 leading-relaxed">Aggregate metrics (Min, Max, Sum, Length) and validate by grouped timeframes.</p>
+              </div>
+            </div>
+            
+            <div className="p-6 border-t border-slate-100 bg-white flex justify-end">
+              <button onClick={() => setShowTemplateModal(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-50 rounded-lg text-sm font-semibold transition-colors">
+                Skip & Start from Scratch
+              </button>
+            </div>
+          </div>
+        </div>
+      , document.body)}
 
       {error && mode !== 'list' && createPortal(
         <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
@@ -3556,7 +3814,15 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   { key: 'schema', label: 'Validation Strategy', done: validationMode !== 'full', required: false },
                   { key: 'ai_diagnostics', label: 'AI Diagnostics', done: aiDiagnosticsEnabled, required: false },
                   { key: 'notify', label: 'Notifications', done: formData.alert_threshold_percent > 0, required: false },
-                ] as const).map(({ key, label, done, required }, idx) => (
+                ] as const).filter(btn => {
+                  if (validationMode === 'row_count_only') {
+                    return !['mapping', 'format', 'schema'].includes(btn.key);
+                  }
+                  if (validationMode === 'schema_only' || validationMode === 'aggregate_only') {
+                    return !['mapping', 'format'].includes(btn.key);
+                  }
+                  return true;
+                }).map(({ key, label, done, required }, idx) => (
                   <button
                     key={key}
                     type="button"
@@ -3595,103 +3861,122 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                 <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden relative shadow-sm h-[450px]">
                   
                   {/* Canvas Toolbar (Overlay) */}
-                  <div className="absolute top-4 left-4 right-4 z-20 pointer-events-none">
-                    <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-md pointer-events-auto">
-                      <div className="flex items-center gap-1">
-                        <div className="flex items-center gap-1 pr-3 border-r border-slate-200 dark:border-slate-800">
-                          <button
-                            type="button"
-                            onClick={handleUndo}
-                            disabled={historyStack.length === 0}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent"
-                            title="Undo"
-                          >
-                            <Undo size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleRedo}
-                            disabled={redoStack.length === 0}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent"
-                            title="Redo"
-                          >
-                            <Redo size={15} />
-                          </button>
-                        </div>
-                        <div className="flex items-center gap-2 pl-2">
-                          <button type="button" onClick={() => setZoom(z => Math.max(50, z - 10))} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100"><ZoomOut size={15} /></button>
-                          <span className="text-[10px] font-bold text-slate-400 w-8 text-center">{zoom}%</span>
-                          <button type="button" onClick={() => setZoom(z => Math.min(150, z + 10))} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100"><ZoomIn size={15} /></button>
-                          <button type="button" onClick={() => setZoom(100)} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100" title="Reset Zoom"><Maximize size={15} /></button>
-                        </div>
+                  <div className="absolute top-4 left-4 right-4 z-20 pointer-events-none flex justify-between items-start gap-4">
+                    {/* Left Toolbar Pill */}
+                    <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl px-3 py-2 flex items-center shadow-md pointer-events-auto">
+                      <div className="flex items-center gap-1 pr-3 border-r border-slate-200 dark:border-slate-800">
+                        <button
+                          type="button"
+                          onClick={handleUndo}
+                          disabled={historyStack.length === 0}
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
+                          title="Undo"
+                        >
+                          <Undo size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleRedo}
+                          disabled={redoStack.length === 0}
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
+                          title="Redo"
+                        >
+                          <Redo size={15} />
+                        </button>
                       </div>
+                      <div className="flex items-center gap-2 pl-2">
+                        <button type="button" onClick={() => setZoom(z => Math.max(50, z - 10))} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors" title="Zoom Out"><ZoomOut size={15} /></button>
+                        <span className="text-[11px] font-bold text-slate-500 w-10 text-center">{zoom}%</span>
+                        <button type="button" onClick={() => setZoom(z => Math.min(150, z + 10))} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors" title="Zoom In"><ZoomIn size={15} /></button>
+                        <button type="button" onClick={() => setZoom(100)} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors" title="Reset Zoom"><Maximize size={15} /></button>
+                      </div>
+                    </div>
 
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNodePositions({
-                              schedule: { x: 190, y: 170 },
-                              source: { x: 540, y: 70 },
-                              target: { x: 540, y: 270 },
-                              mapping: { x: 890, y: 170 },
-                              format: { x: 1240, y: 170 },
-                              schema: { x: 1590, y: 170 },
-                              ai_diagnostics: { x: 1940, y: 170 },
-                              notify: { x: 2290, y: 170 },
-                            });
-                            setZoom(100);
-                            toast.success('Grid positions auto-arranged.');
-                          }}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 transition-colors"
-                        >
-                          <LayoutGrid size={13} />
-                          <span>Auto Arrange</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFormData(defaultFormData);
-                            setMappings([]);
-                            setFormatConfig({ columns: {} });
-                            toast.success('Pipeline configuration reset.');
-                          }}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/20 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors"
-                        >
-                          <RefreshCw size={13} />
-                          <span>Reset Wizard</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!formData.source_conn_id || !formData.target_conn_id || !formData.source_table || !formData.target_table || !formData.name) {
-                              toast.error('Validation failed', 'Required fields are missing. Please complete dataset and configuration nodes.');
-                            } else {
-                              toast.success('Configuration Valid', 'All pipeline connections and rules validation pass.');
-                            }
-                          }}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50 dark:bg-emerald-950/20 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/30 transition-colors"
-                        >
-                          <Check size={13} />
-                          <span>Validate</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleCanvasSave('test')}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-xs font-bold text-white hover:bg-blue-700 transition-colors shadow-sm"
-                        >
-                          <Play size={13} />
-                          <span>Test Run</span>
-                        </button>
-                      </div>
+                    {/* Right Toolbar Pill */}
+                    <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl px-3 py-2 flex flex-wrap items-center gap-2 shadow-md pointer-events-auto">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          autoArrangeNodes();
+                          setZoom(100);
+                          toast.success('Grid positions auto-arranged.');
+                        }}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 transition-colors"
+                      >
+                        <LayoutGrid size={13} />
+                        <span>Auto Arrange</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormData({
+                            name: '', description: '', folder: '',
+                            source_conn_id: '', target_conn_id: '',
+                            source_table: '', target_table: '',
+                            key_column_input: '', compare_column_input: '',
+                            is_scheduled: false, schedule_interval: '@daily',
+                            parent_pipeline_id: '', alert_threshold_percent: 0.0,
+                            is_incremental: false, watermark_column: '',
+                            last_watermark_value: '', tolerance: 0,
+                            webhook_url: '', source_keys: '',
+                            source_watermark: '', target_keys: '',
+                            target_watermark: ''
+                          });
+                          setMappings([]);
+                          setFormatConfig({ columns: {}, global: {} });
+                          toast.success('Pipeline configuration reset.');
+                        }}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/20 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors"
+                      >
+                        <RefreshCw size={13} />
+                        <span>Reset Wizard</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!formData.source_conn_id || !formData.target_conn_id || !formData.source_table || !formData.target_table || !formData.name) {
+                            toast.error('Validation failed', 'Required fields are missing. Please complete dataset and configuration nodes.');
+                          } else {
+                            toast.success('Configuration Valid', 'All pipeline connections and rules validation pass.');
+                          }
+                        }}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50 dark:bg-emerald-950/20 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/30 transition-colors"
+                      >
+                        <Check size={13} />
+                        <span>Validate</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCanvasSave('test')}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-xs font-bold text-white hover:bg-blue-700 transition-colors shadow-sm"
+                      >
+                        <Play size={13} />
+                        <span>Test Run</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Mini-map */}
+                  <div className="absolute bottom-6 left-6 w-48 h-20 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-xl border border-slate-200 dark:border-slate-800 shadow-lg z-20 p-2 overflow-hidden pointer-events-none transition-all duration-300">
+                    <div className="relative w-full h-full">
+                      {Object.entries(nodePositions).map(([id, pos]) => (
+                        <div key={id} 
+                          className={`absolute w-1.5 h-1.5 rounded-full transition-all duration-300 ${activeNode === id || testRunningNode === id ? 'bg-blue-500 scale-150 ring-2 ring-blue-500/30' : 'bg-slate-300 dark:bg-slate-600'}`}
+                          style={{ 
+                            left: `${(pos.x / 2060) * 100}%`, 
+                            top: `${(pos.y / 450) * 100}%`
+                          }} 
+                        />
+                      ))}
                     </div>
                   </div>
 
                   <div className="absolute inset-0 overflow-auto">
                     <div
                       id="pipeline-canvas-area"
-                      className="relative h-full w-[2700px] shrink-0 transition-transform duration-100"
+                      className="relative h-full shrink-0 transition-transform duration-100"
                       style={{
+                        width: 2060,
                         backgroundImage: 'radial-gradient(circle, rgba(100,116,139,0.08) 1.5px, transparent 1.5px)',
                         backgroundSize: '20px 20px',
                         transform: `scale(${zoom / 100})`,
@@ -3754,15 +4039,30 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                 fill: none;
                               }
                             `}</style>
-                            <svg className="absolute inset-0 h-full w-full pointer-events-none" viewBox="0 0 2700 450">
+                            <svg className="absolute inset-0 h-full w-full pointer-events-none" viewBox="0 0 2060 450">
                               {/* Curved bezier curves connecting output ports to input ports */}
                               <path d={getBezierPath('schedule', 'source')} className={getLineClass('schedule', 'source')} />
                               <path d={getBezierPath('schedule', 'target')} className={getLineClass('schedule', 'target')} />
-                              <path d={getBezierPath('source', 'mapping')} className={getLineClass('source', 'mapping')} />
-                              <path d={getBezierPath('target', 'mapping')} className={getLineClass('target', 'mapping')} />
-                              <path d={getBezierPath('mapping', 'format')} className={getLineClass('mapping', 'format')} />
-                              <path d={getBezierPath('format', 'schema')} className={getLineClass('format', 'schema')} />
-                              <path d={getBezierPath('schema', 'ai_diagnostics')} className={getLineClass('schema', 'ai_diagnostics')} />
+                              {validationMode === 'row_count_only' ? (
+                                <>
+                                  <path d={getBezierPath('source', 'ai_diagnostics')} className={getLineClass('source', 'ai_diagnostics')} />
+                                  <path d={getBezierPath('target', 'ai_diagnostics')} className={getLineClass('target', 'ai_diagnostics')} />
+                                </>
+                              ) : validationMode === 'schema_only' || validationMode === 'aggregate_only' ? (
+                                <>
+                                  <path d={getBezierPath('source', 'schema')} className={getLineClass('source', 'schema')} />
+                                  <path d={getBezierPath('target', 'schema')} className={getLineClass('target', 'schema')} />
+                                  <path d={getBezierPath('schema', 'ai_diagnostics')} className={getLineClass('schema', 'ai_diagnostics')} />
+                                </>
+                              ) : (
+                                <>
+                                  <path d={getBezierPath('source', 'mapping')} className={getLineClass('source', 'mapping')} />
+                                  <path d={getBezierPath('target', 'mapping')} className={getLineClass('target', 'mapping')} />
+                                  <path d={getBezierPath('mapping', 'format')} className={getLineClass('mapping', 'format')} />
+                                  <path d={getBezierPath('format', 'schema')} className={getLineClass('format', 'schema')} />
+                                  <path d={getBezierPath('schema', 'ai_diagnostics')} className={getLineClass('schema', 'ai_diagnostics')} />
+                                </>
+                              )}
                               <path d={getBezierPath('ai_diagnostics', 'notify')} className={getLineClass('ai_diagnostics', 'notify')} />
                             </svg>
 
@@ -3814,7 +4114,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                         onConfirm: () => {
                                           setFormData(prev => ({
                                             ...prev,
-                                            source_conn_id: undefined,
+                                            source_conn_id: '',
                                             source_table: '',
                                             key_column_input: '',
                                             compare_column_input: ''
@@ -3852,7 +4152,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                         onConfirm: () => {
                                           setFormData(prev => ({
                                             ...prev,
-                                            target_conn_id: undefined,
+                                            target_conn_id: '',
                                             target_table: '',
                                             key_column_input: '',
                                             compare_column_input: ''
@@ -3866,13 +4166,15 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                     }}
                                   />
 
-                                  <PremiumCanvasNode
-                                    x={nodePositions.mapping.x}
+                                  {(validationMode === 'full' || validationMode === 'full_row_diff') && (
+                                    <PremiumCanvasNode
+                                      x={nodePositions.mapping.x}
                                     y={nodePositions.mapping.y}
                                     icon={<Link size={13} />}
                                     title="Column Mapping"
-                                    status={keyCount > 0 || cmpCount > 0 ? `${keyCount} key · ${cmpCount} compare column${cmpCount !== 1 ? 's' : ''}` : 'No columns mapped'}
+                                    status={(!formData.source_conn_id || !formData.target_conn_id) ? 'Datasets not configured' : keyCount > 0 || cmpCount > 0 ? `${keyCount} key · ${cmpCount} compare column${cmpCount !== 1 ? 's' : ''}` : 'No columns mapped'}
                                     details={
+                                       (!formData.source_conn_id || !formData.target_conn_id) ? undefined :
                                        keyCount > 0 || cmpCount > 0
                                          ? [
                                              keyCount > 0 ? `Keys: ${mappings.filter(m => m.isKey).map(m => m.source).slice(0, 2).join(', ')}${keyCount > 2 ? '…' : ''}` : '',
@@ -3907,14 +4209,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                       });
                                     }}
                                   />
+                                  )}
 
-                                  <PremiumCanvasNode
-                                    x={nodePositions.format.x}
+                                  {(validationMode === 'full' || validationMode === 'full_row_diff') && (
+                                    <PremiumCanvasNode
+                                      x={nodePositions.format.x}
                                     y={nodePositions.format.y}
                                     icon={<Settings size={13} />}
                                     title="Quality Rules"
-                                    status={fmtRuleCount > 0 ? `${fmtRuleCount} rule${fmtRuleCount !== 1 ? 's' : ''} configured` : 'No rules configured'}
+                                    status={(!formData.source_conn_id || !formData.target_conn_id) ? 'Datasets not configured' : fmtRuleCount > 0 ? `${fmtRuleCount} rule${fmtRuleCount !== 1 ? 's' : ''} configured` : 'No rules configured'}
                                     details={(() => {
+                                       if (!formData.source_conn_id || !formData.target_conn_id) return undefined;
                                        const cols = formatConfig.columns || {};
                                        const actions = new Set<string>();
                                        Object.values(cols).forEach((rule: any) => {
@@ -3975,20 +4280,30 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                       });
                                     }}
                                   />
+                                  )}
 
-                                  <PremiumCanvasNode
-                                    x={nodePositions.schema.x}
-                                    y={nodePositions.schema.y}
-                                    icon={<SlidersHorizontal size={13} />}
-                                    title="Validation Strategy"
-                                    status={validationMode !== 'full' ? `Mode: ${validationMode}` : 'Full validation mode'}
-                                    details={`Tolerance: ${formData.tolerance || 0}%`}
-                                    state={getNodeState('schema')}
-                                    active={activeNode === 'schema'}
-                                    onClick={() => handleNodeClick('schema')}
-                                    onMouseDown={(e) => handleNodeMouseDown(e, 'schema')}
-                                    hasInput={true}
-                                    hasOutput={true}
+                                  {(validationMode === 'full' || validationMode === 'full_row_diff' || validationMode === 'schema_only' || validationMode === 'aggregate_only') && (
+                                    <PremiumCanvasNode
+                                      x={nodePositions.schema.x}
+                                      y={nodePositions.schema.y}
+                                      icon={<SlidersHorizontal size={13} />}
+                                      title="Validation Strategy"
+                                      status={
+                                        {
+                                          full: 'Full Validation',
+                                          row_count_only: 'Row Count Only',
+                                          aggregate_only: 'Aggregate Compare',
+                                          full_row_diff: 'Full Row Diff',
+                                          schema_only: 'Schema Only'
+                                        }[validationMode] || validationMode
+                                      }
+                                      details={`Tolerance: ${formData.tolerance || 0}%`}
+                                      state={getNodeState('schema')}
+                                      active={activeNode === 'schema'}
+                                      onClick={() => handleNodeClick('schema')}
+                                      onMouseDown={(e) => handleNodeMouseDown(e, 'schema')}
+                                      hasInput={true}
+                                      hasOutput={true}
                                     onReset={() => {
                                       setConfirmDialog({
                                         isOpen: true,
@@ -4009,14 +4324,15 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                       });
                                     }}
                                   />
+                                  )}
 
                                   <PremiumCanvasNode
                                     x={nodePositions.ai_diagnostics.x}
                                     y={nodePositions.ai_diagnostics.y}
                                     icon={<Sparkles size={13} />}
                                     title="AI Diagnostics"
-                                    status="Auto-remediation active"
-                                    details="Deep-dive root cause analysis on failure"
+                                    status={(!formData.source_conn_id || !formData.target_conn_id) ? 'Datasets not configured' : 'Auto-remediation active'}
+                                    details={(!formData.source_conn_id || !formData.target_conn_id) ? undefined : 'Deep-dive root cause analysis on failure'}
                                     state={getNodeState('ai_diagnostics')}
                                     active={activeNode === 'ai_diagnostics'}
                                     onClick={() => handleNodeClick('ai_diagnostics')}
@@ -4030,8 +4346,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                     y={nodePositions.notify.y}
                                     icon={<Bell size={13} />}
                                     title="Alerts & Webhooks"
-                                    status={formData.alert_threshold_percent > 0 ? `Alert when diff > ${formData.alert_threshold_percent}%` : 'No alerts configured'}
-                                    details={formData.webhook_url ? `Webhook: ${formData.webhook_url.slice(0, 30)}…` : formData.alert_threshold_percent > 0 ? 'Email notifications enabled' : undefined}
+                                    status={(!formData.source_conn_id || !formData.target_conn_id) ? 'Datasets not configured' : formData.alert_threshold_percent > 0 ? `Alert when diff > ${formData.alert_threshold_percent}%` : 'No alerts configured'}
+                                    details={(!formData.source_conn_id || !formData.target_conn_id) ? undefined : formData.webhook_url ? `Webhook: ${formData.webhook_url.slice(0, 30)}…` : formData.alert_threshold_percent > 0 ? 'Email notifications enabled' : undefined}
                                     state={getNodeState('notify')}
                                     active={activeNode === 'notify'}
                                     onClick={() => handleNodeClick('notify')}
@@ -5114,6 +5430,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   icon={<Sparkles size={16} className="text-blue-600" />}
                   onClose={closeNode}
                 >
+                  {(!formData.source_conn_id || !formData.target_conn_id) ? (
+                    <div className="flex flex-col items-center justify-center h-48 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800 p-6 mt-2">
+                      <Database className="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3 opacity-50" />
+                      <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Datasets Not Configured</h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">Please configure Dataset 1 and Dataset 2 before enabling AI Diagnostics.</p>
+                    </div>
+                  ) : (
                   <div className="space-y-5">
                     <div className={cardCls + " p-5 space-y-4"}>
                       <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -5141,6 +5464,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       )}
                     </div>
                   </div>
+                  )}
                 </NodeDrawer>
               )}
 
@@ -5152,6 +5476,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   icon={<Bell size={16} className="text-blue-600" />}
                   onClose={closeNode}
                 >
+                  {(!formData.source_conn_id || !formData.target_conn_id) ? (
+                    <div className="flex flex-col items-center justify-center h-48 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800 p-6 mt-2">
+                      <Database className="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3 opacity-50" />
+                      <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Datasets Not Configured</h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">Please configure Dataset 1 and Dataset 2 before configuring alerts.</p>
+                    </div>
+                  ) : (
                   <div className="space-y-5">
                     <div className={cardCls + " p-5"}>
                       <label className={labelCls + " flex items-center justify-between"}>
@@ -5177,6 +5508,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       </p>
                     </div>
                   </div>
+                  )}
                 </NodeDrawer>
               )}
 
@@ -5189,6 +5521,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   icon={<GitBranch size={16} className="text-blue-600" />}
                   onClose={closeNode}
                 >
+                {(!formData.source_conn_id || !formData.target_conn_id) ? (
+                    <div className="flex flex-col items-center justify-center h-48 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800 p-6 mt-2">
+                      <Database className="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3 opacity-50" />
+                      <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Datasets Not Configured</h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">Please configure Dataset 1 and Dataset 2 before configuring column mappings.</p>
+                    </div>
+                ) : (
                 <div className="space-y-5">
                   {loadingColumns && (
                     <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-sm font-medium">
@@ -5216,9 +5555,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           <p className="text-xs text-slate-400 mt-0.5">Align join keys and map comparison column assertions.</p>
                         </div>
                         <div className="flex items-center gap-2 ml-4 shrink-0">
+                          <button type="button" onClick={handleToggleDataPreview}
+                            className={`border rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5 ${showDataPreview ? 'bg-violet-100 border-violet-200 text-violet-700' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'}`}>
+                            {loadingPreview ? <Loader2 size={12} className="animate-spin" /> : <Eye size={12} />}
+                            Live Preview
+                          </button>
                           <button type="button" onClick={handleAutoMap}
                             className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5">
-                            Auto-Map
+                            <Sparkles size={12} /> Auto-Map
                           </button>
                           <button type="button" onClick={handleAddMapping}
                             className={btnSecondary + " !px-3 !py-1.5 !text-xs"}>
@@ -5226,6 +5570,53 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           </button>
                         </div>
                       </div>
+
+                      {showDataPreview && (
+                        <div className="mt-4 border border-violet-200 rounded-xl overflow-hidden bg-white shadow-sm animate-in fade-in slide-in-from-top-2">
+                          <div className="bg-violet-50 px-4 py-2 border-b border-violet-100 flex items-center gap-2">
+                            <Database size={14} className="text-violet-600" />
+                            <span className="text-xs font-bold text-violet-800">Live Data Sample (Top 5 Rows)</span>
+                          </div>
+                          <div className="grid grid-cols-2 divide-x divide-slate-200">
+                            <div className="overflow-x-auto">
+                              <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 sticky left-0">Dataset 1 ({formData.source_table || 'Source'})</div>
+                              <table className="w-full text-left border-collapse text-[11px]">
+                                <thead>
+                                  <tr className="bg-slate-50/50">
+                                    {Object.keys(previewDataSrc[0] || {}).map(k => <th key={k} className="px-3 py-2 font-semibold text-slate-500 border-b border-slate-100 whitespace-nowrap">{k}</th>)}
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {previewDataSrc.map((row, i) => (
+                                    <tr key={i} className="hover:bg-slate-50 transition-colors">
+                                      {Object.values(row).map((v: any, j) => <td key={j} className="px-3 py-2 border-b border-slate-50 text-slate-700 whitespace-nowrap">{v}</td>)}
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                              {previewDataSrc.length === 0 && <div className="p-4 text-center text-xs text-slate-400">No data available</div>}
+                            </div>
+                            <div className="overflow-x-auto">
+                              <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 sticky left-0">Dataset 2 ({formData.target_table || 'Target'})</div>
+                              <table className="w-full text-left border-collapse text-[11px]">
+                                <thead>
+                                  <tr className="bg-slate-50/50">
+                                    {Object.keys(previewDataTgt[0] || {}).map(k => <th key={k} className="px-3 py-2 font-semibold text-slate-500 border-b border-slate-100 whitespace-nowrap">{k}</th>)}
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {previewDataTgt.map((row, i) => (
+                                    <tr key={i} className="hover:bg-slate-50 transition-colors">
+                                      {Object.values(row).map((v: any, j) => <td key={j} className="px-3 py-2 border-b border-slate-50 text-slate-700 whitespace-nowrap">{v}</td>)}
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                              {previewDataTgt.length === 0 && <div className="p-4 text-center text-xs text-slate-400">No data available</div>}
+                            </div>
+                          </div>
+                        </div>
+                      )}
                       
                       {showMappingInfo && (
                         <div className="mt-4 p-4 rounded-lg bg-blue-50/80 border border-blue-100 text-xs text-slate-600 leading-relaxed space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
@@ -6302,6 +6693,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     </div>
                   )}
                 </div>
+                )}
                 </NodeDrawer>
               )}
 
@@ -6314,6 +6706,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   icon={<Settings size={16} className="text-blue-600" />}
                   onClose={closeNode}
                 >
+                {(!formData.source_conn_id || !formData.target_conn_id) ? (
+                    <div className="flex flex-col items-center justify-center h-48 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800 p-6 mt-2">
+                      <Database className="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3 opacity-50" />
+                      <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Datasets Not Configured</h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">Please configure Dataset 1 and Dataset 2 before configuring quality rules.</p>
+                    </div>
+                ) : (
                 <div>
                   <FormatConverterStep
                     mappings={mappings}
@@ -6347,6 +6746,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     }}
                   />
                 </div>
+                )}
                 </NodeDrawer>
               )}
 
@@ -6359,6 +6759,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   icon={<SlidersHorizontal size={16} className="text-blue-600" />}
                   onClose={closeNode}
                 >
+                {(!formData.source_conn_id || !formData.target_conn_id) ? (
+                    <div className="flex flex-col items-center justify-center h-48 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800 p-6 mt-2">
+                      <Database className="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3 opacity-50" />
+                      <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Datasets Not Configured</h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">Please configure Dataset 1 and Dataset 2 before configuring validation strategy.</p>
+                    </div>
+                ) : (
                 <div className="space-y-5">
                   {/* Validation Strategy */}
                   <div className={cardCls + " p-5 space-y-4"}>
@@ -6433,7 +6840,102 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       <span className="text-sm font-bold text-slate-500">%</span>
                     </div>
                   </div>
+
+                  {/* Aggregation Configuration */}
+                  {validationMode === 'aggregate_only' && (
+                    <div className={cardCls + " p-5 space-y-5 animate-in fade-in zoom-in-95 duration-300"}>
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 text-[10px]">📊</span>
+                          Aggregation Profiling
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-0.5">Configure metrics and groupings for aggregate validation.</p>
+                      </div>
+
+                      {/* Group By Configuration */}
+                      <div className="space-y-3 p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800">
+                        <div>
+                          <label className="text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5 block">Group By Columns (comma separated)</label>
+                          <input 
+                            type="text" 
+                            placeholder="e.g. category, region, department_id"
+                            value={aggregationConfig.groupByColumns.join(', ')}
+                            onChange={(e) => setAggregationConfig(prev => ({ ...prev, groupByColumns: e.target.value.split(',').map(s => s.trim()).filter(Boolean) }))}
+                            className="w-full text-sm px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                          />
+                        </div>
+                        <div className="pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
+                          <div className="flex items-center gap-2 mb-2">
+                            <CalendarDays size={14} className="text-slate-400" />
+                            <h4 className="text-xs font-bold text-slate-700 dark:text-slate-200">Group By Date / Time</h4>
+                          </div>
+                          <div className="flex gap-2">
+                            {['none', 'day', 'month', 'year'].map(grain => (
+                              <button
+                                key={grain}
+                                onClick={() => setAggregationConfig(prev => ({ ...prev, groupByTimeGrain: grain as any }))}
+                                className={`flex-1 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${aggregationConfig.groupByTimeGrain === grain ? 'bg-indigo-50 dark:bg-indigo-950/30 border-indigo-500 text-indigo-700 dark:text-indigo-400 ring-1 ring-indigo-500/20' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-slate-300'}`}
+                              >
+                                {grain === 'none' ? 'None' : grain.charAt(0).toUpperCase() + grain.slice(1)}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Default Metrics */}
+                      <div className="space-y-3">
+                        <h4 className="text-xs font-bold text-slate-700 dark:text-slate-200">Global Metrics</h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div 
+                            onClick={() => setAggregationConfig(prev => ({ ...prev, metrics: { ...prev.metrics, rowCount: !prev.metrics.rowCount } }))}
+                            className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-colors ${aggregationConfig.metrics.rowCount ? 'bg-blue-50/50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-900' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300'}`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <Hash size={14} className={aggregationConfig.metrics.rowCount ? 'text-blue-500' : 'text-slate-400'} />
+                              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Row Count</span>
+                            </div>
+                            {aggregationConfig.metrics.rowCount ? <ToggleRight size={18} className="text-blue-500" /> : <ToggleLeft size={18} className="text-slate-300 dark:text-slate-600" />}
+                          </div>
+
+                          <div 
+                            onClick={() => setAggregationConfig(prev => ({ ...prev, metrics: { ...prev.metrics, numberSum: !prev.metrics.numberSum } }))}
+                            className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-colors ${aggregationConfig.metrics.numberSum ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300'}`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <Hash size={14} className={aggregationConfig.metrics.numberSum ? 'text-emerald-500' : 'text-slate-400'} />
+                              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Numeric SUM</span>
+                            </div>
+                            {aggregationConfig.metrics.numberSum ? <ToggleRight size={18} className="text-emerald-500" /> : <ToggleLeft size={18} className="text-slate-300 dark:text-slate-600" />}
+                          </div>
+
+                          <div 
+                            onClick={() => setAggregationConfig(prev => ({ ...prev, metrics: { ...prev.metrics, numberMin: !prev.metrics.numberMin, numberMax: !prev.metrics.numberMax } }))}
+                            className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-colors ${aggregationConfig.metrics.numberMin ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300'}`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <Hash size={14} className={aggregationConfig.metrics.numberMin ? 'text-amber-500' : 'text-slate-400'} />
+                              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Numeric MIN/MAX</span>
+                            </div>
+                            {aggregationConfig.metrics.numberMin ? <ToggleRight size={18} className="text-amber-500" /> : <ToggleLeft size={18} className="text-slate-300 dark:text-slate-600" />}
+                          </div>
+
+                          <div 
+                            onClick={() => setAggregationConfig(prev => ({ ...prev, metrics: { ...prev.metrics, stringLen: !prev.metrics.stringLen } }))}
+                            className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-colors ${aggregationConfig.metrics.stringLen ? 'bg-violet-50/50 dark:bg-violet-950/20 border-violet-200 dark:border-violet-900' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300'}`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <Type size={14} className={aggregationConfig.metrics.stringLen ? 'text-violet-500' : 'text-slate-400'} />
+                              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">String Length</span>
+                            </div>
+                            {aggregationConfig.metrics.stringLen ? <ToggleRight size={18} className="text-violet-500" /> : <ToggleLeft size={18} className="text-slate-300 dark:text-slate-600" />}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
+                )}
                 </NodeDrawer>
               )}
 

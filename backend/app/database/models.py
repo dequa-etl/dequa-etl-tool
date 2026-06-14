@@ -144,6 +144,9 @@ class Pipeline(TenantAwareBase):
     status = Column(String, default="active")
     is_scheduled = Column(Boolean, default=False, nullable=False)
     schedule_interval = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_by = Column(String, nullable=True)
     
     # New additions for advanced pipelines
     validation_rules = Column(JSON, nullable=True) # list of rules
