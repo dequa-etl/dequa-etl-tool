@@ -174,6 +174,10 @@ class Pipeline(TenantAwareBase):
     # Structure: {"columns": {"col_name": {<rule>: <value>, ...}}, "global": {...}}
     format_config = Column(JSON, nullable=True)
 
+    # Cached Run Metadata
+    last_run_status = Column(String, nullable=True)
+    last_run_at = Column(DateTime, nullable=True)
+
     tenant = relationship("Tenant", back_populates="pipelines")
     jobs = relationship("ValidationJob", back_populates="pipeline")
 
@@ -445,3 +449,33 @@ class FormatProfile(TenantAwareBase):
 
     tenant = relationship("Tenant", back_populates="format_profiles")
 
+
+class TableObservabilityConfig(TenantAwareBase):
+    """
+    Data Observability configuration for row count anomaly detection on a specific table.
+    """
+    __tablename__ = "table_observability_configs"
+    id = Column(Integer, primary_key=True, index=True)
+    connection_id = Column(Integer, ForeignKey("data_connections.id", ondelete="CASCADE"), nullable=False, index=True)
+    table_name = Column(String, nullable=False, index=True)
+    enabled = Column(Boolean, default=False, nullable=False)
+    expected_trend = Column(String, default="incremental", nullable=False) # 'incremental' or 'static'
+    lookback_window = Column(String, default="yesterday", nullable=False) # 'yesterday', 'last_3_days', 'custom'
+    lookback_custom_date = Column(DateTime, nullable=True)
+    ignore_threshold = Column(Integer, default=30, nullable=False)
+    
+    connection = relationship("DataConnection")
+
+
+class TableRowCountLog(TenantAwareBase):
+    """
+    Historical log of table row counts for anomaly detection.
+    """
+    __tablename__ = "table_row_count_logs"
+    id = Column(Integer, primary_key=True, index=True)
+    connection_id = Column(Integer, ForeignKey("data_connections.id", ondelete="CASCADE"), nullable=False, index=True)
+    table_name = Column(String, nullable=False, index=True)
+    row_count = Column(Integer, nullable=False)
+    measured_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    
+    connection = relationship("DataConnection")

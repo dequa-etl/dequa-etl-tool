@@ -152,7 +152,7 @@ def run_custom_sql(engine, sql, threshold=0):
         count = row[0] if row else 0
     return count, count > threshold
 
-sql_violation = "SELECT COUNT(*) FROM orders WHERE amount < 0"
+sql_violation = "SELECT COUNT(1) FROM orders WHERE amount < 0"
 count, is_anomaly = run_custom_sql(engine, sql_violation, threshold=0)
 _test("V4-1: custom SQL found 1 negative row", count == 1)
 _test("V4-1: is_anomaly=True (count > threshold=0)", is_anomaly is True)
@@ -170,7 +170,7 @@ _test("V4-2: count=1 ≤ threshold=2 → not anomaly", is_anomaly is False)
 # V4 Test 3: Custom SQL assertion — passes when data is clean
 # ─────────────────────────────────────────────────────────────────────────────
 print("\n[V4-3] Custom SQL assertion: all values positive → count=0 → passes")
-sql_clean = "SELECT COUNT(*) FROM orders WHERE amount < 0 AND id < 0"
+sql_clean = "SELECT COUNT(1) FROM orders WHERE amount < 0 AND id < 0"
 count, is_anomaly = run_custom_sql(engine, sql_clean, threshold=0)
 _test("V4-3: count=0 → no anomaly", count == 0 and is_anomaly is False)
 
@@ -181,7 +181,7 @@ _test("V4-3: count=0 → no anomaly", count == 0 and is_anomaly is False)
 print("\n[V4-4] Custom SQL: NULL amount check")
 with engine.begin() as conn:
     conn.execute(sa_text("INSERT INTO orders VALUES (4, NULL)"))
-sql_null = "SELECT COUNT(*) FROM orders WHERE amount IS NULL"
+sql_null = "SELECT COUNT(1) FROM orders WHERE amount IS NULL"
 count, is_anomaly = run_custom_sql(engine, sql_null, threshold=0)
 _test("V4-4: NULL detection works", count == 1 and is_anomaly is True)
 

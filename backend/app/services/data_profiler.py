@@ -10,7 +10,7 @@ AT7 — compute_drift(): Population Stability Index + Kolmogorov–Smirnov
 comparison of column distributions between two tables. Catches data that is
 still "valid" per rules but has changed shape (silent upstream changes).
 
-Profiling strategy: a single COUNT(*) push-down for the true row count, then
+Profiling strategy: a single COUNT(1) push-down for the true row count, then
 an up-to-`sample_limit` row sample loaded through pandas. Statistics computed
 on the sample are labeled as sampled when sample < total.
 """
@@ -79,14 +79,14 @@ def _count_rows(conn_model, table_name: str) -> Optional[int]:
             from app.services.validation_engine import _DuckDBFileEngine
             engine = _DuckDBFileEngine(conn_model.connection_details)
             with engine.connect() as conn:
-                return int(conn.execute(f'SELECT COUNT(*) FROM "{table_name}"').fetchone()[0])
+                return int(conn.execute(f'SELECT COUNT(1) FROM "{table_name}"').fetchone()[0])
         if db_type == "api":
             return None
         from app.services.validation_engine import _engine_ctx, _qt
         from sqlalchemy import text
         with _engine_ctx(conn_model) as engine:
             with engine.connect() as conn:
-                row = conn.execute(text(f"SELECT COUNT(*) FROM {_qt(table_name, db_type)}")).fetchone()
+                row = conn.execute(text(f"SELECT COUNT(1) FROM {_qt(table_name, db_type)}")).fetchone()
                 return int(row[0]) if row else None
     except Exception:
         return None

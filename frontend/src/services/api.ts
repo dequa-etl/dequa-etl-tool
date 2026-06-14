@@ -1041,6 +1041,52 @@ export const apiService = {
     return res.json();
   },
 
+  // --- Table Observability ---
+  getTableObservability: async (connectionId: number, tableName: string) => {
+    if (isSimulated) {
+      return { config: null, logs: [] };
+    }
+    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/tables/${encodeURIComponent(tableName)}/observability`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to fetch observability config");
+    }
+    return res.json();
+  },
+
+  configureTableObservability: async (connectionId: number, tableName: string, config: any) => {
+    if (isSimulated) {
+      return config;
+    }
+    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/tables/${encodeURIComponent(tableName)}/observability`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(config)
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to configure observability");
+    }
+    return res.json();
+  },
+
+  runTableObservabilityCheck: async (connectionId: number, tableName: string) => {
+    if (isSimulated) {
+      return { status: "success" };
+    }
+    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/tables/${encodeURIComponent(tableName)}/observability/run`, {
+      method: "POST",
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to run observability check");
+    }
+    return res.json();
+  },
+
   // --- Notification Channels ---
   getNotificationChannels: async (tenantId: number = 1) => {
     if (isSimulated) return mockNotificationChannels;

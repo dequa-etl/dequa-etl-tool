@@ -7,6 +7,10 @@ import {
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
+import { SchemaLineageVisualizer } from './SchemaLineageVisualizer';
+import { ColumnProfileDrawer } from './ColumnProfileDrawer';
+import { GlossaryTermModal } from './GlossaryTermModal';
+import { TableObservabilityPanel } from './TableObservabilityPanel';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -150,7 +154,7 @@ function genId() {
 
 // ── SVG Lineage Component ─────────────────────────────────────────────────────
 
-const LineageSVG: React.FC<{ mappings: MappedColumn[] }> = ({ mappings }) => {
+const LineageSVG: React.FC<{ mappings: MappedColumn[], onNodeClick?: (col: MappedColumn) => void }> = ({ mappings, onNodeClick }) => {
   if (mappings.length < 2) {
     return (
       <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-4 text-center">
@@ -182,11 +186,13 @@ const LineageSVG: React.FC<{ mappings: MappedColumn[] }> = ({ mappings }) => {
         </defs>
 
         {/* Source node */}
-        <rect x={srcX} y={srcCY - 32} width={nodeW} height={64} rx={8} fill="#1e293b" stroke="#334155" strokeWidth={1} />
-        <circle cx={srcX + nodeW / 2} cy={srcCY - 16} r={4} fill={HEALTH_COLORS[source.health]} />
-        <text x={srcX + nodeW / 2} y={srcCY - 2} textAnchor="middle" fontSize={8} fill="#94a3b8" fontFamily="monospace">{source.table}</text>
-        <text x={srcX + nodeW / 2} y={srcCY + 12} textAnchor="middle" fontSize={9} fill="#e2e8f0" fontWeight="700" fontFamily="monospace">.{source.column}</text>
-        <text x={srcX + nodeW / 2} y={srcCY - 16} textAnchor="middle" fontSize={8} fill={HEALTH_COLORS[source.health]} fontWeight="700">{source.dbType.toUpperCase()}</text>
+        <g onClick={() => onNodeClick && onNodeClick(source)} className={onNodeClick ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}>
+          <rect x={srcX} y={srcCY - 32} width={nodeW} height={64} rx={8} fill="#1e293b" stroke="#334155" strokeWidth={1} />
+          <circle cx={srcX + nodeW / 2} cy={srcCY - 16} r={4} fill={HEALTH_COLORS[source.health]} />
+          <text x={srcX + nodeW / 2} y={srcCY - 2} textAnchor="middle" fontSize={8} fill="#94a3b8" fontFamily="monospace">{source.table}</text>
+          <text x={srcX + nodeW / 2} y={srcCY + 12} textAnchor="middle" fontSize={9} fill="#e2e8f0" fontWeight="700" fontFamily="monospace">.{source.column}</text>
+          <text x={srcX + nodeW / 2} y={srcCY - 16} textAnchor="middle" fontSize={8} fill={HEALTH_COLORS[source.health]} fontWeight="700">{source.dbType.toUpperCase()}</text>
+        </g>
 
         {targets.map((tgt, i) => {
           const tgtCY = (i + 0.5) * (svgH / targets.length);
@@ -206,10 +212,12 @@ const LineageSVG: React.FC<{ mappings: MappedColumn[] }> = ({ mappings }) => {
               <circle cx={tgtX} cy={tgtCY} r={4} fill={color} />
 
               {/* Target node */}
-              <rect x={tgtX} y={tgtCY - 32} width={nodeW} height={64} rx={8} fill="#1e293b" stroke="#334155" strokeWidth={1} />
-              <text x={tgtX + nodeW / 2} y={tgtCY - 16} textAnchor="middle" fontSize={8} fill={color} fontWeight="700">{tgt.dbType.toUpperCase()}</text>
-              <text x={tgtX + nodeW / 2} y={tgtCY - 2} textAnchor="middle" fontSize={8} fill="#94a3b8" fontFamily="monospace">{tgt.table}</text>
-              <text x={tgtX + nodeW / 2} y={tgtCY + 12} textAnchor="middle" fontSize={9} fill="#e2e8f0" fontWeight="700" fontFamily="monospace">.{tgt.column}</text>
+              <g onClick={() => onNodeClick && onNodeClick(tgt)} className={onNodeClick ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}>
+                <rect x={tgtX} y={tgtCY - 32} width={nodeW} height={64} rx={8} fill="#1e293b" stroke="#334155" strokeWidth={1} />
+                <text x={tgtX + nodeW / 2} y={tgtCY - 16} textAnchor="middle" fontSize={8} fill={color} fontWeight="700">{tgt.dbType.toUpperCase()}</text>
+                <text x={tgtX + nodeW / 2} y={tgtCY - 2} textAnchor="middle" fontSize={8} fill="#94a3b8" fontFamily="monospace">{tgt.table}</text>
+                <text x={tgtX + nodeW / 2} y={tgtCY + 12} textAnchor="middle" fontSize={9} fill="#e2e8f0" fontWeight="700" fontFamily="monospace">.{tgt.column}</text>
+              </g>
             </g>
           );
         })}
@@ -945,7 +953,16 @@ export const DataCatalog: React.FC = () => {
 
                   <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
                     <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">Data Lineage Flow</h4>
-                    <LineageSVG mappings={selectedTerm.mappedColumns} />
+                    <LineageSVG 
+                      mappings={selectedTerm.mappedColumns} 
+                      onNodeClick={(col) => {
+                        const conn = connections.find(c => c.name === col.connectionName);
+                        if (conn) {
+                          setDrawerTarget({ connId: conn.id, table: col.table, column: col.column });
+                          setDrawerOpen(true);
+                        }
+                      }}
+                    />
                   </div>
 
                   <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">

@@ -108,6 +108,8 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
   const [feedViewMode, setFeedViewMode] = useState<'card' | 'table'>('table');
   const [channelsViewMode, setChannelsViewMode] = useState<'card' | 'table'>('card');
   const [searchTerm, setSearchTerm] = useState('');
+  const [channelsPage, setChannelsPage] = useState(1);
+  const [channelsItemsPerPage, setChannelsItemsPerPage] = useState(10);
 
   const loadChannels = async () => {
     setLoading(true);
@@ -269,6 +271,17 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
 
   const totalFeedPages = Math.ceil(filteredFeeds.length / feedLogsPerPage);
   const pagedFeeds = filteredFeeds.slice((feedPage - 1) * feedLogsPerPage, feedPage * feedLogsPerPage);
+
+  const filteredChannels = channels.filter(c =>
+    c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    c.destination.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    c.channel_type.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+  
+  const totalChannelPages = Math.ceil(filteredChannels.length / channelsItemsPerPage);
+  const paginatedChannels = filteredChannels.slice((channelsPage - 1) * channelsItemsPerPage, channelsPage * channelsItemsPerPage);
+  
+  useEffect(() => { setChannelsPage(1); }, [filteredChannels.length, channelsItemsPerPage]);
 
   const handleToggleActive = async (channel: NotificationChannel) => {
     if (isViewer) return;
@@ -1261,7 +1274,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                    {channels.map(channel => {
+                    {paginatedChannels.map(channel => {
                       const isActive = channel.is_active;
 
                       // Map raw severity values → friendly labels + colours
@@ -1429,7 +1442,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {channels.map(channel => (
+              {paginatedChannels.map(channel => (
                 <div
                   key={channel.id}
                   className={`bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 flex flex-col justify-between transition-all duration-200 hover:shadow-md ${!channel.is_active ? 'opacity-60' : ''
@@ -1642,6 +1655,61 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                   <p className="text-xs text-slate-400 dark:text-slate-550 mt-1">Register a webhook to start receiving pipeline notifications.</p>
                 </div>
               )}
+            </div>
+          )}
+
+          {channels.length > 0 && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl shadow-sm mt-4 select-none">
+              <div className="flex items-center gap-2 text-xs text-slate-550 font-medium">
+                <span>Rows per page:</span>
+                <div className="relative">
+                  <select
+                    value={channelsItemsPerPage}
+                    onChange={e => {
+                      setChannelsItemsPerPage(Number(e.target.value));
+                      setChannelsPage(1);
+                    }}
+                    className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold dark:text-slate-300 focus:outline-none appearance-none cursor-pointer"
+                  >
+                    <option value={5}>5</option>
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                  </select>
+                  <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                </div>
+                <span className="mx-2 text-slate-200 dark:text-slate-800">|</span>
+                <span>{filteredChannels.length === 0 ? 0 : (channelsPage - 1) * channelsItemsPerPage + 1}–{Math.min(channelsPage * channelsItemsPerPage, filteredChannels.length)} of {filteredChannels.length} channels</span>
+              </div>
+
+              <div className="flex items-center gap-1 select-none">
+                <button type="button" onClick={() => setChannelsPage(p => Math.max(1, p - 1))} disabled={channelsPage === 1}
+                  className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
+                  <ChevronLeft size={14} />
+                </button>
+                {Array.from({ length: totalChannelPages }, (_, i) => {
+                  const p = i + 1;
+                  if (p === 1 || p === totalChannelPages || Math.abs(channelsPage - p) <= 1) {
+                    return (
+                      <button
+                        key={p}
+                        onClick={() => setChannelsPage(p)}
+                        className={`h-8 w-8 rounded-full text-xs font-semibold transition-colors border flex items-center justify-center ${channelsPage === p ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
+                      >
+                        {p}
+                      </button>
+                    );
+                  }
+                  if (Math.abs(channelsPage - p) === 2) {
+                    return <span key={p} className="text-slate-400 px-0.5">...</span>;
+                  }
+                  return null;
+                })}
+                <button type="button" onClick={() => setChannelsPage(p => Math.min(totalChannelPages, p + 1))} disabled={channelsPage === totalChannelPages}
+                  className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
+                  <ChevronRight size={14} />
+                </button>
+              </div>
             </div>
           )}
         </div>

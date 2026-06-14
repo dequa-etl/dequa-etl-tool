@@ -1529,7 +1529,7 @@ export const DataLineage: React.FC = () => {
                   <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 </div>
                 <span className="mx-2 text-slate-200">|</span>
-                <span>{(currentPage - 1) * lineagesPerPage + 1}–{Math.min(currentPage * lineagesPerPage, filtered.length)} of {filtered.length} connections</span>
+                <span>{(currentPage - 1) * lineagesPerPage + 1}–{Math.min(currentPage * lineagesPerPage, filtered.length)} of {filtered.length} pipelines</span>
               </div>
 
               <div className="flex items-center gap-1 select-none">

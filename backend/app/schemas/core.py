@@ -111,6 +111,8 @@ class PipelineResponse(PipelineBase):
     status: str
     is_deleted: Optional[bool] = False
     is_paused: Optional[bool] = False   # persisted pause state
+    last_run_status: Optional[str] = None
+    last_run_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     created_by: Optional[str] = None
@@ -492,6 +494,42 @@ class FormatProfileResponse(FormatProfileBase):
         from_attributes = True
 
 
+# --- Table Observability Schemas ---
+class TableObservabilityConfigBase(BaseModel):
+    connection_id: int
+    table_name: str
+    enabled: bool = False
+    expected_trend: str = "incremental"
+    lookback_window: str = "yesterday"
+    lookback_custom_date: Optional[datetime] = None
+    ignore_threshold: int = 30
 
+class TableObservabilityConfigCreate(TableObservabilityConfigBase):
+    tenant_id: int
 
+class TableObservabilityConfigUpdate(BaseModel):
+    enabled: Optional[bool] = None
+    expected_trend: Optional[str] = None
+    lookback_window: Optional[str] = None
+    lookback_custom_date: Optional[datetime] = None
+    ignore_threshold: Optional[int] = None
 
+class TableObservabilityConfigResponse(TableObservabilityConfigBase):
+    id: int
+    tenant_id: int
+    
+    class Config:
+        from_attributes = True
+
+class TableRowCountLogBase(BaseModel):
+    connection_id: int
+    table_name: str
+    row_count: int
+    measured_at: datetime
+
+class TableRowCountLogResponse(TableRowCountLogBase):
+    id: int
+    tenant_id: int
+    
+    class Config:
+        from_attributes = True

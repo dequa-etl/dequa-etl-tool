@@ -167,7 +167,7 @@ def compile_nl_rule_deterministic(text: str, columns: List[str],
         if m:
             lo, hi = float(m.group(1)), float(m.group(2))
             return {**base, "column": col, "rule": "custom_sql", "name": f"{col}_between_{lo}_{hi}",
-                    "sql": f"SELECT COUNT(*) FROM {{table}} WHERE {col} < {lo} OR {col} > {hi}",
+                    "sql": f"SELECT COUNT(1) FROM {{table}} WHERE {col} < {lo} OR {col} > {hi}",
                     "threshold": 0, "description": f"{col} must stay between {lo} and {hi}"}
 
         m = re.search(r"(at least|greater than( or equal to)?|above|minimum( of)?|>=?)\s*(-?[\d.]+)", t)
@@ -193,7 +193,7 @@ def compile_nl_rule_deterministic(text: str, columns: List[str],
 
         if "future" in t and ("date" in t or "time" in t or col):
             return {**base, "column": col, "rule": "custom_sql", "name": f"{col}_not_in_future",
-                    "sql": f"SELECT COUNT(*) FROM {{table}} WHERE {col} > CURRENT_TIMESTAMP",
+                    "sql": f"SELECT COUNT(1) FROM {{table}} WHERE {col} > CURRENT_TIMESTAMP",
                     "threshold": 0, "description": f"{col} must never be in the future"}
 
         m = re.search(r"\b(?:one of|in)\b\s*[\(\[]?\s*([\w\s,'\"-]+)[\)\]]?$", t)
@@ -206,7 +206,7 @@ def compile_nl_rule_deterministic(text: str, columns: List[str],
     # No structure recognized — emit a custom SQL scaffold the user can edit
     return {**base, "column": col or (columns[0] if columns else ""), "rule": "custom_sql",
             "name": "custom_assertion", "confidence": 0.3,
-            "sql": f"SELECT COUNT(*) FROM {table_name or '{table}'} WHERE /* condition that counts BAD rows for: {text} */ 1=0",
+            "sql": f"SELECT COUNT(1) FROM {table_name or '{table}'} WHERE /* condition that counts BAD rows for: {text} */ 1=0",
             "threshold": 0, "description": text}
 
 

@@ -161,7 +161,7 @@ def task_compile_nl_rule(requirement: str, columns: list, table_name: str, provi
             f"Available columns: {columns}\n\n"
             "Allowed rule types: not_null, unique, min_value, max_value, regex, freshness, custom_sql.\n"
             "Prefer the simplest rule type that satisfies the requirement; use custom_sql only when no "
-            "simple type fits. For custom_sql, the SQL must be a SELECT COUNT(*) of VIOLATING rows and "
+            "simple type fits. For custom_sql, the SQL must be a SELECT COUNT(1) of VIOLATING rows and "
             "may use {table} as a placeholder for the table name.\n"
             "Output strictly ONE raw JSON object with NO surrounding chat or code block delimiters:\n"
             "{\n"

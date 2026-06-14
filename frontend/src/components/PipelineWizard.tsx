@@ -1902,7 +1902,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     setIsTargetDirectUpload(false);
     setFormTagInput('');
     setIsNewFolderMode(false);
-    setMode('create'); setError('');
+    setError('');
     setShowTemplateModal(true);
     // Land on the canvas overview — nodes open only when the user clicks them
     setActiveNode(null); setStep(0);
@@ -3639,7 +3639,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         </div>
       )}
 
-      {showTemplateModal && mode === 'create' && createPortal(
+      {showTemplateModal && createPortal(
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-in fade-in duration-300">
           <div className="bg-white rounded-2xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-300">
             <div className="p-6 border-b border-slate-100 flex items-center justify-between">
@@ -3663,6 +3663,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   setValidationRules([{ id: 'r1', type: 'not_null', column: '*', params: {}, active: true, target: 'Source', confidence: 1, reason: '', source: 'user' }]);
                   setFormData(prev => ({ ...prev, alert_threshold_percent: 5 }));
                   setShowTemplateModal(false);
+                  setMode('create');
                   toast.success('Loaded Full Data Comparison template');
                 }}
                 className="bg-white border-2 border-transparent hover:border-blue-500 rounded-xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer group"
@@ -3680,6 +3681,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   setValidationMode('row_count_only');
                   setFormData(prev => ({ ...prev, alert_threshold_percent: 10 }));
                   setShowTemplateModal(false);
+                  setMode('create');
                   toast.success('Loaded Quick Row Count Audit template');
                 }}
                 className="bg-white border-2 border-transparent hover:border-emerald-500 rounded-xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer group"
@@ -3696,6 +3698,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                 onClick={() => {
                   setValidationMode('schema_only');
                   setShowTemplateModal(false);
+                  setMode('create');
                   toast.success('Loaded Schema Drift Monitor template');
                 }}
                 className="bg-white border-2 border-transparent hover:border-violet-500 rounded-xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer group"
@@ -3712,6 +3715,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                 onClick={() => {
                   setValidationMode('aggregate_only');
                   setShowTemplateModal(false);
+                  setMode('create');
                   toast.success('Loaded Data Aggregation Profiler template');
                 }}
                 className="bg-white border-2 border-transparent hover:border-indigo-500 rounded-xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer group"
@@ -3725,7 +3729,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
             </div>
             
             <div className="p-6 border-t border-slate-100 bg-white flex justify-end">
-              <button onClick={() => setShowTemplateModal(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-50 rounded-lg text-sm font-semibold transition-colors">
+              <button onClick={() => { setShowTemplateModal(false); setMode('create'); }} className="px-4 py-2 text-slate-500 hover:bg-slate-50 rounded-lg text-sm font-semibold transition-colors">
                 Skip & Start from Scratch
               </button>
             </div>
@@ -3955,34 +3959,42 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       </button>
                     </div>
                   </div>
-
                   {/* Mini-map */}
-                  <div className="absolute bottom-6 left-6 w-48 h-20 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-xl border border-slate-200 dark:border-slate-800 shadow-lg z-20 p-2 overflow-hidden pointer-events-none transition-all duration-300">
-                    <div className="relative w-full h-full">
-                      {Object.entries(nodePositions).map(([id, pos]) => (
-                        <div key={id} 
-                          className={`absolute w-1.5 h-1.5 rounded-full transition-all duration-300 ${activeNode === id || testRunningNode === id ? 'bg-blue-500 scale-150 ring-2 ring-blue-500/30' : 'bg-slate-300 dark:bg-slate-600'}`}
-                          style={{ 
-                            left: `${(pos.x / 2060) * 100}%`, 
-                            top: `${(pos.y / 450) * 100}%`
-                          }} 
-                        />
-                      ))}
-                    </div>
-                  </div>
+                  {(() => {
+                    const maxX = Math.max(...Object.values(nodePositions).map(p => p.x));
+                    const maxY = Math.max(...Object.values(nodePositions).map(p => p.y));
+                    const dynamicWidth = Math.max(1000, maxX + 350);
+                    const dynamicHeight = Math.max(450, maxY + 200);
 
-                  <div className="absolute inset-0 overflow-auto">
-                    <div
-                      id="pipeline-canvas-area"
-                      className="relative h-full shrink-0 transition-transform duration-100"
-                      style={{
-                        width: 2060,
-                        backgroundImage: 'radial-gradient(circle, rgba(100,116,139,0.08) 1.5px, transparent 1.5px)',
-                        backgroundSize: '20px 20px',
-                        transform: `scale(${zoom / 100})`,
-                        transformOrigin: 'top left',
-                      }}
-                    >
+                    return (
+                      <>
+                        <div className="absolute bottom-6 left-6 w-48 h-20 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-xl border border-slate-200 dark:border-slate-800 shadow-lg z-20 p-2 overflow-hidden pointer-events-none transition-all duration-300">
+                          <div className="relative w-full h-full">
+                            {Object.entries(nodePositions).map(([id, pos]) => (
+                              <div key={id} 
+                                className={`absolute w-1.5 h-1.5 rounded-full transition-all duration-300 ${activeNode === id || testRunningNode === id ? 'bg-blue-500 scale-150 ring-2 ring-blue-500/30' : 'bg-slate-300 dark:bg-slate-600'}`}
+                                style={{ 
+                                  left: `${(pos.x / dynamicWidth) * 100}%`, 
+                                  top: `${(pos.y / dynamicHeight) * 100}%`
+                                }} 
+                              />
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="absolute inset-0 overflow-auto">
+                          <div
+                            id="pipeline-canvas-area"
+                            className="relative min-h-full shrink-0 transition-transform duration-100"
+                            style={{
+                              width: dynamicWidth,
+                              height: Math.max(450, dynamicHeight),
+                              backgroundImage: 'radial-gradient(circle, rgba(100,116,139,0.08) 1.5px, transparent 1.5px)',
+                              backgroundSize: '20px 20px',
+                              transform: `scale(${zoom / 100})`,
+                              transformOrigin: 'top left',
+                            }}
+                          >
                       {(() => {
                         const getBezierPath = (fromId: string, toId: string) => {
                           const from = nodePositions[fromId];
@@ -4039,7 +4051,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                 fill: none;
                               }
                             `}</style>
-                            <svg className="absolute inset-0 h-full w-full pointer-events-none" viewBox="0 0 2060 450">
+                            <svg className="absolute inset-0 h-full w-full pointer-events-none" viewBox={`0 0 ${dynamicWidth} ${Math.max(450, dynamicHeight)}`}>
                               {/* Curved bezier curves connecting output ports to input ports */}
                               <path d={getBezierPath('schedule', 'source')} className={getLineClass('schedule', 'source')} />
                               <path d={getBezierPath('schedule', 'target')} className={getLineClass('schedule', 'target')} />
@@ -4382,7 +4394,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       })()}
                     </div>
                   </div>
-                </div>
+                </>
+              );
+            })()}
+          </div>
 
                 {/* ── BOTTOM DASHBOARD PANEL ── */}
                 <div className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm flex flex-col overflow-hidden transition-all duration-300 ${showBottomPanel ? '' : 'mb-0'}`}>

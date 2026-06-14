@@ -54,6 +54,8 @@ try:
                 ("dead_letter_conn_id", "INTEGER"),
                 ("dead_letter_table", "VARCHAR"),
                 ("format_config", "JSON"),
+                ("last_run_status", "VARCHAR"),
+                ("last_run_at", "DATETIME"),
             ]),
             ("validation_jobs", [
                 ("mismatch_samples", "JSON"),

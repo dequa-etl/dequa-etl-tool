@@ -97,10 +97,12 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
 /* ── shared bits ───────────────────────────────────────────────────────────── */
 
 const Card: React.FC<{ title: string; subtitle?: string; children: React.ReactNode }> = ({ title, subtitle, children }) => (
-  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
-    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{title}</h3>
-    {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 mb-3">{subtitle}</p>}
-    {children}
+  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col h-full">
+    <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">{title}</h3>
+    {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4 leading-relaxed">{subtitle}</p>}
+    <div className="flex-1 flex flex-col">
+      {children}
+    </div>
   </div>
 );
 
@@ -276,39 +278,41 @@ const ProfilerTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ conn
         </button>
 
         {profile && (
-          <div className="mt-4 overflow-x-auto">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2">
+          <div className="mt-4">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-3 font-semibold uppercase tracking-wider">
               {profile.total_rows?.toLocaleString?.() ?? '?'} total rows · {profile.sampled_rows?.toLocaleString?.()} sampled{profile.is_sampled ? ' (sampled stats)' : ''}
             </p>
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="text-left text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-                  <th className="py-1.5 pr-2">Column</th>
-                  <th className="py-1.5 pr-2">Type</th>
-                  <th className="py-1.5 pr-2">Null %</th>
-                  <th className="py-1.5 pr-2">Distinct</th>
-                  <th className="py-1.5 pr-2">Range / Top</th>
-                </tr>
-              </thead>
-              <tbody>
-                {profile.columns?.map((c: any) => (
-                  <tr key={c.name} className="border-b border-slate-100 dark:border-slate-800/60">
-                    <td className="py-1.5 pr-2 font-mono font-semibold text-slate-700 dark:text-slate-200">
-                      {c.name}
-                      {c.pii_suspect && <span className="ml-1.5 text-[10px] text-rose-500 font-sans font-semibold">PII?</span>}
-                    </td>
-                    <td className="py-1.5 pr-2 text-slate-500">{c.semantic_type || c.inferred_type}</td>
-                    <td className={`py-1.5 pr-2 ${c.null_percent > 5 ? 'text-amber-600 font-semibold' : 'text-slate-500'}`}>{c.null_percent}%</td>
-                    <td className="py-1.5 pr-2 text-slate-500">{c.distinct_count?.toLocaleString?.()}{c.is_unique ? ' (unique)' : ''}</td>
-                    <td className="py-1.5 pr-2 text-slate-500 max-w-[180px] truncate">
-                      {c.inferred_type === 'numeric'
-                        ? `${c.min} → ${c.max}`
-                        : c.top_values ? c.top_values.slice(0, 3).map((v: any) => v.value).join(', ') : `${c.min_length ?? '?'}–${c.max_length ?? '?'} chars`}
-                    </td>
+            <div className="overflow-x-auto border border-slate-100 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50/50 dark:bg-slate-950/50 border-b border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none">
+                    <th className="px-4 py-3">Column</th>
+                    <th className="px-4 py-3">Type</th>
+                    <th className="px-4 py-3">Null %</th>
+                    <th className="px-4 py-3">Distinct</th>
+                    <th className="px-4 py-3">Range / Top</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                  {profile.columns?.map((c: any) => (
+                    <tr key={c.name} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition-colors">
+                      <td className="px-4 py-3 font-mono font-semibold text-slate-700 dark:text-slate-200">
+                        {c.name}
+                        {c.pii_suspect && <span className="ml-2 inline-flex items-center text-[9px] text-rose-700 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 px-1.5 py-0.5 rounded font-sans font-bold uppercase tracking-wider">PII?</span>}
+                      </td>
+                      <td className="px-4 py-3 text-slate-500">{c.semantic_type || c.inferred_type}</td>
+                      <td className={`px-4 py-3 ${c.null_percent > 5 ? 'text-amber-600 font-bold' : 'text-slate-500'}`}>{c.null_percent}%</td>
+                      <td className="px-4 py-3 text-slate-500">{c.distinct_count?.toLocaleString?.()}{c.is_unique ? ' (unique)' : ''}</td>
+                      <td className="px-4 py-3 text-slate-500 max-w-[200px] truncate" title={c.inferred_type === 'numeric' ? `${c.min} → ${c.max}` : c.top_values ? c.top_values.slice(0, 3).map((v: any) => v.value).join(', ') : `${c.min_length ?? '?'}–${c.max_length ?? '?'} chars`}>
+                        {c.inferred_type === 'numeric'
+                          ? `${c.min} → ${c.max}`
+                          : c.top_values ? c.top_values.slice(0, 3).map((v: any) => v.value).join(', ') : `${c.min_length ?? '?'}–${c.max_length ?? '?'} chars`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </Card>
@@ -477,34 +481,36 @@ const DriftTool: React.FC<{ connections: any[] }> = ({ connections }) => {
 
       {report && (
         <div className="mt-4">
-          <div className="flex items-center gap-3 mb-3">
+          <div className="flex items-center gap-3 mb-4">
             <span className={`px-2.5 py-1 rounded-md text-xs font-bold ${VERDICT_STYLES[report.overall_verdict] || ''}`}>
               {String(report.overall_verdict).replace('_', ' ').toUpperCase()}
             </span>
-            <span className="text-xs text-slate-500">{report.drifted_columns} of {report.columns_compared} columns drifted · {report.sampled_rows?.source?.toLocaleString?.()} vs {report.sampled_rows?.target?.toLocaleString?.()} rows sampled</span>
+            <span className="text-xs text-slate-500 font-medium">
+              <strong className="text-slate-700 dark:text-slate-300">{report.drifted_columns} of {report.columns_compared}</strong> columns drifted · {report.sampled_rows?.source?.toLocaleString?.()} vs {report.sampled_rows?.target?.toLocaleString?.()} rows sampled
+            </span>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+          <div className="overflow-x-auto border border-slate-100 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
+            <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="text-left text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-                  <th className="py-1.5 pr-3">Column</th>
-                  <th className="py-1.5 pr-3">Kind</th>
-                  <th className="py-1.5 pr-3">PSI</th>
-                  <th className="py-1.5 pr-3">KS</th>
-                  <th className="py-1.5 pr-3">Nulls src→tgt</th>
-                  <th className="py-1.5 pr-3">Verdict</th>
+                <tr className="bg-slate-50/50 dark:bg-slate-950/50 border-b border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none">
+                  <th className="px-4 py-3">Column</th>
+                  <th className="px-4 py-3">Kind</th>
+                  <th className="px-4 py-3">PSI</th>
+                  <th className="px-4 py-3">KS</th>
+                  <th className="px-4 py-3">Nulls src→tgt</th>
+                  <th className="px-4 py-3">Verdict</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                 {report.results?.map((r: any) => (
-                  <tr key={r.column} className="border-b border-slate-100 dark:border-slate-800/60">
-                    <td className="py-1.5 pr-3 font-mono font-semibold text-slate-700 dark:text-slate-200">{r.column}</td>
-                    <td className="py-1.5 pr-3 text-slate-500">{r.kind}</td>
-                    <td className="py-1.5 pr-3 text-slate-500">{r.psi ?? '—'}</td>
-                    <td className="py-1.5 pr-3 text-slate-500">{r.ks_statistic ?? '—'}</td>
-                    <td className="py-1.5 pr-3 text-slate-500">{r.source_nulls_pct}% → {r.target_nulls_pct}%</td>
-                    <td className="py-1.5 pr-3">
-                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${VERDICT_STYLES[r.verdict] || ''}`}>
+                  <tr key={r.column} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition-colors">
+                    <td className="px-4 py-3 font-mono font-semibold text-slate-700 dark:text-slate-200">{r.column}</td>
+                    <td className="px-4 py-3 text-slate-500">{r.kind}</td>
+                    <td className="px-4 py-3 text-slate-500 font-mono text-[11px]">{r.psi ?? '—'}</td>
+                    <td className="px-4 py-3 text-slate-500 font-mono text-[11px]">{r.ks_statistic ?? '—'}</td>
+                    <td className="px-4 py-3 text-slate-500 font-mono text-[11px]">{r.source_nulls_pct}% → {r.target_nulls_pct}%</td>
+                    <td className="px-4 py-3">
+                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ${VERDICT_STYLES[r.verdict] || ''}`}>
                         {String(r.verdict).replace('_', ' ')}
                       </span>
                     </td>
