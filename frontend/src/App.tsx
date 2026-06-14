@@ -36,6 +36,7 @@ const IncidentBoard = lazy(() => import('./components/IncidentBoard').then(m => 
 const StatusPage = lazy(() => import('./components/StatusPage').then(m => ({ default: m.StatusPage })));
 const DataCatalog = lazy(() => import('./components/DataCatalog').then(m => ({ default: m.DataCatalog })));
 const AIDataTesting = lazy(() => import('./components/AIDataTesting').then(m => ({ default: m.AIDataTesting })));
+const TrendValidation = lazy(() => import('./components/TrendValidation'));
 
 const TabFallback = () => (
   <div className="flex items-center justify-center py-24">
@@ -46,7 +47,7 @@ const TabFallback = () => (
 type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
-  | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing';
+  | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing' | 'trends';
 
 /* ─── Workflow Hubs ───────────────────────────────────────────────────────────
    The sidebar is organized by user journey (connect → build → run → monitor →
@@ -66,7 +67,7 @@ const HUBS: Hub[] = [
   { key: 'home', icon: LayoutDashboard, label: 'Home', description: 'Overview, KPIs and recent activity', tabs: ['dashboard'], tint: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400' },
   { key: 'pipelines', icon: Layers, label: 'Pipelines', description: 'Build, schedule and review validation runs', tabs: ['pipelines', 'history'], tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' },
   { key: 'connections', icon: Database, label: 'Connections', description: 'Manage database connections and local datasets', tabs: ['connections'], tint: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400' },
-  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['incidents', 'health'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
+  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['incidents', 'health', 'trends'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
   { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
   { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'agents'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
   { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, and users', tabs: ['alerts', 'reports', 'management'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
@@ -80,6 +81,7 @@ const TAB_LABELS: Record<Tab, string> = {
   connections: 'Connections',
   incidents: 'Incidents',
   health: 'System Health',
+  trends: 'Trend Validation',
   catalog: 'Catalog',
   lineage: 'Lineage',
   playground: 'Chat',
@@ -100,6 +102,7 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   management: { title: 'User Management', subtitle: 'Manage team members and access control' },
   alerts: { title: 'Alerts & Webhooks', subtitle: 'Configure notifications and alert channels' },
   health: { title: 'System Health', subtitle: 'Infrastructure and service monitoring' },
+  trends: { title: 'Trend Validation', subtitle: 'Monitor row count trends and configure alerts' },
   lineage: { title: 'Data Lineage', subtitle: 'Visualize data provenance and transformations' },
   reports: { title: 'Scheduled Reports', subtitle: 'Automate report delivery via email' },
   docs: { title: 'Documentation', subtitle: 'Guides, references, and help resources' },
@@ -160,7 +163,7 @@ const App: React.FC = () => {
 
   const getVisibleTabs = useCallback((tabs: Tab[]) => {
     return tabs.filter(tb => {
-      if (['management', 'health', 'agents'].includes(tb)) return isAdmin;
+      if (['management', 'health', 'agents', 'trends'].includes(tb)) return isAdmin;
       if (['connections', 'alerts', 'playground', 'testing'].includes(tb)) return !isViewer;
       return true;
     });
@@ -922,6 +925,7 @@ const App: React.FC = () => {
               {activeTab === 'agents' && isAdmin && <CustomAgentBuilder />}
               {activeTab === 'incidents' && <IncidentBoard environment={environment} />}
               {activeTab === 'testing' && !isViewer && <AIDataTesting currentUser={currentUser} />}
+              {activeTab === 'trends' && <TrendValidation />}
               </Suspense>
             </div>
           )}

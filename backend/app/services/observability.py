@@ -7,6 +7,7 @@ import pandas as pd
 
 from app.database.models import TableObservabilityConfig, TableRowCountLog, Incident, NotificationChannel, DataConnection
 from app.services.schema_extractor import ssh_tunnel_context, get_sqlalchemy_url
+from app.services.alert_service import _send_smtp_email, _build_smtp_override
 
 def measure_table_row_count(db: Session, config: TableObservabilityConfig) -> int:
     """Connects to the database and runs COUNT(1) for the specified table."""
@@ -25,12 +26,12 @@ def measure_table_row_count(db: Session, config: TableObservabilityConfig) -> in
     except Exception as e:
         raise Exception(f"Failed to measure row count: {str(e)}")
 
-def trigger_anomaly_incident(db: Session, config: TableObservabilityConfig, current_count: int, previous_count: int, message: str):
+def trigger_anomaly_incident(db: Session, config: TableObservabilityConfig, current_count: int, previous_count: float, message: str):
     incident = Incident(
         tenant_id=config.connection.tenant_id,
         pipeline_id=1,
-        title=f"Anomaly Detected: Row count drift on {config.table_name}",
-        description=f"{message}\n\nCurrent Count: {current_count}\nPrevious Count: {previous_count}\nThreshold: {config.ignore_threshold}",
+        title=f"Anomaly Detected: Trend Violation on {config.table_name}",
+        description=f"{message}\n\nCurrent Count: {current_count}\nCompared to: {previous_count}",
         status="open",
         severity="warning"
     )
@@ -47,10 +48,55 @@ def trigger_anomaly_incident(db: Session, config: TableObservabilityConfig, curr
     db.add(incident)
     db.commit()
     print(f"TRIGGERED ALERT: {incident.title} - {incident.description}")
+    
+    # Send email if configured
+    if config.email_recipients and len(config.email_recipients) > 0:
+        _send_trend_email(db, config, incident, current_count, previous_count, message)
+
+def _send_trend_email(db: Session, config: TableObservabilityConfig, incident: Incident, current_count: int, previous_count: float, message: str):
+    try:
+        tenant_id = config.connection.tenant_id
+        email_channel = db.query(NotificationChannel).filter(
+            NotificationChannel.tenant_id == tenant_id,
+            NotificationChannel.channel_type == "email",
+            NotificationChannel.is_active == True
+        ).first()
+
+        smtp_override = None
+        if email_channel:
+            smtp_override = _build_smtp_override(db, email_channel)
+            
+        subject = f"Trend Validation Alert: {config.table_name}"
+        html_body = f"""<!DOCTYPE html>
+<html>
+<body style="font-family:sans-serif;color:#334155;padding:20px;">
+  <div style="max-width:600px;margin:0 auto;border:1px solid #e2e8f0;padding:20px;border-radius:8px;">
+    <h2 style="color:#ef4444;">Trend Validation Alert</h2>
+    <p><strong>Table:</strong> {config.table_name}</p>
+    <p><strong>Message:</strong> {message}</p>
+    <ul>
+      <li><strong>Current Count:</strong> {current_count}</li>
+      <li><strong>Compared Against:</strong> {previous_count}</li>
+      <li><strong>Trend Type:</strong> {config.trend_type.title()} ({config.lookback_days} days lookback)</li>
+    </ul>
+    <p>View incident details on the Aegis Dashboard.</p>
+  </div>
+</body>
+</html>"""
+        
+        _send_smtp_email(
+            to_addresses=config.email_recipients,
+            subject=subject,
+            html_body=html_body,
+            smtp_override=smtp_override
+        )
+    except Exception as e:
+        print(f"Failed to send trend alert email: {e}")
 
 def evaluate_anomaly_rule(db: Session, config: TableObservabilityConfig, current_count: int):
     now = datetime.utcnow()
     
+    # Log current count
     log_entry = TableRowCountLog(
         tenant_id=config.connection.tenant_id,
         connection_id=config.connection_id,
@@ -61,38 +107,40 @@ def evaluate_anomaly_rule(db: Session, config: TableObservabilityConfig, current
     db.add(log_entry)
     db.commit()
 
-    target_date = None
-    if config.lookback_window == "yesterday":
-        target_date = now - timedelta(days=1)
-    elif config.lookback_window == "last_3_days":
-        target_date = now - timedelta(days=3)
-    elif config.lookback_window == "custom" and config.lookback_custom_date:
-        target_date = config.lookback_custom_date
-    else:
-        target_date = now - timedelta(days=1)
-        
-    query = db.query(TableRowCountLog).filter(
+    # Calculate target range for historical data
+    end_date = now - timedelta(days=1)
+    start_date = now - timedelta(days=config.lookback_days + 1)
+    
+    # Query historical logs within the lookback window
+    logs = db.query(TableRowCountLog).filter(
         TableRowCountLog.connection_id == config.connection_id,
         TableRowCountLog.table_name == config.table_name,
-        TableRowCountLog.measured_at <= target_date + timedelta(hours=24),
-        TableRowCountLog.measured_at >= target_date - timedelta(hours=24)
-    ).order_by(TableRowCountLog.measured_at.desc()).first()
+        TableRowCountLog.measured_at >= start_date,
+        TableRowCountLog.measured_at <= end_date
+    ).all()
     
-    if not query:
+    if not logs:
+        # Not enough history to compare trend
         return
         
-    previous_count = query.row_count
-    diff = current_count - previous_count
+    avg_count = sum([log.row_count for log in logs]) / len(logs)
+    
+    diff = current_count - avg_count
     
     if abs(diff) < config.ignore_threshold:
         return
         
-    if config.expected_trend == "incremental":
-        if diff < 0:
-            trigger_anomaly_incident(db, config, current_count, previous_count, f"Table {config.table_name} was expected to be incremental, but row count DECREASED by {abs(diff)}.")
-    elif config.expected_trend == "static":
-        if abs(diff) >= config.ignore_threshold:
-            trigger_anomaly_incident(db, config, current_count, previous_count, f"Table {config.table_name} was expected to be static, but row count changed by {abs(diff)}.")
+    if avg_count > 0:
+        drop_percent = ((avg_count - current_count) / avg_count) * 100
+        increase_percent = ((current_count - avg_count) / avg_count) * 100
+        
+        if drop_percent > config.max_drop_percent:
+            trigger_anomaly_incident(db, config, current_count, avg_count, f"Row count dropped by {drop_percent:.1f}%, which exceeds max drop of {config.max_drop_percent}%")
+            return
+            
+        if config.max_increase_percent is not None and increase_percent > config.max_increase_percent:
+            trigger_anomaly_incident(db, config, current_count, avg_count, f"Row count increased by {increase_percent:.1f}%, which exceeds max increase of {config.max_increase_percent}%")
+            return
 
 def run_observability_check_for_table(db: Session, config: TableObservabilityConfig):
     if not config.enabled:

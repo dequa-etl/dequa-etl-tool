@@ -503,9 +503,14 @@ class TableObservabilityConfigBase(BaseModel):
     lookback_window: str = "yesterday"
     lookback_custom_date: Optional[datetime] = None
     ignore_threshold: int = 30
+    trend_type: str = "daily"
+    lookback_days: int = 7
+    max_drop_percent: float = 20.0
+    max_increase_percent: Optional[float] = None
+    email_recipients: Optional[List[str]] = None
 
 class TableObservabilityConfigCreate(TableObservabilityConfigBase):
-    tenant_id: int
+    pass
 
 class TableObservabilityConfigUpdate(BaseModel):
     enabled: Optional[bool] = None
@@ -513,6 +518,11 @@ class TableObservabilityConfigUpdate(BaseModel):
     lookback_window: Optional[str] = None
     lookback_custom_date: Optional[datetime] = None
     ignore_threshold: Optional[int] = None
+    trend_type: Optional[str] = None
+    lookback_days: Optional[int] = None
+    max_drop_percent: Optional[float] = None
+    max_increase_percent: Optional[float] = None
+    email_recipients: Optional[List[str]] = None
 
 class TableObservabilityConfigResponse(TableObservabilityConfigBase):
     id: int

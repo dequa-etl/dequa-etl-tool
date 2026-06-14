@@ -265,6 +265,19 @@ class SchedulerService:
             logger.info("[Scheduler] Registered validation results archiving job (24h interval)")
         except Exception as e:
             logger.error("[Scheduler] Failed to register results archiving job: %s", e)
+            
+        # Add background check for trend validation / observability (every 24 hours)
+        try:
+            cls._scheduler.add_job(
+                func=cls._run_observability_checks,
+                trigger="interval",
+                hours=24,
+                id="trend_validation_observability_check",
+                replace_existing=True,
+            )
+            logger.info("[Scheduler] Registered trend validation observability check job (24h interval)")
+        except Exception as e:
+            logger.error("[Scheduler] Failed to register trend validation observability check job: %s", e)
 
         logger.info("[Scheduler] APScheduler started — %d job(s) loaded from DB",
                     len(cls._scheduler.get_jobs()))
@@ -605,5 +618,31 @@ class SchedulerService:
         except Exception as e:
             logger.exception("[Scheduler] Error running validation result archiving background job")
             db.rollback()
+        finally:
+            db.close()
+
+    @classmethod
+    def _run_observability_checks(cls) -> None:
+        """Scheduled background task to run trend validation checks."""
+        from app.database.session import SessionLocal
+        from app.database import models
+        from app.services.observability import run_observability_check_for_table
+        
+        db = SessionLocal()
+        try:
+            logger.info("[Scheduler] Executing trend validation observability daemon...")
+            configs = db.query(models.TableObservabilityConfig).filter(
+                models.TableObservabilityConfig.enabled == True
+            ).all()
+            
+            for config in configs:
+                try:
+                    run_observability_check_for_table(db, config)
+                except Exception as ex:
+                    logger.error("[Scheduler] Failed to run observability check for config %d: %s", config.id, ex)
+            
+            logger.info("[Scheduler] Trend validation checks completed.")
+        except Exception as e:
+            logger.exception("[Scheduler] Error running trend validation background job")
         finally:
             db.close()

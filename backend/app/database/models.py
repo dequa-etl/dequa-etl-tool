@@ -464,6 +464,13 @@ class TableObservabilityConfig(TenantAwareBase):
     lookback_custom_date = Column(DateTime, nullable=True)
     ignore_threshold = Column(Integer, default=30, nullable=False)
     
+    # New trend validation fields
+    trend_type = Column(String, default="daily", nullable=False) # 'daily', 'weekly', 'monthly'
+    lookback_days = Column(Integer, default=7, nullable=False)
+    max_drop_percent = Column(Float, default=20.0, nullable=False)
+    max_increase_percent = Column(Float, nullable=True)
+    email_recipients = Column(JSON, nullable=True) # list of emails to alert
+    
     connection = relationship("DataConnection")
 
 

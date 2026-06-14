@@ -2957,108 +2957,106 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         <span className="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400 uppercase tracking-wider">{(pipe as any).folder}</span>
                       </div>
                     )}
-                    <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 text-xs">
+                    <div className="flex flex-col gap-2 pt-3 border-t border-slate-100 text-xs">
                       <div>
                         <span className="block text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Source</span>
-                        <span className="text-slate-700 dark:text-slate-300 font-mono text-[11px] truncate block" title={pipe.source_table}>{pipe.source_table}</span>
+                        <span className="text-slate-700 dark:text-slate-300 font-mono text-[11px] break-all block leading-tight" title={pipe.source_table}>{pipe.source_table}</span>
                       </div>
                       <div>
                         <span className="block text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Destination</span>
-                        <span className="text-slate-700 dark:text-slate-300 font-mono text-[11px] truncate block" title={pipe.target_table}>{pipe.target_table}</span>
+                        <span className="text-slate-700 dark:text-slate-300 font-mono text-[11px] break-all block leading-tight" title={pipe.target_table}>{pipe.target_table}</span>
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-2 pt-3 mt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
-                      <div className="col-span-2">
-                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Created By</span>
-                        <span className="text-slate-700 dark:text-slate-300 text-[11px] truncate block" title={pipe.created_by || 'System'}>{pipe.created_by || 'System'}</span>
+                    <div className="flex items-center gap-3 pt-3 mt-3 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-400 font-medium">
+                      <div className="truncate" title={pipe.created_by || 'System'}>
+                        By: <span className="text-slate-600 dark:text-slate-400">{pipe.created_by || 'System'}</span>
                       </div>
-                      <div>
-                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Created</span>
-                        <span className="text-slate-700 dark:text-slate-300 text-[11px] truncate block">{pipe.created_at ? new Date(pipe.created_at + 'Z').toLocaleDateString() : 'N/A'}</span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Updated</span>
-                        <span className="text-slate-700 dark:text-slate-300 text-[11px] truncate block">{pipe.updated_at ? new Date(pipe.updated_at + 'Z').toLocaleDateString() : 'N/A'}</span>
+                      <div className="shrink-0">
+                        Created: <span className="text-slate-600 dark:text-slate-400">{pipe.created_at ? new Date(pipe.created_at + 'Z').toLocaleDateString() : 'N/A'}</span>
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center justify-between mt-4 pt-3 border-t border-slate-100">
-                    <div className="flex items-center gap-2">
+                  <div className="flex flex-col gap-3 mt-4 pt-3 border-t border-slate-100">
+                    <div className="flex items-center gap-2 flex-wrap">
                       {lastJob ? (
                         <button type="button" onClick={() => handleViewJobDetails(lastJob, pipe.name)}
-                          className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-semibold transition-colors">
+                          className="flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-700 font-semibold transition-colors px-2 py-1 bg-blue-50 hover:bg-blue-100 rounded-md">
                           <Eye size={12} /> Diagnostics
                         </button>
                       ) : (
-                        <span className="text-xs text-slate-400 italic">No runs yet.</span>
+                        <span className="text-[11px] text-slate-400 italic px-1">No runs yet.</span>
                       )}
                       {pipeJobs.length > 0 && (
                         <button type="button" onClick={() => handleViewHistory(pipe.id)}
-                          className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700 font-semibold transition-colors">
-                          <History size={12} /> ({pipeJobs.length})
+                          className="flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-700 font-semibold transition-colors px-2 py-1 hover:bg-slate-100 rounded-md">
+                          <History size={12} /> History ({pipeJobs.length})
                         </button>
                       )}
                       <button type="button" onClick={() => handleCopyShareableLink(pipe.id)} title="Copy shareable link"
-                        className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700 font-semibold transition-colors">
-                        <Link size={12} /> Copy
+                        className="flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-700 font-semibold transition-colors px-2 py-1 hover:bg-slate-100 rounded-md">
+                        <Link size={12} /> Link
                       </button>
                     </div>
-                    <div className="flex items-center gap-1">
-                      {!isViewer && (<>
-                        <button type="button" onClick={() => handleOpenCicdModal(pipe.id)} title="CI/CD Integration"
-                          className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
-                          <GitBranch size={13} />
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-0.5 flex-wrap">
+                        {!isViewer && (<>
+                          <button type="button" onClick={() => handleOpenCicdModal(pipe.id)} title="CI/CD Integration"
+                            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors shrink-0">
+                            <GitBranch size={13} />
+                          </button>
+                          <button type="button" onClick={() => handleExportPipeline(pipe)} title="Export"
+                            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors shrink-0">
+                            <Download size={13} />
+                          </button>
+                          <button type="button" onClick={() => handleClonePipeline(pipe)} title="Clone"
+                            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors shrink-0">
+                            <Copy size={13} />
+                          </button>
+                          <button type="button" onClick={() => handleQuickScheduleOpen(pipe)} title="Edit schedule"
+                            className="p-1.5 rounded-lg hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-colors shrink-0">
+                            <Clock size={13} />
+                          </button>
+                          <button type="button" onClick={() => handleEditClick(pipe)} title="Edit pipeline"
+                            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors shrink-0">
+                            <Edit3 size={13} />
+                          </button>
+                          <button type="button" onClick={() => handleDeleteClick(pipe.id, pipe.name)} title="Delete"
+                            className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors shrink-0">
+                            <Trash2 size={13} />
+                          </button>
+                        </>)}
+                        {!isViewer && (
+                          <button type="button" onClick={() => deepLink('tab=connections')} title="View source & target connections"
+                            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-teal-600 transition-colors shrink-0">
+                            <Database size={13} />
+                          </button>
+                        )}
+                        <button type="button" onClick={() => deepLink('tab=lineage')} title="View in data lineage"
+                          className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-indigo-600 transition-colors shrink-0">
+                          <Network size={13} />
                         </button>
-                        <button type="button" onClick={() => handleExportPipeline(pipe)} title="Export"
-                          className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
-                          <Download size={13} />
-                        </button>
-                        <button type="button" onClick={() => handleClonePipeline(pipe)} title="Clone"
-                          className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
-                          <Copy size={13} />
-                        </button>
-                        <button type="button" onClick={() => handleQuickScheduleOpen(pipe)} title="Edit schedule"
-                          className="p-1.5 rounded-lg hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-colors">
-                          <Clock size={13} />
-                        </button>
-                        <button type="button" onClick={() => handleEditClick(pipe)} title="Edit pipeline"
-                          className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
-                          <Edit3 size={13} />
-                        </button>
-                        <button type="button" onClick={() => handleDeleteClick(pipe.id, pipe.name)} title="Delete"
-                          className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors">
-                          <Trash2 size={13} />
-                        </button>
-                      </>)}
-                      {!isViewer && (
-                        <button type="button" onClick={() => deepLink('tab=connections')} title="View source & target connections"
-                          className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-teal-600 transition-colors">
-                          <Database size={13} />
-                        </button>
-                      )}
-                      <button type="button" onClick={() => deepLink('tab=lineage')} title="View in data lineage"
-                        className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-indigo-600 transition-colors">
-                        <Network size={13} />
-                      </button>
-                      {isViewer ? (
-                        <span className="text-xs text-slate-400 bg-slate-50 border border-slate-200 px-2 py-1 rounded-lg">Read Only</span>
-                      ) : isPipeRunning ? (
-                        <button
-                          onClick={(e) => handleCancelPipeline(runningJobMap[pipe.id] ?? lastJob?.id, e)}
-                          title="Click to stop this job"
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-red-500 hover:bg-red-600 text-white"
-                        >
-                          <Loader2 size={11} className="animate-spin" />
-                          Running
-                          <Square size={9} className="ml-0.5 fill-current opacity-80" />
-                        </button>
-                      ) : (
-                        <button onClick={(e) => handleRunPipeline(pipe.id, e)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-blue-600 hover:bg-blue-700 text-white">
-                          <Play size={11} fill="currentColor" />
-                          Run
-                        </button>
-                      )}
+                      </div>
+                      <div className="shrink-0">
+                        {isViewer ? (
+                          <span className="text-xs text-slate-400 bg-slate-50 border border-slate-200 px-2 py-1 rounded-lg">Read Only</span>
+                        ) : isPipeRunning ? (
+                          <button
+                            onClick={(e) => handleCancelPipeline(runningJobMap[pipe.id] ?? lastJob?.id, e)}
+                            title="Click to stop this job"
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-red-500 hover:bg-red-600 text-white shrink-0 shadow-sm"
+                          >
+                            <Loader2 size={11} className="animate-spin" />
+                            Running
+                            <Square size={9} className="ml-0.5 fill-current opacity-80" />
+                          </button>
+                        ) : (
+                          <button onClick={(e) => handleRunPipeline(pipe.id, e)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-blue-600 hover:bg-blue-700 text-white shrink-0 shadow-sm">
+                            <Play size={11} fill="currentColor" />
+                            Run
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>

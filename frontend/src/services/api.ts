@@ -2985,3 +2985,41 @@ function mockTableProfile(tableName: string, connectionId: number) {
     ],
   };
 }
+
+export const observabilityApi = {
+  getConfigs: async () => {
+    const res = await fetch(`${BASE_API_URL}/observability/`, {
+        headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+  createConfig: async (data: any) => {
+    const res = await fetch(`${BASE_API_URL}/observability/`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+  updateConfig: async (id: number, data: any) => {
+    const res = await fetch(`${BASE_API_URL}/observability/${id}`, {
+        method: "PUT",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+  deleteConfig: async (id: number) => {
+    const res = await fetch(`${BASE_API_URL}/observability/${id}`, {
+        method: "DELETE",
+        headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+  getLogs: async (id: number) => {
+    const res = await fetch(`${BASE_API_URL}/observability/${id}/logs`, {
+        headers: getAuthHeaders()
+    });
+    return res.json();
+  }
+};

@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import connections, ai, pipelines, auth, tenants, users, notifications, system, api_keys, reports, scheduler, custom_agents, incidents, format_profiles, ai_testing
+from app.api.v1.endpoints import connections, ai, pipelines, auth, tenants, users, notifications, system, api_keys, reports, scheduler, custom_agents, incidents, format_profiles, ai_testing, observability
 from app.api.v1.graphql_router import graphql_app
 
 api_router = APIRouter()
@@ -22,3 +22,4 @@ api_router.include_router(pipelines.docs_router, prefix="/docs", tags=["Data Con
 api_router.include_router(graphql_app, prefix="/graphql", tags=["GraphQL"])
 api_router.include_router(format_profiles.router, prefix="/format-profiles", tags=["Format Profiles"])
 api_router.include_router(ai_testing.router, prefix="/ai-testing", tags=["AI Data Testing"])
+api_router.include_router(observability.router, prefix="/observability", tags=["Trend Validation"])
