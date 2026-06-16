@@ -1,258 +1,454 @@
-# Aegis ETL: AI-Powered Test Automation & Data Reconciliation SaaS
+# Aegis — AI-Powered Data Pipeline Testing & Observability Platform
 
-Aegis ETL is a production-ready, enterprise-grade AI-powered ETL testing and data reconciliation platform designed to validate complex Bronze -> Silver -> Gold data pipelines across heterogeneous database systems (SQLite, PostgreSQL, Oracle, Snowflake, BigQuery, SFTP). It leverages Apache Spark/Pandas and multi-agent AI topologies to automate schema assertion checks, primary key integrity audits, value parity comparisons, and logs root-cause diagnostics.
-
----
-
-## 🚀 Key Feature Showcase
-
-### 1. 📊 Telemetry-Focused Reconciliation Dashboard
-* **Volumetric Metrics & KPIs:** Tracks active pipelines, historical execution runs, successful pass rates, and active anomalies.
-* **Dynamic SVG Line Chart:** Renders real-time data ingestion volumes and check counts scaled log-graphically over historical execution checkpoints.
-* **Real-time Runs History Log:** Interactive sidebar registry showing live job execution statuses, connecting directly to diagnostic reports.
-
-### 2. ⚙️ Validation Pipelines CRUD Registry (`PipelineWizard`)
-* **Consolidated Rulesets:** Manage column mappings, database targets, assertions, and execution triggers in one screen.
-* **3-Step Setup Wizard:** Fully dynamic stepper form pre-populated with active connection schemas.
-* **Custom Confirmations:** Sleek, glassmorphic deletion overlays instead of standard alert dialogs.
-* **Cascade DB Operations:** Backend `DELETE` routes programmatically clear SQLite job runs, results, and AI insights safely.
-
-### 🔌 3. Database Endpoints & Liveness Testing (`DataConnections`)
-* **Interactive Catalog Registry:** Manage hosts, ports, schemas, credentials, and parameters in a unified panel.
-* **Brand-Specific UI Theme:** Generic globe icons are replaced with premium, glowing custom database-specific SVG brand logos (PostgreSQL elephant, SQLite leaf, Snowflake crystal, Oracle badge, Databricks delta, GCP BigQuery cloud, MS SQL stack) with dynamic CSS linear gradients.
-* **Live Liveness Tester:** Trigger direct connection testing ("Test Connection") with detailed diagnostic logs streamed dynamically.
-* **Full CRUD capability:** Administrative users can edit connection settings on-the-fly and save details without losing unedited configurations.
-
-### 🤖 4. AI Test Generation Playground (3-Column Workspace)
-* **3-Column Workspace:** Split into **Pipeline Setup** (left selector panel), **AI Chat Console** (middle conversation terminal), and **Agent Thinking Monitor** (right real-time logs terminal).
-* **Live WebSocket Log-Streaming:** Connects directly to `/api/v1/ai/ws/generate-pyspark-test` to stream agent thinking lines dynamically.
-* **Fail-safe Fallback Synthesizer:** If local Ollama engines are stopped, a backend fallback compiler synthesizes a fully valid Python script using your exact database credentials, tables, key columns, and column compare rules.
-
-### 🔌 5. Dynamic Schema Discovery
-* **Active Connection Tables Dropdowns:** Selecting a database connection dynamically queries backend schema APIs to load tables into select fields. Features a manual text field override backup.
-* **Interactive Column Chips catalogues:** Loads table columns in real time, rendering them as clickable chips.
-  * **Single-click:** Appends the column to the **Compared Columns / Mappings** input.
-  * **Double-click:** Appends the column to the **Primary Join Key** input.
-* **SQLite Reflection Support:** Extracted local SQLite files (`etl_saas.db`) metadata to support Dynamic Discovery out of the box in local dev environments.
-
-### 🔐 6. Multi-Tenant Enterprise Security & Administration (RBAC)
-* **User Management Dashboard:** Administrators can invite/provision new users, toggle accounts between Active/Inactive states, and completely update user email addresses, security roles, and passwords with secure conditional edit triggers.
-* **Admins & Engineers:** Full create, read, update, execute, and delete privileges.
-* **Viewers (`viewer@aegis.com`):** Locked to read-only views. Creation controls, Pencil/Trash edit icons, WebSocket execution triggers, and custom builders are deactivated, showing view-only badge banners.
-
-### 🗑️ 7. Multi-Select & Bulk Deletion Engine
-* **Unified Selection Controls:** Checkboxes and page-level select-all toggles are integrated across all registries (Data Connections, Validation Pipelines, Scheduled Reports, Alerts/Webhooks, Custom AI Agents, and User Management).
-* **Confirm Overlays:** When bulk deleting, the platform displays centered glassmorphic modal overlays showing the exact count of items queued for deletion.
-* **Admin Safety Filters:** Prevents administrators from selecting or deleting their own accounts in the User Management registry to prevent accidental system lockouts.
-* **Concurrent Execution:** Deletion pipelines are processed concurrently using asynchronous backend promises (`Promise.all`), ensuring fast cleanups.
+Aegis is a production-ready, enterprise-grade SaaS platform for validating, monitoring, and governing data pipelines. It combines a glassmorphic React frontend with a FastAPI backend, APScheduler-driven automation, and a suite of Claude-powered AI services to automate schema validation, incident triage, trend monitoring, and data quality analysis across heterogeneous database systems.
 
 ---
 
-## 🏗 Architecture & Stack
-* **Frontend**: React 18, TypeScript, Tailwind CSS, Lucide Icons, Vite
-* **Backend**: FastAPI (Python 3.11+, high-performance async REST/WebSockets)
-* **Database**: SQLAlchemy (ORM) with SQLite (Local Dev) or PostgreSQL (Production)
-* **AI & Agent Core**: CrewAI (agentic workflow orchestration) + local Ollama (Mistral models)
-* **Workflow Scheduler**: Apache Airflow (DAGs orchestrating daily validations)
-* **Deployment & Containerization**: Docker, Docker Compose, Kubernetes, Helm
+## Navigation Hubs
+
+The sidebar organises all features into seven workflow hubs:
+
+| Hub | Pages |
+|---|---|
+| **Home** | Dashboard |
+| **Pipelines** | Pipeline Wizard · Validation History |
+| **Connections** | Data Connections |
+| **Monitor** | Incident Triage Board · System Health · Trend & Volume Validation |
+| **Data Explorer** | Data Catalog · Data Lineage |
+| **AI Assistant** | AI Chat Playground · AI Data Testing · Custom Agent Builder · Validation Marketplace |
+| **Settings** | Alert Settings · Scheduled Reports · User Management |
 
 ---
 
-## 🚀 Getting Started & Onboarding Setup Guide
+## Feature Pages
 
-This guide covers setting up the monorepo for local development. Because the backend leverages multi-agent AI and SQLite/PostgreSQL reflection, it is optimized to run inside **Windows Subsystem for Linux (WSL)**, while the frontend runs seamlessly in your Windows or WSL environment.
-
-### 1. Configure Environment Variables (`.env`)
-Aegis ETL uses a unified `.env` file to manage database connections, ports, and API keys.
-
-1. In the root of `etl_agent_saas/`, copy the example template to create your active configuration file:
-   ```bash
-   cp .env.example .env
-   ```
-2. Open your new `.env` file. Since you are running the backend inside WSL, you must configure the SQLite path to use the **absolute WSL mount path** so Linux can locate the file:
-   ```env
-   DATABASE_URL=sqlite:////mnt/d/AI-Agent/etl_agent_saas/backend/etl_saas.db
-   ```
+### Dashboard
+- Live KPI tiles: active pipelines, total runs, pass rate, active anomalies
+- SVG sparkline chart for ingestion volume history
+- Real-time runs history sidebar with status badges
+- Notification bell with alert feed (polling + WebSocket)
+- Changelog modal showing platform version history
 
 ---
 
-### 2. Run the FastAPI Backend Server (WSL / Ubuntu)
-Ensure you have Python 3.11+ installed in your WSL environment.
-
-1. Open your WSL terminal and navigate to the backend folder:
-   ```bash
-   cd /mnt/d/AI-Agent/etl_agent_saas/backend
-   ```
-2. Create and activate a python virtual environment:
-   ```bash
-   python3 -m venv venv
-   source venv/bin/activate
-   ```
-3. Install the required dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-4. Start the development server using Uvicorn. Binding to `0.0.0.0` ensures the server running inside WSL is accessible from Windows:
-   ```bash
-   uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-   ```
-5. **Interactive APIs & Docs**:
-   * **Swagger UI**: [http://localhost:8000/docs](http://localhost:8000/docs)
-   * **ReDoc**: [http://localhost:8000/redoc](http://localhost:8000/redoc)
+### Pipeline Wizard
+- Multi-step wizard: source/target connection, column mappings, primary key selection, assertion rules, schedule
+- Dynamic schema discovery — selects a connection and instantly loads tables and column chips
+  - Single-click appends a column to the comparison mapping
+  - Double-click appends to the primary join key
+- **Format Converter step** — per-column normalization rules: date format unification, numeric precision rounding, string casing/trimming, null handling
+- Cron-based scheduling with human-readable description (e.g. "Daily at 09:00 UTC")
+- APScheduler integration — schedules are written/updated/removed live without restarting the server
+- Bulk multi-select and deletion with glassmorphic confirm overlay
 
 ---
 
-### 3. Run the React Frontend Server (Vite / Node)
-Make sure you have **Node.js (v18+)** installed.
-
-1. Open a new terminal window and navigate to the frontend folder:
-   ```powershell
-   cd d:\AI-Agent\etl_agent_saas\frontend
-   ```
-2. Install the packages:
-   ```powershell
-   npm install
-   ```
-3. Boot up the Vite dev server:
-   ```powershell
-   npm run dev
-   ```
-4. Open your browser and navigate to **`http://localhost:5173`** to access the Aegis ETL dashboard.
-
-   > **Note:** If you are also running Docker Compose, the containerized frontend is served at **`http://localhost:3000`**. The Vite dev server uses port **5173** on purpose so the two do not conflict.
+### Validation History
+- Complete log of every pipeline execution run
+- Status filtering (pass / fail / running), date range, and pipeline search
+- Gantt-style job timeline view
+- Deep-link support via `#tab=history&id=<jobId>` URL hash
+- AI Diagnostics drawer: per-run schema drift panel, column diff side-by-side, re-run trigger, shareable link
 
 ---
 
-### 🤖 4. Configure Your Live LLM Provider
-Aegis ETL supports dynamic, multi-provider LLM orchestration. Open your **`.env`** file and toggle between providers:
-
-* **Option A: Local Ollama (Default)**:
-  Runs models privately in your own environment.
-  ```env
-  LLM_PROVIDER=ollama
-  OLLAMA_MODEL_NAME=mistral
-  OLLAMA_BASE_URL=http://localhost:11434
-  ```
-* **Option B: OpenAI SaaS**:
-  ```env
-  LLM_PROVIDER=openai
-  OPENAI_API_KEY=sk-proj-YourActualOpenAIKey
-  OPENAI_MODEL_NAME=gpt-4o
-  ```
-* **Option C: Google Gemini SaaS (Highly Recommended)**:
-  Uses Google AI Studio's ultra-fast OpenAI-compatible endpoint.
-  ```env
-  LLM_PROVIDER=gemini
-  GEMINI_API_KEY=AIzaSy...YourActualGeminiKey
-  GEMINI_MODEL_NAME=gemini-1.5-flash
-  ```
-
-Once configured and the server is restarted, the **System Health Monitor** tab in the web UI will automatically detect the active AI engine, display it on the dashboard (e.g. `AI Inference (GEMINI)`), and query it for live script generation and failed run diagnoses!
+### Data Connections
+- Manage database connections: host, port, schema, credentials, SSL options
+- Supported types: SQLite, PostgreSQL, Oracle, Snowflake, BigQuery, MySQL, Databricks, Azure Synapse, dbt Core, SFTP/CSV/JSON file sources
+- Brand-specific SVG logos with per-type gradient colours
+- Live connection tester with diagnostic log streaming
+- File upload support for flat-file source connections (CSV, JSON, XLSX)
+- Per-connection environment tagging (dev / staging / prod)
+- Import connections from JSON descriptor
+- PII column masking — sensitive columns are auto-detected and masked in previews
 
 ---
 
-### 📅 5. Enable Automated Scheduling (Apache Airflow)
-If you enable **Automated Scheduling** on any Validation Pipeline in the UI, the backend will dynamically write, update, or delete Python DAG files directly inside `airflow/dags/`.
-
-To orchestrate and monitor these periodic pipelines:
-1. Open your terminal in the project root:
-   ```bash
-   cd /mnt/d/AI-Agent/etl_agent_saas
-   ```
-2. Spin up the complete containerized Airflow scheduler stack:
-   ```bash
-   docker compose up --build -d
-   ```
-3. Open your browser and navigate to the **Airflow console**:
-   * **URL**: [http://localhost:8085](http://localhost:8085)
-   * **Username**: `admin`
-   * **Password**: `admin`
+### Incident Triage Board
+- Kanban board with three columns: **Open → Investigating → Resolved**
+- Drag-and-drop cards between columns (`@hello-pangea/dnd`)
+- Per-incident severity badges (critical / warning / info) with colour coding
+- **AI Auto-Triage panel** — one-click Claude analysis that predicts severity, business impact, suggested owner, and supporting evidence
+- Jira / ServiceNow ticket sync via configurable integrations
+- Assignee email assignment
+- Incident detail slide-over drawer with full history
+- Search and severity filter in the toolbar
 
 ---
 
-### 🧪 6. Database Seeding & Verification
-If your UI has empty tables and you want to instantly light up the dashboard, telemetry graphs, and dynamic data lineage paths:
-* Run the backend integration test script to automatically create test SQLite schemas and register validation runs:
-  ```bash
-  cd /mnt/d/AI-Agent/etl_agent_saas/backend
-  python test_phase4.py
-  ```
-* **Or** simply visit the force-seed endpoint directly in your web browser:
-  **`http://localhost:8000/force-seed`**
+### System Health
+- Real-time backend service health checks (database, scheduler, AI inference, cache)
+- Active AI engine detection (Ollama / OpenAI / Gemini) displayed dynamically
+- Latency metrics and uptime indicators
 
 ---
 
-## 🐳 Docker Container Management Cheat Sheet
+### Trend & Volume Validation
+- Row-count trend monitoring: alerts when a table's daily row count drops or spikes beyond a configured threshold
+- Trend types: daily comparison, weekly rolling average, custom lookback windows
+- Per-check configuration: max drop %, max increase %, email recipients
+- Bar chart history panel showing row counts over time
+- **Scheduling** — each check can be scheduled independently with cron (Hourly / Daily / Weekly / Custom expression)
+  - APScheduler wires/unwires jobs live
+  - Next run and last run timestamps displayed on cards
+  - Enable/disable toggle per check
+- **Run Now** — trigger an individual check immediately (background task)
+- **Run All** — bulk-trigger all enabled checks
+- **Run Selected** — multi-select checkboxes + bulk run action bar
+- Connection name displayed on each check card
+- Dual listbox table selector with virtual scrolling (`react-window`) and search filters
 
-Here are the most useful Docker commands for maintaining, restarting, and troubleshooting the Aegis ETL stack in your local development environment. Make sure to run these from the project root directory (`/mnt/d/AI-Agent/etl_agent_saas`).
+---
 
-### 1. Rebuild & Restart Individual Services (Fast Updates ⚡)
-If you make code changes in a single service and want to apply them without restarting your databases, Ollama, or Redis:
-* **FastAPI Backend**:
-  ```bash
-  docker compose up -d --build fastapi-backend
-  ```
-* **React Frontend**:
-  ```bash
-  docker compose up -d --build react-frontend
-  ```
-* **Both Frontend & Backend**:
-  ```bash
-  docker compose up -d --build fastapi-backend react-frontend
-  ```
+### Data Catalog
+- Global searchable index of all tables across all connected data sources
+- Column-level metadata: type, nullable, PII flag, description, tags
+- Business glossary terms linked to columns
+- Table statistics: row count, size, last updated
+- Lineage preview link per table
 
-### 2. Force Airflow to Instant-Scan DAGs (Scan Schedules 🔄)
-If you scheduled a new pipeline in the UI but it hasn't appeared in Airflow yet, restart the Airflow services to trigger an instant filesystem sweep:
+---
+
+### Data Lineage
+- Interactive directed-graph visualisation of data flow between tables and pipelines
+- Node types: source, transformation, destination, dbt model
+- Click a node to see upstream/downstream dependencies
+- SVG export
+- Deep-link to a specific table's lineage via URL hash
+
+---
+
+### AI Chat Playground
+- 3-column workspace: Pipeline Setup (left) · AI Chat Console (centre) · Agent Thinking Monitor (right)
+- WebSocket log streaming from `/api/v1/ai/ws/generate-pyspark-test`
+- Multi-provider LLM support: Ollama (Mistral), OpenAI (GPT-4o), Google Gemini
+- Fallback script synthesiser when local models are unavailable
+- Conversation history with markdown rendering
+
+---
+
+### AI Data Testing
+Six specialist panels accessible via tab strip:
+
+| Panel | What it does |
+|---|---|
+| **Column Profiler** | Statistical profile of any column: nulls, cardinality, min/max, histogram |
+| **NL Rule Builder** | Describe a validation rule in plain English; AI generates the assertion code |
+| **Schema Drift Advisor** | Compares two schema snapshots and flags breaking vs. non-breaking changes |
+| **dbt Test Generator** | Generates `schema.yml` dbt test blocks for selected tables |
+| **Mismatch Advisor** | Analyses reconciliation mismatches and suggests root-cause fixes |
+| **Freshness Forecast** | Predicts when a table is likely to go stale based on historical load patterns |
+
+---
+
+### Custom Agent Builder
+- Create named AI agent personas with custom system prompts, tool permissions, and temperature settings
+- Test agents inline with a chat interface
+- Role-based visibility — viewers cannot create agents
+- Agents are tenant-scoped and listed in the sidebar for reuse
+
+---
+
+### Validation Marketplace
+- Browse industry-specific validation rule packs (Finance, Healthcare, E-commerce, Logistics, etc.)
+- One-click install — adds the pack's rules to your active pipeline
+- Filter by category, standard (GDPR, HIPAA, SOX), and rating
+- Preview rules before installing
+- Community-contributed packs with version history
+
+---
+
+### Alert Settings
+- Configure alert channels: Email, Slack webhook, PagerDuty, Microsoft Teams
+- Per-severity routing rules (critical → PagerDuty; warning → Slack)
+- **Alert deduplication** — identical alerts within a configurable window are grouped, not spammed
+- Test-fire any channel with a synthetic alert
+- Cooldown period and suppression windows
+
+---
+
+### Scheduled Reports
+- Schedule weekly / monthly email digests of pipeline health summaries
+- **AI Executive Summary** — Claude generates a business-readable paragraph from the last period's metrics
+- Recipient lists per report
+- Report preview pane
+- Last-sent timestamp and next-scheduled display
+
+---
+
+### User Management
+- Full RBAC with four roles: `superadmin`, `tenant_admin`, `data_engineer`, `viewer`
+- Invite, activate/deactivate, and reset passwords
+- Session management — view and revoke active sessions
+- Audit log of role changes
+- Admin self-deletion guard (prevents accidental lockout)
+- Bulk select and deactivate
+
+---
+
+## Additional Platform Features
+
+### Multi-Environment Support
+Switch between **dev**, **staging**, and **production** environments from the top bar. Connections, pipelines, and schedules are scoped per environment. A **Manage Environments** modal lets you add custom environment labels.
+
+### Dark / Light Theme
+Full dark mode with `dark:` Tailwind variants throughout. Respects OS `prefers-color-scheme` on first load and persists the user's preference.
+
+### Glassmorphism Design System
+Consistent `bg-white/80 backdrop-blur-xl border border-slate-200/60 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)]` card style across all pages. Blue as the single primary accent colour.
+
+### Global Command Palette (`Ctrl+K`)
+Fuzzy-search across pipelines, connections, jobs, and alerts. Keyboard-navigable. Opens the matching page/drawer directly.
+
+### Deep Linking
+All pages support `#tab=<id>&id=<resourceId>` URL hash routing. Share a direct link to a specific pipeline, job run, or incident.
+
+### Onboarding Wizard
+First-launch interactive tour that walks new users through creating their first connection, pipeline, and schedule.
+
+### Multiplayer Cursor Presence
+Real-time cursor overlays showing which team members are viewing the same page, powered by WebSocket presence channels.
+
+### Internationalisation
+Language toggle in the top bar. Translation keys in `frontend/src/i18n.ts`.
+
+### In-App Documentation Copilot
+The **Docs** tab provides a RAG-powered chat interface over this documentation. Ask questions like "How do I schedule a trend check?" and get answers grounded in the platform's actual content.
+
+### Public Status Page
+Unauthenticated `/status` route showing live system health for external monitoring integrations.
+
+---
+
+## Architecture & Stack
+
+| Layer | Technology |
+|---|---|
+| **Frontend** | React 18, TypeScript, Tailwind CSS, Vite, Lucide Icons, `@hello-pangea/dnd`, `react-window` |
+| **Backend** | FastAPI (Python 3.11+), SQLAlchemy ORM, Alembic migrations |
+| **Database** | SQLite (local dev) · PostgreSQL (production) |
+| **Scheduling** | APScheduler with cron triggers (pipeline runs + observability checks) |
+| **AI / Agents** | CrewAI agentic workflows · Ollama (Mistral) · OpenAI (GPT-4o) · Google Gemini |
+| **Observability** | OpenTelemetry tracing · custom observability service |
+| **Security** | JWT auth · HashiCorp Vault integration (`vault_service.py`) · PII masking |
+| **Real-time** | WebSockets for log streaming and multiplayer presence |
+| **DAG Orchestration** | Apache Airflow (optional — for DAG-based scheduling) |
+| **Containerisation** | Docker, Docker Compose, Kubernetes + Helm charts |
+
+---
+
+## Getting Started
+
+### 1. Environment Variables
+
 ```bash
+cp .env.example .env
+```
+
+Edit `.env` for your environment. SQLite path for WSL:
+```env
+DATABASE_URL=sqlite:////mnt/d/AI-Agent/etl_agent_saas/backend/etl_saas.db
+```
+
+---
+
+### 2. Run the FastAPI Backend
+
+```bash
+cd /mnt/d/AI-Agent/etl_agent_saas/backend
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+- Swagger UI: `http://localhost:8000/docs`
+- ReDoc: `http://localhost:8000/redoc`
+
+Run Alembic migrations before first launch:
+```bash
+alembic upgrade head
+```
+
+---
+
+### 3. Run the React Frontend
+
+```bash
+cd d:\AI-Agent\etl_agent_saas\frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. Docker Compose serves the containerised frontend at `http://localhost:3000`.
+
+---
+
+### 4. Configure the LLM Provider
+
+Open `.env` and choose one provider:
+
+**Option A — Local Ollama (default, private):**
+```env
+LLM_PROVIDER=ollama
+OLLAMA_MODEL_NAME=mistral
+OLLAMA_BASE_URL=http://localhost:11434
+```
+
+**Option B — OpenAI:**
+```env
+LLM_PROVIDER=openai
+OPENAI_API_KEY=sk-proj-...
+OPENAI_MODEL_NAME=gpt-4o
+```
+
+**Option C — Google Gemini (recommended):**
+```env
+LLM_PROVIDER=gemini
+GEMINI_API_KEY=AIzaSy...
+GEMINI_MODEL_NAME=gemini-1.5-flash
+```
+
+The active engine is displayed on the System Health page once detected.
+
+---
+
+### 5. Optional: Apache Airflow (DAG scheduling)
+
+```bash
+cd /mnt/d/AI-Agent/etl_agent_saas
+docker compose up --build -d
+```
+
+Airflow UI: `http://localhost:8085` · username `admin` / password `admin`
+
+---
+
+### 6. Seed Test Data
+
+```bash
+# Via script
+cd /mnt/d/AI-Agent/etl_agent_saas/backend
+python test_phase4.py
+
+# Or via browser
+http://localhost:8000/force-seed
+```
+
+---
+
+## Default Credentials
+
+| Role | Email | Password |
+|---|---|---|
+| Super Admin | `super@aegis.com` | `password` |
+| Tenant Admin | `admin@aegis.com` | `password` |
+| Data Engineer | `engineer@aegis.com` | `password` |
+| Viewer (read-only) | `viewer@aegis.com` | `password` |
+
+---
+
+## Docker Cheat Sheet
+
+```bash
+# Rebuild a single service
+docker compose up -d --build fastapi-backend
+docker compose up -d --build react-frontend
+
+# Restart Airflow DAG scanner
 docker compose restart airflow-scheduler airflow-webserver
+
+# Remove conflicting containers
+docker rm -f aegis-postgres aegis-ollama aegis-redis aegis-backend aegis-frontend
+
+# Full reset (drops all volumes / data)
+docker compose down -v && docker compose up -d
+
+# Follow logs
+docker compose logs -f fastapi-backend
+docker compose logs -f react-frontend
+docker compose logs -f          # all services
+
+# Shell access
+docker compose exec fastapi-backend sh
+docker compose exec postgres psql -U postgres_user -d etl_saas_db
+
+# Disk usage / prune builder cache
+docker system df
+docker builder prune -f
 ```
-
-### 3. Clear Conflicting/Lingering Containers (Name Conflicts 🧹)
-If Docker fails to start because container names are already in use, run this to force-kill and remove conflicting Aegis containers:
-```bash
-docker rm -f aegis-postgres aegis-ollama aegis-redis aegis-backend aegis-frontend aegis-airflow-webserver aegis-airflow-scheduler aegis-airflow-init
-```
-
-### 4. Database Reset (Clean Slates 🗑️)
-If you need to completely erase the PostgreSQL databases (both backend and Airflow metadata) and start with fresh schemas/passwords from `.env`:
-```bash
-docker compose down -v
-docker compose up -d
-```
-
-### 5. Check Service Logs (Debug Mode 🐛)
-To follow live logs for debugging:
-* **Frontend logs**: `docker compose logs -f react-frontend`
-* **Backend logs**: `docker compose logs -f fastapi-backend`
-* **Scheduler logs**: `docker compose logs -f airflow-scheduler`
-* **All logs**: `docker compose logs -f`
-
-### 6. Interactive Shell Access & Commands (Advanced 🛠️)
-If you need to run commands directly inside the running database or application containers:
-* **Access the PostgreSQL shell (psql)**:
-  ```bash
-  docker compose exec postgres psql -U postgres_user -d etl_saas_db
-  ```
-* **Access the Backend terminal**:
-  ```bash
-  docker compose exec fastapi-backend sh
-  ```
-* **Check Docker disk/builder cache usage**:
-  ```bash
-  docker system df
-  # Clean up builder cache to free up disk space:
-  docker builder prune -f
-  ```
 
 ---
 
-## 📂 Monorepo Project Structure
-*   `backend/app/core/`: Application settings and security configurations.
-*   `backend/app/database/`: SQLAlchemy models and session handling.
-*   `backend/app/schemas/`: Pydantic data validation models (DTOs).
-*   `backend/app/api/v1/`: REST API and WebSocket route endpoints.
-*   `backend/app/agents/`: CrewAI Test Generation & Failure diagnostics specialist agents definition.
-*   `backend/app/services/`: Dynamic database connection testing, schema extractors, and pandas value-comparison validator engine.
-*   `frontend/src/components/`: Telemetric Dashboard, dynamic PipelineWizard, 3-column AI Chat Playground, DataConnections registries, and UserManagement dashboards.
-*   `frontend/src/services/api.ts`: API service client routing all simulated/live backend payloads.
-*   `airflow/dags/`: Daily orchestrations DAG template parsing jobs and calling AI failure reports.
+## Project Structure
+
+```
+etl_agent_saas/
+├── backend/
+│   ├── app/
+│   │   ├── api/v1/endpoints/      # REST + WebSocket route handlers
+│   │   │   ├── connections.py
+│   │   │   ├── pipelines.py
+│   │   │   ├── jobs.py
+│   │   │   ├── observability.py   # Trend & Volume Validation API
+│   │   │   ├── incidents.py
+│   │   │   ├── ai.py
+│   │   │   └── ...
+│   │   ├── services/              # Business logic & AI services
+│   │   │   ├── scheduler_service.py   # APScheduler (pipelines + trend checks)
+│   │   │   ├── observability.py       # Row-count trend engine
+│   │   │   ├── incident_triage.py     # AI auto-triage (P11-1)
+│   │   │   ├── rag_service.py         # Documentation RAG (P11-2)
+│   │   │   ├── alert_dedup_service.py # Alert deduplication (P11-3)
+│   │   │   ├── summary_service.py     # AI executive summaries (P11-4)
+│   │   │   ├── coverage_scorer.py     # Validation coverage score (P11-5)
+│   │   │   ├── sql_advisor.py         # SQL optimisation advisor (P11-6)
+│   │   │   ├── marketplace_service.py # Validation packs (P11-7)
+│   │   │   ├── data_profiler.py       # Column statistical profiler
+│   │   │   ├── mismatch_advisor.py    # Reconciliation root-cause advisor
+│   │   │   ├── vault_service.py       # HashiCorp Vault secrets
+│   │   │   ├── streaming_engine.py    # Real-time stream validation
+│   │   │   └── hash_recon.py          # Checksum-based fast comparison
+│   │   ├── database/
+│   │   │   ├── models.py          # SQLAlchemy ORM models
+│   │   │   └── session.py
+│   │   ├── schemas/core.py        # Pydantic request/response schemas
+│   │   ├── agents/                # CrewAI specialist agents
+│   │   └── core/                  # Settings, security, JWT
+│   └── alembic/versions/          # Database migration scripts
+├── frontend/
+│   └── src/
+│       ├── components/            # All page components
+│       │   ├── Dashboard.tsx
+│       │   ├── PipelineWizard.tsx
+│       │   ├── ValidationHistory.tsx
+│       │   ├── DataConnections.tsx
+│       │   ├── IncidentBoard.tsx
+│       │   ├── SystemHealth.tsx
+│       │   ├── TrendValidation.tsx
+│       │   ├── DataCatalog.tsx
+│       │   ├── DataLineage.tsx
+│       │   ├── AIChatPlayground.tsx
+│       │   ├── AIDataTesting.tsx
+│       │   ├── CustomAgentBuilder.tsx
+│       │   ├── ValidationMarketplace.tsx
+│       │   ├── AlertSettings.tsx
+│       │   ├── ScheduledReports.tsx
+│       │   ├── UserManagement.tsx
+│       │   ├── Documentation.tsx
+│       │   ├── GlobalSearch.tsx        # Ctrl+K command palette
+│       │   ├── OnboardingWizard.tsx    # First-launch tour
+│       │   ├── AIDiagnosticsDrawer.tsx # Per-run AI diagnostics
+│       │   ├── FormatConverterStep.tsx # Pipeline format converter
+│       │   └── MultiplayerCursors.tsx  # Real-time presence
+│       ├── services/api.ts        # API client (live + simulated modes)
+│       ├── utils/
+│       │   ├── toast.ts           # Toast notification utility
+│       │   ├── deepLink.ts        # URL hash deep-link helpers
+│       │   └── i18n.ts            # Internationalisation strings
+│       └── App.tsx                # Hub navigation + lazy routing
+├── airflow/dags/                  # Airflow DAG templates
+├── docker-compose.yml
+├── .env.example
+└── README.md
+```

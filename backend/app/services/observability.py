@@ -9,22 +9,34 @@ from app.database.models import TableObservabilityConfig, TableRowCountLog, Inci
 from app.services.schema_extractor import ssh_tunnel_context, get_sqlalchemy_url
 from app.services.alert_service import _send_smtp_email, _build_smtp_override
 
+def _build_table_ref(db_type: str, table_name: str) -> str:
+    """Return a safely-quoted table reference, handling schema.table notation."""
+    parts = table_name.split(".", 1)
+    db_lower = db_type.lower()
+    # BigQuery and Databricks use backticks; most others use double-quotes
+    q = "`" if db_lower in ("bigquery", "databricks") else '"'
+    return ".".join(f"{q}{p}{q}" for p in parts)
+
+
 def measure_table_row_count(db: Session, config: TableObservabilityConfig) -> int:
-    """Connects to the database and runs COUNT(1) for the specified table."""
+    """Connects to the target database and runs COUNT(1) on the configured table."""
     conn_model = db.query(DataConnection).filter(DataConnection.id == config.connection_id).first()
     if not conn_model:
         raise Exception("Connection not found")
-        
+
+    db_type: str = conn_model.db_type or "postgres"
+    details: dict = conn_model.connection_details or {}
+
     try:
-        with ssh_tunnel_context(conn_model) as tunnel:
-            db_url = get_sqlalchemy_url(conn_model, tunnel)
+        with ssh_tunnel_context(db_type, details) as local_port:
+            db_url = get_sqlalchemy_url(db_type, details, local_port)
             engine = create_engine(db_url)
+            table_ref = _build_table_ref(db_type, config.table_name)
             with engine.connect() as conn:
-                query = text(f'SELECT COUNT(1) FROM "{config.table_name}"')
-                result = conn.execute(query).scalar()
+                result = conn.execute(text(f"SELECT COUNT(1) FROM {table_ref}")).scalar()
                 return int(result) if result is not None else 0
     except Exception as e:
-        raise Exception(f"Failed to measure row count: {str(e)}")
+        raise Exception(f"Failed to measure row count for {config.table_name}: {str(e)}")
 
 def trigger_anomaly_incident(db: Session, config: TableObservabilityConfig, current_count: int, previous_count: float, message: str):
     incident = Incident(
@@ -142,8 +154,9 @@ def evaluate_anomaly_rule(db: Session, config: TableObservabilityConfig, current
             trigger_anomaly_incident(db, config, current_count, avg_count, f"Row count increased by {increase_percent:.1f}%, which exceeds max increase of {config.max_increase_percent}%")
             return
 
-def run_observability_check_for_table(db: Session, config: TableObservabilityConfig):
-    if not config.enabled:
+def run_observability_check_for_table(db: Session, config: TableObservabilityConfig, force: bool = False):
+    """Run a row-count check. Pass force=True to bypass the enabled flag (manual runs)."""
+    if not force and not config.enabled:
         return
     count = measure_table_row_count(db, config)
     if count >= 0:

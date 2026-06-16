@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { observabilityApi, apiService } from '../services/api';
-import { Settings, BarChart2, TrendingDown, Clock, Activity, Plus, Trash2, Mail, Database, Search, Check, X } from 'lucide-react';
+import { toast } from '../utils/toast';
+import { BarChart2, TrendingDown, TrendingUp, Clock, Activity, Plus, Trash2, Mail, Database, Search, Check, X, CalendarClock, Play, Pause, Zap, CheckSquare, Square, PlayCircle, ArrowUpRight, ArrowDownRight, Minus, AlertTriangle, RefreshCw } from 'lucide-react';
 import { List } from 'react-window';
 
 interface ObservabilityConfig {
@@ -14,20 +15,107 @@ interface ObservabilityConfig {
   max_drop_percent: number;
   max_increase_percent?: number | null;
   email_recipients?: string[] | null;
+  schedule_cron?: string | null;
+  schedule_enabled?: boolean;
+  next_run_at?: string | null;
+  last_run_at?: string | null;
 }
 
+const FREQ_PRESETS = [
+  { label: 'Hourly', cron: '0 * * * *' },
+  { label: 'Daily', cron: '0 9 * * *' },
+  { label: 'Weekly', cron: '0 9 * * 1' },
+  { label: 'Custom', cron: '' },
+] as const;
+
+const DAY_OPTIONS = [
+  { label: 'Mon', value: '1' }, { label: 'Tue', value: '2' }, { label: 'Wed', value: '3' },
+  { label: 'Thu', value: '4' }, { label: 'Fri', value: '5' }, { label: 'Sat', value: '6' }, { label: 'Sun', value: '0' },
+];
+
+function describeCron(cron: string | null | undefined): string {
+  if (!cron) return 'Not set';
+  const parts = cron.split(' ');
+  if (parts.length !== 5) return cron;
+  const [min, hr, , , dow] = parts;
+  const time = `${hr.padStart(2, '0')}:${min.padStart(2, '0')} UTC`;
+  if (hr === '*') return 'Every hour';
+  if (dow === '*') return `Daily at ${time}`;
+  const dayName = DAY_OPTIONS.find(d => d.value === dow)?.label ?? dow;
+  return `Weekly ${dayName} at ${time}`;
+}
+
+function relativeTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const diff = new Date(iso).getTime() - Date.now();
+  const abs = Math.abs(diff);
+  const mins = Math.round(abs / 60000);
+  const hrs = Math.round(abs / 3600000);
+  const days = Math.round(abs / 86400000);
+  const suffix = diff < 0 ? 'ago' : 'from now';
+  if (mins < 2) return 'just now';
+  if (hrs < 2) return `${mins}m ${suffix}`;
+  if (days < 2) return `${hrs}h ${suffix}`;
+  return `${days}d ${suffix}`;
+}
+
+const AvailableRow = ({ index, style, items, onToggle }: any) => {
+  const table = items[index];
+  return (
+    <div style={style} className="pr-2 py-0.5">
+      <div
+        onClick={() => onToggle(table, true)}
+        className="flex items-center justify-between px-3 py-1.5 h-full text-[13px] font-medium text-slate-700 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 hover:text-blue-600 dark:hover:text-blue-400 rounded-md cursor-pointer group transition-colors border border-transparent hover:border-blue-100 dark:hover:border-blue-800/50"
+      >
+        <span className="truncate">{table}</span>
+        <Plus size={14} className="opacity-0 group-hover:opacity-100 transition-opacity" />
+      </div>
+    </div>
+  );
+};
+
+const SelectedRow = ({ index, style, items, onToggle }: any) => {
+  const table = items[index];
+  return (
+    <div style={style} className="pr-2 py-0.5">
+      <div
+        onClick={() => onToggle(table, false)}
+        className="flex items-center justify-between px-3 py-1.5 h-full text-[13px] font-medium text-slate-700 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-rose-900/20 hover:text-rose-600 dark:hover:text-rose-400 rounded-md cursor-pointer group transition-colors border border-transparent hover:border-rose-100 dark:hover:border-rose-800/50"
+      >
+        <span className="truncate">{table}</span>
+        <X size={14} className="opacity-0 group-hover:opacity-100 transition-opacity" />
+      </div>
+    </div>
+  );
+};
+
 export default function TrendValidation() {
+  const currentUser = apiService.getCurrentUser();
   const [configs, setConfigs] = useState<ObservabilityConfig[]>([]);
   const [connections, setConnections] = useState<any[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [selectedLogs, setSelectedLogs] = useState<any[]>([]);
   const [activeConfigId, setActiveConfigId] = useState<number | null>(null);
   const [configSearchQuery, setConfigSearchQuery] = useState('');
+  const [runningNow, setRunningNow] = useState<number | null>(null);
+  const [runningAll, setRunningAll] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [creating, setCreating] = useState(false);
+  const [summary, setSummary] = useState<any[]>([]);
+  const [summaryLoading, setSummaryLoading] = useState(false);
 
   const [availableTables, setAvailableTables] = useState<string[]>([]);
   const [selectedTables, setSelectedTables] = useState<Set<string>>(new Set());
   const [availableSearch, setAvailableSearch] = useState('');
   const [selectedSearch, setSelectedSearch] = useState('');
+
+  // Scheduling form state for the "New Trend Check" drawer
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [scheduleFreq, setScheduleFreq] = useState<'Hourly' | 'Daily' | 'Weekly' | 'Custom'>('Daily');
+  const [scheduleHour, setScheduleHour] = useState('09');
+  const [scheduleMinute, setScheduleMinute] = useState('00');
+  const [scheduleDow, setScheduleDow] = useState('1'); // Monday
+  const [customCron, setCustomCron] = useState('');
 
   const [newConfig, setNewConfig] = useState({
     connection_id: 0,
@@ -39,8 +127,17 @@ export default function TrendValidation() {
     email_recipients: ''
   });
 
+  const derivedCron = useMemo(() => {
+    if (!scheduleEnabled) return null;
+    if (scheduleFreq === 'Hourly') return '0 * * * *';
+    if (scheduleFreq === 'Daily') return `${scheduleMinute} ${scheduleHour} * * *`;
+    if (scheduleFreq === 'Weekly') return `${scheduleMinute} ${scheduleHour} * * ${scheduleDow}`;
+    return customCron.trim() || null;
+  }, [scheduleEnabled, scheduleFreq, scheduleHour, scheduleMinute, scheduleDow, customCron]);
+
   useEffect(() => {
     loadData();
+    loadSummary();
   }, []);
 
   useEffect(() => {
@@ -60,38 +157,153 @@ export default function TrendValidation() {
   }, [newConfig.connection_id]);
 
   const loadData = async () => {
+    const [confResult, connResult] = await Promise.allSettled([
+      observabilityApi.getConfigs(),
+      apiService.getConnections(currentUser?.tenant_id ?? 1),
+    ]);
+    if (confResult.status === 'fulfilled') {
+      setConfigs(Array.isArray(confResult.value) ? confResult.value : []);
+    } else {
+      console.error('Failed to load observability configs:', confResult.reason);
+    }
+    if (connResult.status === 'fulfilled') {
+      setConnections(connResult.value ?? []);
+    } else {
+      console.error('Failed to load connections:', connResult.reason);
+    }
+  };
+
+  const loadSummary = async () => {
+    setSummaryLoading(true);
     try {
-      const [confData, connData] = await Promise.all([
-        observabilityApi.getConfigs(),
-        apiService.getConnections()
-      ]);
-      setConfigs(confData);
-      setConnections(connData);
+      const data = await observabilityApi.getSummary();
+      setSummary(Array.isArray(data) ? data : []);
     } catch (e) {
-      console.error(e);
+      console.error('Failed to load summary:', e);
+    } finally {
+      setSummaryLoading(false);
     }
   };
 
   const handleCreate = async () => {
     if (!newConfig.connection_id || selectedTables.size === 0) return;
+    setCreating(true);
     try {
-      const emailRecipients = newConfig.email_recipients ? newConfig.email_recipients.split(',').map(e => e.trim()) : null;
-      
-      const promises = Array.from(selectedTables).map(table => {
-        const payload = {
-          ...newConfig,
-          table_name: table,
-          email_recipients: emailRecipients
-        };
-        return observabilityApi.createConfig(payload);
+      const emailRecipients = newConfig.email_recipients
+        ? newConfig.email_recipients.split(',').map((e: string) => e.trim()).filter(Boolean)
+        : null;
+
+      // Single batch request — all tables in one transaction, no SQLite lock contention
+      const created: any[] = await observabilityApi.createConfigBatch({
+        connection_id: newConfig.connection_id,
+        table_names: Array.from(selectedTables),
+        enabled: newConfig.enabled,
+        trend_type: newConfig.trend_type,
+        lookback_days: newConfig.lookback_days,
+        max_drop_percent: newConfig.max_drop_percent,
+        max_increase_percent: newConfig.max_increase_percent,
+        email_recipients: emailRecipients,
       });
-      
-      await Promise.all(promises);
+
+      if (!Array.isArray(created) || created.length === 0) {
+        toast.error('Failed to create checks', 'Server returned an unexpected response.');
+        return;
+      }
+
+      // Wire schedule sequentially to avoid lock contention
+      if (scheduleEnabled && derivedCron) {
+        for (const cfg of created) {
+          await observabilityApi.scheduleConfig(cfg.id, {
+            schedule_cron: derivedCron,
+            schedule_enabled: true,
+          });
+        }
+      }
+
+      toast.success(
+        `${created.length} check${created.length > 1 ? 's' : ''} created`,
+        scheduleEnabled ? `Scheduled: ${derivedCron}` : 'Monitoring is now active.'
+      );
+
       setShowCreate(false);
-      setNewConfig(prev => ({...prev, connection_id: 0}));
+      setNewConfig(prev => ({ ...prev, connection_id: 0 }));
+      setSelectedTables(new Set());
+      setScheduleEnabled(false);
+      setScheduleFreq('Daily');
       loadData();
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      toast.error('Failed to create checks', e?.message ?? 'Unknown error');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleRunNow = async (e: React.MouseEvent, id: number) => {
+    e.stopPropagation();
+    setRunningNow(id);
+    try {
+      await observabilityApi.runNow(id);
+      toast.success('Check triggered', 'Results will appear in ~2 seconds.');
+      setTimeout(() => {
+        loadData();
+        loadSummary();
+        if (activeConfigId === id) viewLogs(id);
+      }, 2000);
+    } catch (err: any) {
+      toast.error('Run failed', err?.message ?? 'Unknown error');
+    } finally {
+      setRunningNow(null);
+    }
+  };
+
+  const toggleSelect = (e: React.MouseEvent, id: number) => {
+    e.stopPropagation();
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  const handleRunAll = async () => {
+    const toRun = configs.filter(c => c.enabled);
+    if (!toRun.length) return;
+    setRunningAll(true);
+    try {
+      await Promise.all(toRun.map(c => observabilityApi.runNow(c.id)));
+      setTimeout(() => loadData(), 2500);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setRunningAll(false);
+    }
+  };
+
+  const handleRunSelected = async () => {
+    if (!selectedIds.size) return;
+    setRunningAll(true);
+    try {
+      await Promise.all([...selectedIds].map(id => observabilityApi.runNow(id)));
+      setSelectedIds(new Set());
+      setTimeout(() => loadData(), 2500);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setRunningAll(false);
+    }
+  };
+
+  const handleToggleSchedule = async (e: React.MouseEvent, config: ObservabilityConfig) => {
+    e.stopPropagation();
+    if (!config.schedule_cron) return;
+    try {
+      await observabilityApi.scheduleConfig(config.id, {
+        schedule_cron: config.schedule_cron,
+        schedule_enabled: !config.schedule_enabled,
+      });
+      loadData();
+    } catch (err) {
+      console.error(err);
     }
   };
 
@@ -152,73 +364,77 @@ export default function TrendValidation() {
     setSelectedTables(newSet);
   };
 
-  const toggleTable = (table: string, toSelected: boolean) => {
-    const newSet = new Set(selectedTables);
-    if (toSelected) newSet.add(table);
-    else newSet.delete(table);
-    setSelectedTables(newSet);
-  };
+  const toggleTable = useCallback((table: string, toSelected: boolean) => {
+    setSelectedTables(prev => {
+      const newSet = new Set(prev);
+      if (toSelected) newSet.add(table);
+      else newSet.delete(table);
+      return newSet;
+    });
+  }, []);
 
-  const AvailableRow = ({ index, style }: any) => {
-    const table = filteredAvailable[index];
-    return (
-      <div style={style} className="pr-2 py-0.5">
-        <div 
-          onClick={() => toggleTable(table, true)}
-          className="flex items-center justify-between px-3 py-1.5 h-full text-[13px] font-medium text-slate-700 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 hover:text-blue-600 dark:hover:text-blue-400 rounded-md cursor-pointer group transition-colors border border-transparent hover:border-blue-100 dark:hover:border-blue-800/50"
-        >
-          <span className="truncate">{table}</span>
-          <Plus size={14} className="opacity-0 group-hover:opacity-100 transition-opacity" />
-        </div>
-      </div>
-    );
-  };
-
-  const SelectedRow = ({ index, style }: any) => {
-    const table = filteredSelected[index];
-    return (
-      <div style={style} className="pr-2 py-0.5">
-        <div 
-          onClick={() => toggleTable(table, false)}
-          className="flex items-center justify-between px-3 py-1.5 h-full text-[13px] font-medium text-slate-700 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-rose-900/20 hover:text-rose-600 dark:hover:text-rose-400 rounded-md cursor-pointer group transition-colors border border-transparent hover:border-rose-100 dark:hover:border-rose-800/50"
-        >
-          <span className="truncate">{table}</span>
-          <X size={14} className="opacity-0 group-hover:opacity-100 transition-opacity" />
-        </div>
-      </div>
-    );
-  };
+  const activeChecks = configs.filter(c => c.enabled).length;
+  const scheduledChecks = configs.filter(c => c.schedule_enabled).length;
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-blue-100 dark:bg-blue-900/50 flex items-center justify-center shrink-0">
-              <Activity size={20} className="text-blue-600 dark:text-blue-400" />
+    <div className="space-y-5 animate-in fade-in duration-300">
+
+      {/* ── Glassmorphism toolbar ── */}
+      <div className="bg-white/60 dark:bg-slate-900/60 backdrop-blur-lg rounded-2xl border border-slate-200/60 dark:border-slate-700/50 p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
+        <div className="flex items-center justify-between gap-4 flex-wrap">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-blue-600 rounded-xl shrink-0">
+              <Activity size={18} className="text-white" />
             </div>
-            Trend & Volume Validation
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5 ml-[42px]">
-            Automatically monitor row counts and alert on unusual drops or spikes.
-          </p>
+            <div>
+              <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">Trend & Volume Validation</h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Monitor row counts and alert on unusual drops or spikes</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            {/* Quick stats */}
+            <div className="hidden sm:flex items-center gap-4 px-4 py-2 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/60 dark:border-slate-700/50">
+              <div className="text-center">
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{configs.length}</p>
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider">Total</p>
+              </div>
+              <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
+              <div className="text-center">
+                <p className="text-xs font-bold text-emerald-600">{activeChecks}</p>
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider">Active</p>
+              </div>
+              <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
+              <div className="text-center">
+                <p className="text-xs font-bold text-blue-600">{scheduledChecks}</p>
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider">Scheduled</p>
+              </div>
+            </div>
+            <button
+              onClick={handleRunAll}
+              disabled={runningAll || configs.filter(c => c.enabled).length === 0}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-200/60 dark:border-slate-700/50 bg-white/60 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-blue-300 hover:text-blue-600 transition-all disabled:opacity-50"
+              title="Run all enabled checks now"
+            >
+              {runningAll ? <Activity size={15} className="animate-pulse" /> : <PlayCircle size={15} />} Run All
+            </button>
+            <button
+              onClick={() => setShowCreate(true)}
+              className="bg-blue-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-700 shadow-sm shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95"
+            >
+              <Plus size={15} /> New Check
+            </button>
+          </div>
         </div>
-        <button 
-          onClick={() => setShowCreate(true)}
-          className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-blue-700 shadow-sm shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95"
-        >
-          <Plus size={16} /> New Trend Check
-        </button>
       </div>
 
       {/* Slide-over Drawer for Form */}
       {showCreate && createPortal(
         <div className="fixed inset-0 z-[100] flex justify-end pointer-events-auto">
-          <div className="absolute inset-0 bg-slate-900/20 backdrop-blur-sm transition-opacity" onClick={() => setShowCreate(false)}></div>
+          <div className="absolute inset-0 bg-slate-900/20 backdrop-blur-sm transition-opacity" onClick={() => setShowCreate(false)} />
           <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300 border-l border-slate-200 dark:border-slate-800">
             <div className="flex items-center justify-between p-6 border-b border-slate-100 dark:border-slate-800">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-                <div className="h-8 w-8 rounded bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 dark:text-blue-400">
+                <div className="h-8 w-8 rounded-lg bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 dark:text-blue-400">
                   <Activity size={18} />
                 </div>
                 Configure Trend Check
@@ -271,7 +487,7 @@ export default function TrendValidation() {
                         </div>
                         <div className="flex-1 p-1">
                           {filteredAvailable.length > 0 ? (
-                            <List style={{ height: 240, width: '100%' }} rowCount={filteredAvailable.length} rowHeight={36} rowComponent={AvailableRow} rowProps={{}} />
+                            <List style={{ height: 240, width: '100%' }} rowCount={filteredAvailable.length} rowHeight={36} rowComponent={AvailableRow} rowProps={{ items: filteredAvailable, onToggle: toggleTable }} />
                           ) : (
                             <div className="h-full flex items-center justify-center text-xs text-slate-400">No tables found</div>
                           )}
@@ -292,7 +508,7 @@ export default function TrendValidation() {
                         </div>
                         <div className="flex-1 p-1">
                           {filteredSelected.length > 0 ? (
-                            <List style={{ height: 240, width: '100%' }} rowCount={filteredSelected.length} rowHeight={36} rowComponent={SelectedRow} rowProps={{}} />
+                            <List style={{ height: 240, width: '100%' }} rowCount={filteredSelected.length} rowHeight={36} rowComponent={SelectedRow} rowProps={{ items: filteredSelected, onToggle: toggleTable }} />
                           ) : (
                             <div className="h-full flex items-center justify-center text-xs text-slate-400 text-center px-4">Click tables from the left to select them</div>
                           )}
@@ -358,13 +574,13 @@ export default function TrendValidation() {
               {/* Form Section 3 */}
               <div className="space-y-4">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">3. Notifications</h3>
-                
+
                 <div>
                   <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Alert Emails (comma-separated)</label>
                   <div className="relative">
                     <Mail size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
                       placeholder="alerts@company.com"
                       value={newConfig.email_recipients}
@@ -373,16 +589,135 @@ export default function TrendValidation() {
                   </div>
                 </div>
               </div>
+
+              {/* Form Section 4: Schedule */}
+              <div className="space-y-4">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2 flex items-center gap-2">
+                  <CalendarClock size={14} className="text-blue-500" /> 4. Schedule
+                </h3>
+
+                {/* Enable toggle */}
+                <label className="flex items-center justify-between gap-4 p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer select-none">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-200">Enable automatic schedule</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Run this check on a recurring basis</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setScheduleEnabled(v => !v)}
+                    className={`w-11 h-6 rounded-full relative shrink-0 self-center transition-all duration-300 border ${scheduleEnabled ? 'bg-blue-500 border-blue-600' : 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700'}`}
+                  >
+                    <span className={`absolute top-[2px] left-[2px] bg-white w-5 h-5 rounded-full shadow transition-transform duration-300 ${scheduleEnabled ? 'translate-x-[18px]' : ''}`} />
+                  </button>
+                </label>
+
+                {scheduleEnabled && (
+                  <div className="space-y-4 animate-in fade-in duration-200">
+                    {/* Frequency presets */}
+                    <div>
+                      <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-2">Frequency</label>
+                      <div className="flex gap-2 flex-wrap">
+                        {FREQ_PRESETS.map(p => (
+                          <button
+                            key={p.label}
+                            type="button"
+                            onClick={() => setScheduleFreq(p.label as any)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${scheduleFreq === p.label ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-700' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-blue-300'}`}
+                          >{p.label}</button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Time picker — shown for Daily & Weekly */}
+                    {(scheduleFreq === 'Daily' || scheduleFreq === 'Weekly') && (
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Hour (UTC)</label>
+                          <select
+                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                            value={scheduleHour}
+                            onChange={e => setScheduleHour(e.target.value)}
+                          >
+                            {Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')).map(h => (
+                              <option key={h} value={h}>{h}:00</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Minute</label>
+                          <select
+                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                            value={scheduleMinute}
+                            onChange={e => setScheduleMinute(e.target.value)}
+                          >
+                            {['00', '15', '30', '45'].map(m => (
+                              <option key={m} value={m}>:{m}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Day of week — shown for Weekly */}
+                    {scheduleFreq === 'Weekly' && (
+                      <div>
+                        <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-2">Day of week</label>
+                        <div className="flex gap-1.5 flex-wrap">
+                          {DAY_OPTIONS.map(d => (
+                            <button
+                              key={d.value}
+                              type="button"
+                              onClick={() => setScheduleDow(d.value)}
+                              className={`w-10 h-10 rounded-lg text-xs font-bold border transition-all ${scheduleDow === d.value ? 'bg-blue-500 text-white border-blue-600' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-blue-300'}`}
+                            >{d.label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Custom cron */}
+                    {scheduleFreq === 'Custom' && (
+                      <div>
+                        <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Cron expression</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. 0 9 * * 1-5"
+                          className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                          value={customCron}
+                          onChange={e => setCustomCron(e.target.value)}
+                        />
+                        <p className="text-xs text-slate-400 mt-1">Format: minute hour day month day-of-week</p>
+                      </div>
+                    )}
+
+                    {/* Cron preview */}
+                    {derivedCron && (
+                      <div className="flex items-center gap-2 px-3 py-2 bg-blue-50 dark:bg-blue-950/30 rounded-lg border border-blue-100 dark:border-blue-800/40">
+                        <CalendarClock size={13} className="text-blue-500 shrink-0" />
+                        <span className="text-xs font-medium text-blue-700 dark:text-blue-300">{describeCron(derivedCron)}</span>
+                        <code className="ml-auto text-[10px] text-slate-400 font-mono">{derivedCron}</code>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="p-6 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex justify-end gap-3 shrink-0">
               <button onClick={() => setShowCreate(false)} className="px-5 py-2.5 text-sm font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors">Cancel</button>
-              <button 
-                onClick={handleCreate} 
-                disabled={selectedTables.size === 0} 
+              <button
+                onClick={handleCreate}
+                disabled={selectedTables.size === 0 || creating}
                 className="px-6 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 disabled:opacity-50 transition-all shadow-sm shadow-blue-500/20 active:scale-95 flex items-center gap-2"
               >
-                Create Check {selectedTables.size > 0 && <span className="bg-white/20 px-2 py-0.5 rounded-full text-xs">{selectedTables.size}</span>}
+                {creating ? (
+                  <>
+                    <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                    Creating…
+                  </>
+                ) : (
+                  <>Create Check {selectedTables.size > 0 && <span className="bg-white/20 px-2 py-0.5 rounded-full text-xs">{selectedTables.size}</span>}</>
+                )}
               </button>
             </div>
           </div>
@@ -391,163 +726,450 @@ export default function TrendValidation() {
       )}
 
       {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="col-span-1 flex flex-col h-[calc(100vh-140px)]">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider text-[11px] flex items-center gap-2 shrink-0">
-              <span className="h-1.5 w-1.5 rounded-full bg-blue-500"></span> Active Checks
-            </h2>
-            <div className="relative w-40">
-              <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input 
-                type="text" 
-                placeholder="Search tables..." 
-                className="w-full pl-7 pr-3 py-1.5 text-[11px] bg-white/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-md focus:ring-1 focus:ring-blue-500 outline-none placeholder-slate-400"
-                value={configSearchQuery}
-                onChange={(e) => setConfigSearchQuery(e.target.value)}
-              />
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+        {/* ── Left: Checks list ── */}
+        <div className="col-span-1 flex flex-col" style={{ height: 'calc(100vh - 220px)' }}>
+          <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-700/50 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex flex-col h-full overflow-hidden">
+            {/* Column header */}
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
+              <h2 className="font-bold text-slate-700 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-blue-500" /> Checks
+                <span className="ml-1 px-1.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[10px] font-bold">{configs.length}</span>
+              </h2>
+              <div className="relative">
+                <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Search…"
+                  className="w-32 pl-7 pr-3 py-1.5 text-[11px] bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg focus:ring-1 focus:ring-blue-500 outline-none placeholder-slate-400"
+                  value={configSearchQuery}
+                  onChange={(e) => setConfigSearchQuery(e.target.value)}
+                />
+              </div>
             </div>
-          </div>
-          
-          <div className="flex-1 overflow-y-auto space-y-3 pr-1 pb-4">
-            {configs.length === 0 ? (
-              <div className="bg-white dark:bg-slate-900/80 p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-center flex flex-col items-center gap-3">
-                <div className="h-10 w-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-                  <Activity className="text-slate-400" size={18} />
-                </div>
-                <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">No trend checks configured yet.</p>
-              </div>
-            ) : (() => {
-              const filteredConfigs = configs.filter(c => c.table_name.toLowerCase().includes(configSearchQuery.toLowerCase()));
-              if (filteredConfigs.length === 0) {
-                return (
-                  <div className="text-center py-8">
-                    <p className="text-sm text-slate-500 dark:text-slate-400">No tables match your search.</p>
-                  </div>
-                );
-              }
-              return filteredConfigs.map(c => (
-              <div 
-                key={c.id} 
-                onClick={() => viewLogs(c.id)}
-                className={`group relative bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm p-4 rounded-xl cursor-pointer transition-all duration-300 border ${
-                  activeConfigId === c.id 
-                    ? 'border-blue-500 shadow-md shadow-blue-500/10 ring-1 ring-blue-500/20' 
-                    : 'border-slate-200 dark:border-slate-800/80 hover:border-blue-300 dark:hover:border-blue-700/50 hover:shadow-sm'
-                }`}
-              >
-                <div className="flex justify-between items-start mb-3">
-                  <div className="flex-1 overflow-hidden pr-3">
-                    <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate" title={c.table_name}>{c.table_name}</h3>
-                    <p className="text-[11px] text-slate-500 uppercase tracking-wider mt-1">{c.trend_type}</p>
-                  </div>
-                  <button 
-                    onClick={(e) => { e.stopPropagation(); toggleEnabled(c); }}
-                    className={`w-10 h-5 rounded-full relative transition-all duration-300 shrink-0 border ${c.enabled ? 'bg-blue-500 border-blue-600' : 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700'}`}
+
+            {/* Run Selected action bar */}
+            {selectedIds.size > 0 && (
+              <div className="flex items-center justify-between px-3 py-2 bg-blue-600 shrink-0">
+                <span className="text-xs font-semibold text-white">{selectedIds.size} selected</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setSelectedIds(new Set())}
+                    className="text-xs text-blue-200 hover:text-white transition-colors"
                   >
-                    <span className={`absolute top-[1px] left-[1px] bg-white w-4 h-4 rounded-full shadow-sm transition-transform duration-300 ${c.enabled ? 'translate-x-[18px]' : 'translate-x-0'}`}></span>
+                    Clear
                   </button>
-                </div>
-                
-                <div className="flex flex-wrap gap-2 mt-3">
-                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-medium border border-slate-200 dark:border-slate-700">
-                    <Clock size={10} /> {c.lookback_days}d avg
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 text-[11px] font-medium border border-rose-100 dark:border-rose-800/30">
-                    <TrendingDown size={10} /> drop &gt; {c.max_drop_percent}%
-                  </span>
-                </div>
-                
-                <div className="absolute top-3 right-14 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <button 
-                    onClick={(e) => { e.stopPropagation(); handleDelete(c.id); }} 
-                    className="text-slate-400 hover:text-red-500 dark:hover:text-red-400 transition-colors p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20"
-                    title="Delete check"
+                  <button
+                    onClick={handleRunSelected}
+                    disabled={runningAll}
+                    className="flex items-center gap-1.5 px-3 py-1 bg-white text-blue-700 rounded-lg text-xs font-bold hover:bg-blue-50 transition-all disabled:opacity-60 active:scale-95"
                   >
-                    <Trash2 size={14} />
+                    {runningAll ? <Activity size={12} className="animate-pulse" /> : <Play size={12} />}
+                    Run Selected
                   </button>
-                </div>
-              </div>
-            ))})()}
-          </div>
-        </div>
-
-        <div className="col-span-1 lg:col-span-2 flex flex-col h-[calc(100vh-140px)]">
-          <h2 className="font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider text-[11px] mb-4 flex items-center gap-2 shrink-0">
-            <span className="h-1.5 w-1.5 rounded-full bg-purple-500"></span> Volume History
-          </h2>
-          <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm p-6 md:p-8 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 flex-1 flex flex-col relative overflow-hidden">
-            {/* Background decorative gradient */}
-            <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/5 rounded-full blur-3xl pointer-events-none"></div>
-
-            {!activeConfigId ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 gap-4 relative z-10">
-                <div className="h-20 w-20 rounded-full bg-slate-50 dark:bg-slate-800/50 flex items-center justify-center border border-slate-100 dark:border-slate-800">
-                  <BarChart2 size={32} className="opacity-40" />
-                </div>
-                <p className="text-sm font-medium">Select a trend check from the list to view its history</p>
-              </div>
-            ) : selectedLogs.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 gap-3 text-center px-4 relative z-10">
-                <div className="h-16 w-16 rounded-full bg-amber-50 dark:bg-amber-900/20 flex items-center justify-center text-amber-500 border border-amber-100 dark:border-amber-900/30">
-                  <Clock size={28} />
-                </div>
-                <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">No historical data collected yet.</p>
-                <p className="text-xs text-slate-500">Wait for the daily schedule to run to begin tracking volumes for this table.</p>
-              </div>
-            ) : (
-              <div className="flex-1 flex flex-col relative z-10">
-                {/* Top Stats */}
-                <div className="flex items-center gap-10 mb-8 pb-5 border-b border-slate-100 dark:border-slate-800">
-                  <div>
-                    <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                      <TrendingDown size={12} className="text-blue-500" /> Peak Volume
-                    </p>
-                    <p className="text-3xl font-extrabold text-slate-900 dark:text-white font-mono tracking-tight">{maxLogValue.toLocaleString()}</p>
-                  </div>
-                  <div className="w-px h-10 bg-slate-200 dark:bg-slate-800"></div>
-                  <div>
-                    <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                      <Activity size={12} className="text-purple-500" /> Measurements
-                    </p>
-                    <p className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">{selectedLogs.length}</p>
-                  </div>
-                </div>
-
-                {/* Bar Chart */}
-                <div className="flex-1 flex items-end gap-2 sm:gap-4 min-h-[200px] pt-4 pb-8 border-b border-slate-100 dark:border-slate-800/50">
-                  {selectedLogs.map((log, idx) => {
-                    const heightPct = Math.max((log.row_count / maxLogValue) * 100, 2);
-                    const date = new Date(log.measured_at + 'Z');
-                    
-                    return (
-                      <div key={idx} className="flex-1 flex flex-col items-center h-full justify-end group relative">
-                        {/* Tooltip */}
-                        <div className="absolute bottom-full mb-3 bg-slate-900/95 backdrop-blur text-white text-xs px-3 py-2.5 rounded-lg opacity-0 group-hover:opacity-100 transition-all duration-200 whitespace-nowrap z-20 pointer-events-none shadow-xl transform -translate-x-1/2 left-1/2 translate-y-2 group-hover:translate-y-0 border border-slate-700">
-                          <div className="font-bold text-blue-400 text-sm">{log.row_count.toLocaleString()} rows</div>
-                          <div className="text-slate-400 text-[10px] mt-1.5 flex items-center gap-1.5 border-t border-slate-700/50 pt-1.5">
-                            <Clock size={10} /> {date.toLocaleDateString()} {date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-                          </div>
-                          {/* Tooltip arrow */}
-                          <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-900/95"></div>
-                        </div>
-                        
-                        {/* Bar */}
-                        <div 
-                          className="w-full bg-gradient-to-t from-blue-600 to-blue-400 hover:from-blue-500 hover:to-blue-300 rounded-sm transition-all duration-500 ease-out shadow-sm"
-                          style={{ height: `${heightPct}%` }}
-                        ></div>
-                        
-                        {/* X-Axis Label */}
-                        <div className="mt-4 text-[10px] text-slate-400 dark:text-slate-500 font-medium rotate-[-45deg] origin-top-right translate-y-2 whitespace-nowrap group-hover:text-blue-500 transition-colors">
-                          {date.toLocaleDateString(undefined, {month: 'numeric', day: 'numeric'})}
-                        </div>
-                      </div>
-                    )
-                  })}
                 </div>
               </div>
             )}
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+              {configs.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full gap-3 py-12 text-center">
+                  <div className="h-12 w-12 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+                    <Activity className="text-slate-400" size={20} />
+                  </div>
+                  <p className="text-sm font-medium text-slate-500 dark:text-slate-400">No trend checks yet.</p>
+                  <button onClick={() => setShowCreate(true)} className="text-xs text-blue-600 hover:underline font-semibold">+ Create one</button>
+                </div>
+              ) : (() => {
+                const filteredConfigs = configs.filter(c =>
+                  c.table_name.toLowerCase().includes(configSearchQuery.toLowerCase()) ||
+                  (connections.find(cn => cn.id === c.connection_id)?.name ?? '').toLowerCase().includes(configSearchQuery.toLowerCase())
+                );
+                if (filteredConfigs.length === 0) return (
+                  <div className="text-center py-10"><p className="text-sm text-slate-400">No results.</p></div>
+                );
+                return filteredConfigs.map(c => {
+                  const connName = connections.find(cn => cn.id === c.connection_id)?.name ?? `Connection #${c.connection_id}`;
+                  return (
+                    <div
+                      key={c.id}
+                      onClick={() => viewLogs(c.id)}
+                      className={`group relative rounded-xl cursor-pointer transition-all duration-200 border p-3.5 ${
+                        runningNow === c.id
+                          ? 'bg-blue-50/60 dark:bg-blue-950/30 border-blue-400 dark:border-blue-600 ring-1 ring-blue-400/40 animate-pulse'
+                          : selectedIds.has(c.id)
+                            ? 'bg-blue-50/90 dark:bg-blue-950/40 border-blue-400 dark:border-blue-600 ring-1 ring-blue-400/30'
+                            : activeConfigId === c.id
+                              ? 'bg-slate-50/80 dark:bg-slate-800/60 border-blue-400 dark:border-blue-600 shadow-sm shadow-blue-500/10 ring-1 ring-blue-400/20'
+                              : 'bg-white/60 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-700/60 hover:border-blue-300 dark:hover:border-blue-700/60 hover:bg-white/90 dark:hover:bg-slate-800/60'
+                      }`}
+                    >
+                      {/* Header row */}
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        {/* Checkbox */}
+                        <button
+                          onClick={(e) => toggleSelect(e, c.id)}
+                          className="shrink-0 mt-0.5 text-slate-300 dark:text-slate-600 hover:text-blue-500 dark:hover:text-blue-400 transition-colors"
+                          title="Select for batch run"
+                        >
+                          {selectedIds.has(c.id)
+                            ? <CheckSquare size={15} className="text-blue-500" />
+                            : <Square size={15} className="opacity-0 group-hover:opacity-100 transition-opacity" />}
+                        </button>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate leading-tight" title={c.table_name}>{c.table_name}</h3>
+                            {runningNow === c.id && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[9px] font-bold uppercase tracking-wide border border-blue-200 dark:border-blue-700/50 animate-pulse shrink-0">
+                                <Activity size={8} className="animate-spin" /> Running
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-1">
+                            <Database size={10} className="text-slate-400 shrink-0" />
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{connName}</span>
+                          </div>
+                        </div>
+                        {/* Hover actions + toggle */}
+                        <div className="flex items-center gap-1 shrink-0 mt-0.5">
+                          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button
+                              onClick={(e) => handleRunNow(e, c.id)}
+                              disabled={runningNow === c.id}
+                              className="p-1 rounded-md text-slate-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors disabled:opacity-50"
+                              title="Run now"
+                            >
+                              {runningNow === c.id ? <Activity size={12} className="animate-pulse" /> : <Play size={12} />}
+                            </button>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleDelete(c.id); }}
+                              className="p-1 rounded-md text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                              title="Delete"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                          {/* Enable/disable toggle */}
+                          <button
+                            onClick={(e) => { e.stopPropagation(); toggleEnabled(c); }}
+                            className={`w-9 h-5 rounded-full relative transition-all duration-300 shrink-0 border ${c.enabled ? 'bg-blue-500 border-blue-600' : 'bg-slate-200 dark:bg-slate-700 border-slate-300 dark:border-slate-600'}`}
+                          >
+                            <span className={`absolute top-[2px] left-[2px] bg-white w-3.5 h-3.5 rounded-full shadow-sm transition-transform duration-300 ${c.enabled ? 'translate-x-[14px]' : ''}`} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Tags row */}
+                      <div className="flex flex-wrap gap-1.5">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-medium border border-slate-200 dark:border-slate-700">
+                          <Clock size={9} /> {c.lookback_days}d
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 text-[10px] font-medium border border-rose-100 dark:border-rose-800/30">
+                          <TrendingDown size={9} /> &gt;{c.max_drop_percent}%
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-medium border border-slate-200 dark:border-slate-700 capitalize">
+                          {c.trend_type}
+                        </span>
+                        {c.schedule_cron && (
+                          <span
+                            onClick={(e) => handleToggleSchedule(e, c)}
+                            title={c.schedule_enabled ? 'Click to pause' : 'Click to enable'}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border cursor-pointer transition-colors ${
+                              c.schedule_enabled
+                                ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40 hover:bg-emerald-100'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700 line-through'
+                            }`}
+                          >
+                            {c.schedule_enabled ? <CalendarClock size={9} /> : <Pause size={9} />}
+                            {describeCron(c.schedule_cron)}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Next / Last run */}
+                      {(c.next_run_at || c.last_run_at) && (
+                        <div className="flex gap-3 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800/60">
+                          {c.next_run_at && (
+                            <p className="text-[10px] text-slate-400 flex items-center gap-1">
+                              <Zap size={8} className="text-amber-400" /> {relativeTime(c.next_run_at)}
+                            </p>
+                          )}
+                          {c.last_run_at && (
+                            <p className="text-[10px] text-slate-400 flex items-center gap-1">
+                              <Check size={8} className="text-emerald-400" /> {relativeTime(c.last_run_at)}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+          </div>
+        </div>
+
+        {/* ── Right: Volume History ── */}
+        <div className="col-span-1 lg:col-span-2 flex flex-col" style={{ height: 'calc(100vh - 220px)' }}>
+          <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-700/50 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex flex-col h-full overflow-hidden">
+
+            {/* Panel header */}
+            <div className="flex items-center justify-between px-6 py-3.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
+              <h2 className="font-bold text-slate-700 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-2">
+                <span className={`h-2 w-2 rounded-full ${activeConfigId ? 'bg-violet-500' : 'bg-blue-500'}`} />
+                {activeConfigId
+                  ? `Volume History — ${configs.find(c => c.id === activeConfigId)?.table_name ?? ''}`
+                  : 'All Checks Overview'}
+              </h2>
+              {activeConfigId ? (
+                <span className="text-[10px] text-slate-400 font-medium">
+                  {connections.find(cn => cn.id === configs.find(c => c.id === activeConfigId)?.connection_id)?.name ?? ''}
+                </span>
+              ) : (
+                <button
+                  onClick={() => setActiveConfigId(null)}
+                  className="text-[10px] text-blue-500 font-semibold hover:underline"
+                >
+                  {summary.length} tables
+                </button>
+              )}
+            </div>
+
+            <div className="flex-1 relative overflow-hidden p-6">
+              <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/5 rounded-full blur-3xl pointer-events-none" />
+
+              {!activeConfigId ? (
+                /* ── All Checks Overview ─────────────────────────────── */
+                <div className="h-full flex flex-col overflow-hidden">
+                  {/* Summary stats strip */}
+                  {(() => {
+                    const total = summary.length;
+                    const enabled = summary.filter(s => s.enabled).length;
+                    const withData = summary.filter(s => s.latest_count !== null).length;
+                    const anomalies = summary.filter(s => {
+                      if (s.change_pct === null) return false;
+                      if (s.change_pct < -s.max_drop_percent) return true;
+                      if (s.max_increase_percent !== null && s.change_pct > s.max_increase_percent) return true;
+                      return false;
+                    }).length;
+                    return (
+                      <div className="flex items-center gap-6 mb-4 pb-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
+                        <div>
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Total Checks</p>
+                          <p className="text-2xl font-extrabold text-slate-900 dark:text-white">{total}</p>
+                        </div>
+                        <div className="w-px h-8 bg-slate-200 dark:bg-slate-700" />
+                        <div>
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Enabled</p>
+                          <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">{enabled}</p>
+                        </div>
+                        <div className="w-px h-8 bg-slate-200 dark:bg-slate-700" />
+                        <div>
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">With Data</p>
+                          <p className="text-2xl font-extrabold text-blue-600 dark:text-blue-400">{withData}</p>
+                        </div>
+                        <div className="w-px h-8 bg-slate-200 dark:bg-slate-700" />
+                        <div>
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Anomalies</p>
+                          <p className={`text-2xl font-extrabold ${anomalies > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'}`}>{anomalies}</p>
+                        </div>
+                        <div className="ml-auto flex items-center gap-2">
+                          <button
+                            onClick={() => loadSummary()}
+                            disabled={summaryLoading}
+                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-lg hover:border-blue-300 hover:text-blue-600 transition-all disabled:opacity-50"
+                          >
+                            <RefreshCw size={12} className={summaryLoading ? 'animate-spin' : ''} /> Refresh
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Table */}
+                  <div className="flex-1 overflow-y-auto">
+                    {summaryLoading && summary.length === 0 ? (
+                      <div className="flex items-center justify-center h-32 text-slate-400 text-sm gap-2">
+                        <Activity size={16} className="animate-pulse" /> Loading overview…
+                      </div>
+                    ) : summary.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center h-full gap-3 text-slate-400">
+                        <BarChart2 size={32} className="opacity-30" />
+                        <p className="text-sm font-medium">No checks yet — create one to get started</p>
+                      </div>
+                    ) : (
+                      <table className="w-full text-sm border-separate border-spacing-y-1">
+                        <thead>
+                          <tr>
+                            <th className="text-left text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">Table</th>
+                            <th className="text-right text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">Latest Count</th>
+                            <th className="text-right text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">vs Avg</th>
+                            <th className="text-center text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">Trend</th>
+                            <th className="text-center text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">Status</th>
+                            <th className="text-right text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">Last Run</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {summary.map((row: any) => {
+                            const connName = connections.find(c => c.id === row.connection_id)?.name ?? `#${row.connection_id}`;
+                            const isAnomaly = row.change_pct !== null && (
+                              row.change_pct < -row.max_drop_percent ||
+                              (row.max_increase_percent !== null && row.change_pct > row.max_increase_percent)
+                            );
+                            const isUp = row.change_pct !== null && row.change_pct > 0;
+                            const isDown = row.change_pct !== null && row.change_pct < 0;
+                            const sparkMax = row.sparkline?.length ? Math.max(...row.sparkline, 1) : 1;
+                            const cfg = configs.find(c => c.id === row.config_id);
+
+                            return (
+                              <tr
+                                key={row.config_id}
+                                onClick={() => cfg && viewLogs(cfg.id)}
+                                className="group cursor-pointer"
+                              >
+                                <td className="px-3 py-2 bg-white/60 dark:bg-slate-800/40 rounded-l-lg group-hover:bg-blue-50/60 dark:group-hover:bg-blue-900/20 transition-colors">
+                                  <div className="font-semibold text-slate-800 dark:text-slate-200 text-[13px] truncate max-w-[180px]" title={row.table_name}>{row.table_name}</div>
+                                  <div className="flex items-center gap-1 mt-0.5">
+                                    <Database size={9} className="text-slate-400 shrink-0" />
+                                    <span className="text-[10px] text-slate-400 truncate">{connName}</span>
+                                  </div>
+                                </td>
+                                <td className="px-3 py-2 bg-white/60 dark:bg-slate-800/40 group-hover:bg-blue-50/60 dark:group-hover:bg-blue-900/20 transition-colors text-right">
+                                  <span className="font-mono font-bold text-slate-900 dark:text-white text-[13px]">
+                                    {row.latest_count !== null ? row.latest_count.toLocaleString() : '—'}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2 bg-white/60 dark:bg-slate-800/40 group-hover:bg-blue-50/60 dark:group-hover:bg-blue-900/20 transition-colors text-right">
+                                  {row.change_pct !== null ? (
+                                    <span className={`inline-flex items-center gap-0.5 text-[12px] font-bold ${isAnomaly ? 'text-rose-600 dark:text-rose-400' : isUp ? 'text-emerald-600 dark:text-emerald-400' : isDown ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}`}>
+                                      {isUp ? <ArrowUpRight size={11} /> : isDown ? <ArrowDownRight size={11} /> : <Minus size={11} />}
+                                      {Math.abs(row.change_pct).toFixed(1)}%
+                                    </span>
+                                  ) : <span className="text-slate-300 dark:text-slate-600 text-[12px]">—</span>}
+                                </td>
+                                <td className="px-3 py-2 bg-white/60 dark:bg-slate-800/40 group-hover:bg-blue-50/60 dark:group-hover:bg-blue-900/20 transition-colors">
+                                  {/* Mini sparkline */}
+                                  <div className="flex items-end gap-[2px] h-6 justify-center">
+                                    {row.sparkline?.length ? row.sparkline.map((v: number, i: number) => {
+                                      const h = Math.max(Math.round((v / sparkMax) * 20), 2);
+                                      return (
+                                        <div key={i} className={`w-1.5 rounded-sm ${isAnomaly && i === row.sparkline.length - 1 ? 'bg-rose-400' : 'bg-blue-400 dark:bg-blue-500'}`} style={{ height: h }} />
+                                      );
+                                    }) : <span className="text-[10px] text-slate-300 dark:text-slate-600">no data</span>}
+                                  </div>
+                                </td>
+                                <td className="px-3 py-2 bg-white/60 dark:bg-slate-800/40 group-hover:bg-blue-50/60 dark:group-hover:bg-blue-900/20 transition-colors text-center">
+                                  {!row.enabled ? (
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-400 text-[10px] font-medium border border-slate-200 dark:border-slate-700">
+                                      <Pause size={8} /> Off
+                                    </span>
+                                  ) : row.latest_count === null ? (
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 text-[10px] font-medium border border-amber-200 dark:border-amber-800/40">
+                                      <Clock size={8} /> No data
+                                    </span>
+                                  ) : isAnomaly ? (
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 text-[10px] font-bold border border-rose-200 dark:border-rose-800/40 animate-pulse">
+                                      <AlertTriangle size={8} /> Alert
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 text-[10px] font-medium border border-emerald-200 dark:border-emerald-800/40">
+                                      <Check size={8} /> OK
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 bg-white/60 dark:bg-slate-800/40 rounded-r-lg group-hover:bg-blue-50/60 dark:group-hover:bg-blue-900/20 transition-colors text-right">
+                                  <span className="text-[11px] text-slate-400">
+                                    {row.last_measured_at ? relativeTime(row.last_measured_at) : '—'}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                </div>
+              ) : selectedLogs.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 gap-3 text-center px-4">
+                  <div className="h-16 w-16 rounded-full bg-amber-50 dark:bg-amber-900/20 flex items-center justify-center text-amber-500 border border-amber-100 dark:border-amber-900/30">
+                    <Clock size={28} />
+                  </div>
+                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">No historical data yet.</p>
+                  <p className="text-xs text-slate-500">Run this check manually or wait for its next scheduled run.</p>
+                  <button
+                    onClick={(e) => handleRunNow(e, activeConfigId)}
+                    disabled={runningNow === activeConfigId}
+                    className="mt-2 flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-all active:scale-95 disabled:opacity-50"
+                  >
+                    {runningNow === activeConfigId ? <Activity size={13} className="animate-pulse" /> : <Play size={13} />}
+                    Run Now
+                  </button>
+                </div>
+              ) : (
+                <div className="h-full flex flex-col relative z-10">
+                  {/* Stat strip */}
+                  <div className="flex items-center gap-8 mb-6 pb-5 border-b border-slate-100 dark:border-slate-800">
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                        <TrendingDown size={11} className="text-blue-500" /> Peak
+                      </p>
+                      <p className="text-2xl font-extrabold text-slate-900 dark:text-white font-mono tracking-tight">{maxLogValue.toLocaleString()}</p>
+                    </div>
+                    <div className="w-px h-8 bg-slate-200 dark:bg-slate-800" />
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                        <Activity size={11} className="text-violet-500" /> Points
+                      </p>
+                      <p className="text-2xl font-extrabold text-slate-900 dark:text-white">{selectedLogs.length}</p>
+                    </div>
+                    <div className="w-px h-8 bg-slate-200 dark:bg-slate-800" />
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                        <BarChart2 size={11} className="text-blue-400" /> Latest
+                      </p>
+                      <p className="text-2xl font-extrabold text-slate-900 dark:text-white font-mono">{selectedLogs[selectedLogs.length - 1]?.row_count?.toLocaleString() ?? '—'}</p>
+                    </div>
+                    <div className="ml-auto">
+                      <button
+                        onClick={(e) => handleRunNow(e, activeConfigId)}
+                        disabled={runningNow === activeConfigId}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-700/50 rounded-lg text-xs font-semibold transition-all disabled:opacity-50"
+                      >
+                        {runningNow === activeConfigId ? <Activity size={12} className="animate-pulse" /> : <Play size={12} />}
+                        Run Now
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Bar Chart */}
+                  <div className="flex-1 flex items-end gap-1.5 sm:gap-3 min-h-[160px] pt-2 pb-8">
+                    {selectedLogs.map((log, idx) => {
+                      const heightPct = Math.max((log.row_count / maxLogValue) * 100, 2);
+                      const date = new Date(log.measured_at + 'Z');
+                      return (
+                        <div key={idx} className="flex-1 flex flex-col items-center h-full justify-end group relative">
+                          <div className="absolute bottom-full mb-2 bg-slate-900/95 backdrop-blur text-white text-xs px-2.5 py-2 rounded-lg opacity-0 group-hover:opacity-100 transition-all duration-150 whitespace-nowrap z-20 pointer-events-none shadow-xl -translate-x-1/2 left-1/2 border border-slate-700">
+                            <div className="font-bold text-blue-300">{log.row_count.toLocaleString()} rows</div>
+                            <div className="text-slate-400 text-[10px] mt-1">{date.toLocaleDateString()} {date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                            <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-900/95" />
+                          </div>
+                          <div
+                            className="w-full bg-gradient-to-t from-blue-600 to-blue-400 hover:from-blue-500 hover:to-blue-300 rounded-t-sm transition-all duration-500 ease-out"
+                            style={{ height: `${heightPct}%` }}
+                          />
+                          <div className="mt-3 text-[9px] text-slate-400 font-medium rotate-[-40deg] origin-top-right whitespace-nowrap group-hover:text-blue-500 transition-colors">
+                            {date.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Cpu, Sparkles, Plus, Trash2, Edit3, Loader2, X, Check, AlertTriangle, Save, Search, Key, Eye, EyeOff, ShieldCheck, LayoutGrid, List } from 'lucide-react';
+import { Cpu, Sparkles, Plus, Trash2, Edit3, Loader2, X, Check, AlertTriangle, Save, Search, Key, Eye, EyeOff, ShieldCheck, LayoutGrid, List, BookOpen, Lightbulb, Copy, CheckCircle2 } from 'lucide-react';
 import { apiService } from '../services/api';
 
 export const CustomAgentBuilder: React.FC = () => {
@@ -194,8 +194,168 @@ export const CustomAgentBuilder: React.FC = () => {
     agent.goal.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const [docsOpen, setDocsOpen] = useState(false);
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+
+  const copyExample = (text: string, idx: number) => {
+    navigator.clipboard.writeText(text);
+    setCopiedIdx(idx);
+    setTimeout(() => setCopiedIdx(null), 1500);
+  };
+
+  const EXAMPLE_AGENTS = [
+    {
+      name: 'Data Quality Auditor',
+      role: 'Senior Data Quality Engineer',
+      goal: 'Detect anomalies, schema drift, and data quality issues across all pipeline runs and recommend remediation steps.',
+      backstory: 'You are a meticulous data engineer with 10 years of experience auditing enterprise data pipelines. You are known for catching subtle issues before they reach production.',
+      provider: 'gemini', model: 'gemini-1.5-flash',
+    },
+    {
+      name: 'Incident Root-Cause Analyst',
+      role: 'Site Reliability Engineer',
+      goal: 'Analyse failed validation runs, identify the root cause, and produce a concise incident report with a recommended fix.',
+      backstory: 'You are an SRE who has resolved hundreds of data pipeline incidents. You ask sharp questions and produce clear, actionable post-mortems.',
+      provider: 'openai', model: 'gpt-4o',
+    },
+    {
+      name: 'SQL Performance Advisor',
+      role: 'Database Performance Specialist',
+      goal: 'Review custom SQL validation rules for anti-patterns and rewrite them to be more performant without changing their logic.',
+      backstory: 'You are a database architect who specialises in query optimisation across Postgres, Snowflake, and BigQuery. You always explain your rewrites.',
+      provider: 'ollama', model: 'mistral',
+    },
+  ];
+
+  const FIELDS = [
+    { label: 'Name', required: true, desc: 'A short, memorable identifier for this agent (e.g. "Data Quality Auditor").' },
+    { label: 'Role', required: true, desc: 'The job title or persona the agent adopts — frames how the LLM responds (e.g. "Senior Data Engineer").' },
+    { label: 'Goal', required: true, desc: 'A single-sentence description of what this agent is trying to achieve. Be specific.' },
+    { label: 'Backstory', required: true, desc: 'Paragraph-level context that shapes tone and expertise. The richer this is, the better the outputs.' },
+    { label: 'LLM Provider', required: false, desc: 'Which AI backend to use. Gemini and OpenAI require an API key. Ollama runs locally (no key needed).' },
+    { label: 'Model', required: false, desc: 'The specific model variant within the chosen provider (e.g. gpt-4o, gemini-1.5-flash, mistral).' },
+    { label: 'API Key', required: false, desc: 'Your provider API key. Stored encrypted. Leave blank on edit to keep the existing key.' },
+  ];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* ── How-to documentation panel ── */}
+      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-700/50 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] overflow-hidden">
+        {/* Header (always visible) */}
+        <button
+          onClick={() => setDocsOpen(o => !o)}
+          className="w-full flex items-center justify-between px-5 py-4 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+        >
+          <div className="flex items-center gap-3">
+            <div className="p-1.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-lg">
+              <BookOpen size={15} className="text-blue-600 dark:text-blue-400" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">How to create and use custom agents</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Field guide, example agents, and usage tips</p>
+            </div>
+          </div>
+          <ChevronDown size={16} className={`text-slate-400 transition-transform duration-200 ${docsOpen ? 'rotate-180' : ''}`} />
+        </button>
+
+        {/* Expandable body */}
+        {docsOpen && (
+          <div className="border-t border-slate-200 dark:border-slate-800 px-5 pb-6 pt-5 space-y-6">
+
+            {/* What is a custom agent */}
+            <div className="flex gap-3 p-4 bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-xl">
+              <Lightbulb size={15} className="text-blue-500 shrink-0 mt-0.5" />
+              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                <span className="font-bold">Custom agents</span> are AI personas backed by any LLM provider (Gemini, OpenAI, or local Ollama). They are invoked by the orchestration engine to run specialised tasks — like auditing a pipeline, drafting an incident report, or optimising SQL — using the role, goal, and backstory you define.
+              </p>
+            </div>
+
+            {/* Field reference */}
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">Field reference</p>
+              <div className="space-y-2">
+                {FIELDS.map(f => (
+                  <div key={f.label} className="flex items-start gap-3 p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/50">
+                    <div className="flex items-center gap-1.5 shrink-0 w-28">
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-200">{f.label}</span>
+                      {f.required && <span className="text-[9px] font-bold text-red-500 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 px-1 py-0.5 rounded uppercase">req</span>}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">{f.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Step-by-step */}
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">Steps to add an agent</p>
+              <div className="space-y-2">
+                {[
+                  'Click "New Agent" in the toolbar to open the creation form.',
+                  'Fill in Name, Role, Goal, and Backstory — these shape the agent\'s personality and expertise.',
+                  'Choose an LLM Provider. For Gemini or OpenAI, paste your API key. For Ollama, make sure the service is running locally — no key needed.',
+                  'Select the model variant that matches your task (e.g. gpt-4o for complex reasoning, gemini-1.5-flash for speed).',
+                  'Toggle "Active" on to make the agent available to the orchestration engine immediately.',
+                  'Click Save. The agent appears in the list and can be used in pipeline runs and AI tools.',
+                ].map((step, i) => (
+                  <div key={i} className="flex items-start gap-3">
+                    <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">{i + 1}</span>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{step}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Example agents */}
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">Example agents — click to copy config</p>
+              <div className="grid md:grid-cols-3 gap-3">
+                {EXAMPLE_AGENTS.map((ex, idx) => (
+                  <div key={idx} className="relative p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-blue-300 dark:hover:border-blue-700 transition-colors group">
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <div>
+                        <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{ex.name}</p>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">{ex.role}</p>
+                      </div>
+                      <button
+                        onClick={() => copyExample(JSON.stringify({ name: ex.name, role: ex.role, goal: ex.goal, backstory: ex.backstory }, null, 2), idx)}
+                        className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-slate-400 hover:text-blue-600 transition-colors shrink-0"
+                        title="Copy config"
+                      >
+                        {copiedIdx === idx ? <CheckCircle2 size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-3">{ex.goal}</p>
+                    <div className="flex items-center gap-1.5 mt-2.5 flex-wrap">
+                      <span className="text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full capitalize">{ex.provider}</span>
+                      <span className="text-[10px] font-mono text-slate-400">{ex.model}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Provider tips */}
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">Provider tips</p>
+              <div className="grid md:grid-cols-3 gap-3">
+                {[
+                  { provider: 'Gemini', color: 'bg-blue-50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800', text: 'text-blue-700 dark:text-blue-300', tip: 'Best for speed and cost. Use gemini-1.5-flash for most tasks. Get a free API key at aistudio.google.com.' },
+                  { provider: 'OpenAI', color: 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800', text: 'text-emerald-700 dark:text-emerald-300', tip: 'Best for complex reasoning and code generation. Use gpt-4o for critical tasks. API key required from platform.openai.com.' },
+                  { provider: 'Ollama (local)', color: 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800', text: 'text-amber-700 dark:text-amber-300', tip: 'Runs fully offline — no API key needed. Install Ollama and pull a model (e.g. ollama pull mistral). Ideal for sensitive data.' },
+                ].map(p => (
+                  <div key={p.provider} className={`p-3.5 rounded-xl border ${p.color}`}>
+                    <p className={`text-xs font-bold mb-1 ${p.text}`}>{p.provider}</p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">{p.tip}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+          </div>
+        )}
+      </div>
+
       {/* Control Toolbar */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card px-4 py-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">

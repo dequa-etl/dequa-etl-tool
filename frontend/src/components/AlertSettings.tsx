@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, Plus, Trash2, Loader2, Play, AlertTriangle, Check, ShieldCheck, ToggleLeft, ToggleRight, CheckCircle, Eye, EyeOff, Inbox, Edit3, RefreshCw, Code2, ArrowLeft, ArrowRight, LayoutGrid, List, Copy, Search, ChevronLeft, ChevronRight, ChevronDown, X, Database, ShieldAlert, Key, Activity, Terminal, Upload, FileText, Maximize2, Minimize2, ArrowUpDown } from 'lucide-react';
-import { apiService } from '../services/api';
+import { Bell, Plus, Trash2, Loader2, Play, AlertTriangle, Check, ShieldCheck, ToggleLeft, ToggleRight, CheckCircle, Eye, EyeOff, Inbox, Edit3, RefreshCw, Code2, ArrowLeft, ArrowRight, LayoutGrid, List, Copy, Search, ChevronLeft, ChevronRight, ChevronDown, X, Database, ShieldAlert, Key, Activity, Terminal, Upload, FileText, Maximize2, Minimize2, ArrowUpDown, Sparkles, Layers } from 'lucide-react';
+import { apiService, phase11Service } from '../services/api';
 
 interface NotificationChannel {
   id: number;
@@ -104,6 +104,8 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
   const [filterStatus, setFilterStatus] = useState<'all' | 'unread' | 'read'>('all');
   const [filterSeverity, setFilterSeverity] = useState<'all' | 'error' | 'warning' | 'info'>('all');
   const [feedPage, setFeedPage] = useState(1);
+  const [dedupResult, setDedupResult] = useState<any>(null);
+  const [deduping, setDeduping] = useState(false);
   const [feedLogsPerPage, setFeedLogsPerPage] = useState(10);
   const [feedViewMode, setFeedViewMode] = useState<'card' | 'table'>('table');
   const [channelsViewMode, setChannelsViewMode] = useState<'card' | 'table'>('card');
@@ -1714,6 +1716,74 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
           )}
         </div>
 
+      </div>
+
+      {/* P11-3: Alert Deduplication Panel */}
+      <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+              <Layers size={15} className="text-indigo-500" />
+              Alert Deduplication
+              <span className="text-[10px] bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 px-1.5 py-0.5 rounded font-bold uppercase tracking-wide">AI</span>
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Group related alerts by shared root cause to reduce noise and create one consolidated incident</p>
+          </div>
+          <button
+            onClick={async () => {
+              setDeduping(true);
+              setDedupResult(null);
+              try {
+                const alertItems = feeds.slice(0, 20).map((f: any) => ({
+                  pipeline_id: f.pipeline_id || 1,
+                  pipeline_name: f.pipeline_name || `Pipeline ${f.pipeline_id}`,
+                  error_text: f.message || f.description || '',
+                  fired_at: f.created_at || new Date().toISOString(),
+                }));
+                const res = await phase11Service.deduplicateAlerts(alertItems, 60, 2);
+                setDedupResult(res);
+              } catch (e: any) {
+                setError(e.message || 'Deduplication failed');
+              } finally {
+                setDeduping(false);
+              }
+            }}
+            disabled={deduping || feeds.length === 0}
+            className="flex items-center gap-1.5 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-50"
+          >
+            {deduping ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+            {deduping ? 'Analysing…' : 'Deduplicate Alerts'}
+          </button>
+        </div>
+
+        {dedupResult && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-3 text-xs text-slate-500">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">{dedupResult.total_alerts} alerts analysed</span>
+              <span>·</span>
+              <span>{dedupResult.groups?.length || 0} root-cause group{dedupResult.groups?.length !== 1 ? 's' : ''} found</span>
+              <span>·</span>
+              <span className="text-emerald-600 font-semibold">{Math.round((dedupResult.deduplication_ratio || 0) * 100)}% noise reduction</span>
+            </div>
+            {dedupResult.groups?.length === 0 && (
+              <div className="p-4 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs text-emerald-700 dark:text-emerald-400">
+                No significant alert clusters found — alerts appear to be from independent causes.
+              </div>
+            )}
+            {dedupResult.groups?.map((g: any, i: number) => (
+              <div key={i} className="p-4 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-xl space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold text-amber-800 dark:text-amber-300">{g.headline}</p>
+                    <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">{g.alert_count} alerts · {g.pipeline_names?.slice(0, 3).join(', ')}{g.pipeline_names?.length > 3 ? ` +${g.pipeline_names.length - 3} more` : ''}</p>
+                  </div>
+                  <span className="shrink-0 text-[10px] bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded font-bold uppercase">{g.category?.replace(/_/g, ' ')}</span>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">{g.recommendation}</p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Alert Feed Log */}

@@ -658,6 +658,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [isNewFolderMode, setIsNewFolderMode] = useState(false);
   const [historyPipelineId, setHistoryPipelineId] = useState<number | null>(null);
   const [historyTab, setHistoryTab] = useState<'runs' | 'audit'>('runs');
+  const [expandedHistoryJobId, setExpandedHistoryJobId] = useState<number | null>(null);
 
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loadingAuditLogs, setLoadingAuditLogs] = useState(false);
@@ -2234,6 +2235,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const handleViewHistory = async (pipelineId: number) => {
     setHistoryTab('runs');
     setHistoryPipelineId(pipelineId);
+    setExpandedHistoryJobId(null);
     setLoadingAuditLogs(true);
     try {
       const logs = await apiService.getPipelineAuditLogs(pipelineId);
@@ -7006,7 +7008,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         );
         return createPortal(
           <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-2xl max-h-[80vh] flex flex-col">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-3xl max-h-[85vh] flex flex-col">
               <div className="flex items-center justify-between p-5 border-b border-slate-100 shrink-0">
                 <div>
                   <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
@@ -7041,65 +7043,159 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   <>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left">
-                        <thead className="bg-slate-50 border-b border-slate-200">
+                        <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-700">
                           <tr>
-                            {['Run ID', 'Status', 'Started', 'Duration', 'AI Analysis'].map(h => (
+                            {['', 'Run ID', 'Status', 'Started', 'Duration', 'Actions'].map(h => (
                               <th key={h} className="px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">{h}</th>
                             ))}
                           </tr>
                         </thead>
                         <tbody>
                           {histJobs.map(job => {
+                            const isExpanded = expandedHistoryJobId === job.id;
                             const dur = job.completed_at && job.started_at
                               ? Math.round((new Date(job.completed_at).getTime() - new Date(job.started_at).getTime()) / 1000)
                               : null;
+                            const isPassed = job.status === 'passed';
+                            const isRunning = job.status === 'running' || job.status === 'pending';
+                            const hasAnomalies = job.status === 'failed' && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly);
+                            const anomalyCount = Array.isArray(job.results) ? job.results.filter((r: any) => r.is_anomaly).length : 0;
+                            const labelCls = isRunning
+                              ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50'
+                              : isPassed
+                                ? 'bg-green-50 text-green-700 border-green-200 dark:bg-green-950/20 dark:text-green-400 dark:border-green-900/50'
+                                : hasAnomalies
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
+                                  : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50';
+
+                            // Audit entries that were active when this job ran
+                            const relevantAudit = auditLogs.filter(
+                              (l: any) => new Date(l.created_at) <= new Date(job.started_at)
+                            );
+
                             return (
-                              <tr key={job.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
-                                <td className="px-3 py-3 font-mono text-xs text-slate-500">#{job.id}</td>
-                                <td className="px-3 py-3">
-                                  {(() => {
-                                    const isPassed = job.status === 'passed';
-                                    const isRunning = job.status === 'running' || job.status === 'pending';
-                                    const hasAnomalies = job.status === 'failed' && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly);
-                                    if (isRunning) {
-                                      return (
-                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse">
-                                          <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0 animate-ping" />
-                                          Running
-                                        </span>
-                                      );
-                                    }
-                                    const labelCls = isPassed
-                                      ? 'bg-green-50 text-green-700 border-green-200 dark:bg-green-950/20 dark:text-green-400 dark:border-green-900/50'
-                                      : job.status === 'failed'
-                                        ? hasAnomalies
-                                          ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
-                                          : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
-                                        : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
-                                    return (
-                                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border capitalize ${labelCls}`}>
-                                        {isPassed ? 'Passed' : hasAnomalies ? 'Mismatch' : job.status}
-                                      </span>
-                                    );
-                                  })()}
-                                </td>
-                                <td className="px-3 py-3 text-slate-500 font-mono text-xs">
-                                  {new Date(job.started_at).toLocaleString()}
-                                </td>
-                                <td className="px-3 py-3 text-slate-400 font-mono text-xs">{dur !== null ? `${dur}s` : '—'}</td>
-                                <td className="px-3 py-3">
-                                  <div className="flex items-center gap-2">
-                                    {job.ai_root_cause_analysis ? (
-                                      <button type="button" onClick={() => handleViewJobDetails(job, histPipeline?.name ?? '')}
-                                        className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline">
+                              <React.Fragment key={job.id}>
+                                {/* ── Job row ── */}
+                                <tr
+                                  onClick={() => setExpandedHistoryJobId(isExpanded ? null : job.id)}
+                                  className={`border-b border-slate-100 dark:border-slate-800 cursor-pointer transition-colors ${isExpanded ? 'bg-blue-50/60 dark:bg-blue-950/20' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'}`}
+                                >
+                                  <td className="px-2 py-3 w-6">
+                                    <ChevronDown size={14} className={`text-slate-400 transition-transform duration-200 ${isExpanded ? 'rotate-180 text-blue-500' : ''}`} />
+                                  </td>
+                                  <td className="px-3 py-3 font-mono text-xs text-slate-500">#{job.id}</td>
+                                  <td className="px-3 py-3">
+                                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${labelCls} ${isRunning ? 'animate-pulse' : ''}`}>
+                                      {isRunning && <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0 animate-ping" />}
+                                      {isRunning ? 'Running' : isPassed ? 'Passed' : hasAnomalies ? 'Mismatch' : job.status}
+                                    </span>
+                                  </td>
+                                  <td className="px-3 py-3 text-slate-500 font-mono text-xs">{new Date(job.started_at).toLocaleString()}</td>
+                                  <td className="px-3 py-3 text-slate-400 font-mono text-xs">{dur !== null ? `${dur}s` : '—'}</td>
+                                  <td className="px-3 py-3">
+                                    {job.ai_root_cause_analysis && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); handleViewJobDetails(job, histPipeline?.name ?? ''); }}
+                                        className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline"
+                                      >
                                         AI Analysis
                                       </button>
-                                    ) : (
-                                      <span className="text-xs text-slate-400 italic">—</span>
                                     )}
-                                  </div>
-                                </td>
-                              </tr>
+                                  </td>
+                                </tr>
+
+                                {/* ── Expanded: job detail + audit log ── */}
+                                {isExpanded && (
+                                  <tr className="bg-blue-50/30 dark:bg-blue-950/10">
+                                    <td colSpan={6} className="px-4 pb-4 pt-2">
+                                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+                                        {/* Left: run metrics */}
+                                        <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
+                                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                                            <BarChart3 size={11} className="text-blue-500" /> Run Metrics
+                                          </p>
+                                          <div className="grid grid-cols-2 gap-3">
+                                            <div>
+                                              <p className="text-[10px] text-slate-400 mb-0.5">Status</p>
+                                              <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${labelCls}`}>
+                                                {isPassed ? 'Passed' : hasAnomalies ? 'Mismatch' : job.status}
+                                              </span>
+                                            </div>
+                                            <div>
+                                              <p className="text-[10px] text-slate-400 mb-0.5">Duration</p>
+                                              <p className="text-sm font-bold text-slate-800 dark:text-slate-200 font-mono">{dur !== null ? `${dur}s` : '—'}</p>
+                                            </div>
+                                            <div>
+                                              <p className="text-[10px] text-slate-400 mb-0.5">Checks Run</p>
+                                              <p className="text-sm font-bold text-slate-800 dark:text-slate-200">{Array.isArray(job.results) ? job.results.length : 0}</p>
+                                            </div>
+                                            <div>
+                                              <p className="text-[10px] text-slate-400 mb-0.5">Anomalies</p>
+                                              <p className={`text-sm font-bold ${anomalyCount > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{anomalyCount}</p>
+                                            </div>
+                                            {job.started_at && (
+                                              <div className="col-span-2">
+                                                <p className="text-[10px] text-slate-400 mb-0.5">Started</p>
+                                                <p className="text-[11px] font-mono text-slate-600 dark:text-slate-400">{new Date(job.started_at).toLocaleString()}</p>
+                                              </div>
+                                            )}
+                                            {job.completed_at && (
+                                              <div className="col-span-2">
+                                                <p className="text-[10px] text-slate-400 mb-0.5">Completed</p>
+                                                <p className="text-[11px] font-mono text-slate-600 dark:text-slate-400">{new Date(job.completed_at).toLocaleString()}</p>
+                                              </div>
+                                            )}
+                                          </div>
+                                        </div>
+
+                                        {/* Right: audit log at time of run */}
+                                        <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-4 flex flex-col">
+                                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1.5 shrink-0">
+                                            <History size={11} className="text-violet-500" /> Config Audit — Active at Run Time
+                                          </p>
+                                          {loadingAuditLogs ? (
+                                            <div className="flex items-center gap-2 text-xs text-slate-400 py-4 justify-center">
+                                              <Loader2 size={13} className="animate-spin text-blue-500" /> Loading…
+                                            </div>
+                                          ) : relevantAudit.length === 0 ? (
+                                            <p className="text-xs text-slate-400 italic text-center py-4">No audit entries before this run.</p>
+                                          ) : (
+                                            <div className="overflow-y-auto space-y-2 max-h-52 pr-1">
+                                              {relevantAudit.map((log: any) => (
+                                                <div key={log.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700">
+                                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                    <div className="flex items-center gap-1.5">
+                                                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                                        log.action === 'create' ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                        : log.action === 'delete' ? 'bg-red-50 text-red-700 border-red-200'
+                                                        : 'bg-blue-50 text-blue-700 border-blue-200'
+                                                      }`}>{log.action}</span>
+                                                      <span className="text-[10px] text-slate-500">by {log.changed_by}</span>
+                                                    </div>
+                                                    <span className="text-[10px] text-slate-400 font-mono">{new Date(log.created_at).toLocaleString()}</span>
+                                                  </div>
+                                                  {log.action === 'update' && log.changes && (
+                                                    <div className="mt-1.5 flex flex-wrap gap-1">
+                                                      {Object.keys(log.changes).map((key: string) => (
+                                                        <span key={key} className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-[10px] text-slate-500 border border-slate-200 dark:border-slate-600">
+                                                          {key.replace(/_/g, ' ')}
+                                                        </span>
+                                                      ))}
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              ))}
+                                            </div>
+                                          )}
+                                        </div>
+
+                                      </div>
+                                    </td>
+                                  </tr>
+                                )}
+                              </React.Fragment>
                             );
                           })}
                         </tbody>

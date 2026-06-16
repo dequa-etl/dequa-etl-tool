@@ -348,3 +348,63 @@ def freshness_forecast_all(tenant_id: int, db: Session = Depends(get_db),
         f["pipeline_name"] = p.name
         forecasts.append(f)
     return {"status": "success", "forecasts": forecasts}
+
+
+# ── P11-5: Validation Coverage Score ──────────────────────────────────────
+
+@router.get("/coverage/{pipeline_id}")
+def get_coverage_score(
+    pipeline_id: int,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """P11-5: Score a pipeline's validation rule coverage across 6 check categories."""
+    pipeline = db.query(models.Pipeline).filter(models.Pipeline.id == pipeline_id).first()
+    if not pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    require_tenant_access(pipeline.tenant_id, current_user)
+
+    from app.services.coverage_scorer import score_pipeline_coverage
+    report = score_pipeline_coverage(
+        pipeline_id=pipeline.id,
+        pipeline_name=pipeline.name,
+        validation_rules=pipeline.validation_rules,
+    )
+    return {"status": "success", "coverage": report}
+
+
+# ── P11-6: SQL Optimization Advisor ───────────────────────────────────────
+
+class SqlAdvisorRequest(BaseModel):
+    sql: str
+    provider: str = "ollama"
+
+
+@router.post("/optimize-sql")
+def optimize_sql(
+    req: SqlAdvisorRequest,
+    _auth=Depends(get_current_user),
+):
+    """P11-6: Detect SQL performance anti-patterns and suggest an optimized rewrite."""
+    from app.services.sql_advisor import analyze_sql
+    result = analyze_sql(sql=req.sql, provider=req.provider)
+    return {"status": "success", **result}
+
+
+# ── P11-2: Documentation Copilot (RAG) ────────────────────────────────────
+
+class RagQueryRequest(BaseModel):
+    question: str
+    top_k: int = 3
+    provider: str = "ollama"
+
+
+@router.post("/rag-query")
+def rag_query(
+    req: RagQueryRequest,
+    _auth=Depends(get_current_user),
+):
+    """P11-2: Answer a question about Aegis using retrieval-augmented generation."""
+    from app.services.rag_service import query as rag_search
+    result = rag_search(question=req.question, top_k=req.top_k, provider=req.provider)
+    return {"status": "success", **result}

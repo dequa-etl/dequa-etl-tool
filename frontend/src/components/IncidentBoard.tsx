@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
-import { 
-  AlertTriangle, Clock, CheckCircle2, UserPlus, RefreshCw, 
+import {
+  AlertTriangle, Clock, CheckCircle2, UserPlus, RefreshCw,
   ExternalLink, ShieldAlert, Search, MessageSquare, AlertOctagon,
-  User, Check, ChevronRight, X
+  User, Check, ChevronRight, X, Sparkles, Loader2, ShieldCheck,
 } from 'lucide-react';
 import { apiService } from '../services/api';
+import { phase11Service } from '../services/api';
 import { deepLink } from '../utils/deepLink';
 import { toast } from '../utils/toast';
 
@@ -40,6 +41,8 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
   const [syncingId, setSyncingId] = useState<number | null>(null);
   const [assigneeEmail, setAssigneeEmail] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
+  const [triageResult, setTriageResult] = useState<any>(null);
+  const [triaging, setTriaging] = useState(false);
 
   const fetchIncidents = async () => {
     try {
@@ -53,9 +56,9 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
     }
   };
 
-  useEffect(() => {
-    fetchIncidents();
-  }, [environment]);
+  useEffect(() => { fetchIncidents(); }, [environment]);
+
+  useEffect(() => { setTriageResult(null); }, [selectedIncident?.id]);
 
   const handleStatusChange = async (incident: Incident, newStatus: Incident['status']) => {
     try {
@@ -105,6 +108,30 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
       toast.error('Failed to update assignee', err.message);
     } finally {
       setIsUpdating(false);
+    }
+  };
+
+  const handleRunTriage = async (incident: Incident) => {
+    try {
+      setTriaging(true);
+      setTriageResult(null);
+      const res = await phase11Service.triageIncident({
+        pipeline_id: incident.pipeline_id,
+        pipeline_name: incident.title,
+        error_text: incident.description,
+      });
+      setTriageResult(res.triage);
+      // Auto-apply suggested severity if user hasn't set one
+      if (res.triage.severity && res.triage.severity !== incident.severity) {
+        await apiService.updateIncident(incident.id, { severity: res.triage.severity });
+        setIncidents(prev => prev.map(inc => inc.id === incident.id ? { ...inc, severity: res.triage.severity } : inc));
+        setSelectedIncident(prev => prev ? { ...prev, severity: res.triage.severity } : prev);
+      }
+      toast.success('AI Triage Complete', `Severity: ${res.triage.severity} · Confidence: ${Math.round(res.triage.confidence_score * 100)}%`);
+    } catch (err: any) {
+      toast.error('Triage failed', err.message);
+    } finally {
+      setTriaging(false);
     }
   };
 
@@ -163,38 +190,92 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
     return { openIncidents: open, investigatingIncidents: investigating, resolvedIncidents: resolved };
   }, [incidents, searchTerm, selectedSeverity]);
 
+  const criticalCount = incidents.filter(i => i.severity === 'critical').length;
+
   return (
-    <div className="space-y-6">
-      {/* Search & Filter Header */}
-      <div className="bg-white/60 dark:bg-slate-900/60 backdrop-blur-lg rounded-2xl border border-slate-200/60 dark:border-slate-700/50 p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] flex flex-col md:flex-row gap-4 items-center justify-between">
-        <div className="relative w-full md:w-80">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search incidents or tickets..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl shadow-inner text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition-colors"
-          />
-        </div>
-        <div className="flex gap-2 w-full md:w-auto">
-          <select
-            value={selectedSeverity}
-            onChange={(e) => setSelectedSeverity(e.target.value)}
-            className="w-full md:w-40 px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl shadow-inner text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
-          >
-            <option value="all">All Severities</option>
-            <option value="critical">Critical Only</option>
-            <option value="warning">Warning Only</option>
-            <option value="info">Info Only</option>
-          </select>
-          <button 
-            onClick={fetchIncidents}
-            className="p-2 bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl shadow-inner text-slate-600 dark:text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 transition-colors"
-            title="Refresh board"
-          >
-            <RefreshCw size={16} />
-          </button>
+    <div className="space-y-5 animate-in fade-in duration-300">
+
+      {/* ── Glassmorphism toolbar ── */}
+      <div className="bg-white/60 dark:bg-slate-900/60 backdrop-blur-lg rounded-2xl border border-slate-200/60 dark:border-slate-700/50 p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
+        <div className="flex items-center justify-between gap-4 flex-wrap">
+          {/* Left: icon + title + subtitle */}
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-blue-600 rounded-xl shrink-0">
+              <ShieldAlert size={18} className="text-white" />
+            </div>
+            <div>
+              <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">Incident Triage Board</h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Drag cards between columns or click to investigate · AI-assisted triage available</p>
+            </div>
+          </div>
+
+          {/* Right: stats + search + filters */}
+          <div className="flex items-center gap-3 flex-wrap">
+            {/* Stats strip */}
+            <div className="hidden sm:flex items-center gap-4 px-4 py-2 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/60 dark:border-slate-700/50">
+              <div className="text-center">
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{incidents.length}</p>
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider">Total</p>
+              </div>
+              <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
+              <div className="text-center">
+                <p className="text-xs font-bold text-red-600">{openIncidents.length}</p>
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider">Open</p>
+              </div>
+              <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
+              <div className="text-center">
+                <p className="text-xs font-bold text-amber-600">{investigatingIncidents.length}</p>
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider">Active</p>
+              </div>
+              <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
+              <div className="text-center">
+                <p className="text-xs font-bold text-emerald-600">{resolvedIncidents.length}</p>
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider">Resolved</p>
+              </div>
+              {criticalCount > 0 && (
+                <>
+                  <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
+                  <div className="text-center">
+                    <p className="text-xs font-bold text-red-600 animate-pulse">{criticalCount}</p>
+                    <p className="text-[10px] text-slate-500 uppercase tracking-wider">Critical</p>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Search */}
+            <div className="relative">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search incidents…"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-52 pl-9 pr-4 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition-colors"
+              />
+            </div>
+
+            {/* Severity filter */}
+            <select
+              value={selectedSeverity}
+              onChange={(e) => setSelectedSeverity(e.target.value)}
+              className="px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+            >
+              <option value="all">All Severities</option>
+              <option value="critical">Critical</option>
+              <option value="warning">Warning</option>
+              <option value="info">Info</option>
+            </select>
+
+            {/* Refresh */}
+            <button
+              onClick={fetchIncidents}
+              className="p-2 bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl text-slate-500 dark:text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 hover:border-blue-300 transition-all"
+              title="Refresh"
+            >
+              <RefreshCw size={15} />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -203,38 +284,44 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
           <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-blue-500" />
         </div>
       ) : (
-        /* Kanban Columns */
+        /* Kanban Board */
         <DragDropContext onDragEnd={onDragEnd}>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Column 1: Open */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+            {/* ── Column: Open ── */}
             <Droppable droppableId="open">
               {(provided, snapshot) => (
-                <div 
+                <div
                   ref={provided.innerRef}
                   {...provided.droppableProps}
-                  className={`bg-white/40 dark:bg-slate-900/40 backdrop-blur-md rounded-2xl p-5 border flex flex-col h-[calc(100vh-250px)] overflow-hidden transition-colors shadow-sm ${snapshot.isDraggingOver ? 'border-blue-400/50 bg-blue-50/50 dark:bg-blue-900/20 shadow-inner' : 'border-slate-200/50 dark:border-slate-800/40'}`}
+                  className={`flex flex-col rounded-2xl border transition-all duration-200 overflow-hidden shadow-[0_8px_30px_rgb(0,0,0,0.04)] ${
+                    snapshot.isDraggingOver
+                      ? 'border-red-400/60 bg-red-50/60 dark:bg-red-950/20 shadow-inner'
+                      : 'bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl border-slate-200/60 dark:border-slate-700/50'
+                  }`}
+                  style={{ height: 'calc(100vh - 230px)' }}
                 >
-                  <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
+                  {/* Column header */}
+                  <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+                    <div className="flex items-center gap-2.5">
+                      <div className="h-2.5 w-2.5 rounded-full bg-red-500 shadow-sm shadow-red-500/50" />
                       <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Open</h3>
                     </div>
-                    <span className="bg-slate-200 dark:bg-slate-800 px-2 py-0.5 rounded-full text-xs font-semibold text-slate-600 dark:text-slate-400">{openIncidents.length}</span>
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800/40">
+                      {openIncidents.length}
+                    </span>
                   </div>
-                  
-                  <div className="flex-1 overflow-y-auto space-y-3 pr-1 min-h-[100px]">
+                  <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[80px]">
                     {openIncidents.length === 0 && !snapshot.isDraggingOver ? (
-                      <div className="text-center py-8 text-xs text-slate-400">No open incidents</div>
+                      <div className="text-center py-10 text-xs text-slate-400 dark:text-slate-600">
+                        <AlertTriangle size={20} className="mx-auto mb-2 opacity-30" />
+                        No open incidents
+                      </div>
                     ) : (
                       openIncidents.map((inc, index) => (
                         <Draggable key={inc.id} draggableId={inc.id.toString()} index={index} isDragDisabled={isViewer}>
                           {(provided, snapshot) => (
-                            <div
-                              ref={provided.innerRef}
-                              {...provided.draggableProps}
-                              {...provided.dragHandleProps}
-                              style={provided.draggableProps.style}
-                            >
+                            <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} style={provided.draggableProps.style}>
                               <IncidentCard incident={inc} onSelect={setSelectedIncident} onSync={handleSyncTicket} syncingId={syncingId} getSeverityIcon={getSeverityIcon} getSeverityBadge={getSeverityBadge} isDragging={snapshot.isDragging} />
                             </div>
                           )}
@@ -247,35 +334,39 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
               )}
             </Droppable>
 
-            {/* Column 2: Investigating */}
+            {/* ── Column: Investigating ── */}
             <Droppable droppableId="investigating">
               {(provided, snapshot) => (
-                <div 
+                <div
                   ref={provided.innerRef}
                   {...provided.droppableProps}
-                  className={`bg-white/40 dark:bg-slate-900/40 backdrop-blur-md rounded-2xl p-5 border flex flex-col h-[calc(100vh-250px)] overflow-hidden transition-colors shadow-sm ${snapshot.isDraggingOver ? 'border-amber-400/50 bg-amber-50/50 dark:bg-amber-900/20 shadow-inner' : 'border-slate-200/50 dark:border-slate-800/40'}`}
+                  className={`flex flex-col rounded-2xl border transition-all duration-200 overflow-hidden shadow-[0_8px_30px_rgb(0,0,0,0.04)] ${
+                    snapshot.isDraggingOver
+                      ? 'border-amber-400/60 bg-amber-50/60 dark:bg-amber-950/20 shadow-inner'
+                      : 'bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl border-slate-200/60 dark:border-slate-700/50'
+                  }`}
+                  style={{ height: 'calc(100vh - 230px)' }}
                 >
-                  <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                  <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+                    <div className="flex items-center gap-2.5">
+                      <div className="h-2.5 w-2.5 rounded-full bg-amber-500 shadow-sm shadow-amber-500/50" />
                       <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Investigating</h3>
                     </div>
-                    <span className="bg-slate-200 dark:bg-slate-800 px-2 py-0.5 rounded-full text-xs font-semibold text-slate-600 dark:text-slate-400">{investigatingIncidents.length}</span>
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40">
+                      {investigatingIncidents.length}
+                    </span>
                   </div>
-                  
-                  <div className="flex-1 overflow-y-auto space-y-3 pr-1 min-h-[100px]">
+                  <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[80px]">
                     {investigatingIncidents.length === 0 && !snapshot.isDraggingOver ? (
-                      <div className="text-center py-8 text-xs text-slate-400">No active investigations</div>
+                      <div className="text-center py-10 text-xs text-slate-400 dark:text-slate-600">
+                        <Clock size={20} className="mx-auto mb-2 opacity-30" />
+                        No active investigations
+                      </div>
                     ) : (
                       investigatingIncidents.map((inc, index) => (
                         <Draggable key={inc.id} draggableId={inc.id.toString()} index={index} isDragDisabled={isViewer}>
                           {(provided, snapshot) => (
-                            <div
-                              ref={provided.innerRef}
-                              {...provided.draggableProps}
-                              {...provided.dragHandleProps}
-                              style={provided.draggableProps.style}
-                            >
+                            <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} style={provided.draggableProps.style}>
                               <IncidentCard incident={inc} onSelect={setSelectedIncident} onSync={handleSyncTicket} syncingId={syncingId} getSeverityIcon={getSeverityIcon} getSeverityBadge={getSeverityBadge} isDragging={snapshot.isDragging} />
                             </div>
                           )}
@@ -288,35 +379,39 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
               )}
             </Droppable>
 
-            {/* Column 3: Resolved */}
+            {/* ── Column: Resolved ── */}
             <Droppable droppableId="resolved">
               {(provided, snapshot) => (
-                <div 
+                <div
                   ref={provided.innerRef}
                   {...provided.droppableProps}
-                  className={`bg-white/40 dark:bg-slate-900/40 backdrop-blur-md rounded-2xl p-5 border flex flex-col h-[calc(100vh-250px)] overflow-hidden transition-colors shadow-sm ${snapshot.isDraggingOver ? 'border-emerald-400/50 bg-emerald-50/50 dark:bg-emerald-900/20 shadow-inner' : 'border-slate-200/50 dark:border-slate-800/40'}`}
+                  className={`flex flex-col rounded-2xl border transition-all duration-200 overflow-hidden shadow-[0_8px_30px_rgb(0,0,0,0.04)] ${
+                    snapshot.isDraggingOver
+                      ? 'border-emerald-400/60 bg-emerald-50/60 dark:bg-emerald-950/20 shadow-inner'
+                      : 'bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl border-slate-200/60 dark:border-slate-700/50'
+                  }`}
+                  style={{ height: 'calc(100vh - 230px)' }}
                 >
-                  <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                  <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+                    <div className="flex items-center gap-2.5">
+                      <div className="h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/50" />
                       <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Resolved</h3>
                     </div>
-                    <span className="bg-slate-200 dark:bg-slate-800 px-2 py-0.5 rounded-full text-xs font-semibold text-slate-600 dark:text-slate-400">{resolvedIncidents.length}</span>
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40">
+                      {resolvedIncidents.length}
+                    </span>
                   </div>
-                  
-                  <div className="flex-1 overflow-y-auto space-y-3 pr-1 min-h-[100px]">
+                  <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[80px]">
                     {resolvedIncidents.length === 0 && !snapshot.isDraggingOver ? (
-                      <div className="text-center py-8 text-xs text-slate-400">No resolved incidents</div>
+                      <div className="text-center py-10 text-xs text-slate-400 dark:text-slate-600">
+                        <CheckCircle2 size={20} className="mx-auto mb-2 opacity-30" />
+                        No resolved incidents
+                      </div>
                     ) : (
                       resolvedIncidents.map((inc, index) => (
                         <Draggable key={inc.id} draggableId={inc.id.toString()} index={index} isDragDisabled={isViewer}>
                           {(provided, snapshot) => (
-                            <div
-                              ref={provided.innerRef}
-                              {...provided.draggableProps}
-                              {...provided.dragHandleProps}
-                              style={provided.draggableProps.style}
-                            >
+                            <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} style={provided.draggableProps.style}>
                               <IncidentCard incident={inc} onSelect={setSelectedIncident} onSync={handleSyncTicket} syncingId={syncingId} getSeverityIcon={getSeverityIcon} getSeverityBadge={getSeverityBadge} isDragging={snapshot.isDragging} />
                             </div>
                           )}
@@ -450,6 +545,58 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
                     Sync Tickets
                   </button>
                 </div>
+              </div>
+
+              {/* P11-1: AI Auto-Triage Panel */}
+              <div className="bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-800/40 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Sparkles size={14} className="text-blue-500" />
+                    <h5 className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">AI Auto-Triage</h5>
+                  </div>
+                  <button
+                    onClick={() => handleRunTriage(selectedIncident)}
+                    disabled={triaging}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-60"
+                  >
+                    {triaging ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                    {triaging ? 'Analysing…' : 'Run Triage'}
+                  </button>
+                </div>
+
+                {triageResult ? (
+                  <div className="space-y-2 text-xs">
+                    <div className="flex flex-wrap gap-2">
+                      <span className={`px-2 py-1 rounded font-bold uppercase tracking-wide ${triageResult.severity === 'critical' ? 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-400' : triageResult.severity === 'high' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400' : 'bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-400'}`}>
+                        {triageResult.severity}
+                      </span>
+                      <span className="px-2 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-600 dark:text-slate-300">
+                        Confidence: {Math.round((triageResult.confidence_score || 0) * 100)}%
+                      </span>
+                      <span className="px-2 py-1 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 rounded capitalize">
+                        {triageResult.engine}
+                      </span>
+                    </div>
+                    <p className="text-slate-700 dark:text-slate-300 leading-relaxed">{triageResult.predicted_impact}</p>
+                    <p className="text-slate-500 dark:text-slate-400">
+                      <span className="font-semibold">Suggested owner:</span> {triageResult.suggested_owner}
+                    </p>
+                    {triageResult.evidence?.length > 0 && (
+                      <ul className="space-y-1">
+                        {triageResult.evidence.map((e: string, i: number) => (
+                          <li key={i} className="flex items-start gap-1.5 text-slate-500 dark:text-slate-400">
+                            <ShieldCheck size={11} className="mt-0.5 text-blue-400 shrink-0" />
+                            {e}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-blue-600/70 dark:text-blue-400/70">
+                    Click "Run Triage" to let AI analyse this incident's context and suggest severity, business impact, and owner.
+                  </p>
+                )}
               </div>
 
               {/* Assignee Form */}

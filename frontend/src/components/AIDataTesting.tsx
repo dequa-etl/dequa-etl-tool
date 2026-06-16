@@ -2,26 +2,28 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlaskConical, Wand2, MessageSquareCode, GitCompareArrows, FileCode2,
   ShieldCheck, Clock3, Loader2, Play, Check, Copy, Download, Sparkles,
-  AlertTriangle, Database, Table2, RefreshCw, FileWarning,
+  AlertTriangle, Database, Table2, RefreshCw, FileWarning, BarChart3, Code2,
+  CheckCircle2, XCircle, Gauge, Zap,
 } from 'lucide-react';
-import { apiService } from '../services/api';
+import { apiService, phase11Service } from '../services/api';
 import { toast } from '../utils/toast';
 
-/* ═══ Phase 10 — AI-Powered Data Testing (AT13) ═══════════════════════════════
-   One hub page for all AI data testing tools:
-   Profiler & Rules (AT1/AT2) · NL Rule Builder (AT3) · Drift Check (AT7) ·
-   Generators dbt/contract/synthetic (AT4/AT5/AT11) · Mismatch Advisor (AT9/AT10) ·
-   Freshness Forecast (AT12). */
+/* ═══ Phase 10 + 11 — AI-Powered Data Testing ════════════════════════════════
+   Phase 10 tools: Profiler & Rules · NL Rule Builder · Drift Check ·
+   Generators · Mismatch Advisor · Freshness Forecast
+   Phase 11 additions: Coverage Score (P11-5) · SQL Optimizer (P11-6) */
 
-type Tool = 'profile' | 'nl' | 'drift' | 'generate' | 'mismatch' | 'freshness';
+type Tool = 'profile' | 'nl' | 'drift' | 'generate' | 'mismatch' | 'freshness' | 'coverage' | 'sql';
 
-const TOOLS: { key: Tool; label: string; icon: React.ElementType; blurb: string }[] = [
+const TOOLS: { key: Tool; label: string; icon: React.ElementType; blurb: string; badge?: string }[] = [
   { key: 'profile', label: 'Profiler & Rules', icon: FlaskConical, blurb: 'Profile a table and let AI propose validation rules' },
   { key: 'nl', label: 'NL Rule Builder', icon: MessageSquareCode, blurb: 'Describe a check in plain English — get a rule' },
   { key: 'drift', label: 'Drift Check', icon: GitCompareArrows, blurb: 'PSI / KS distribution comparison source vs target' },
   { key: 'generate', label: 'Generators', icon: FileCode2, blurb: 'dbt tests, SLA contracts, synthetic edge-case data' },
   { key: 'mismatch', label: 'Mismatch Advisor', icon: ShieldCheck, blurb: 'Cluster mismatches and auto-suggest format fixes' },
   { key: 'freshness', label: 'Freshness Forecast', icon: Clock3, blurb: 'Predict SLA breaches before they fire' },
+  { key: 'coverage', label: 'Coverage Score', icon: Gauge, blurb: 'Score validation coverage across 6 check categories', badge: 'New' },
+  { key: 'sql', label: 'SQL Advisor', icon: Code2, blurb: 'Detect performance anti-patterns and suggest rewrites', badge: 'New' },
 ];
 
 const VERDICT_STYLES: Record<string, string> = {
@@ -59,29 +61,49 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
     })();
   }, [tenantId]);
 
+  const activeTool = TOOLS.find(t => t.key === tool)!;
+
   return (
-    <div className="space-y-4">
-      {/* Tool selector */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2">
-        {TOOLS.map(t => {
-          const Icon = t.icon;
-          const active = tool === t.key;
-          return (
-            <button
-              key={t.key}
-              onClick={() => setTool(t.key)}
-              title={t.blurb}
-              className={`flex flex-col items-start gap-1.5 p-3 rounded-xl border text-left transition-all ${
-                active
-                  ? 'bg-indigo-600 border-indigo-600 text-white shadow-md'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-300 dark:hover:border-indigo-700'
-              }`}
-            >
-              <Icon size={16} className={active ? 'text-white' : 'text-indigo-500'} />
-              <span className="text-xs font-semibold leading-tight">{t.label}</span>
-            </button>
-          );
-        })}
+    <div className="space-y-5">
+      {/* ── Toolbar with tool selector ── */}
+      <div className="bg-white/60 dark:bg-slate-900/60 backdrop-blur-lg rounded-2xl border border-slate-200/60 dark:border-slate-700/50 p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)]">
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-blue-600 rounded-xl shrink-0">
+              <FlaskConical size={18} className="text-white" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">AI Data Testing</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{activeTool.blurb}</p>
+            </div>
+          </div>
+        </div>
+        {/* Tab strip */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          {TOOLS.map(t => {
+            const Icon = t.icon;
+            const active = tool === t.key;
+            return (
+              <button
+                key={t.key}
+                onClick={() => setTool(t.key)}
+                className={`relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border transition-all shrink-0 ${
+                  active
+                    ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-700 shadow-sm'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600'
+                }`}
+              >
+                <Icon size={13} className={active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'} />
+                {t.label}
+                {t.badge && (
+                  <span className="text-[8px] font-bold bg-emerald-500 text-white px-1 py-0.5 rounded uppercase leading-none">
+                    {t.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {tool === 'profile' && <ProfilerTool connections={connections} pipelines={pipelines} />}
@@ -90,6 +112,8 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
       {tool === 'generate' && <GeneratorsTool connections={connections} pipelines={pipelines} />}
       {tool === 'mismatch' && <MismatchTool tenantId={tenantId} />}
       {tool === 'freshness' && <FreshnessTool tenantId={tenantId} />}
+      {tool === 'coverage' && <CoverageTool pipelines={pipelines} />}
+      {tool === 'sql' && <SqlAdvisorTool />}
     </div>
   );
 };
@@ -97,10 +121,12 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
 /* ── shared bits ───────────────────────────────────────────────────────────── */
 
 const Card: React.FC<{ title: string; subtitle?: string; children: React.ReactNode }> = ({ title, subtitle, children }) => (
-  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col h-full">
-    <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">{title}</h3>
-    {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4 leading-relaxed">{subtitle}</p>}
-    <div className="flex-1 flex flex-col">
+  <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-700/50 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] flex flex-col gap-4">
+    <div>
+      <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">{title}</h3>
+      {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{subtitle}</p>}
+    </div>
+    <div className="flex flex-col gap-3">
       {children}
     </div>
   </div>
@@ -196,7 +222,7 @@ const CodeBlock: React.FC<{ content: string; filename: string }> = ({ content, f
 };
 
 const RuleBadge: React.FC<{ rule: any }> = ({ rule }) => (
-  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 text-[11px] font-mono font-semibold">
+  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 text-[11px] font-mono font-semibold">
     {rule.rule}{rule.value !== null && rule.value !== undefined ? `: ${String(rule.value).length > 30 ? String(rule.value).slice(0, 30) + '…' : rule.value}` : ''}
   </span>
 );
@@ -225,7 +251,7 @@ const ApplyToPipeline: React.FC<{ pipelines: any[]; rules: any[]; disabled?: boo
       <button
         onClick={apply}
         disabled={disabled || applying || !pipelineId || rules.length === 0}
-        className="btn-sm px-3 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-40 flex items-center gap-1.5"
+        className="btn-sm px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-40 flex items-center gap-1.5"
       >
         {applying ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
         Apply {rules.length > 0 ? `(${rules.length})` : ''}
@@ -271,7 +297,7 @@ const ProfilerTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ conn
         <button
           onClick={run}
           disabled={loading}
-          className="mt-3 px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-2"
+          className="mt-3 px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
         >
           {loading ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
           Profile & Suggest Rules
@@ -324,7 +350,7 @@ const ProfilerTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ conn
         {loading && <div className="skeleton h-24 rounded-lg" />}
         <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
           {rules.map((r, i) => (
-            <label key={i} className="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 cursor-pointer">
+            <label key={i} className="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-700 cursor-pointer">
               <input
                 type="checkbox"
                 checked={selected.has(i)}
@@ -398,7 +424,7 @@ const NlRuleTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ connec
         />
         <div className="flex flex-wrap gap-1.5 mt-2">
           {EXAMPLES.map(ex => (
-            <button key={ex} onClick={() => setText(ex)} className="px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40">
+            <button key={ex} onClick={() => setText(ex)} className="px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-blue-950/40">
               {ex}
             </button>
           ))}
@@ -406,7 +432,7 @@ const NlRuleTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ connec
         <button
           onClick={compile}
           disabled={loading || !text.trim()}
-          className="mt-3 px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-2"
+          className="mt-3 px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
         >
           {loading ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
           Compile Rule
@@ -473,7 +499,7 @@ const DriftTool: React.FC<{ connections: any[] }> = ({ connections }) => {
       <button
         onClick={run}
         disabled={loading}
-        className="mt-3 px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-2"
+        className="mt-3 px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
       >
         {loading ? <Loader2 size={14} className="animate-spin" /> : <GitCompareArrows size={14} />}
         Run Drift Analysis
@@ -576,7 +602,7 @@ const GeneratorsTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ co
           <button
             key={k}
             onClick={() => { setKind(k); setOutput(null); setSynth(null); }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${kind === k ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${kind === k ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
           >
             {label}
           </button>
@@ -601,7 +627,7 @@ const GeneratorsTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ co
         <button
           onClick={run}
           disabled={loading}
-          className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-2"
+          className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
         >
           {loading ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
           Generate
@@ -617,13 +643,13 @@ const GeneratorsTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ co
         <div className="flex gap-2 mt-3">
           <button
             onClick={() => setOutput({ content: synth.csv, filename: `${table}-edge-cases.csv` })}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${output?.filename.endsWith('.csv') ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${output?.filename.endsWith('.csv') ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
           >
             CSV
           </button>
           <button
             onClick={() => setOutput({ content: synth.insert_sql, filename: `${table}-edge-cases.sql` })}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${output?.filename.endsWith('.sql') ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${output?.filename.endsWith('.sql') ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
           >
             INSERT SQL
           </button>
@@ -684,7 +710,7 @@ const MismatchTool: React.FC<{ tenantId: number }> = ({ tenantId }) => {
           <button
             onClick={() => analyze(false)}
             disabled={loading}
-            className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-2"
+            className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
           >
             {loading ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
             Analyze
@@ -717,7 +743,7 @@ const MismatchTool: React.FC<{ tenantId: number }> = ({ tenantId }) => {
                     <span className="text-xs font-bold text-slate-800 dark:text-slate-100">{c.count}× {c.label}</span>
                     <span className="font-mono text-[11px] text-slate-500">on {c.column}</span>
                     {c.f_rule
-                      ? <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 text-[10px] font-bold">Fix: {c.f_rule}</span>
+                      ? <span className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 text-[10px] font-bold">Fix: {c.f_rule}</span>
                       : <span className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 text-[10px] font-bold flex items-center gap-1"><FileWarning size={11} /> investigate</span>}
                   </div>
                   {c.examples?.[0] && (
@@ -818,6 +844,193 @@ const FreshnessTool: React.FC<{ tenantId: number }> = ({ tenantId }) => {
           </div>
         ))}
       </div>
+    </Card>
+  );
+};
+
+// ── P11-5: Coverage Score Tool ─────────────────────────────────────────────
+
+const CoverageTool: React.FC<{ pipelines: any[] }> = ({ pipelines }) => {
+  const [selectedPipeline, setSelectedPipeline] = useState<number | null>(null);
+  const [coverage, setCoverage] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+
+  const run = async () => {
+    if (!selectedPipeline) return;
+    setLoading(true);
+    setCoverage(null);
+    try {
+      const res = await phase11Service.getCoverageScore(selectedPipeline);
+      setCoverage(res.coverage);
+    } catch (e: any) {
+      toast.error('Coverage score failed', e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const GRADE_COLORS: Record<string, string> = {
+    A: 'text-emerald-600 dark:text-emerald-400',
+    B: 'text-blue-600 dark:text-blue-400',
+    C: 'text-amber-600 dark:text-amber-400',
+    D: 'text-red-600 dark:text-red-400',
+  };
+
+  return (
+    <Card title="Validation Coverage Score" subtitle="Score a pipeline's rule coverage across 6 check categories">
+      <div className="flex gap-2">
+        <select
+          value={selectedPipeline ?? ''}
+          onChange={e => setSelectedPipeline(Number(e.target.value) || null)}
+          className="flex-1 px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100"
+        >
+          <option value="">Select pipeline…</option>
+          {pipelines.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <button
+          onClick={run}
+          disabled={!selectedPipeline || loading}
+          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold disabled:opacity-50 flex items-center gap-2"
+        >
+          {loading ? <Loader2 size={14} className="animate-spin" /> : <Gauge size={14} />}
+          Score
+        </button>
+      </div>
+
+      {coverage && (
+        <div className="space-y-4 mt-2">
+          {/* Score header */}
+          <div className="flex items-center gap-4 p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
+            <div className="text-center shrink-0">
+              <p className={`text-5xl font-black ${GRADE_COLORS[coverage.grade] || 'text-slate-700'}`}>{coverage.grade}</p>
+              <p className="text-xs text-slate-400 mt-0.5">Grade</p>
+            </div>
+            <div className="flex-1">
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-2xl font-bold text-slate-800 dark:text-slate-100">{coverage.coverage_score}%</span>
+                <span className="text-xs text-slate-500">{coverage.covered_count}/{coverage.total_categories} categories covered</span>
+              </div>
+              <div className="h-2.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${coverage.coverage_score >= 90 ? 'bg-emerald-500' : coverage.coverage_score >= 75 ? 'bg-blue-500' : coverage.coverage_score >= 50 ? 'bg-amber-500' : 'bg-red-500'}`}
+                  style={{ width: `${coverage.coverage_score}%` }}
+                />
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">{coverage.summary}</p>
+            </div>
+          </div>
+
+          {/* Category grid */}
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+            {coverage.covered_categories?.map((cat: any) => (
+              <div key={cat.category} className={`flex items-center gap-2 p-3 rounded-xl border text-xs font-semibold ${cat.covered ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400' : 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800 text-red-600 dark:text-red-400'}`}>
+                {cat.covered ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
+                {cat.label}
+              </div>
+            ))}
+          </div>
+
+          {/* Missing category recommendations */}
+          {coverage.missing_categories?.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Recommended Additions</p>
+              {coverage.missing_categories.map((m: any) => (
+                <div key={m.category} className="p-3 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-xl space-y-1">
+                  <p className="text-xs font-bold text-amber-800 dark:text-amber-300">{m.label}</p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">{m.hint}</p>
+                  <code className="text-[10px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-blue-600 dark:text-blue-400">rule: {m.rule}</code>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+};
+
+// ── P11-6: SQL Optimization Advisor Tool ──────────────────────────────────
+
+const SqlAdvisorTool: React.FC = () => {
+  const [sql, setSql] = useState('');
+  const [result, setResult] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+
+  const SEVERITY_STYLES: Record<string, string> = {
+    high: 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800 text-red-700 dark:text-red-400',
+    warning: 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400',
+    info: 'bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400',
+  };
+
+  const run = async () => {
+    if (!sql.trim()) return;
+    setLoading(true);
+    setResult(null);
+    try {
+      const res = await phase11Service.optimizeSQL(sql);
+      setResult(res);
+    } catch (e: any) {
+      toast.error('SQL analysis failed', e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Card title="SQL Optimization Advisor" subtitle="Detect performance anti-patterns in SQL and get rewrite suggestions">
+      <textarea
+        value={sql}
+        onChange={e => setSql(e.target.value)}
+        placeholder="Paste a SQL query to analyse…"
+        rows={6}
+        className="w-full px-3 py-2 text-sm font-mono bg-slate-950 text-slate-200 border border-slate-700 rounded-xl resize-y focus:outline-none focus:border-blue-500"
+      />
+      <button
+        onClick={run}
+        disabled={!sql.trim() || loading}
+        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold disabled:opacity-50 flex items-center gap-2"
+      >
+        {loading ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
+        Analyse SQL
+      </button>
+
+      {result && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 text-xs">
+            <span className={`font-bold ${result.finding_count === 0 ? 'text-emerald-600' : result.has_critical ? 'text-red-600' : 'text-amber-600'}`}>
+              {result.finding_count === 0 ? '✓ No issues found' : `${result.finding_count} issue${result.finding_count !== 1 ? 's' : ''} detected`}
+            </span>
+            {result.engine && <span className="text-slate-400 capitalize">· {result.engine} engine</span>}
+          </div>
+
+          {result.findings?.map((f: any, i: number) => (
+            <div key={i} className={`p-3.5 rounded-xl border space-y-1.5 ${SEVERITY_STYLES[f.severity] || SEVERITY_STYLES.info}`}>
+              <div className="flex items-center gap-2">
+                <AlertTriangle size={13} />
+                <span className="text-xs font-bold">{f.title}</span>
+                <span className={`ml-auto text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${f.severity === 'high' ? 'bg-red-200 dark:bg-red-900 text-red-700 dark:text-red-300' : f.severity === 'warning' ? 'bg-amber-200 dark:bg-amber-900 text-amber-700' : 'bg-blue-200 dark:bg-blue-900 text-blue-700'}`}>{f.severity}</span>
+              </div>
+              <p className="text-[11px] leading-relaxed">{f.detail}</p>
+              <p className="text-[11px] font-semibold">→ {f.recommendation}</p>
+            </div>
+          ))}
+
+          {result.optimized_sql && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                <Sparkles size={11} className="text-blue-500" /> Optimized Rewrite
+              </p>
+              <pre className="text-[11px] font-mono bg-slate-950 text-slate-200 p-4 rounded-xl overflow-x-auto whitespace-pre-wrap leading-relaxed">{result.optimized_sql}</pre>
+              <button
+                onClick={() => { navigator.clipboard.writeText(result.optimized_sql); toast.success('Copied', 'SQL copied to clipboard'); }}
+                className="flex items-center gap-1 text-[11px] text-blue-500 hover:text-blue-700"
+              >
+                <Copy size={11} /> Copy optimized SQL
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </Card>
   );
 };

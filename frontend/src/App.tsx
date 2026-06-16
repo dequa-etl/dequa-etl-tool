@@ -36,6 +36,7 @@ const IncidentBoard = lazy(() => import('./components/IncidentBoard').then(m => 
 const StatusPage = lazy(() => import('./components/StatusPage').then(m => ({ default: m.StatusPage })));
 const DataCatalog = lazy(() => import('./components/DataCatalog').then(m => ({ default: m.DataCatalog })));
 const AIDataTesting = lazy(() => import('./components/AIDataTesting').then(m => ({ default: m.AIDataTesting })));
+const ValidationMarketplace = lazy(() => import('./components/ValidationMarketplace'));
 const TrendValidation = lazy(() => import('./components/TrendValidation'));
 
 const TabFallback = () => (
@@ -47,7 +48,7 @@ const TabFallback = () => (
 type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
-  | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing' | 'trends';
+  | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing' | 'trends' | 'marketplace';
 
 /* ─── Workflow Hubs ───────────────────────────────────────────────────────────
    The sidebar is organized by user journey (connect → build → run → monitor →
@@ -69,7 +70,7 @@ const HUBS: Hub[] = [
   { key: 'connections', icon: Database, label: 'Connections', description: 'Manage database connections and local datasets', tabs: ['connections'], tint: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400' },
   { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['incidents', 'health', 'trends'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
   { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
-  { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'agents'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
+  { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'agents', 'marketplace'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
   { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, and users', tabs: ['alerts', 'reports', 'management'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
 ];
 
@@ -91,6 +92,7 @@ const TAB_LABELS: Record<Tab, string> = {
   reports: 'Scheduled Reports',
   management: 'Users',
   docs: 'Documentation',
+  marketplace: 'Marketplace',
 };
 
 const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
@@ -110,6 +112,7 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   incidents: { title: 'Incident Triage Board', subtitle: 'Manage, assign, and resolve pipeline anomalies' },
   catalog: { title: 'Global Data Catalog', subtitle: 'Search corporate glossary, mapped schemas, and compliance tags' },
   testing: { title: 'AI Data Testing', subtitle: 'Profile tables, generate tests, detect drift, and triage mismatches with AI' },
+  marketplace: { title: 'Validation Marketplace', subtitle: 'Apply industry-curated validation rule packs in one click' },
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
@@ -925,6 +928,7 @@ const App: React.FC = () => {
               {activeTab === 'agents' && isAdmin && <CustomAgentBuilder />}
               {activeTab === 'incidents' && <IncidentBoard environment={environment} />}
               {activeTab === 'testing' && !isViewer && <AIDataTesting currentUser={currentUser} />}
+              {activeTab === 'marketplace' && <ValidationMarketplace />}
               {activeTab === 'trends' && <TrendValidation />}
               </Suspense>
             </div>

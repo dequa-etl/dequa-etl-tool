@@ -3001,6 +3001,27 @@ export const observabilityApi = {
     });
     return res.json();
   },
+  createConfigBatch: async (data: {
+    connection_id: number;
+    table_names: string[];
+    enabled?: boolean;
+    trend_type?: string;
+    lookback_days?: number;
+    max_drop_percent?: number;
+    max_increase_percent?: number | null;
+    email_recipients?: string[] | null;
+  }) => {
+    const res = await fetch(`${BASE_API_URL}/observability/batch`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(data)
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `Batch create failed: ${res.status}`);
+    }
+    return res.json();
+  },
   updateConfig: async (id: number, data: any) => {
     const res = await fetch(`${BASE_API_URL}/observability/${id}`, {
         method: "PUT",
@@ -3021,5 +3042,276 @@ export const observabilityApi = {
         headers: getAuthHeaders()
     });
     return res.json();
-  }
+  },
+  scheduleConfig: async (id: number, data: { schedule_cron: string; schedule_enabled: boolean }) => {
+    const res = await fetch(`${BASE_API_URL}/observability/${id}/schedule`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+  runNow: async (id: number) => {
+    const res = await fetch(`${BASE_API_URL}/observability/${id}/run-now`, {
+        method: "POST",
+        headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Run failed: ${res.status}`);
+    }
+    return res.json();
+  },
+  getSummary: async () => {
+    const res = await fetch(`${BASE_API_URL}/observability/summary`, {
+        headers: getAuthHeaders()
+    });
+    if (!res.ok) return [];
+    return res.json();
+  },
+};
+
+// ── Phase 11: AI Platform & Product Gaps ───────────────────────────────────
+
+export const phase11Service = {
+
+  // P11-1: Incident Auto-Triage
+  triageIncident: async (payload: {
+    pipeline_id?: number;
+    pipeline_name: string;
+    source_table?: string;
+    target_table?: string;
+    error_text?: string;
+    mismatch_count?: number;
+    schema_drift?: boolean;
+    row_count_delta?: number;
+    created_by?: string;
+    tags?: string[];
+    provider?: string;
+  }) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 900));
+      const name = payload.pipeline_name.toLowerCase();
+      const severity =
+        ['revenue','payment','finance','billing'].some(k => name.includes(k)) ? 'critical' :
+        ['report','analytics','dashboard'].some(k => name.includes(k)) ? 'high' : 'medium';
+      return {
+        status: 'success',
+        triage: {
+          severity,
+          predicted_impact: `Pipeline '${payload.pipeline_name}' failed. ${severity === 'critical' ? 'Revenue-sensitive data may be stale. Finance dashboards are likely delayed.' : 'Reporting layers may show inconsistent data.'}`,
+          suggested_owner: payload.created_by || 'data-engineering@company.com',
+          confidence_score: severity === 'critical' ? 0.85 : 0.70,
+          evidence: [
+            payload.error_text ? `Error: ${payload.error_text.slice(0, 100)}` : 'Pipeline reported a failure status',
+            payload.mismatch_count ? `${payload.mismatch_count.toLocaleString()} row mismatches detected` : null,
+            payload.schema_drift ? 'Schema drift detected — column structure changed' : null,
+          ].filter(Boolean),
+          engine: 'deterministic',
+        },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/incidents/triage`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Triage failed'); }
+    return res.json();
+  },
+
+  // P11-2: Documentation Copilot (RAG)
+  ragQuery: async (question: string, topK = 3, provider = 'ollama') => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 700));
+      return {
+        status: 'success',
+        sources: [
+          { id: 'pipeline-creation', title: 'Creating a Validation Pipeline', excerpt: 'A pipeline reconciles a source table against a target table. Click \'New Pipeline\' in the Pipelines hub and follow the 5-step wizard…', score: 0.95 },
+          { id: 'validation-rules', title: 'Validation Rule Types', excerpt: 'Aegis supports: not_null, unique, min_value, max_value, regex, accepted_values, custom_sql, freshness, referential_integrity…', score: 0.82 },
+        ],
+        answer: `Based on the Aegis documentation: ${question.includes('pipeline') ? 'To create a pipeline, go to the Pipelines hub and click New Pipeline. Follow the 5-step wizard to configure source, target, column mapping, validation rules, and format normalization.' : 'Please check the relevant documentation section for more details on this topic.'}`,
+        engine: 'retrieval',
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/rag-query`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ question, top_k: topK, provider }),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'RAG query failed'); }
+    return res.json();
+  },
+
+  // P11-3: Alert Deduplication
+  deduplicateAlerts: async (alertItems: any[], windowMinutes = 60, minGroupSize = 3, provider = 'ollama') => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 800));
+      return {
+        status: 'success',
+        groups: alertItems.length >= minGroupSize ? [{
+          category: 'connection_failure',
+          headline: 'Shared database connection failure across multiple pipelines',
+          pipeline_ids: alertItems.slice(0, 3).map((a: any) => a.pipeline_id),
+          pipeline_names: alertItems.slice(0, 3).map((a: any) => a.pipeline_name || `Pipeline ${a.pipeline_id}`),
+          alert_count: alertItems.length,
+          recommendation: 'Fix the shared connection failure to resolve all alerts at once.',
+          consolidated_title: '[GROUPED] Shared database connection failure across multiple pipelines',
+          consolidated_description: `**Root Cause:** Shared database connection failure\n\n**Affected Pipelines (${alertItems.length}):** Multiple pipelines\n\n**Alert Count:** ${alertItems.length} alerts in the last ${windowMinutes} minutes`,
+        }] : [],
+        total_alerts: alertItems.length,
+        deduplication_ratio: alertItems.length >= minGroupSize ? 0.8 : 0,
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/incidents/deduplicate-alerts`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ alert_items: alertItems, window_minutes: windowMinutes, min_group_size: minGroupSize, provider }),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Deduplication failed'); }
+    return res.json();
+  },
+
+  // P11-4: AI Executive Summary
+  generateExecutiveSummary: async (tenantId: number, periodLabel = 'This week', provider = 'ollama') => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 1100));
+      return {
+        status: 'success',
+        summary: `${periodLabel} saw strong data quality performance with a 97.2% pipeline success rate across 142 total runs. Seven incidents were raised — down 22% from the prior period — with zero critical failures impacting production consumers. Three schema changes were detected and handled gracefully through automated drift detection. Recommendation: Continue monitoring the Retail pipeline cluster, which accounted for 4 of 7 incidents this period.`,
+        engine: 'deterministic',
+        stats_used: { success_rate: 97.2, total_runs: 142, failed_runs: 4, incident_count: 7, incident_delta_pct: -22, schema_changes: 3, critical_failures: 0 },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/reports/generate-summary`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ tenant_id: tenantId, period_label: periodLabel, provider }),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Summary generation failed'); }
+    return res.json();
+  },
+
+  // P11-5: Validation Coverage Score
+  getCoverageScore: async (pipelineId: number) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 500));
+      return {
+        status: 'success',
+        coverage: {
+          pipeline_id: pipelineId,
+          pipeline_name: 'Sample Pipeline',
+          coverage_score: 50,
+          grade: 'C',
+          covered_count: 3,
+          total_categories: 6,
+          total_rules: 5,
+          covered_categories: [
+            { category: 'null_checks', label: 'Null Checks', covered: true },
+            { category: 'uniqueness', label: 'Uniqueness Checks', covered: true },
+            { category: 'range_checks', label: 'Range & Value Checks', covered: true },
+            { category: 'freshness', label: 'Freshness Checks', covered: false },
+            { category: 'schema_checks', label: 'Schema / Referential Integrity', covered: false },
+            { category: 'volume_checks', label: 'Volume / Row Count Checks', covered: false },
+          ],
+          missing_categories: [
+            { category: 'freshness', label: 'Freshness Checks', description: 'Verifies data arrived within the expected time window.', rule: 'freshness', hint: 'Add a freshness rule specifying the max hours since last data arrival.' },
+            { category: 'schema_checks', label: 'Schema / Referential Integrity', description: 'Checks column structure and foreign key relationships.', rule: 'referential_integrity', hint: 'Add a referential_integrity rule to validate foreign key relationships.' },
+            { category: 'volume_checks', label: 'Volume / Row Count Checks', description: 'Row count assertions that detect empty or truncated loads.', rule: 'custom_sql', hint: 'Add a custom_sql rule: SELECT COUNT(*) FROM {table} — assert count > 0.' },
+          ],
+          summary: 'Pipeline covers 3 of 6 check categories (50%). Add 3 more check types to reach full coverage.',
+        },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/coverage/${pipelineId}`, {
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Coverage score failed'); }
+    return res.json();
+  },
+
+  // P11-6: SQL Optimization Advisor
+  optimizeSQL: async (sql: string, provider = 'ollama') => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 800));
+      const hasSelectStar = /SELECT\s+\*/i.test(sql);
+      const hasCastInWhere = /WHERE.*CAST\(/i.test(sql);
+      const findings: any[] = [];
+      if (hasSelectStar) findings.push({ pattern: 'select_star', severity: 'warning', title: 'SELECT * — Full Column Scan', detail: 'SELECT * fetches all columns including large or unused ones.', recommendation: 'Specify only the columns you need.', example_fix: sql.replace(/SELECT\s+\*/i, 'SELECT <list specific columns>') });
+      if (hasCastInWhere) findings.push({ pattern: 'function_in_where', severity: 'high', title: 'CAST in WHERE Clause — Index Bypass', detail: 'Wrapping a column in CAST() prevents index usage.', recommendation: 'Move the transformation to the right-hand side.', example_fix: null });
+      return { status: 'success', findings, optimized_sql: findings.length > 0 ? sql.replace(/SELECT\s+\*/i, 'SELECT id, name, status') : null, finding_count: findings.length, has_critical: hasCastInWhere, engine: 'pattern' };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/optimize-sql`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ sql, provider }),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'SQL analysis failed'); }
+    return res.json();
+  },
+
+  // P11-7: Validation Marketplace
+  getMarketplacePacks: async () => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 400));
+      return {
+        status: 'success',
+        packs: [
+          { id: 'banking-finance', name: 'Banking & Finance', description: 'Enterprise-grade rules for financial data pipelines covering account balances, transaction integrity, AML thresholds.', industry: 'Banking', icon: '🏦', rule_count: 12, tags: ['finance', 'banking', 'aml', 'compliance'] },
+          { id: 'retail-ecommerce', name: 'Retail & E-commerce', description: 'Validation rules for order management, inventory, customer data, and product catalog pipelines.', industry: 'Retail', icon: '🛒', rule_count: 11, tags: ['retail', 'ecommerce', 'orders', 'inventory'] },
+          { id: 'healthcare', name: 'Healthcare & Life Sciences', description: 'HIPAA-aligned validation rules for patient records, clinical trials, HL7/FHIR pipelines.', industry: 'Healthcare', icon: '🏥', rule_count: 13, tags: ['healthcare', 'hipaa', 'patient', 'clinical'] },
+          { id: 'saas-product-analytics', name: 'SaaS & Product Analytics', description: 'Validation rules for user event streams, feature usage, subscription billing, and cohort analytics.', industry: 'SaaS / Tech', icon: '📊', rule_count: 10, tags: ['saas', 'analytics', 'events', 'users'] },
+        ],
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/marketplace/packs`, { headers: getAuthHeaders() });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed to load packs'); }
+    return res.json();
+  },
+
+  getMarketplacePack: async (packId: string) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 300));
+      const packs: Record<string, any> = {
+        'banking-finance': { id: 'banking-finance', name: 'Banking & Finance', icon: '🏦', industry: 'Banking', rule_count: 12, rules: [{ rule: 'not_null', column: 'transaction_id', target: 'Source', reason: 'Every transaction must have an ID' }, { rule: 'unique', column: 'transaction_id', target: 'Source', reason: 'Transaction IDs must be unique' }, { rule: 'min_value', column: 'amount', value: 0, target: 'Source', reason: 'Amounts must be non-negative' }] },
+        'retail-ecommerce': { id: 'retail-ecommerce', name: 'Retail & E-commerce', icon: '🛒', industry: 'Retail', rule_count: 11, rules: [{ rule: 'not_null', column: 'order_id', target: 'Source', reason: 'Every order must have an ID' }, { rule: 'unique', column: 'order_id', target: 'Source', reason: 'Order IDs must be unique' }] },
+        'healthcare': { id: 'healthcare', name: 'Healthcare & Life Sciences', icon: '🏥', industry: 'Healthcare', rule_count: 13, rules: [{ rule: 'not_null', column: 'patient_id', target: 'Source', reason: 'Patient ID required' }, { rule: 'unique', column: 'patient_id', target: 'Source', reason: 'Patient IDs must be unique' }] },
+        'saas-product-analytics': { id: 'saas-product-analytics', name: 'SaaS & Product Analytics', icon: '📊', industry: 'SaaS / Tech', rule_count: 10, rules: [{ rule: 'not_null', column: 'user_id', target: 'Source', reason: 'All events must be tied to a user' }, { rule: 'not_null', column: 'event_name', target: 'Source', reason: 'Event type required' }] },
+      };
+      return { status: 'success', pack: packs[packId] || null };
+    }
+    const res = await fetch(`${BASE_API_URL}/marketplace/packs/${packId}`, { headers: getAuthHeaders() });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Pack not found'); }
+    return res.json();
+  },
+
+  recommendMarketplacePack: async (columnNames: string[]) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 400));
+      const cols = columnNames.map(c => c.toLowerCase());
+      let packId = null;
+      if (cols.some(c => ['account_id','transaction_id','balance','iban'].includes(c))) packId = 'banking-finance';
+      else if (cols.some(c => ['order_id','product_id','sku','inventory'].includes(c))) packId = 'retail-ecommerce';
+      else if (cols.some(c => ['patient_id','mrn','diagnosis_code','npi'].includes(c))) packId = 'healthcare';
+      else if (cols.some(c => ['user_id','event_name','session_id','tenant_id'].includes(c))) packId = 'saas-product-analytics';
+      return { status: 'success', recommended_pack_id: packId, match_columns: columnNames };
+    }
+    const res = await fetch(`${BASE_API_URL}/marketplace/recommend?column_names=${encodeURIComponent(columnNames.join(','))}`, { headers: getAuthHeaders() });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Recommendation failed'); }
+    return res.json();
+  },
+
+  applyMarketplacePack: async (packId: string, pipelineId: number, replace = false) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 600));
+      return { status: 'success', pipeline_id: pipelineId, pack_name: packId, added_count: 8, skipped_count: 2, total_rules: 10 };
+    }
+    const res = await fetch(`${BASE_API_URL}/marketplace/packs/${packId}/apply`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ pipeline_id: pipelineId, replace }),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Apply failed'); }
+    return res.json();
+  },
 };

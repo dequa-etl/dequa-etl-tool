@@ -2,9 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CalendarClock, Plus, Trash2, Send, Edit3, ToggleLeft, ToggleRight,
-  Loader2, CheckCircle, AlertCircle, Mail, Clock, ChevronDown, X, ArrowLeft, ArrowRight, LayoutGrid, List, Search, ChevronLeft, ChevronRight, Check, ArrowUpDown
+  Loader2, CheckCircle, AlertCircle, Mail, Clock, ChevronDown, X, ArrowLeft, ArrowRight, LayoutGrid, List, Search, ChevronLeft, ChevronRight, Check, ArrowUpDown, Sparkles, RefreshCw,
 } from 'lucide-react';
-import { apiService } from '../services/api';
+import { apiService, phase11Service } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 
 interface ScheduledReport {
@@ -58,6 +58,8 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [aiSummary, setAiSummary] = useState<string | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -347,6 +349,51 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
         </div>,
         document.body
       )}
+
+      {/* P11-4: AI Executive Summary Card */}
+      <div className="bg-gradient-to-br from-indigo-50 to-violet-50 dark:from-indigo-950/30 dark:to-violet-950/30 border border-indigo-200 dark:border-indigo-800/50 rounded-xl p-4 space-y-3">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles size={16} className="text-indigo-500" />
+            <div>
+              <p className="text-sm font-bold text-indigo-900 dark:text-indigo-200">AI Executive Summary</p>
+              <p className="text-[11px] text-indigo-600/70 dark:text-indigo-400/70">Generate an AI-written narrative of this week's pipeline health for your reports</p>
+            </div>
+          </div>
+          <button
+            onClick={async () => {
+              setSummaryLoading(true);
+              setAiSummary(null);
+              try {
+                const tenantId = currentUser?.tenant_id || 1;
+                const res = await phase11Service.generateExecutiveSummary(tenantId, 'This week');
+                setAiSummary(res.summary);
+              } catch (e: any) {
+                setError(e.message || 'Failed to generate summary');
+              } finally {
+                setSummaryLoading(false);
+              }
+            }}
+            disabled={summaryLoading}
+            className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-60 shrink-0"
+          >
+            {summaryLoading ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+            {summaryLoading ? 'Generating…' : aiSummary ? 'Regenerate' : 'Generate Summary'}
+          </button>
+        </div>
+
+        {aiSummary && (
+          <div className="p-3.5 bg-white/80 dark:bg-slate-900/80 rounded-lg border border-indigo-200/60 dark:border-indigo-800/40">
+            <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{aiSummary}</p>
+            <button
+              onClick={() => { navigator.clipboard.writeText(aiSummary); }}
+              className="mt-2 flex items-center gap-1 text-[11px] text-indigo-500 hover:text-indigo-700 transition-colors"
+            >
+              <RefreshCw size={10} /> Copy to clipboard
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* Control Toolbar */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm px-4 py-3">

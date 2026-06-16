@@ -257,3 +257,77 @@ def send_report_now(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to send email: {str(e)}")
     return {"detail": f"Report '{db_report.name}' dispatched to {len(db_report.recipients)} recipient(s)"}
+
+
+# ── P11-4: AI Executive Summary ────────────────────────────────────────────
+
+class ExecutiveSummaryRequest(BaseModel):
+    tenant_id: int
+    period_label: str = "This week"
+    provider: str = "ollama"
+
+
+@router.post("/generate-summary")
+def generate_executive_summary(
+    req: ExecutiveSummaryRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """P11-4: Generate an AI narrative executive summary from weekly pipeline metrics."""
+    deps.require_tenant_access(req.tenant_id, current_user)
+
+    from datetime import timedelta
+    from app.services.summary_service import generate_executive_summary as _gen
+
+    seven_days_ago = datetime.utcnow() - timedelta(days=7)
+    fourteen_days_ago = datetime.utcnow() - timedelta(days=14)
+
+    jobs = db.query(models.ValidationJob).filter(
+        models.ValidationJob.tenant_id == req.tenant_id,
+        models.ValidationJob.started_at >= seven_days_ago,
+    ).all()
+
+    prev_incidents = db.query(models.Incident).filter(
+        models.Incident.tenant_id == req.tenant_id,
+        models.Incident.created_at >= fourteen_days_ago,
+        models.Incident.created_at < seven_days_ago,
+    ).count()
+
+    curr_incidents = db.query(models.Incident).filter(
+        models.Incident.tenant_id == req.tenant_id,
+        models.Incident.created_at >= seven_days_ago,
+    ).count()
+
+    total_runs = len(jobs)
+    failed_runs = sum(1 for j in jobs if j.status == "failed")
+    success_rate = round(((total_runs - failed_runs) / max(total_runs, 1)) * 100, 1)
+
+    # Derive incident delta %
+    incident_delta = None
+    if prev_incidents > 0:
+        incident_delta = round(((curr_incidents - prev_incidents) / prev_incidents) * 100, 1)
+
+    # Top failing pipelines
+    from collections import Counter
+    fail_counter = Counter(j.pipeline_id for j in jobs if j.status == "failed")
+    top_ids = [pid for pid, _ in fail_counter.most_common(3)]
+    top_names: List[str] = []
+    for pid in top_ids:
+        p = db.query(models.Pipeline).filter(models.Pipeline.id == pid).first()
+        if p:
+            top_names.append(p.name)
+
+    stats = {
+        "success_rate": success_rate,
+        "total_runs": total_runs,
+        "failed_runs": failed_runs,
+        "incident_count": curr_incidents,
+        "incident_delta_pct": incident_delta,
+        "schema_changes": 0,
+        "critical_failures": sum(1 for j in jobs if j.status == "failed"),
+        "top_failing_pipelines": top_names,
+        "period_label": req.period_label,
+    }
+
+    result = _gen(stats=stats, provider=req.provider)
+    return {"status": "success", **result}

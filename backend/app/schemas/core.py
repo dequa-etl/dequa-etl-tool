@@ -512,6 +512,20 @@ class TableObservabilityConfigBase(BaseModel):
 class TableObservabilityConfigCreate(TableObservabilityConfigBase):
     pass
 
+class TableObservabilityConfigBatchCreate(BaseModel):
+    connection_id: int
+    table_names: List[str]
+    enabled: bool = False
+    expected_trend: str = "incremental"
+    lookback_window: str = "yesterday"
+    lookback_custom_date: Optional[datetime] = None
+    ignore_threshold: int = 30
+    trend_type: str = "daily"
+    lookback_days: int = 7
+    max_drop_percent: float = 20.0
+    max_increase_percent: Optional[float] = None
+    email_recipients: Optional[List[str]] = None
+
 class TableObservabilityConfigUpdate(BaseModel):
     enabled: Optional[bool] = None
     expected_trend: Optional[str] = None
@@ -523,11 +537,23 @@ class TableObservabilityConfigUpdate(BaseModel):
     max_drop_percent: Optional[float] = None
     max_increase_percent: Optional[float] = None
     email_recipients: Optional[List[str]] = None
+    schedule_cron: Optional[str] = None
+    schedule_enabled: Optional[bool] = None
+    next_run_at: Optional[datetime] = None
+    last_run_at: Optional[datetime] = None
+
+class TrendScheduleRequest(BaseModel):
+    schedule_cron: str
+    schedule_enabled: bool = True
 
 class TableObservabilityConfigResponse(TableObservabilityConfigBase):
     id: int
     tenant_id: int
-    
+    schedule_cron: Optional[str] = None
+    schedule_enabled: bool = False
+    next_run_at: Optional[datetime] = None
+    last_run_at: Optional[datetime] = None
+
     class Config:
         from_attributes = True
 

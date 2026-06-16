@@ -470,7 +470,13 @@ class TableObservabilityConfig(TenantAwareBase):
     max_drop_percent = Column(Float, default=20.0, nullable=False)
     max_increase_percent = Column(Float, nullable=True)
     email_recipients = Column(JSON, nullable=True) # list of emails to alert
-    
+
+    # Scheduling fields
+    schedule_cron = Column(String, nullable=True)       # cron expression e.g. "0 9 * * *"
+    schedule_enabled = Column(Boolean, default=False, nullable=False)
+    next_run_at = Column(DateTime, nullable=True)
+    last_run_at = Column(DateTime, nullable=True)
+
     connection = relationship("DataConnection")
 
 

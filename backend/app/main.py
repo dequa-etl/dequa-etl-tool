@@ -87,6 +87,10 @@ try:
                 ("max_drop_percent", "FLOAT DEFAULT 20.0"),
                 ("max_increase_percent", "FLOAT"),
                 ("email_recipients", "JSON"),
+                ("schedule_cron", "VARCHAR"),
+                ("schedule_enabled", "BOOLEAN DEFAULT FALSE"),
+                ("next_run_at", "TIMESTAMP"),
+                ("last_run_at", "TIMESTAMP"),
             ]),
         ]
         for table, cols in _patches:
