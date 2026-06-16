@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import datetime
@@ -50,6 +51,14 @@ def create_incident(
     db.add(db_incident)
     db.commit()
     db.refresh(db_incident)
+
+    if db_incident.assigned_to:
+        try:
+            from app.services.alert_service import AlertService
+            AlertService.dispatch_incident_assignment_alert(db_incident, db)
+        except Exception as e:
+            print(f"[Incident Endpoint] Failed to dispatch incident assignment alert: {e}")
+
     return db_incident
 
 
@@ -68,6 +77,8 @@ def update_incident(
     if not db_incident:
         raise HTTPException(status_code=404, detail="Incident not found.")
 
+    old_assignee = db_incident.assigned_to
+
     if incident_in.status is not None:
         db_incident.status = incident_in.status
     if incident_in.severity is not None:
@@ -81,6 +92,14 @@ def update_incident(
 
     db.commit()
     db.refresh(db_incident)
+
+    if incident_in.assigned_to is not None and incident_in.assigned_to != old_assignee:
+        try:
+            from app.services.alert_service import AlertService
+            AlertService.dispatch_incident_assignment_alert(db_incident, db)
+        except Exception as e:
+            print(f"[Incident Endpoint] Failed to dispatch incident assignment update alert: {e}")
+
     return db_incident
 
 
@@ -135,6 +154,69 @@ def delete_incident(
     db.delete(db_incident)
     db.commit()
     return None
+
+
+# ── P11-1: Incident Auto-Triage ────────────────────────────────────────────
+
+class TriageRequest(BaseModel):
+    pipeline_id: Optional[int] = None
+    pipeline_name: str = "Unknown Pipeline"
+    source_table: str = ""
+    target_table: str = ""
+    error_text: str = ""
+    mismatch_count: int = 0
+    schema_drift: bool = False
+    row_count_delta: Optional[int] = None
+    created_by: Optional[str] = None
+    tags: Optional[List[str]] = None
+    provider: str = "ollama"
+
+
+@router.post("/triage")
+def triage_incident_endpoint(
+    req: TriageRequest,
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """P11-1: Analyze a failed pipeline context and return AI-generated triage."""
+    from app.services.incident_triage import triage_incident
+    result = triage_incident(
+        pipeline_name=req.pipeline_name,
+        source_table=req.source_table,
+        target_table=req.target_table,
+        error_text=req.error_text,
+        mismatch_count=req.mismatch_count,
+        schema_drift=req.schema_drift,
+        row_count_delta=req.row_count_delta,
+        created_by=req.created_by,
+        tags=req.tags or [],
+        provider=req.provider,
+    )
+    return {"status": "success", "triage": result}
+
+
+# ── P11-3: Alert Deduplication ─────────────────────────────────────────────
+
+class AlertDeduplicateRequest(BaseModel):
+    alert_items: List[dict]
+    window_minutes: int = 60
+    min_group_size: int = 3
+    provider: str = "ollama"
+
+
+@router.post("/deduplicate-alerts")
+def deduplicate_alerts_endpoint(
+    req: AlertDeduplicateRequest,
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """P11-3: Group related alerts by root cause to reduce alert noise."""
+    from app.services.alert_dedup_service import deduplicate_alerts
+    result = deduplicate_alerts(
+        alert_items=req.alert_items,
+        window_minutes=req.window_minutes,
+        min_group_size=req.min_group_size,
+        provider=req.provider,
+    )
+    return {"status": "success", **result}
 
 
 from fastapi import APIRouter as FastAPIRouter

@@ -111,6 +111,11 @@ class PipelineResponse(PipelineBase):
     status: str
     is_deleted: Optional[bool] = False
     is_paused: Optional[bool] = False   # persisted pause state
+    last_run_status: Optional[str] = None
+    last_run_at: Optional[datetime] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    created_by: Optional[str] = None
     class Config:
         from_attributes = True
 
@@ -489,6 +494,78 @@ class FormatProfileResponse(FormatProfileBase):
         from_attributes = True
 
 
+# --- Table Observability Schemas ---
+class TableObservabilityConfigBase(BaseModel):
+    connection_id: int
+    table_name: str
+    enabled: bool = False
+    expected_trend: str = "incremental"
+    lookback_window: str = "yesterday"
+    lookback_custom_date: Optional[datetime] = None
+    ignore_threshold: int = 30
+    trend_type: str = "daily"
+    lookback_days: int = 7
+    max_drop_percent: float = 20.0
+    max_increase_percent: Optional[float] = None
+    email_recipients: Optional[List[str]] = None
 
+class TableObservabilityConfigCreate(TableObservabilityConfigBase):
+    pass
 
+class TableObservabilityConfigBatchCreate(BaseModel):
+    connection_id: int
+    table_names: List[str]
+    enabled: bool = False
+    expected_trend: str = "incremental"
+    lookback_window: str = "yesterday"
+    lookback_custom_date: Optional[datetime] = None
+    ignore_threshold: int = 30
+    trend_type: str = "daily"
+    lookback_days: int = 7
+    max_drop_percent: float = 20.0
+    max_increase_percent: Optional[float] = None
+    email_recipients: Optional[List[str]] = None
 
+class TableObservabilityConfigUpdate(BaseModel):
+    enabled: Optional[bool] = None
+    expected_trend: Optional[str] = None
+    lookback_window: Optional[str] = None
+    lookback_custom_date: Optional[datetime] = None
+    ignore_threshold: Optional[int] = None
+    trend_type: Optional[str] = None
+    lookback_days: Optional[int] = None
+    max_drop_percent: Optional[float] = None
+    max_increase_percent: Optional[float] = None
+    email_recipients: Optional[List[str]] = None
+    schedule_cron: Optional[str] = None
+    schedule_enabled: Optional[bool] = None
+    next_run_at: Optional[datetime] = None
+    last_run_at: Optional[datetime] = None
+
+class TrendScheduleRequest(BaseModel):
+    schedule_cron: str
+    schedule_enabled: bool = True
+
+class TableObservabilityConfigResponse(TableObservabilityConfigBase):
+    id: int
+    tenant_id: int
+    schedule_cron: Optional[str] = None
+    schedule_enabled: bool = False
+    next_run_at: Optional[datetime] = None
+    last_run_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+class TableRowCountLogBase(BaseModel):
+    connection_id: int
+    table_name: str
+    row_count: int
+    measured_at: datetime
+
+class TableRowCountLogResponse(TableRowCountLogBase):
+    id: int
+    tenant_id: int
+    
+    class Config:
+        from_attributes = True

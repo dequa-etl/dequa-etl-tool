@@ -48,7 +48,7 @@ def create_pipeline(
     deps.require_tenant_access(pipeline.tenant_id, current_user)
     deps.enforce_pipeline_quota(db, pipeline.tenant_id)
 
-    db_pipeline = models.Pipeline(**pipeline.model_dump())
+    db_pipeline = models.Pipeline(**pipeline.model_dump(), created_by=current_user.email)
     db.add(db_pipeline)
     db.commit()
     db.refresh(db_pipeline)

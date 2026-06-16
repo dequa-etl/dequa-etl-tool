@@ -354,7 +354,7 @@ def get_db_stats(db: Session = Depends(get_db), _current_user: models.User = Dep
             )).fetchall()
             result = []
             for (tbl,) in tables:
-                count = db.execute(text(f'SELECT COUNT(*) FROM "{tbl}"')).scalar() or 0
+                count = db.execute(text(f'SELECT COUNT(1) FROM "{tbl}"')).scalar() or 0
                 result.append({"table": tbl, "rows": int(count), "size_kb": 0})
             return result
         else:

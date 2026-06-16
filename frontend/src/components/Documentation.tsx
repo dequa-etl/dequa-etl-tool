@@ -4,8 +4,128 @@ import {
   Database, Layers, Bell, Activity, GitBranch, FileCheck, Users, CalendarClock,
   Zap, Key, Shield, Terminal, HelpCircle, Keyboard, ExternalLink, Copy, Check,
   PlayCircle, Settings, AlertTriangle, CheckCircle, Info, ArrowRight, BookMarked,
-  Code2, Cpu, RefreshCw, Hash, Star, LifeBuoy, ChevronLeft, Bot
+  Code2, Cpu, RefreshCw, Hash, Star, LifeBuoy, ChevronLeft, Bot, Sparkles,
+  Send, X, Loader2, FileText,
 } from 'lucide-react';
+import { phase11Service } from '../services/api';
+
+/* ─── RAG Copilot Chat Panel ─────────────────────────────────────────────── */
+interface ChatMessage { role: 'user' | 'assistant'; text: string; sources?: any[] }
+
+const RagCopilot: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    { role: 'assistant', text: 'Hi! I\'m the Aegis Documentation Copilot. Ask me anything about configuring pipelines, validation rules, alerts, or troubleshooting issues.' },
+  ]);
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+
+  const send = async () => {
+    const q = input.trim();
+    if (!q || loading) return;
+    setInput('');
+    setMessages(prev => [...prev, { role: 'user', text: q }]);
+    setLoading(true);
+    try {
+      const res = await phase11Service.ragQuery(q);
+      setMessages(prev => [...prev, { role: 'assistant', text: res.answer, sources: res.sources }]);
+    } catch {
+      setMessages(prev => [...prev, { role: 'assistant', text: 'Sorry, I couldn\'t reach the knowledge base right now. Please try again.' }]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const SUGGESTIONS = ['How do I create a pipeline?', 'What validation rules are available?', 'How do I fix a connection failure?', 'What is a Coverage Score?'];
+
+  return (
+    <div className="fixed inset-y-0 right-0 z-50 w-[420px] flex flex-col bg-white/97 dark:bg-slate-900/97 backdrop-blur-2xl border-l border-slate-200 dark:border-slate-700 shadow-2xl">
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center">
+            <Sparkles size={14} className="text-white" />
+          </div>
+          <div>
+            <p className="text-sm font-bold text-slate-900 dark:text-slate-100">Documentation Copilot</p>
+            <p className="text-[10px] text-slate-400">Powered by RAG · Aegis knowledge base</p>
+          </div>
+        </div>
+        <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 transition-colors">
+          <X size={18} />
+        </button>
+      </div>
+
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {messages.map((m, i) => (
+          <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+            <div className={`max-w-[90%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${
+              m.role === 'user'
+                ? 'bg-indigo-600 text-white rounded-br-sm'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-bl-sm'
+            }`}>
+              {m.text}
+              {m.sources && m.sources.length > 0 && (
+                <div className="mt-2 pt-2 border-t border-slate-200/50 dark:border-slate-700/50 space-y-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Sources</p>
+                  {m.sources.slice(0, 2).map((s: any, si: number) => (
+                    <div key={si} className="flex items-start gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                      <FileText size={10} className="mt-0.5 shrink-0" />
+                      <span>{s.title}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+        {loading && (
+          <div className="flex justify-start">
+            <div className="bg-slate-100 dark:bg-slate-800 rounded-xl rounded-bl-sm px-4 py-3 flex items-center gap-2">
+              <Loader2 size={14} className="animate-spin text-indigo-500" />
+              <span className="text-xs text-slate-500">Searching knowledge base…</span>
+            </div>
+          </div>
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* Suggestions */}
+      {messages.length <= 1 && (
+        <div className="px-4 pb-2 flex flex-wrap gap-1.5 shrink-0">
+          {SUGGESTIONS.map(s => (
+            <button key={s} onClick={() => { setInput(s); }} className="text-[11px] px-2.5 py-1 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 rounded-full hover:bg-indigo-100 transition-colors">
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Input */}
+      <div className="px-4 pb-4 pt-2 border-t border-slate-200 dark:border-slate-800 shrink-0">
+        <div className="flex gap-2">
+          <input
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && !e.shiftKey && send()}
+            placeholder="Ask about Aegis…"
+            className="flex-1 px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-indigo-400"
+          />
+          <button
+            onClick={send}
+            disabled={!input.trim() || loading}
+            className="p-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition-colors disabled:opacity-50"
+          >
+            <Send size={15} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 /* ─── Types ─────────────────────────────────────────────────────────────── */
 type DocSection =
@@ -1315,6 +1435,7 @@ export const Documentation: React.FC<DocumentationProps> = () => {
   const [active, setActive] = useState<DocSection>('overview');
   const [search, setSearch] = useState('');
   const [navOpen, setNavOpen] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
 
   const groups = Array.from(new Set(NAV_ITEMS.map(n => n.group)));
@@ -1332,6 +1453,7 @@ export const Documentation: React.FC<DocumentationProps> = () => {
   };
 
   return (
+    <>
     <div className="flex w-full h-full min-h-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
 
       {/* ── Mobile nav overlay ── */}
@@ -1441,8 +1563,17 @@ export const Documentation: React.FC<DocumentationProps> = () => {
             <ChevronRight size={12} className="text-slate-300" />
             <span className="text-slate-700 font-semibold">{NAV_ITEMS.find(n => n.id === active)?.label ?? active}</span>
           </div>
+          {/* P11-2: Copilot toggle */}
+          <button
+            onClick={() => setCopilotOpen(o => !o)}
+            className="flex items-center gap-1.5 ml-3 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors shadow-sm"
+          >
+            <Sparkles size={12} />
+            Ask Copilot
+          </button>
+
           {/* Prev / Next */}
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-2 flex items-center gap-1">
             {(() => {
               const idx = NAV_ITEMS.findIndex(n => n.id === active);
               const prev = NAV_ITEMS[idx - 1];
@@ -1490,5 +1621,9 @@ export const Documentation: React.FC<DocumentationProps> = () => {
         </div>
       </div>
     </div>
+
+    {/* P11-2: RAG Documentation Copilot */}
+    {copilotOpen && <RagCopilot onClose={() => setCopilotOpen(false)} />}
+    </>
   );
 };

@@ -387,6 +387,21 @@ function handleAuthError(res: Response): void {
   }
 }
 
+export interface EnvironmentConfig {
+  id: string;
+  label: string;
+  badge: string;
+  dot: string;
+  isProd?: boolean;
+  description?: string;
+}
+
+export const DEFAULT_ENVIRONMENTS: EnvironmentConfig[] = [
+  { id: 'dev', label: 'Development', badge: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800', dot: 'bg-indigo-500', description: 'For active development and feature testing' },
+  { id: 'staging', label: 'Staging', badge: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800', dot: 'bg-amber-500', description: 'Pre-production testing environment' },
+  { id: 'prod', label: 'Production', badge: 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800', dot: 'bg-red-500', isProd: true, description: 'Live environment for end users' },
+];
+
 export const apiService = {
   isSimulatedMode: () => isSimulated,
   
@@ -657,49 +672,86 @@ export const apiService = {
 
   // --- Connections ---
   getConnections: async (tenantId: number = 1) => {
-    if (isSimulated) return mockConnections;
-    const res = await fetch(`${BASE_API_URL}/connections/tenant/${tenantId}`, {
-      headers: getAuthHeaders()
+    let connections: any[] = [];
+    if (isSimulated) {
+      connections = mockConnections;
+    } else {
+      const res = await fetch(`${BASE_API_URL}/connections/tenant/${tenantId}`, {
+        headers: getAuthHeaders()
+      });
+      if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch connections: ${res.status}`); }
+      const data = await res.json();
+      connections = Array.isArray(data) ? data : (data.items ?? []);
+    }
+
+    const activeEnv = apiService.getEnvironment();
+    const envMap = apiService.getConnectionEnvMap();
+    let hasChanges = false;
+    const filtered = connections.filter((c: any) => {
+      if (!envMap[c.id]) {
+        envMap[c.id] = activeEnv;
+        hasChanges = true;
+      }
+      return envMap[c.id] === activeEnv;
     });
-    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch connections: ${res.status}`); }
-    const data = await res.json();
-    return Array.isArray(data) ? data : (data.items ?? []);
+    if (hasChanges) {
+      apiService.setConnectionEnvMap(envMap);
+    }
+    return filtered;
   },
 
   createConnection: async (payload: any) => {
+    let result;
     if (isSimulated) {
       const newConn = { ...payload, id: mockConnections.length + 1 };
       mockConnections.push(newConn);
-      return newConn;
+      result = newConn;
+    } else {
+      const res = await fetch(`${BASE_API_URL}/connections/`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) { const err = await res.json(); throw new Error(err.detail || `Failed to create connection: ${res.status}`); }
+      result = await res.json();
     }
-    const res = await fetch(`${BASE_API_URL}/connections/`, {
-      method: "POST",
-      headers: getAuthHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || `Failed to create connection: ${res.status}`); }
-    return res.json();
+    // Record connection environment mapping
+    const activeEnv = apiService.getEnvironment();
+    const connMap = apiService.getConnectionEnvMap();
+    connMap[result.id] = activeEnv;
+    apiService.setConnectionEnvMap(connMap);
+    return result;
   },
 
   importConnections: async (payload: any[]) => {
+    let result;
     if (isSimulated) {
       const newConns = payload.map((conn, idx) => ({
         id: mockConnections.length + idx + 1,
         ...conn
       }));
       mockConnections.push(...newConns);
-      return newConns;
+      result = newConns;
+    } else {
+      const res = await fetch(`${BASE_API_URL}/connections/import`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Bulk import failed");
+      }
+      result = await res.json();
     }
-    const res = await fetch(`${BASE_API_URL}/connections/import`, {
-      method: "POST",
-      headers: getAuthHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify(payload)
+    // Map newly imported connections to current active environment
+    const activeEnv = apiService.getEnvironment();
+    const connMap = apiService.getConnectionEnvMap();
+    result.forEach((c: any) => {
+      connMap[c.id] = activeEnv;
     });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || "Bulk import failed");
-    }
-    return res.json();
+    apiService.setConnectionEnvMap(connMap);
+    return result;
   },
 
   updateConnection: async (connectionId: number, payload: any) => {
@@ -730,23 +782,30 @@ export const apiService = {
   },
 
   deleteConnection: async (connectionId: number) => {
+    let result;
     if (isSimulated) {
       const referenced = mockPipelines.find(p => p.source_conn_id === connectionId || p.target_conn_id === connectionId);
       if (referenced) {
         throw new Error(`Cannot delete connection because it is currently referenced by pipeline '${referenced.name}'`);
       }
       mockConnections = mockConnections.filter(c => c.id !== connectionId);
-      return { detail: "Connection deleted successfully" };
+      result = { detail: "Connection deleted successfully" };
+    } else {
+      const res = await fetch(`${BASE_API_URL}/connections/${connectionId}`, {
+        method: "DELETE",
+        headers: getAuthHeaders()
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Failed to delete connection");
+      }
+      result = await res.json();
     }
-    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}`, {
-      method: "DELETE",
-      headers: getAuthHeaders()
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || "Failed to delete connection");
-    }
-    return res.json();
+    // Clean up mapping
+    const connMap = apiService.getConnectionEnvMap();
+    delete connMap[connectionId];
+    apiService.setConnectionEnvMap(connMap);
+    return result;
   },
 
   testConnection: async (connectionId: number) => {
@@ -982,6 +1041,52 @@ export const apiService = {
     return res.json();
   },
 
+  // --- Table Observability ---
+  getTableObservability: async (connectionId: number, tableName: string) => {
+    if (isSimulated) {
+      return { config: null, logs: [] };
+    }
+    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/tables/${encodeURIComponent(tableName)}/observability`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to fetch observability config");
+    }
+    return res.json();
+  },
+
+  configureTableObservability: async (connectionId: number, tableName: string, config: any) => {
+    if (isSimulated) {
+      return config;
+    }
+    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/tables/${encodeURIComponent(tableName)}/observability`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(config)
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to configure observability");
+    }
+    return res.json();
+  },
+
+  runTableObservabilityCheck: async (connectionId: number, tableName: string) => {
+    if (isSimulated) {
+      return { status: "success" };
+    }
+    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/tables/${encodeURIComponent(tableName)}/observability/run`, {
+      method: "POST",
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to run observability check");
+    }
+    return res.json();
+  },
+
   // --- Notification Channels ---
   getNotificationChannels: async (tenantId: number = 1) => {
     if (isSimulated) return mockNotificationChannels;
@@ -1102,20 +1207,45 @@ export const apiService = {
 
   // --- Alert Feeds ---
   getAlertFeeds: async (tenantId: number = 1) => {
+    let feeds: any[] = [];
     if (isSimulated) {
-      return [...mockAlertFeeds].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      feeds = [...mockAlertFeeds].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    } else {
+      try {
+        const res = await fetch(`${BASE_API_URL}/notifications/feeds/tenant/${tenantId}`, {
+          headers: getAuthHeaders()
+        });
+        if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch alert feeds: ${res.status}`); }
+        const data = await res.json();
+        feeds = Array.isArray(data) ? data : (data.items ?? []);
+      } catch (e) {
+        console.warn("Failed to fetch live alert feeds: ", e);
+        feeds = [];
+      }
     }
-    try {
-      const res = await fetch(`${BASE_API_URL}/notifications/feeds/tenant/${tenantId}`, {
-        headers: getAuthHeaders()
-      });
-      if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch alert feeds: ${res.status}`); }
-      const data = await res.json();
-      return Array.isArray(data) ? data : (data.items ?? []);
-    } catch (e) {
-      console.warn("Failed to fetch live alert feeds: ", e);
-      return [];
-    }
+
+    const activeEnv = apiService.getEnvironment();
+    const envMap = apiService.getPipelineEnvMap();
+    return feeds.filter((f: any) => {
+      if (f.pipeline_id) {
+        if (!envMap[f.pipeline_id]) {
+          envMap[f.pipeline_id] = activeEnv;
+          apiService.setPipelineEnvMap(envMap);
+        }
+        return envMap[f.pipeline_id] === activeEnv;
+      }
+      if (f.pipeline_name) {
+        const match = mockPipelines.find(p => p.name === f.pipeline_name);
+        if (match) {
+          if (!envMap[match.id]) {
+            envMap[match.id] = activeEnv;
+            apiService.setPipelineEnvMap(envMap);
+          }
+          return envMap[match.id] === activeEnv;
+        }
+      }
+      return true; // Default fallback
+    });
   },
 
   markAlertFeedAsRead: async (feedId: number, isRead: boolean = true) => {
@@ -1174,13 +1304,32 @@ export const apiService = {
 
 
   getPipelines: async (tenantId: number = 1) => {
-    if (isSimulated) return mockPipelines;
-    const res = await fetch(`${BASE_API_URL}/pipelines/?tenant_id=${tenantId}`, {
-      headers: getAuthHeaders()
+    let pipelines: any[] = [];
+    if (isSimulated) {
+      pipelines = mockPipelines;
+    } else {
+      const res = await fetch(`${BASE_API_URL}/pipelines/?tenant_id=${tenantId}`, {
+        headers: getAuthHeaders()
+      });
+      if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch pipelines: ${res.status}`); }
+      const data = await res.json();
+      pipelines = Array.isArray(data) ? data : (data.items ?? []);
+    }
+
+    const activeEnv = apiService.getEnvironment();
+    const envMap = apiService.getPipelineEnvMap();
+    let hasChanges = false;
+    const filtered = pipelines.filter((p: any) => {
+      if (!envMap[p.id]) {
+        envMap[p.id] = activeEnv;
+        hasChanges = true;
+      }
+      return envMap[p.id] === activeEnv;
     });
-    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch pipelines: ${res.status}`); }
-    const data = await res.json();
-    return Array.isArray(data) ? data : (data.items ?? []);
+    if (hasChanges) {
+      apiService.setPipelineEnvMap(envMap);
+    }
+    return filtered;
   },
 
   suggestMapping: async (sourceCols: string[], targetCols: string[], provider?: string) => {
@@ -1330,18 +1479,26 @@ export const apiService = {
 
 
   createPipeline: async (payload: any) => {
+    let result;
     if (isSimulated) {
       const newPipe = { ...payload, id: mockPipelines.length + 1, status: "active" };
       mockPipelines.push(newPipe);
-      return newPipe;
+      result = newPipe;
+    } else {
+      const res = await fetch(`${BASE_API_URL}/pipelines/`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) { const err = await res.json(); throw new Error(err.detail || `Failed to create pipeline: ${res.status}`); }
+      result = await res.json();
     }
-    const res = await fetch(`${BASE_API_URL}/pipelines/`, {
-      method: "POST",
-      headers: getAuthHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || `Failed to create pipeline: ${res.status}`); }
-    return res.json();
+    // Record pipeline environment mapping
+    const activeEnv = apiService.getEnvironment();
+    const pipeMap = apiService.getPipelineEnvMap();
+    pipeMap[result.id] = activeEnv;
+    apiService.setPipelineEnvMap(pipeMap);
+    return result;
   },
 
   updatePipeline: async (pipelineId: number, payload: any) => {
@@ -1364,20 +1521,27 @@ export const apiService = {
   },
 
   deletePipeline: async (pipelineId: number) => {
+    let result;
     if (isSimulated) {
       mockPipelines = mockPipelines.filter(p => p.id !== pipelineId);
       mockJobs = mockJobs.filter(j => j.pipeline_id !== pipelineId);
-      return { detail: "Pipeline deleted successfully" };
+      result = { detail: "Pipeline deleted successfully" };
+    } else {
+      const res = await fetch(`${BASE_API_URL}/pipelines/${pipelineId}`, {
+        method: "DELETE",
+        headers: getAuthHeaders()
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Failed to delete pipeline");
+      }
+      result = await res.json();
     }
-    const res = await fetch(`${BASE_API_URL}/pipelines/${pipelineId}`, {
-      method: "DELETE",
-      headers: getAuthHeaders()
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || "Failed to delete pipeline");
-    }
-    return res.json();
+    // Clean up mapping
+    const pipeMap = apiService.getPipelineEnvMap();
+    delete pipeMap[pipelineId];
+    apiService.setPipelineEnvMap(pipeMap);
+    return result;
   },
 
   getPipelineAuditLogs: async (pipelineId: number) => {
@@ -1561,24 +1725,37 @@ export const apiService = {
   },
 
   getJobs: async (pipelineId?: number, tenantId: number = 1) => {
+    let jobs: any[] = [];
     if (isSimulated) {
-      return pipelineId ? mockJobs.filter(j => j.pipeline_id === pipelineId) : mockJobs;
-    }
-    
-    try {
-      const res = await fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=${tenantId}`, {
-        headers: getAuthHeaders()
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const items: any[] = Array.isArray(data) ? data : (data.items ?? []);
-        return pipelineId ? items.filter((j: any) => j.pipeline_id === pipelineId) : items;
+      jobs = pipelineId ? mockJobs.filter(j => j.pipeline_id === pipelineId) : mockJobs;
+    } else {
+      try {
+        const res = await fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=${tenantId}`, {
+          headers: getAuthHeaders()
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const items: any[] = Array.isArray(data) ? data : (data.items ?? []);
+          jobs = pipelineId ? items.filter((j: any) => j.pipeline_id === pipelineId) : items;
+        } else {
+          jobs = mockJobs;
+        }
+      } catch (e) {
+        console.error("Failed to fetch live validation jobs: ", e);
+        jobs = mockJobs;
       }
-      return mockJobs;
-    } catch (e) {
-      console.error("Failed to fetch live validation jobs: ", e);
-      return mockJobs;
     }
+
+    const activeEnv = apiService.getEnvironment();
+    const envMap = apiService.getPipelineEnvMap();
+    return jobs.filter((j: any) => {
+      const pipeId = j.pipeline_id;
+      if (!envMap[pipeId]) {
+        envMap[pipeId] = activeEnv;
+        apiService.setPipelineEnvMap(envMap);
+      }
+      return envMap[pipeId] === activeEnv;
+    });
   },
 
   deleteJob: async (jobId: number) => {
@@ -1730,34 +1907,50 @@ export const apiService = {
 
   // --- Data Lineage ---
   getPipelineLineage: async (tenantId: number = 1) => {
-    if (isSimulated) {
-      return mockPipelines.map(p => ({
-        pipeline: p,
-        sourceConnection: mockConnections.find(c => c.id === p.source_conn_id) || null,
-        targetConnection: mockConnections.find(c => c.id === p.target_conn_id) || null,
-        lastJob: mockJobs.filter(j => j.pipeline_id === p.id).slice(-1)[0] || null,
-      }));
-    }
-    try {
-      const [pipes, conns, jobs] = await Promise.all([
-        fetch(`${BASE_API_URL}/pipelines/?tenant_id=${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
-        fetch(`${BASE_API_URL}/connections/tenant/${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
-        fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
-      ]);
-      const pipesList = Array.isArray(pipes) ? pipes : (pipes?.items ?? []);
-      const connsList = Array.isArray(conns) ? conns : (conns?.items ?? []);
-      const jobsList = Array.isArray(jobs) ? jobs : (jobs?.items ?? []);
+    let rawPipelines: any[] = [];
+    let connsList: any[] = [];
+    let jobsList: any[] = [];
 
-      return pipesList.map((p: any) => ({
-        pipeline: p,
-        sourceConnection: connsList.find((c: any) => c.id === p.source_conn_id) || null,
-        targetConnection: connsList.find((c: any) => c.id === p.target_conn_id) || null,
-        lastJob: jobsList.filter((j: any) => j.pipeline_id === p.id).slice(-1)[0] || null,
-      }));
-    } catch (e) {
-      console.error("Failed to load getPipelineLineage:", e);
-      return [];
+    if (isSimulated) {
+      rawPipelines = mockPipelines;
+      connsList = mockConnections;
+      jobsList = mockJobs;
+    } else {
+      try {
+        const [pipes, conns, jobs] = await Promise.all([
+          fetch(`${BASE_API_URL}/pipelines/?tenant_id=${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
+          fetch(`${BASE_API_URL}/connections/tenant/${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
+          fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=${tenantId}`, { headers: getAuthHeaders() }).then(r => r.json()),
+        ]);
+        rawPipelines = Array.isArray(pipes) ? pipes : (pipes?.items ?? []);
+        connsList = Array.isArray(conns) ? conns : (conns?.items ?? []);
+        jobsList = Array.isArray(jobs) ? jobs : (jobs?.items ?? []);
+      } catch (e) {
+        console.error("Failed to load getPipelineLineage:", e);
+        return [];
+      }
     }
+
+    const activeEnv = apiService.getEnvironment();
+    const envMap = apiService.getPipelineEnvMap();
+    let hasChanges = false;
+    const filteredPipelines = rawPipelines.filter((p: any) => {
+      if (!envMap[p.id]) {
+        envMap[p.id] = activeEnv;
+        hasChanges = true;
+      }
+      return envMap[p.id] === activeEnv;
+    });
+    if (hasChanges) {
+      apiService.setPipelineEnvMap(envMap);
+    }
+
+    return filteredPipelines.map((p: any) => ({
+      pipeline: p,
+      sourceConnection: connsList.find((c: any) => c.id === p.source_conn_id) || null,
+      targetConnection: connsList.find((c: any) => c.id === p.target_conn_id) || null,
+      lastJob: jobsList.filter((j: any) => j.pipeline_id === p.id).slice(-1)[0] || null,
+    }));
   },
 
   // ── #104 — Weekly Digest Trigger ──────────────────────────────────────────
@@ -1837,12 +2030,57 @@ export const apiService = {
   },
 
   // ── #109 — Environment Management ─────────────────────────────────────────
-  getEnvironment: (): 'dev' | 'staging' | 'prod' => {
-    return (localStorage.getItem('aegis_environment') as 'dev' | 'staging' | 'prod') || 'dev';
+  getEnvironmentsList: (): EnvironmentConfig[] => {
+    const raw = localStorage.getItem('aegis_environments_list');
+    if (raw) {
+      try { return JSON.parse(raw); } catch { return DEFAULT_ENVIRONMENTS; }
+    }
+    return DEFAULT_ENVIRONMENTS;
   },
 
-  setEnvironment: (env: 'dev' | 'staging' | 'prod') => {
+  saveEnvironmentsList: (envs: EnvironmentConfig[]) => {
+    localStorage.setItem('aegis_environments_list', JSON.stringify(envs));
+  },
+
+  getEnvironment: (): string => {
+    return localStorage.getItem('aegis_environment') || 'dev';
+  },
+
+  setEnvironment: (env: string) => {
     localStorage.setItem('aegis_environment', env);
+  },
+
+  getPipelineEnvMap: (): Record<number | string, string> => {
+    const raw = localStorage.getItem('aegis_pipeline_env_map');
+    if (raw) {
+      try { return JSON.parse(raw); } catch { return {}; }
+    }
+    const defaultMap: Record<number | string, string> = { 1: 'dev', 2: 'staging' };
+    localStorage.setItem('aegis_pipeline_env_map', JSON.stringify(defaultMap));
+    return defaultMap;
+  },
+
+  setPipelineEnvMap: (map: Record<number | string, string>) => {
+    localStorage.setItem('aegis_pipeline_env_map', JSON.stringify(map));
+  },
+
+  getConnectionEnvMap: (): Record<number | string, string> => {
+    const raw = localStorage.getItem('aegis_connection_env_map');
+    if (raw) {
+      try { return JSON.parse(raw); } catch { return {}; }
+    }
+    const defaultMap: Record<number | string, string> = {
+      1: 'dev',
+      2: 'dev',
+      3: 'staging',
+      4: 'staging'
+    };
+    localStorage.setItem('aegis_connection_env_map', JSON.stringify(defaultMap));
+    return defaultMap;
+  },
+
+  setConnectionEnvMap: (map: Record<number | string, string>) => {
+    localStorage.setItem('aegis_connection_env_map', JSON.stringify(map));
   },
 
   // ── #104 — Scheduled Reports CRUD ────────────────────────────────────────
@@ -2109,12 +2347,29 @@ export const apiService = {
 
   // --- Observability & Incidents (Phase 7) ---
   getIncidents: async () => {
-    if (isSimulated) return mockIncidents;
-    const res = await fetch(`${BASE_API_URL}/incidents/`, {
-      headers: getAuthHeaders()
+    let incidents: any[] = [];
+    if (isSimulated) {
+      incidents = mockIncidents;
+    } else {
+      const res = await fetch(`${BASE_API_URL}/incidents/`, {
+        headers: getAuthHeaders()
+      });
+      if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch incidents: ${res.status}`); }
+      incidents = await res.json();
+    }
+
+    const activeEnv = apiService.getEnvironment();
+    const envMap = apiService.getPipelineEnvMap();
+    return incidents.filter((inc: any) => {
+      if (inc.pipeline_id) {
+        if (!envMap[inc.pipeline_id]) {
+          envMap[inc.pipeline_id] = activeEnv;
+          apiService.setPipelineEnvMap(envMap);
+        }
+        return envMap[inc.pipeline_id] === activeEnv;
+      }
+      return true;
     });
-    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch incidents: ${res.status}`); }
-    return res.json();
   },
 
   createIncident: async (data: {
@@ -2155,11 +2410,49 @@ export const apiService = {
   updateIncident: async (id: number, data: any) => {
     if (isSimulated) {
       const idx = mockIncidents.findIndex(inc => inc.id === id);
-      if (idx !== -1) {
-        mockIncidents[idx] = { ...mockIncidents[idx], ...data, updated_at: new Date().toISOString() };
-        return mockIncidents[idx];
+      if (idx === -1) throw new Error("Incident not found");
+      const oldIncident = mockIncidents[idx];
+      const newIncident = { ...oldIncident, ...data, updated_at: new Date().toISOString() };
+      mockIncidents[idx] = newIncident as any;
+
+      if (data.assigned_to !== undefined && data.assigned_to !== oldIncident.assigned_to) {
+        if (data.assigned_to) {
+          const emailAlert = {
+            id: mockAlertFeeds.length + 1,
+            tenant_id: 1,
+            pipeline_name: mockPipelines.find(p => p.id === newIncident.pipeline_id)?.name || "",
+            job_id: newIncident.job_id,
+            severity: newIncident.severity,
+            status: newIncident.status,
+            channel_type: "email",
+            message: `Incident INC-${newIncident.id} assigned to ${data.assigned_to}: '${newIncident.title}'`,
+            is_read: false,
+            created_at: new Date().toISOString()
+          };
+          mockAlertFeeds.unshift(emailAlert);
+
+          mockNotificationChannels.forEach(chan => {
+            if (chan.is_active) {
+              const integrationAlert = {
+                id: mockAlertFeeds.length + 1,
+                tenant_id: 1,
+                pipeline_name: mockPipelines.find(p => p.id === newIncident.pipeline_id)?.name || "",
+                job_id: newIncident.job_id,
+                severity: newIncident.severity,
+                status: newIncident.status,
+                channel_type: chan.channel_type,
+                message: `[${chan.name}] Incident INC-${newIncident.id} assigned to ${data.assigned_to}: '${newIncident.title}'`,
+                is_read: false,
+                created_at: new Date().toISOString()
+              };
+              mockAlertFeeds.unshift(integrationAlert);
+            }
+          });
+
+          window.dispatchEvent(new CustomEvent('aegis:new-alert'));
+        }
       }
-      throw new Error("Incident not found");
+      return newIncident;
     }
     const res = await fetch(`${BASE_API_URL}/incidents/${id}`, {
       method: 'PUT',
@@ -2290,6 +2583,251 @@ Based on an on-demand audit of execution anomalies:
       headers: getAuthHeaders(),
     });
     if (!res.ok) throw new Error('Failed to delete format profile');
+  },
+
+  // ═══ Phase 10 — AI-Powered Data Testing (AT1–AT14) ═══════════════════════
+
+  // AT1 — full-table statistical profile
+  profileTable: async (connectionId: number, tableName: string, sampleLimit = 5000) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 800));
+      return { status: 'success', profile: mockTableProfile(tableName, connectionId) };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/profile`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ connection_id: connectionId, table_name: tableName, sample_limit: sampleLimit }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Profiling failed'); }
+    return res.json();
+  },
+
+  // AT2 — profile → suggested validation rules
+  suggestValidationRules: async (connectionId: number, tableName: string, provider = 'ollama') => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 1100));
+      const profile = mockTableProfile(tableName, connectionId);
+      return {
+        status: 'success', engine: 'heuristic', profile,
+        rules: [
+          { column: 'id', rule: 'not_null', value: null, target: 'Source', confidence: 0.9, reason: '0 of 5000 sampled rows are NULL — column appears mandatory.', source: 'heuristic' },
+          { column: 'id', rule: 'unique', value: null, target: 'Source', confidence: 0.85, reason: 'All sampled values are distinct — likely a key.', source: 'heuristic' },
+          { column: 'amount', rule: 'min_value', value: 0, target: 'Source', confidence: 0.8, reason: 'No negative values observed — guard against sign-flip regressions.', source: 'heuristic' },
+          { column: 'amount', rule: 'max_value', value: 10450.5, target: 'Source', confidence: 0.6, reason: 'Observed maximum 9500.45 — alert if values exceed +10% headroom.', source: 'heuristic' },
+          { column: 'status', rule: 'regex', value: '^(active|inactive|pending|archived)$', target: 'Source', confidence: 0.7, reason: 'Only 4 distinct values observed: active, inactive, pending, archived.', source: 'heuristic' },
+          { column: 'email', rule: 'regex', value: '^[\\w.+-]+@[\\w-]+\\.[\\w.-]+$', target: 'Source', confidence: 0.75, reason: 'Values match the email format — enforce it going forward.', source: 'heuristic' },
+        ],
+        token_usage: { prompt_tokens: 410, completion_tokens: 220, total_tokens: 630, estimated_cost: 0, provider, model: 'mistral' },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/suggest-rules`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ connection_id: connectionId, table_name: tableName, provider }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Rule suggestion failed'); }
+    return res.json();
+  },
+
+  // AT2 — merge accepted rules into a pipeline
+  applySuggestedRules: async (pipelineId: number, rules: any[], replace = false) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 400));
+      return { status: 'success', pipeline_id: pipelineId, rules_added: rules.length, total_rules: rules.length };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/apply-rules`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ pipeline_id: pipelineId, rules, replace }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Applying rules failed'); }
+    return res.json();
+  },
+
+  // AT3 — natural language → validation rule
+  compileNlRule: async (text: string, columns: string[] = [], tableName = '', connectionId?: number, provider = 'ollama') => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 900));
+      const t = text.toLowerCase();
+      const col = columns.find(c => t.includes(c.toLowerCase())) || columns[0] || 'amount';
+      let rule: any = { column: col, rule: 'custom_sql', sql: `SELECT COUNT(*) FROM ${tableName || '{table}'} WHERE /* ${text} */ 1=0`, threshold: 0, confidence: 0.3 };
+      if (/(never|not|no).{0,20}negative|positive/.test(t)) rule = { column: col, rule: 'min_value', value: 0, confidence: 0.85 };
+      else if (/null|empty|missing|required|mandatory/.test(t)) rule = { column: col, rule: 'not_null', value: null, confidence: 0.9 };
+      else if (/unique|duplicate/.test(t)) rule = { column: col, rule: 'unique', value: null, confidence: 0.9 };
+      return { status: 'success', engine: 'deterministic', rule: { ...rule, target: 'Source', reason: `Compiled from: "${text}"`, source: 'nl_compiler' }, token_usage: { prompt_tokens: 60, completion_tokens: 40, total_tokens: 100, estimated_cost: 0, provider, model: 'mistral' } };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/nl-rule`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ text, columns, table_name: tableName, connection_id: connectionId ?? null, provider }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Rule compilation failed'); }
+    return res.json();
+  },
+
+  // AT4 — dbt schema.yml test generation
+  generateDbtTests: async (connectionId: number, tableName: string) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 900));
+      return {
+        status: 'success', profile_rows: 5000,
+        schema_yml: `version: 2\n\nmodels:\n  - name: ${tableName.toLowerCase()}\n    description: "Auto-generated by Aegis AI Data Testing from a profile of 5000 sampled rows."\n    columns:\n      - name: id\n        description: "numeric"\n        tests:\n          - not_null\n          - unique\n      - name: amount\n        description: "numeric"\n        tests:\n          - not_null\n          - dbt_utils.accepted_range:\n              min_value: 0\n              max_value: 10450.5\n              config: {severity: warn}\n      - name: status\n        description: "string"\n        tests:\n          - accepted_values:\n              values: ["active", "inactive", "pending", "archived"]\n`,
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/dbt-tests`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ connection_id: connectionId, table_name: tableName }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'dbt test generation failed'); }
+    return res.json();
+  },
+
+  // AT5 — SLA data contract drafting
+  draftDataContract: async (connectionId: number, tableName: string, pipelineId?: number, applyToPipeline = false) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 900));
+      return {
+        status: 'success', applied_to_pipeline: applyToPipeline,
+        contract_yaml: `# Aegis Data Quality SLA Contract — drafted by AI Data Testing (Phase 10)\n# Review thresholds before enabling enforcement.\ncontract:\n  name: ${tableName}-contract\n  dataset: ${tableName}\n  version: 1\n  sla:\n    freshness_hours: 24\n    max_row_count_drop_percent: 20\n  required_columns:\n    - name: id\n      type: numeric\n      nullable: false\n      unique: true\n    - name: amount\n      type: numeric\n      nullable: false\n      range: [0, 10450.5]\n    - name: status\n      type: string\n      nullable: true\n      max_null_percent: 5\n    - name: email\n      type: string\n      nullable: true\n      max_null_percent: 5\n      format: email\n`,
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/draft-contract`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ connection_id: connectionId, table_name: tableName, pipeline_id: pipelineId ?? null, apply_to_pipeline: applyToPipeline }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Contract drafting failed'); }
+    return res.json();
+  },
+
+  // AT7 — distribution drift (PSI + KS)
+  detectDrift: async (sourceConnectionId: number, sourceTable: string, targetConnectionId: number, targetTable: string, columns?: string[]) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 1200));
+      return {
+        status: 'success',
+        drift: {
+          source_table: sourceTable, target_table: targetTable,
+          sampled_rows: { source: 5000, target: 5000 },
+          columns_compared: 4, drifted_columns: 1, overall_verdict: 'moderate_drift',
+          results: [
+            { column: 'amount', kind: 'numeric', psi: 0.182, ks_statistic: 0.09, verdict: 'moderate_drift', source_nulls_pct: 0.2, target_nulls_pct: 0.2 },
+            { column: 'id', kind: 'numeric', psi: 0.01, ks_statistic: 0.01, verdict: 'stable', source_nulls_pct: 0, target_nulls_pct: 0 },
+            { column: 'status', kind: 'categorical', psi: 0.04, ks_statistic: null, verdict: 'stable', source_nulls_pct: 1.1, target_nulls_pct: 1.0 },
+            { column: 'date', kind: 'categorical', psi: 0.06, ks_statistic: null, verdict: 'stable', source_nulls_pct: 0, target_nulls_pct: 0 },
+          ],
+        },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/drift`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ source_connection_id: sourceConnectionId, source_table: sourceTable, target_connection_id: targetConnectionId, target_table: targetTable, columns: columns ?? null }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Drift analysis failed'); }
+    return res.json();
+  },
+
+  // AT9 + AT10 — mismatch clustering & false-positive scoring
+  analyzeMismatches: async (jobId: number, applyFormatPatch = false) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 1000));
+      return {
+        status: 'success', job_id: jobId, pipeline_id: 1, format_patch_applied: applyFormatPatch,
+        analysis: {
+          total_samples_analyzed: 10, formatting_fixable: 7, genuine_differences: 3, fixable_percent: 70,
+          clusters: [
+            { cause: 'date_format', label: 'Same instant, different date format', column: 'date', f_rule: 'F1', count: 4, suggested_format_rule: { date_format_src: 'auto', date_format_tgt: 'auto' }, examples: [{ key: '1001', source_value: '01/15/2024', target_value: '2024-01-15' }] },
+            { cause: 'case', label: 'Case-only difference', column: 'status', f_rule: 'F7', count: 3, suggested_format_rule: { case_insensitive: true, trim_whitespace: true }, examples: [{ key: '1002', source_value: 'Active', target_value: 'ACTIVE' }] },
+            { cause: 'numeric_value', label: 'Genuinely different numeric values', column: 'amount', f_rule: null, count: 3, suggested_format_rule: null, examples: [{ key: '1003', source_value: '120.50', target_value: '98.10' }] },
+          ],
+          format_config_patch: { columns: { date: { date_format_src: 'auto', date_format_tgt: 'auto' }, status: { case_insensitive: true, trim_whitespace: true } } },
+          summary: 'Analyzed 10 mismatched value samples across 3 cluster(s). 70% look like formatting differences that a Format Rule (Phase 8) can normalize away. Largest cluster: 4× "Same instant, different date format" on column \'date\' — suggested fix: F1.',
+        },
+        false_positive_scores: {
+          acknowledged_history: 5, likely_known: 2,
+          scored: [{ key: '1002', column: 'status', match_type: 'exact', confidence: 1.0, explanation: 'This exact key/column pair was previously acknowledged.' }],
+          summary: '2 of 10 mismatches match previously acknowledged anomalies and are likely known issues.',
+        },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/analyze-mismatches`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ job_id: jobId, apply_format_patch: applyFormatPatch }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Mismatch analysis failed'); }
+    return res.json();
+  },
+
+  // AT11 — synthetic edge-case test data
+  generateSyntheticData: async (connectionId: number, tableName: string, rowCount = 25) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 900));
+      const rows = Array.from({ length: Math.min(rowCount, 25) }, (_, i) => ({
+        id: 900000 + i,
+        amount: [0, -9500, 9.99e15, 0.000001, 10450.5][i % 5],
+        status: ['active', '__UNKNOWN_CATEGORY__', '', 'N/A', 'très_höße_ünïcode'][i % 5],
+        date: ['2024-02-29', '1970-01-01', '2099-12-31', '1900-01-01', '2000-02-29'][i % 5],
+      }));
+      const csv = ['id,amount,status,date', ...rows.map(r => `${r.id},${r.amount},${r.status},${r.date}`)].join('\n');
+      return {
+        status: 'success', table: tableName, row_count: rows.length, rows, csv,
+        insert_sql: rows.map(r => `INSERT INTO ${tableName} (id, amount, status, date) VALUES (${r.id}, ${r.amount}, '${r.status}', '${r.date}');`).join('\n'),
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/synthetic-data`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ connection_id: connectionId, table_name: tableName, row_count: rowCount }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Synthetic data generation failed'); }
+    return res.json();
+  },
+
+  // AT12 — freshness breach forecast
+  getFreshnessForecast: async (pipelineId: number) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 500));
+      return {
+        status: 'success',
+        forecast: {
+          pipeline_id: pipelineId, pipeline_name: mockPipelines.find(p => p.id === pipelineId)?.name || 'Pipeline',
+          status: 'on_schedule', breach_risk: 0.12, runs_analyzed: 24,
+          median_interval_seconds: 86400, median_interval_human: '1.0 d',
+          last_run_at: getRelativeISOString(0, 5), expected_next_run_at: getRelativeISOString(-1, 5),
+          breach_threshold_at: getRelativeISOString(-1, 0), overdue_seconds: 0, recent_failure_rate: 0.1,
+          message: 'On schedule. Next run expected in about 19 hours (cadence: every 1.0 d).',
+        },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/freshness-forecast/${pipelineId}`, { headers: getAuthHeaders() });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Freshness forecast failed'); }
+    return res.json();
+  },
+
+  getFreshnessForecasts: async (tenantId: number = 1) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 700));
+      return {
+        status: 'success',
+        forecasts: mockPipelines.map((p, i) => ({
+          pipeline_id: p.id, pipeline_name: p.name,
+          status: i === 0 ? 'on_schedule' : 'at_risk', breach_risk: i === 0 ? 0.12 : 0.68,
+          runs_analyzed: 24 - i * 6, median_interval_seconds: 86400, median_interval_human: '1.0 d',
+          last_run_at: getRelativeISOString(i, 5), expected_next_run_at: getRelativeISOString(i - 1, 5),
+          breach_threshold_at: getRelativeISOString(i - 1, 0), overdue_seconds: i === 0 ? 0 : 7200,
+          recent_failure_rate: 0.1 * (i + 1),
+          message: i === 0
+            ? 'On schedule. Next run expected in about 19 hours (cadence: every 1.0 d).'
+            : 'Expected run has not arrived yet. Breach threshold approaching — keep an eye on it.',
+        })),
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/freshness-forecast?tenant_id=${tenantId}`, { headers: getAuthHeaders() });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Freshness forecasts failed'); }
+    return res.json();
   },
 };
 
@@ -2428,3 +2966,352 @@ If you want me to generate a script, simply let me know what you want to reconci
   };
 }
 
+
+// ── Phase 10 simulated-mode helper: realistic AT1 table profile ─────────────
+function mockTableProfile(tableName: string, connectionId: number) {
+  return {
+    table: tableName,
+    connection_id: connectionId,
+    db_type: 'sqlite',
+    total_rows: 10500,
+    sampled_rows: 5000,
+    is_sampled: true,
+    columns: [
+      { name: 'id', dtype: 'int64', inferred_type: 'numeric', null_count: 0, null_percent: 0, distinct_count: 5000, distinct_percent: 100, is_unique: true, pii_suspect: false, min: 1, max: 10500, mean: 5250, std_dev: 3031.1, negative_count: 0, zero_count: 0, is_low_cardinality: false },
+      { name: 'amount', dtype: 'float64', inferred_type: 'numeric', null_count: 12, null_percent: 0.24, distinct_count: 4710, distinct_percent: 94.2, is_unique: false, pii_suspect: false, min: 0.5, max: 9500.45, mean: 1240.8, std_dev: 980.4, negative_count: 0, zero_count: 3, is_low_cardinality: false },
+      { name: 'status', dtype: 'object', inferred_type: 'string', null_count: 55, null_percent: 1.1, distinct_count: 4, distinct_percent: 0.08, is_unique: false, pii_suspect: false, min_length: 6, max_length: 8, blank_count: 0, is_low_cardinality: true, top_values: [{ value: 'active', count: 2900 }, { value: 'inactive', count: 1200 }, { value: 'pending', count: 600 }, { value: 'archived', count: 245 }] },
+      { name: 'email', dtype: 'object', inferred_type: 'string', semantic_type: 'email', null_count: 80, null_percent: 1.6, distinct_count: 4880, distinct_percent: 97.6, is_unique: false, pii_suspect: true, min_length: 9, max_length: 42, blank_count: 0, is_low_cardinality: false },
+      { name: 'date', dtype: 'object', inferred_type: 'string', semantic_type: 'date', null_count: 0, null_percent: 0, distinct_count: 365, distinct_percent: 7.3, is_unique: false, pii_suspect: false, min_length: 10, max_length: 10, blank_count: 0, is_low_cardinality: false },
+    ],
+  };
+}
+
+export const observabilityApi = {
+  getConfigs: async () => {
+    const res = await fetch(`${BASE_API_URL}/observability/`, {
+        headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+  createConfig: async (data: any) => {
+    const res = await fetch(`${BASE_API_URL}/observability/`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+  createConfigBatch: async (data: {
+    connection_id: number;
+    table_names: string[];
+    enabled?: boolean;
+    trend_type?: string;
+    lookback_days?: number;
+    max_drop_percent?: number;
+    max_increase_percent?: number | null;
+    email_recipients?: string[] | null;
+  }) => {
+    const res = await fetch(`${BASE_API_URL}/observability/batch`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(data)
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `Batch create failed: ${res.status}`);
+    }
+    return res.json();
+  },
+  updateConfig: async (id: number, data: any) => {
+    const res = await fetch(`${BASE_API_URL}/observability/${id}`, {
+        method: "PUT",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+  deleteConfig: async (id: number) => {
+    const res = await fetch(`${BASE_API_URL}/observability/${id}`, {
+        method: "DELETE",
+        headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+  getLogs: async (id: number) => {
+    const res = await fetch(`${BASE_API_URL}/observability/${id}/logs`, {
+        headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+  scheduleConfig: async (id: number, data: { schedule_cron: string; schedule_enabled: boolean }) => {
+    const res = await fetch(`${BASE_API_URL}/observability/${id}/schedule`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+  runNow: async (id: number) => {
+    const res = await fetch(`${BASE_API_URL}/observability/${id}/run-now`, {
+        method: "POST",
+        headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Run failed: ${res.status}`);
+    }
+    return res.json();
+  },
+  getSummary: async () => {
+    const res = await fetch(`${BASE_API_URL}/observability/summary`, {
+        headers: getAuthHeaders()
+    });
+    if (!res.ok) return [];
+    return res.json();
+  },
+};
+
+// ── Phase 11: AI Platform & Product Gaps ───────────────────────────────────
+
+export const phase11Service = {
+
+  // P11-1: Incident Auto-Triage
+  triageIncident: async (payload: {
+    pipeline_id?: number;
+    pipeline_name: string;
+    source_table?: string;
+    target_table?: string;
+    error_text?: string;
+    mismatch_count?: number;
+    schema_drift?: boolean;
+    row_count_delta?: number;
+    created_by?: string;
+    tags?: string[];
+    provider?: string;
+  }) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 900));
+      const name = payload.pipeline_name.toLowerCase();
+      const severity =
+        ['revenue','payment','finance','billing'].some(k => name.includes(k)) ? 'critical' :
+        ['report','analytics','dashboard'].some(k => name.includes(k)) ? 'high' : 'medium';
+      return {
+        status: 'success',
+        triage: {
+          severity,
+          predicted_impact: `Pipeline '${payload.pipeline_name}' failed. ${severity === 'critical' ? 'Revenue-sensitive data may be stale. Finance dashboards are likely delayed.' : 'Reporting layers may show inconsistent data.'}`,
+          suggested_owner: payload.created_by || 'data-engineering@company.com',
+          confidence_score: severity === 'critical' ? 0.85 : 0.70,
+          evidence: [
+            payload.error_text ? `Error: ${payload.error_text.slice(0, 100)}` : 'Pipeline reported a failure status',
+            payload.mismatch_count ? `${payload.mismatch_count.toLocaleString()} row mismatches detected` : null,
+            payload.schema_drift ? 'Schema drift detected — column structure changed' : null,
+          ].filter(Boolean),
+          engine: 'deterministic',
+        },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/incidents/triage`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Triage failed'); }
+    return res.json();
+  },
+
+  // P11-2: Documentation Copilot (RAG)
+  ragQuery: async (question: string, topK = 3, provider = 'ollama') => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 700));
+      return {
+        status: 'success',
+        sources: [
+          { id: 'pipeline-creation', title: 'Creating a Validation Pipeline', excerpt: 'A pipeline reconciles a source table against a target table. Click \'New Pipeline\' in the Pipelines hub and follow the 5-step wizard…', score: 0.95 },
+          { id: 'validation-rules', title: 'Validation Rule Types', excerpt: 'Aegis supports: not_null, unique, min_value, max_value, regex, accepted_values, custom_sql, freshness, referential_integrity…', score: 0.82 },
+        ],
+        answer: `Based on the Aegis documentation: ${question.includes('pipeline') ? 'To create a pipeline, go to the Pipelines hub and click New Pipeline. Follow the 5-step wizard to configure source, target, column mapping, validation rules, and format normalization.' : 'Please check the relevant documentation section for more details on this topic.'}`,
+        engine: 'retrieval',
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/rag-query`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ question, top_k: topK, provider }),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'RAG query failed'); }
+    return res.json();
+  },
+
+  // P11-3: Alert Deduplication
+  deduplicateAlerts: async (alertItems: any[], windowMinutes = 60, minGroupSize = 3, provider = 'ollama') => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 800));
+      return {
+        status: 'success',
+        groups: alertItems.length >= minGroupSize ? [{
+          category: 'connection_failure',
+          headline: 'Shared database connection failure across multiple pipelines',
+          pipeline_ids: alertItems.slice(0, 3).map((a: any) => a.pipeline_id),
+          pipeline_names: alertItems.slice(0, 3).map((a: any) => a.pipeline_name || `Pipeline ${a.pipeline_id}`),
+          alert_count: alertItems.length,
+          recommendation: 'Fix the shared connection failure to resolve all alerts at once.',
+          consolidated_title: '[GROUPED] Shared database connection failure across multiple pipelines',
+          consolidated_description: `**Root Cause:** Shared database connection failure\n\n**Affected Pipelines (${alertItems.length}):** Multiple pipelines\n\n**Alert Count:** ${alertItems.length} alerts in the last ${windowMinutes} minutes`,
+        }] : [],
+        total_alerts: alertItems.length,
+        deduplication_ratio: alertItems.length >= minGroupSize ? 0.8 : 0,
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/incidents/deduplicate-alerts`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ alert_items: alertItems, window_minutes: windowMinutes, min_group_size: minGroupSize, provider }),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Deduplication failed'); }
+    return res.json();
+  },
+
+  // P11-4: AI Executive Summary
+  generateExecutiveSummary: async (tenantId: number, periodLabel = 'This week', provider = 'ollama') => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 1100));
+      return {
+        status: 'success',
+        summary: `${periodLabel} saw strong data quality performance with a 97.2% pipeline success rate across 142 total runs. Seven incidents were raised — down 22% from the prior period — with zero critical failures impacting production consumers. Three schema changes were detected and handled gracefully through automated drift detection. Recommendation: Continue monitoring the Retail pipeline cluster, which accounted for 4 of 7 incidents this period.`,
+        engine: 'deterministic',
+        stats_used: { success_rate: 97.2, total_runs: 142, failed_runs: 4, incident_count: 7, incident_delta_pct: -22, schema_changes: 3, critical_failures: 0 },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/reports/generate-summary`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ tenant_id: tenantId, period_label: periodLabel, provider }),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Summary generation failed'); }
+    return res.json();
+  },
+
+  // P11-5: Validation Coverage Score
+  getCoverageScore: async (pipelineId: number) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 500));
+      return {
+        status: 'success',
+        coverage: {
+          pipeline_id: pipelineId,
+          pipeline_name: 'Sample Pipeline',
+          coverage_score: 50,
+          grade: 'C',
+          covered_count: 3,
+          total_categories: 6,
+          total_rules: 5,
+          covered_categories: [
+            { category: 'null_checks', label: 'Null Checks', covered: true },
+            { category: 'uniqueness', label: 'Uniqueness Checks', covered: true },
+            { category: 'range_checks', label: 'Range & Value Checks', covered: true },
+            { category: 'freshness', label: 'Freshness Checks', covered: false },
+            { category: 'schema_checks', label: 'Schema / Referential Integrity', covered: false },
+            { category: 'volume_checks', label: 'Volume / Row Count Checks', covered: false },
+          ],
+          missing_categories: [
+            { category: 'freshness', label: 'Freshness Checks', description: 'Verifies data arrived within the expected time window.', rule: 'freshness', hint: 'Add a freshness rule specifying the max hours since last data arrival.' },
+            { category: 'schema_checks', label: 'Schema / Referential Integrity', description: 'Checks column structure and foreign key relationships.', rule: 'referential_integrity', hint: 'Add a referential_integrity rule to validate foreign key relationships.' },
+            { category: 'volume_checks', label: 'Volume / Row Count Checks', description: 'Row count assertions that detect empty or truncated loads.', rule: 'custom_sql', hint: 'Add a custom_sql rule: SELECT COUNT(*) FROM {table} — assert count > 0.' },
+          ],
+          summary: 'Pipeline covers 3 of 6 check categories (50%). Add 3 more check types to reach full coverage.',
+        },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/coverage/${pipelineId}`, {
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Coverage score failed'); }
+    return res.json();
+  },
+
+  // P11-6: SQL Optimization Advisor
+  optimizeSQL: async (sql: string, provider = 'ollama') => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 800));
+      const hasSelectStar = /SELECT\s+\*/i.test(sql);
+      const hasCastInWhere = /WHERE.*CAST\(/i.test(sql);
+      const findings: any[] = [];
+      if (hasSelectStar) findings.push({ pattern: 'select_star', severity: 'warning', title: 'SELECT * — Full Column Scan', detail: 'SELECT * fetches all columns including large or unused ones.', recommendation: 'Specify only the columns you need.', example_fix: sql.replace(/SELECT\s+\*/i, 'SELECT <list specific columns>') });
+      if (hasCastInWhere) findings.push({ pattern: 'function_in_where', severity: 'high', title: 'CAST in WHERE Clause — Index Bypass', detail: 'Wrapping a column in CAST() prevents index usage.', recommendation: 'Move the transformation to the right-hand side.', example_fix: null });
+      return { status: 'success', findings, optimized_sql: findings.length > 0 ? sql.replace(/SELECT\s+\*/i, 'SELECT id, name, status') : null, finding_count: findings.length, has_critical: hasCastInWhere, engine: 'pattern' };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai-testing/optimize-sql`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ sql, provider }),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'SQL analysis failed'); }
+    return res.json();
+  },
+
+  // P11-7: Validation Marketplace
+  getMarketplacePacks: async () => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 400));
+      return {
+        status: 'success',
+        packs: [
+          { id: 'banking-finance', name: 'Banking & Finance', description: 'Enterprise-grade rules for financial data pipelines covering account balances, transaction integrity, AML thresholds.', industry: 'Banking', icon: '🏦', rule_count: 12, tags: ['finance', 'banking', 'aml', 'compliance'] },
+          { id: 'retail-ecommerce', name: 'Retail & E-commerce', description: 'Validation rules for order management, inventory, customer data, and product catalog pipelines.', industry: 'Retail', icon: '🛒', rule_count: 11, tags: ['retail', 'ecommerce', 'orders', 'inventory'] },
+          { id: 'healthcare', name: 'Healthcare & Life Sciences', description: 'HIPAA-aligned validation rules for patient records, clinical trials, HL7/FHIR pipelines.', industry: 'Healthcare', icon: '🏥', rule_count: 13, tags: ['healthcare', 'hipaa', 'patient', 'clinical'] },
+          { id: 'saas-product-analytics', name: 'SaaS & Product Analytics', description: 'Validation rules for user event streams, feature usage, subscription billing, and cohort analytics.', industry: 'SaaS / Tech', icon: '📊', rule_count: 10, tags: ['saas', 'analytics', 'events', 'users'] },
+        ],
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/marketplace/packs`, { headers: getAuthHeaders() });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed to load packs'); }
+    return res.json();
+  },
+
+  getMarketplacePack: async (packId: string) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 300));
+      const packs: Record<string, any> = {
+        'banking-finance': { id: 'banking-finance', name: 'Banking & Finance', icon: '🏦', industry: 'Banking', rule_count: 12, rules: [{ rule: 'not_null', column: 'transaction_id', target: 'Source', reason: 'Every transaction must have an ID' }, { rule: 'unique', column: 'transaction_id', target: 'Source', reason: 'Transaction IDs must be unique' }, { rule: 'min_value', column: 'amount', value: 0, target: 'Source', reason: 'Amounts must be non-negative' }] },
+        'retail-ecommerce': { id: 'retail-ecommerce', name: 'Retail & E-commerce', icon: '🛒', industry: 'Retail', rule_count: 11, rules: [{ rule: 'not_null', column: 'order_id', target: 'Source', reason: 'Every order must have an ID' }, { rule: 'unique', column: 'order_id', target: 'Source', reason: 'Order IDs must be unique' }] },
+        'healthcare': { id: 'healthcare', name: 'Healthcare & Life Sciences', icon: '🏥', industry: 'Healthcare', rule_count: 13, rules: [{ rule: 'not_null', column: 'patient_id', target: 'Source', reason: 'Patient ID required' }, { rule: 'unique', column: 'patient_id', target: 'Source', reason: 'Patient IDs must be unique' }] },
+        'saas-product-analytics': { id: 'saas-product-analytics', name: 'SaaS & Product Analytics', icon: '📊', industry: 'SaaS / Tech', rule_count: 10, rules: [{ rule: 'not_null', column: 'user_id', target: 'Source', reason: 'All events must be tied to a user' }, { rule: 'not_null', column: 'event_name', target: 'Source', reason: 'Event type required' }] },
+      };
+      return { status: 'success', pack: packs[packId] || null };
+    }
+    const res = await fetch(`${BASE_API_URL}/marketplace/packs/${packId}`, { headers: getAuthHeaders() });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Pack not found'); }
+    return res.json();
+  },
+
+  recommendMarketplacePack: async (columnNames: string[]) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 400));
+      const cols = columnNames.map(c => c.toLowerCase());
+      let packId = null;
+      if (cols.some(c => ['account_id','transaction_id','balance','iban'].includes(c))) packId = 'banking-finance';
+      else if (cols.some(c => ['order_id','product_id','sku','inventory'].includes(c))) packId = 'retail-ecommerce';
+      else if (cols.some(c => ['patient_id','mrn','diagnosis_code','npi'].includes(c))) packId = 'healthcare';
+      else if (cols.some(c => ['user_id','event_name','session_id','tenant_id'].includes(c))) packId = 'saas-product-analytics';
+      return { status: 'success', recommended_pack_id: packId, match_columns: columnNames };
+    }
+    const res = await fetch(`${BASE_API_URL}/marketplace/recommend?column_names=${encodeURIComponent(columnNames.join(','))}`, { headers: getAuthHeaders() });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Recommendation failed'); }
+    return res.json();
+  },
+
+  applyMarketplacePack: async (packId: string, pipelineId: number, replace = false) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 600));
+      return { status: 'success', pipeline_id: pipelineId, pack_name: packId, added_count: 8, skipped_count: 2, total_rules: 10 };
+    }
+    const res = await fetch(`${BASE_API_URL}/marketplace/packs/${packId}/apply`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ pipeline_id: pipelineId, replace }),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Apply failed'); }
+    return res.json();
+  },
+};

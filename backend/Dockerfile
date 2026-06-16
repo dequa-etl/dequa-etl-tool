@@ -54,6 +54,10 @@ RUN pip install --upgrade pip && \
 # Copy application source code
 COPY ./app /app/app
 
+# Copy Alembic migrations and config
+COPY ./alembic /app/alembic
+COPY ./alembic.ini /app/alembic.ini
+
 # Create non-root user for security
 RUN addgroup --system aegis && \
     adduser --system --ingroup aegis --no-create-home aegis && \

@@ -144,6 +144,9 @@ class Pipeline(TenantAwareBase):
     status = Column(String, default="active")
     is_scheduled = Column(Boolean, default=False, nullable=False)
     schedule_interval = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_by = Column(String, nullable=True)
     
     # New additions for advanced pipelines
     validation_rules = Column(JSON, nullable=True) # list of rules
@@ -170,6 +173,10 @@ class Pipeline(TenantAwareBase):
     # Phase 8: per-column format normalization rules applied before comparison
     # Structure: {"columns": {"col_name": {<rule>: <value>, ...}}, "global": {...}}
     format_config = Column(JSON, nullable=True)
+
+    # Cached Run Metadata
+    last_run_status = Column(String, nullable=True)
+    last_run_at = Column(DateTime, nullable=True)
 
     tenant = relationship("Tenant", back_populates="pipelines")
     jobs = relationship("ValidationJob", back_populates="pipeline")
@@ -442,3 +449,46 @@ class FormatProfile(TenantAwareBase):
 
     tenant = relationship("Tenant", back_populates="format_profiles")
 
+
+class TableObservabilityConfig(TenantAwareBase):
+    """
+    Data Observability configuration for row count anomaly detection on a specific table.
+    """
+    __tablename__ = "table_observability_configs"
+    id = Column(Integer, primary_key=True, index=True)
+    connection_id = Column(Integer, ForeignKey("data_connections.id", ondelete="CASCADE"), nullable=False, index=True)
+    table_name = Column(String, nullable=False, index=True)
+    enabled = Column(Boolean, default=False, nullable=False)
+    expected_trend = Column(String, default="incremental", nullable=False) # 'incremental' or 'static'
+    lookback_window = Column(String, default="yesterday", nullable=False) # 'yesterday', 'last_3_days', 'custom'
+    lookback_custom_date = Column(DateTime, nullable=True)
+    ignore_threshold = Column(Integer, default=30, nullable=False)
+    
+    # New trend validation fields
+    trend_type = Column(String, default="daily", nullable=False) # 'daily', 'weekly', 'monthly'
+    lookback_days = Column(Integer, default=7, nullable=False)
+    max_drop_percent = Column(Float, default=20.0, nullable=False)
+    max_increase_percent = Column(Float, nullable=True)
+    email_recipients = Column(JSON, nullable=True) # list of emails to alert
+
+    # Scheduling fields
+    schedule_cron = Column(String, nullable=True)       # cron expression e.g. "0 9 * * *"
+    schedule_enabled = Column(Boolean, default=False, nullable=False)
+    next_run_at = Column(DateTime, nullable=True)
+    last_run_at = Column(DateTime, nullable=True)
+
+    connection = relationship("DataConnection")
+
+
+class TableRowCountLog(TenantAwareBase):
+    """
+    Historical log of table row counts for anomaly detection.
+    """
+    __tablename__ = "table_row_count_logs"
+    id = Column(Integer, primary_key=True, index=True)
+    connection_id = Column(Integer, ForeignKey("data_connections.id", ondelete="CASCADE"), nullable=False, index=True)
+    table_name = Column(String, nullable=False, index=True)
+    row_count = Column(Integer, nullable=False)
+    measured_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    
+    connection = relationship("DataConnection")

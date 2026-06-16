@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Plus, CheckCircle, AlertTriangle, Layers, Activity, FileCheck,
   RefreshCw, Play, Download, TrendingUp, TrendingDown,
   BarChart3, Database, ChevronLeft, ChevronRight,
-  Eye, Zap, Search, SlidersHorizontal, ArrowUpDown, ChevronDown
+  Eye, Zap, Search, SlidersHorizontal, ArrowUpDown, ChevronDown,
+  Bell, Clock, Droplets, ShieldAlert
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { deepLink } from '../utils/deepLink';
@@ -45,6 +46,7 @@ interface DashboardProps {
   onCreatePipelineClick: () => void;
   onViewHistoryClick: () => void;
   currentUser: any;
+  environment: string;
 }
 
 /* ── Helpers ──────────────────────────────────────────────────────────────── */
@@ -83,7 +85,9 @@ const KpiCard: React.FC<{
   label: string; value: string; sub?: string; accent: string;
   icon: React.ElementType; iconBg: string; iconColor: string;
   trend?: { dir: 'up' | 'down' | 'neutral'; text: string };
-}> = ({ label, value, sub, accent, icon: Icon, iconBg, iconColor, trend }) => {
+  sparkData?: number[];
+  sparkColor?: string;
+}> = ({ label, value, sub, accent, icon: Icon, iconBg, iconColor, trend, sparkData, sparkColor = '#22c55e' }) => {
   const glowMap: Record<string, string> = {
     'text-blue-600':   'icon-glow-blue',
     'text-green-600':  'icon-glow-green',
@@ -93,17 +97,45 @@ const KpiCard: React.FC<{
     'text-teal-600':   'icon-glow-teal',
   };
   const glow = glowMap[iconColor] ?? '';
+
+  const sparkPath = React.useMemo(() => {
+    if (!sparkData || sparkData.length < 2) return null;
+    const W = 200; const H = 40;
+    const min = Math.min(...sparkData); const max = Math.max(...sparkData);
+    const range = max - min || 1;
+    const pts = sparkData.map((v, i) => ({
+      x: (i / (sparkData.length - 1)) * W,
+      y: H - ((v - min) / range) * (H - 6) - 3,
+    }));
+    // Catmull-Rom → cubic bezier for a smooth flowing curve
+    let line = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(i - 1, 0)];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[Math.min(i + 2, pts.length - 1)];
+      const cp1x = p1.x + (p2.x - p0.x) / 6;
+      const cp1y = p1.y + (p2.y - p0.y) / 6;
+      const cp2x = p2.x - (p3.x - p1.x) / 6;
+      const cp2y = p2.y - (p3.y - p1.y) / 6;
+      line += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)} ${cp2x.toFixed(1)} ${cp2y.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    }
+    const area = `${line} L ${W} ${H} L 0 ${H} Z`;
+    return { line, area, W, H };
+  }, [sparkData]);
+
   return (
-    <div className={`kpi-card border-l-4 ${accent} p-4 transition-all duration-200 group hover:shadow-md dark:bg-slate-800`}>
+    <div className={`kpi-card border-l-4 ${accent} pt-4 px-4 pb-0 transition-all duration-200 group hover:shadow-md dark:bg-slate-800 flex flex-col`}>
       <div className="flex items-start justify-between">
         <div>
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">{label}</p>
           <p className="text-2xl font-bold text-slate-900 mt-1 leading-none dark:text-slate-100">{value}</p>
-          {sub && <p className="text-xs text-slate-400 mt-1 dark:text-slate-500">{sub}</p>}
+          {sub && !trend && <p className="text-xs text-slate-400 mt-1 dark:text-slate-500">{sub}</p>}
           {trend && (
-            <div className={`flex items-center gap-1 mt-1.5 text-xs font-medium ${trend.dir === 'up' ? 'text-green-600 dark:text-green-400' : trend.dir === 'down' ? 'text-red-500 dark:text-red-400' : 'text-slate-400 dark:text-slate-500'}`}>
-              {trend.dir === 'up' ? <TrendingUp size={12} /> : trend.dir === 'down' ? <TrendingDown size={12} /> : null}
-              {trend.text}
+            <div className={`flex items-center gap-1 mt-1.5 text-xs font-semibold ${trend.dir === 'up' ? 'text-green-600 dark:text-green-400' : trend.dir === 'down' ? 'text-red-500 dark:text-red-400' : 'text-slate-400 dark:text-slate-500'}`}>
+              {trend.dir === 'up' ? <TrendingUp size={11} /> : trend.dir === 'down' ? <TrendingDown size={11} /> : null}
+              <span>{trend.text}</span>
+              <span className="text-slate-400 dark:text-slate-500 font-normal">vs yesterday</span>
             </div>
           )}
         </div>
@@ -111,6 +143,20 @@ const KpiCard: React.FC<{
           <Icon size={18} className={iconColor} />
         </div>
       </div>
+      {sparkPath ? (
+        <div className="mt-3 -mx-0 overflow-hidden" style={{ height: 44 }}>
+          <svg viewBox={`0 0 ${sparkPath.W} ${sparkPath.H}`} preserveAspectRatio="none" style={{ width: '100%', height: '100%', display: 'block' }}>
+            <defs>
+              <linearGradient id={`sg-${label.replace(/\s/g,'')}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={sparkColor} stopOpacity="0.25" />
+                <stop offset="100%" stopColor={sparkColor} stopOpacity="0.02" />
+              </linearGradient>
+            </defs>
+            <path d={sparkPath.area} fill={`url(#sg-${label.replace(/\s/g,'')})`} />
+            <path d={sparkPath.line} fill="none" stroke={sparkColor} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
+      ) : <div className="h-4" />}
     </div>
   );
 };
@@ -212,7 +258,7 @@ const StatusBadge: React.FC<{ job: Job }> = ({ job }) => {
 };
 
 /* ── Main Component ──────────────────────────────────────────────────────── */
-export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onViewHistoryClick, currentUser }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onViewHistoryClick, currentUser, environment }) => {
   const isViewer = currentUser?.role === 'viewer';
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -243,6 +289,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
   const jobsPerPage = 5;
+  const [incidents, setIncidents] = useState<any[]>([]);
 
   const [isGridMode, setIsGridMode] = useState<boolean>(() => {
     return localStorage.getItem('aegis_dashboard_grid_mode') === 'true';
@@ -254,20 +301,31 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
   const defaultLayouts = {
     lg: [
-      { i: 'kpis', x: 0, y: 0, w: 12, h: 2.8, minH: 2, maxH: 5 },
-      { i: 'executions', x: 0, y: 2.8, w: 12, h: 10, minH: 5 },
-      { i: 'trends', x: 0, y: 12.8, w: 6, h: 8, minH: 5 },
-      { i: 'accuracy', x: 6, y: 12.8, w: 6, h: 8, minH: 5 },
-      { i: 'health', x: 0, y: 20.8, w: 12, h: 8, minH: 4 },
-      { i: 'heatmap', x: 0, y: 28.8, w: 4, h: 8, minH: 5 },
-      { i: 'funnel', x: 4, y: 28.8, w: 4, h: 8, minH: 5 },
-      { i: 'gauge', x: 8, y: 28.8, w: 4, h: 8, minH: 5 },
+      { i: 'kpis',      x: 0, y: 0,    w: 12, h: 3,  minH: 2, maxH: 5 },
+      { i: 'alerts',    x: 0, y: 3,    w: 5,  h: 9,  minH: 6 },
+      { i: 'heatmap',   x: 5, y: 3,    w: 7,  h: 9,  minH: 5 },
+      { i: 'executions',x: 0, y: 12,   w: 12, h: 11, minH: 6 },
+      { i: 'health',    x: 0, y: 23,   w: 6,  h: 9,  minH: 5 },
+      { i: 'freshness', x: 6, y: 23,   w: 6,  h: 9,  minH: 5 },
     ]
   };
 
   const [layouts, setLayouts] = useState(() => {
     const saved = localStorage.getItem('aegis_dashboard_layouts');
-    return saved ? JSON.parse(saved) : defaultLayouts;
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        // If saved layout has old widgets (trends/funnel/gauge), reset to new defaults
+        const lgKeys = (parsed.lg ?? []).map((w: any) => w.i);
+        const isOldLayout = lgKeys.some((k: string) => ['trends', 'funnel', 'gauge', 'accuracy'].includes(k));
+        if (isOldLayout) {
+          localStorage.removeItem('aegis_dashboard_layouts');
+          return defaultLayouts;
+        }
+        return parsed;
+      } catch { return defaultLayouts; }
+    }
+    return defaultLayouts;
   });
 
   const onLayoutChange = (currentLayout: any, allLayouts: any) => {
@@ -279,20 +337,21 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     try {
       setError(null);
       const tenantId = currentUser?.tenant_id ?? 1;
-      const [pipesData, jobsData] = await Promise.all([
+      const [pipesData, jobsData, incidentsData] = await Promise.all([
         apiService.getPipelines(tenantId),
         apiService.getJobs(undefined, tenantId),
+        apiService.getIncidents().catch(() => []),
       ]);
       setPipelines(pipesData);
       setJobs(jobsData);
+      setIncidents(incidentsData);
     } catch (e: any) {
       setError(e?.message || 'Failed to load dashboard data.');
     } finally {
       setLoading(false);
-      // Trigger staggered entrance after data is ready
       setTimeout(() => setIsVisible(true), 60);
     }
-  }, [currentUser]);
+  }, [currentUser, environment]);
 
   useEffect(() => { apiService.initialize().then(loadData); }, [loadData]);
   useEffect(() => { setJobPage(1); }, [jobs]);
@@ -384,7 +443,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     });
   };
 
-  const getPipelineName = (id: number) => pipelines.find(p => p.id === id)?.name || 'Unknown Pipeline';
+  const pipelineNameById = useMemo(() => {
+    const map = new Map<number, string>();
+    pipelines.forEach(p => map.set(p.id, p.name));
+    return map;
+  }, [pipelines]);
+  const getPipelineName = (id: number) => pipelineNameById.get(id) || 'Unknown Pipeline';
 
   const getJobMetrics = (job: Job) => {
     const rc = job.results?.find(r => r.metric_name === 'row_count');
@@ -396,63 +460,130 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     return { sourceRows, targetRows, matchPct };
   };
 
-  /* ── Stats ── */
-  const totalRuns = jobs.length;
-  const passedRuns = jobs.filter(j => j.status === 'passed').length;
-  const successRate = totalRuns > 0 ? (passedRuns / totalRuns * 100).toFixed(2) : '100.00';
-  const totalRows = jobs.reduce((acc, j) => {
-    const m = getJobMetrics(j);
-    return acc + m.sourceRows;
-  }, 0);
-  const avgMatchRate = totalRuns > 0
-    ? (jobs.reduce((acc, j) => acc + parseFloat(getJobMetrics(j).matchPct), 0) / totalRuns).toFixed(2)
-    : '100.00';
-  const failedRuns = jobs.filter(j => j.status === 'failed').length;
+  /* ── Stats (one pass over jobs, recomputed only when jobs change) ── */
+  const { totalRuns, passedRuns, failedRuns, successRate, totalRows, avgMatchRate } = useMemo(() => {
+    let passed = 0, failed = 0, rows = 0, matchSum = 0;
+    jobs.forEach(j => {
+      if (j.status === 'passed') passed++;
+      else if (j.status === 'failed') failed++;
+      const m = getJobMetrics(j);
+      rows += m.sourceRows;
+      matchSum += parseFloat(m.matchPct);
+    });
+    const total = jobs.length;
+    return {
+      totalRuns: total,
+      passedRuns: passed,
+      failedRuns: failed,
+      successRate: total > 0 ? (passed / total * 100).toFixed(2) : '100.00',
+      totalRows: rows,
+      avgMatchRate: total > 0 ? (matchSum / total).toFixed(2) : '100.00',
+    };
+  }, [jobs]);
+
+  /* ── Yesterday stats + 7-day sparkline data ── */
+  const { yesterdayStats, sparklines } = useMemo(() => {
+    const now = new Date();
+    const todayStart = new Date(now); todayStart.setHours(0,0,0,0);
+    const ydayStart = new Date(todayStart); ydayStart.setDate(ydayStart.getDate() - 1);
+    const ydayEnd   = new Date(todayStart);
+
+    const ydayJobs = jobs.filter(j => {
+      const t = new Date(j.started_at).getTime();
+      return t >= ydayStart.getTime() && t < ydayEnd.getTime();
+    });
+    const todayJobs = jobs.filter(j => new Date(j.started_at).getTime() >= todayStart.getTime());
+
+    const pct = (a: number, b: number) => b === 0 ? null : Math.round(((a - b) / b) * 100);
+
+    const ydayPassed = ydayJobs.filter(j => j.status === 'passed').length;
+    const todayPassed = todayJobs.filter(j => j.status === 'passed').length;
+    const ydayFailed  = ydayJobs.filter(j => j.status === 'failed').length;
+    const todayFailed = todayJobs.filter(j => j.status === 'failed').length;
+    const ydaySR  = ydayJobs.length  > 0 ? (ydayPassed  / ydayJobs.length)  * 100 : null;
+    const todaySR = todayJobs.length > 0 ? (todayPassed / todayJobs.length) * 100 : null;
+
+    // 7-day sparklines: one value per day, newest last
+    const spark = (fn: (dayJobs: Job[]) => number) =>
+      Array.from({ length: 7 }, (_, i) => {
+        const ds = new Date(todayStart); ds.setDate(ds.getDate() - (6 - i));
+        const de = new Date(ds); de.setDate(de.getDate() + 1);
+        const dj = jobs.filter(j => { const t = new Date(j.started_at).getTime(); return t >= ds.getTime() && t < de.getTime(); });
+        return fn(dj);
+      });
+
+    return {
+      yesterdayStats: {
+        runsDiff: pct(todayJobs.length, ydayJobs.length),
+        srDiff:   ydaySR !== null && todaySR !== null ? Math.round(todaySR - ydaySR) : null,
+        failDiff: pct(todayFailed, ydayFailed),
+      },
+      sparklines: {
+        runs:    spark(dj => dj.length),
+        sr:      spark(dj => dj.length > 0 ? Math.round((dj.filter(j=>j.status==='passed').length/dj.length)*100) : 0),
+        rows:    spark(dj => dj.reduce((s,j) => s + getJobMetrics(j).sourceRows, 0)),
+        failed:  spark(dj => dj.filter(j=>j.status==='failed').length),
+      },
+    };
+  }, [jobs]);
 
   const getJobPriority = (job: Job) => {
     return job.id % 3 === 0 ? 'high' : job.id % 2 === 0 ? 'low' : 'medium';
   };
 
   /* ── Pagination ── */
-  const sortedJobs = [...jobs].sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime());
-  const filteredJobs = sortedJobs.filter(job => {
-    const pipeName = getPipelineName(job.pipeline_id).toLowerCase();
-    const matchesSearch = pipeName.includes(searchTerm.toLowerCase()) || `job #${job.id}`.includes(searchTerm.toLowerCase());
-    
-    const matchesStatus = statusFilter === 'all' || job.status === statusFilter;
-    
-    const priority = getJobPriority(job);
-    const matchesPriority = priorityFilter === 'all' || priority === priorityFilter;
-    
-    return matchesSearch && matchesStatus && matchesPriority;
-  });
+  const sortedJobs = useMemo(
+    () => [...jobs].sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime()),
+    [jobs]
+  );
+  const filteredJobs = useMemo(() => {
+    const term = searchTerm.toLowerCase();
+    return sortedJobs.filter(job => {
+      const pipeName = (pipelineNameById.get(job.pipeline_id) || 'Unknown Pipeline').toLowerCase();
+      const matchesSearch = pipeName.includes(term) || `job #${job.id}`.includes(term);
+
+      const matchesStatus = statusFilter === 'all' || job.status === statusFilter;
+
+      const priority = getJobPriority(job);
+      const matchesPriority = priorityFilter === 'all' || priority === priorityFilter;
+
+      return matchesSearch && matchesStatus && matchesPriority;
+    });
+  }, [sortedJobs, pipelineNameById, searchTerm, statusFilter, priorityFilter]);
   const totalPages = Math.max(1, Math.ceil(filteredJobs.length / jobsPerPage));
   const pagedJobs = filteredJobs.slice((jobPage - 1) * jobsPerPage, jobPage * jobsPerPage);
 
-  /* ── Trend chart data (last 7/30/90 days) ── */
+  /* ── Trend chart data (last 7/30/90 days) ──
+     Jobs are bucketed by day in ONE pass instead of re-filtering the whole
+     jobs array per day (was O(jobs × 90) on every render). */
   const dayCount = timeRange === '7d' ? 7 : timeRange === '30d' ? 30 : 90;
-  const trendData = Array.from({ length: dayCount }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (dayCount - 1 - i));
-    const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    const dayJobs = jobs.filter(j => {
+  const trendData = useMemo(() => {
+    const buckets = new Map<string, { total: number; passed: number; failed: number; matchSum: number }>();
+    jobs.forEach(j => {
       const jd = new Date(j.started_at);
-      return jd.getDate() === d.getDate() && jd.getMonth() === d.getMonth() && jd.getFullYear() === d.getFullYear();
+      const key = `${jd.getFullYear()}-${jd.getMonth()}-${jd.getDate()}`;
+      let b = buckets.get(key);
+      if (!b) { b = { total: 0, passed: 0, failed: 0, matchSum: 0 }; buckets.set(key, b); }
+      b.total++;
+      if (j.status === 'passed') b.passed++;
+      else if (j.status === 'failed') b.failed++;
+      b.matchSum += parseFloat(getJobMetrics(j).matchPct);
     });
 
-    const dayMatchRates = dayJobs.map(j => parseFloat(getJobMetrics(j).matchPct));
-    const avgMatchRate = dayMatchRates.length > 0
-      ? Math.round(dayMatchRates.reduce((acc, v) => acc + v, 0) / dayMatchRates.length)
-      : null;
-
-    return { 
-      label, 
-      total: dayJobs.length, 
-      passed: dayJobs.filter(j => j.status === 'passed').length, 
-      failed: dayJobs.filter(j => j.status === 'failed').length,
-      avgMatchRate
-    };
-  });
+    return Array.from({ length: dayCount }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - (dayCount - 1 - i));
+      const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const b = buckets.get(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`);
+      return {
+        label,
+        total: b?.total ?? 0,
+        passed: b?.passed ?? 0,
+        failed: b?.failed ?? 0,
+        avgMatchRate: b && b.total > 0 ? Math.round(b.matchSum / b.total) : null,
+      };
+    });
+  }, [jobs, dayCount]);
 
   // null = no runs that day (skipped in chart); number = actual accuracy (data quality score)
   const accuracyData = trendData.map(d => d.avgMatchRate);
@@ -826,7 +957,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           </div>
           <div class="metadata">
             <div><strong>Date Generated:</strong> ${todayStr}</div>
-            <div><strong>Environment:</strong> Production (Main)</div>
+            <div><strong>Environment:</strong> ${apiService.getEnvironmentsList().find(e => e.id === environment)?.label || environment}</div>
             <div><strong>Operator:</strong> ${currentUser?.email || 'System'}</div>
           </div>
         </div>
@@ -1447,6 +1578,75 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   };
 
   /* ── MonSun Heatmap (Dynamic Days) ── */
+  /* ── Per-pipeline hourly heatmap ── */
+  const PipelineHourlyHeatmap: React.FC<{ jobsList: Job[]; pipelinesList: Pipeline[]; hours: number }> = ({ jobsList, pipelinesList, hours }) => {
+    const cols = hours <= 24 ? 24 : hours <= 168 ? 7 : 30;
+    const colLabels: string[] = hours <= 24
+      ? Array.from({ length: 12 }, (_, i) => String(i * 2).padStart(2, '0'))
+      : hours <= 168
+      ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
+      : Array.from({ length: 30 }, (_, i) => { const d = new Date(); d.setDate(d.getDate()-(29-i)); return String(d.getDate()); });
+
+    const getCellStatus = (pipelineId: number, colIdx: number): 'success' | 'warn' | 'fail' | 'none' => {
+      const now = new Date();
+      let start: Date, end: Date;
+      if (hours <= 24) {
+        start = new Date(now); start.setHours(colIdx * 2, 0, 0, 0);
+        end = new Date(start); end.setHours(start.getHours() + 2);
+      } else if (hours <= 168) {
+        start = new Date(now); start.setDate(start.getDate() - (6 - colIdx)); start.setHours(0,0,0,0);
+        end = new Date(start); end.setDate(end.getDate() + 1);
+      } else {
+        start = new Date(now); start.setDate(start.getDate() - (29 - colIdx)); start.setHours(0,0,0,0);
+        end = new Date(start); end.setDate(end.getDate() + 1);
+      }
+      const cellJobs = jobsList.filter(j => {
+        const t = new Date(j.started_at).getTime();
+        return j.pipeline_id === pipelineId && t >= start.getTime() && t < end.getTime();
+      });
+      if (cellJobs.length === 0) return 'none';
+      const passed = cellJobs.filter(j => j.status === 'passed').length;
+      const rate = (passed / cellJobs.length) * 100;
+      if (rate === 100) return 'success';
+      if (rate >= 50)   return 'warn';
+      return 'fail';
+    };
+
+    const shown = pipelinesList.slice(0, 8);
+
+    return (
+      <div className="w-full flex flex-col gap-1.5 select-none">
+        {/* Column labels */}
+        <div className="flex pl-[110px] gap-[3px]">
+          {colLabels.map((lbl, i) => (
+            <div key={i} className="flex-1 text-center text-[9px] font-bold text-slate-400 dark:text-slate-500 truncate">{lbl}</div>
+          ))}
+        </div>
+        {/* Pipeline rows */}
+        {shown.length === 0 ? (
+          <div className="text-center text-xs text-slate-400 py-8">No pipelines configured</div>
+        ) : shown.map(p => (
+          <div key={p.id} className="flex items-center gap-[3px]">
+            <div className="w-[106px] text-right pr-2 text-[11px] font-semibold text-slate-600 dark:text-slate-400 truncate shrink-0">{p.name}</div>
+            {Array.from({ length: cols }, (_, ci) => {
+              const status = getCellStatus(p.id, ci);
+              const cls = status === 'success' ? 'bg-emerald-500'
+                        : status === 'warn'    ? 'bg-amber-400'
+                        : status === 'fail'    ? 'bg-red-500'
+                        : 'bg-slate-100 dark:bg-slate-800';
+              return (
+                <div key={ci} title={`${p.name} — col ${ci}: ${status}`}
+                  className={`flex-1 rounded-[3px] cursor-pointer transition-colors hover:opacity-75 ${cls}`}
+                  style={{ height: 16 }}
+                />
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    );
+  };
+
   const MonSunHeatmap: React.FC<{ jobsList: Job[]; days: number }> = ({ jobsList, days }) => {
     const getDayPassRate = (date: Date) => {
       const dayJobs = jobsList.filter(j => {
@@ -1460,69 +1660,86 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
     const WEEKS = Math.ceil(days / 7);
     const today = new Date();
-    
-    // Anchor grid to end on the current week so that today's week is fully visible
     const todayDay = today.getDay();
     const diffToMonCurrent = todayDay === 0 ? 6 : todayDay - 1;
     const currentMonday = new Date(today);
     currentMonday.setDate(currentMonday.getDate() - diffToMonCurrent);
     currentMonday.setHours(0, 0, 0, 0);
-
     const startDay = new Date(currentMonday);
     startDay.setDate(startDay.getDate() - (WEEKS - 1) * 7);
 
     const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const todayMidnight = new Date(); todayMidnight.setHours(0, 0, 0, 0);
 
     return (
-      <div className="flex flex-col gap-1 mt-2 select-none">
-        {daysOfWeek.map((dayName, dIdx) => (
-          <div key={dayName} className="flex items-center gap-2">
-            <span className="text-[9px] text-slate-400 dark:text-slate-500 font-bold w-8 text-right select-none shrink-0">{dIdx % 2 === 0 ? dayName : ''}</span>
-            <div className="flex gap-1.5">
+      <div className="w-full flex gap-2 select-none mt-1">
+        {/* Day-name labels */}
+        <div className="flex flex-col shrink-0" style={{ gap: '3px', paddingTop: '18px' }}>
+          {daysOfWeek.map((dayName, dIdx) => (
+            <div key={dayName} className="text-[9px] font-bold text-slate-400 dark:text-slate-500 w-7 text-right flex items-center justify-end" style={{ height: '14px' }}>
+              {dIdx % 2 === 0 ? dayName : ''}
+            </div>
+          ))}
+        </div>
+
+        {/* Week columns — flex-1 so they stretch to fill container width */}
+        <div className="flex-1 min-w-0 flex flex-col" style={{ gap: '3px' }}>
+          {/* Month labels row */}
+          <div className="flex" style={{ gap: '3px', height: '15px' }}>
+            {Array.from({ length: WEEKS }).map((_, wIdx) => {
+              const weekStart = new Date(startDay);
+              weekStart.setDate(weekStart.getDate() + wIdx * 7);
+              const show = weekStart.getDate() <= 7;
+              return (
+                <div key={wIdx} className="flex-1 min-w-0 text-[9px] font-bold text-slate-400 dark:text-slate-500 leading-none overflow-hidden">
+                  {show ? weekStart.toLocaleDateString('en-US', { month: 'short' }) : ''}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Day rows */}
+          {daysOfWeek.map((_, dIdx) => (
+            <div key={dIdx} className="flex" style={{ gap: '3px' }}>
               {Array.from({ length: WEEKS }).map((_, wIdx) => {
                 const cellDate = new Date(startDay);
                 cellDate.setDate(cellDate.getDate() + wIdx * 7 + dIdx);
-
-                const todayMidnight = new Date();
-                todayMidnight.setHours(0, 0, 0, 0);
-                const cellMidnight = new Date(cellDate);
-                cellMidnight.setHours(0, 0, 0, 0);
-
+                const cellMidnight = new Date(cellDate); cellMidnight.setHours(0, 0, 0, 0);
                 const isFuture = cellMidnight.getTime() > todayMidnight.getTime();
                 const passRate = isFuture ? null : getDayPassRate(cellDate);
 
-                let cellColor = "bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700";
-                let tooltipText = isFuture 
-                  ? `${cellDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}: Future Date`
-                  : `${cellDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}: No Runs`;
+                let cellColor = 'bg-slate-100 dark:bg-slate-800/80';
+                let tooltipText = isFuture
+                  ? `${cellDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}: Future`
+                  : `${cellDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}: No runs`;
 
                 if (passRate !== null) {
-                  if (passRate === 100) {
-                    cellColor = "bg-emerald-500 hover:bg-emerald-400";
-                  } else if (passRate >= 80) {
-                    cellColor = "bg-emerald-300 dark:bg-emerald-450 hover:bg-emerald-250";
-                  } else if (passRate >= 50) {
-                    cellColor = "bg-amber-500 hover:bg-amber-400";
-                  } else {
-                    cellColor = "bg-rose-500 hover:bg-rose-400";
-                  }
-                  tooltipText = `${cellDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}: ${passRate.toFixed(0)}% Pass Rate`;
+                  cellColor = passRate === 100
+                    ? 'bg-emerald-500 hover:bg-emerald-400'
+                    : passRate >= 80
+                    ? 'bg-emerald-300 dark:bg-emerald-450 hover:bg-emerald-200'
+                    : passRate >= 50
+                    ? 'bg-amber-500 hover:bg-amber-400'
+                    : 'bg-rose-500 hover:bg-rose-400';
+                  tooltipText = `${cellDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}: ${passRate.toFixed(0)}%`;
                 }
 
                 return (
                   <div
                     key={wIdx}
-                    className={`h-[19px] w-[19px] rounded-[4.5px] cursor-pointer transition-all duration-300 relative group/cell hover:scale-110 ${cellColor}`}
+                    title={tooltipText}
+                    className={`flex-1 min-w-0 rounded-[3px] cursor-pointer transition-colors duration-150 relative group/cell ${cellColor}`}
+                    style={{ height: '14px' }}
                   >
-                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1.5 bg-slate-950/95 dark:bg-slate-900/95 border border-slate-700/60 text-white text-[9px] rounded-lg shadow-xl font-bold tracking-wide transition-all z-20 pointer-events-none scale-95 opacity-0 group-hover/cell:opacity-100 group-hover/cell:scale-100 duration-200 whitespace-nowrap">
+                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 bg-slate-900/95 border border-slate-700/60 text-white text-[9px] rounded-lg shadow-xl font-bold z-20 pointer-events-none opacity-0 group-hover/cell:opacity-100 transition-opacity whitespace-nowrap">
                       {tooltipText}
                     </div>
                   </div>
                 );
               })}
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     );
   };
@@ -2673,51 +2890,273 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     ) : null
   );
 
-  const renderKpis = () => (
-    <div className={`w-full h-full flex flex-col ${isGridMode ? 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden' : ''}`} style={fadeIn(80)}>
-      <DragHandle title="KPI Metrics" />
-      <div className={`flex-1 grid grid-cols-2 lg:grid-cols-4 gap-4 ${isGridMode ? 'p-4' : ''}`}>
-        <KpiCard
-          label="Total Executions"
-          value={String(totalRuns)}
-          sub={`${pipelines.length} pipeline${pipelines.length !== 1 ? 's' : ''} configured`}
-          accent="border-l-blue-500"
-          icon={Activity}
-          iconBg="bg-blue-50"
-          iconColor="text-blue-600"
-          trend={{ dir: totalRuns > 0 ? 'up' : 'neutral', text: `${passedRuns} passed` }}
-        />
-        <KpiCard
-          label="Success Rate"
-          value={`${successRate}%`}
-          sub={`${passedRuns} of ${totalRuns} runs passed`}
-          accent={parseFloat(successRate) >= 80 ? 'border-l-green-500' : 'border-l-red-500'}
-          icon={CheckCircle}
-          iconBg={parseFloat(successRate) >= 80 ? 'bg-green-50' : 'bg-red-50'}
-          iconColor={parseFloat(successRate) >= 80 ? 'text-green-600' : 'text-red-500'}
-          trend={{ dir: parseFloat(successRate) >= 90 ? 'up' : 'down', text: `${failedRuns} failed` }}
-        />
-        <KpiCard
-          label="Avg Match Rate"
-          value={`${avgMatchRate}%`}
-          sub="Source vs target reconciliation"
-          accent="border-l-purple-500"
-          icon={TrendingUp}
-          iconBg="bg-purple-50"
-          iconColor="text-purple-600"
-        />
-        <KpiCard
-          label="Total Rows Processed"
-          value={fmt(totalRows)}
-          sub="Across all pipeline runs"
-          accent="border-l-orange-500"
-          icon={Database}
-          iconBg="bg-orange-50"
-          iconColor="text-orange-500"
-        />
+  /* ── Active Alerts + Recent Failures (Row 2 left) ── */
+  const renderAlerts = () => {
+    const openIncidents = incidents.filter((i: any) => i.status === 'open');
+    const recentFailed = [...jobs]
+      .filter(j => j.status === 'failed')
+      .sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime())
+      .slice(0, 5);
+
+    const severityIcon = (sev: string) => {
+      if (sev === 'critical') return (
+        <div className="h-7 w-7 rounded-lg bg-red-50 dark:bg-red-950/30 flex items-center justify-center shrink-0">
+          <ShieldAlert size={13} className="text-red-500" />
+        </div>
+      );
+      return (
+        <div className="h-7 w-7 rounded-lg bg-amber-50 dark:bg-amber-950/30 flex items-center justify-center shrink-0">
+          <AlertTriangle size={13} className="text-amber-500" />
+        </div>
+      );
+    };
+
+    return (
+      <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm transition-all duration-200 ${isGridMode ? 'overflow-hidden' : ''}`} style={fadeIn(160)}>
+        <DragHandle title="Active Alerts" />
+        {/* Two-column body */}
+        <div className="flex-1 grid grid-cols-2 min-h-0 divide-x divide-slate-100 dark:divide-slate-800">
+
+          {/* Left: Active Alerts */}
+          <div className="flex flex-col p-4 min-h-0">
+            <div className="flex items-center gap-2 mb-3">
+              <span className="text-sm font-bold text-slate-800 dark:text-slate-100">Active Alerts</span>
+              <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-red-100 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-[10px] font-black">{openIncidents.length}</span>
+            </div>
+
+            {openIncidents.length === 0 ? (
+              <div className="flex flex-col items-center justify-center flex-1 text-center py-4">
+                <CheckCircle size={20} className="text-green-400 mb-1.5" />
+                <p className="text-xs font-semibold text-slate-500">All clear</p>
+                <p className="text-[10px] text-slate-400 mt-0.5">No open incidents</p>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-auto space-y-2">
+                {openIncidents.slice(0, 4).map((inc: any) => (
+                  <div key={inc.id} className="flex items-start gap-2.5 py-1.5 border-b border-slate-50 dark:border-slate-800/60 last:border-0">
+                    {severityIcon(inc.severity)}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 leading-snug truncate">{inc.title || 'Incident'}</p>
+                      <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 truncate">{inc.pipeline_name || 'Pipeline'}</p>
+                    </div>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-500 whitespace-nowrap pt-0.5">{getRelativeTime(inc.created_at)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button onClick={() => deepLink('tab=incidents')} className="mt-3 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline text-left flex items-center gap-1">
+              View all alerts →
+            </button>
+          </div>
+
+          {/* Right: Recent Failures */}
+          <div className="flex flex-col p-4 min-h-0">
+            <div className="flex items-center gap-2 mb-3">
+              <span className="text-sm font-bold text-slate-800 dark:text-slate-100">Recent Failures</span>
+              <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 text-[10px] font-black">{recentFailed.length}</span>
+            </div>
+
+            {recentFailed.length === 0 ? (
+              <div className="flex flex-col items-center justify-center flex-1 text-center py-4">
+                <CheckCircle size={20} className="text-green-400 mb-1.5" />
+                <p className="text-xs font-semibold text-slate-500">No failures</p>
+                <p className="text-[10px] text-slate-400 mt-0.5">All runs passed</p>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-auto space-y-1.5">
+                {recentFailed.map(job => (
+                  <div
+                    key={job.id}
+                    className="flex items-center gap-2.5 py-1.5 border-b border-slate-50 dark:border-slate-800/60 last:border-0 cursor-pointer hover:bg-slate-50/50 dark:hover:bg-slate-800/30 rounded-lg px-1 transition-colors"
+                    onClick={() => deepLink(`tab=history&jobId=${job.id}`)}
+                  >
+                    <span className="h-2 w-2 rounded-full bg-red-500 shrink-0" />
+                    <span className="flex-1 text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">{getPipelineName(job.pipeline_id)}</span>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-500 whitespace-nowrap">{getRelativeTime(job.started_at)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button onClick={onViewHistoryClick} className="mt-3 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline text-left flex items-center gap-1">
+              View all failures →
+            </button>
+          </div>
+
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
+
+  /* ── Data Freshness (Row 4 right) ── */
+  const renderDataFreshness = () => {
+    const now = new Date();
+    const pipelineRows = pipelines.map(p => {
+      const pJobs = jobs.filter(j => j.pipeline_id === p.id && j.status === 'passed')
+        .sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime());
+      const lastSuccess = pJobs[0] ?? null;
+      const hoursSince = lastSuccess ? (now.getTime() - new Date(lastSuccess.started_at).getTime()) / 3_600_000 : null;
+      return { pipeline: p, lastSuccess, hoursSince };
+    });
+
+    const onTime   = pipelineRows.filter(r => r.hoursSince !== null && r.hoursSince < 24).length;
+    const late     = pipelineRows.filter(r => r.hoursSince !== null && r.hoursSince >= 24 && r.hoursSince < 72).length;
+    const critical = pipelineRows.filter(r => r.hoursSince === null || r.hoursSince >= 72).length;
+    const total = pipelines.length || 1;
+    const onTimePct = Math.round((onTime / total) * 100);
+
+    const oldest = [...pipelineRows]
+      .filter(r => r.hoursSince !== null)
+      .sort((a, b) => (b.hoursSince ?? 0) - (a.hoursSince ?? 0))[0] ?? null;
+
+    const freshnessSLA = parseFloat(successRate);
+
+    // Donut
+    const R = 48; const CX = 60; const CY = 60; const circ = 2 * Math.PI * R;
+    const onTimeDash   = (onTime   / total) * circ;
+    const lateDash     = (late     / total) * circ;
+
+    return (
+      <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm transition-all duration-200 ${isGridMode ? 'overflow-hidden' : ''}`} style={fadeIn(320)}>
+        <DragHandle title="Data Freshness" />
+        <div className="flex-1 flex flex-col min-h-0 p-5">
+          {/* Header */}
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <Droplets size={15} className="text-teal-600" /> Data Freshness
+              </h3>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Last successful run per pipeline</p>
+            </div>
+          </div>
+
+          {/* Body: donut + legend + stats */}
+          <div className="flex items-stretch gap-5 flex-1">
+            {/* Donut — grows to fill card height */}
+            <div className="relative self-stretch" style={{ aspectRatio: '1 / 1', minWidth: 120, maxWidth: 200 }}>
+              <svg viewBox="0 0 120 120" className="w-full h-full">
+                <circle cx={CX} cy={CY} r={R} fill="none" stroke="#f1f5f9" strokeWidth="13" className="dark:stroke-slate-800" />
+                <circle cx={CX} cy={CY} r={R} fill="none" stroke="#22c55e" strokeWidth="13"
+                  strokeDasharray={`${onTimeDash} ${circ}`} strokeDashoffset={-75 + circ * 0.25}
+                  strokeLinecap="round" style={{ transition: 'stroke-dasharray .8s ease' }} />
+                <circle cx={CX} cy={CY} r={R} fill="none" stroke="#f59e0b" strokeWidth="13"
+                  strokeDasharray={`${lateDash} ${circ}`} strokeDashoffset={-(75 - circ * 0.25) - onTimeDash}
+                  strokeLinecap="round" style={{ transition: 'stroke-dasharray .8s ease' }} />
+                {critical > 0 && (
+                  <circle cx={CX} cy={CY} r={R} fill="none" stroke="#ef4444" strokeWidth="13"
+                    strokeDasharray={`${(critical/total)*circ} ${circ}`} strokeDashoffset={-(75 - circ * 0.25) - onTimeDash - lateDash}
+                    strokeLinecap="round" style={{ transition: 'stroke-dasharray .8s ease' }} />
+                )}
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-2xl font-black text-slate-900 dark:text-slate-100 leading-none">{onTimePct}%</span>
+                <span className="text-[10px] font-bold text-slate-400 uppercase mt-1">On Time</span>
+              </div>
+            </div>
+
+            {/* Legend */}
+            <div className="flex flex-col gap-3 flex-1 justify-center">
+              {[
+                { label: 'On Time',  count: onTime,   color: 'bg-emerald-500' },
+                { label: 'Late',     count: late,     color: 'bg-amber-400' },
+                { label: 'Critical', count: critical, color: 'bg-red-500' },
+              ].map(({ label, count, color }) => (
+                <div key={label} className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className={`h-2.5 w-2.5 rounded-[3px] ${color} shrink-0`} />
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">{label}</span>
+                  </div>
+                  <span className="text-xs font-black text-slate-800 dark:text-slate-200">{count} <span className="text-slate-400 font-normal">({total > 0 ? Math.round((count/total)*100) : 0}%)</span></span>
+                </div>
+              ))}
+            </div>
+
+            {/* Stats */}
+            <div className="flex flex-col gap-3 pl-4 border-l border-slate-100 dark:border-slate-800 shrink-0 justify-center">
+              <div>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Oldest Data</p>
+                {oldest ? (
+                  <>
+                    <p className="text-xl font-black text-red-600 dark:text-red-400 leading-tight">
+                      {oldest.hoursSince !== null ? `${Math.floor(oldest.hoursSince)}h ${Math.round((oldest.hoursSince % 1) * 60)}m` : '—'}
+                    </p>
+                    <p className="text-[10px] text-slate-400 mt-0.5 truncate max-w-[100px]">{oldest.pipeline.name}</p>
+                  </>
+                ) : (
+                  <p className="text-xl font-black text-slate-400">—</p>
+                )}
+              </div>
+              <div className="border-t border-slate-100 dark:border-slate-800 pt-3">
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Freshness SLA</p>
+                <p className={`text-2xl font-black leading-tight ${freshnessSLA >= 90 ? 'text-green-600 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'}`}>{freshnessSLA}%</p>
+              </div>
+              <button onClick={onViewHistoryClick} className="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline text-left mt-1">
+                View Freshness Report →
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderKpis = () => {
+    const rdiff = yesterdayStats.runsDiff;
+    const sdiff = yesterdayStats.srDiff;
+    const fdiff = yesterdayStats.failDiff;
+    return (
+      <div className={`w-full h-full flex flex-col ${isGridMode ? 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden' : ''}`} style={fadeIn(80)}>
+        <DragHandle title="KPI Metrics" />
+        <div className={`flex-1 grid grid-cols-2 lg:grid-cols-4 gap-4 ${isGridMode ? 'p-4' : ''}`}>
+          <KpiCard
+            label="Total Executions"
+            value={String(totalRuns)}
+            accent="border-l-blue-500"
+            icon={Activity}
+            iconBg="bg-blue-50"
+            iconColor="text-blue-600"
+            trend={rdiff !== null ? { dir: rdiff >= 0 ? 'up' : 'down', text: `${rdiff >= 0 ? '+' : ''}${rdiff}%` } : { dir: 'neutral', text: `${passedRuns} passed` }}
+            sparkData={sparklines.runs}
+            sparkColor="#3b82f6"
+          />
+          <KpiCard
+            label="Success Rate"
+            value={`${successRate}%`}
+            accent={parseFloat(successRate) >= 80 ? 'border-l-green-500' : 'border-l-red-500'}
+            icon={CheckCircle}
+            iconBg={parseFloat(successRate) >= 80 ? 'bg-green-50' : 'bg-red-50'}
+            iconColor={parseFloat(successRate) >= 80 ? 'text-green-600' : 'text-red-500'}
+            trend={sdiff !== null ? { dir: sdiff >= 0 ? 'up' : 'down', text: `${sdiff >= 0 ? '+' : ''}${sdiff}%` } : { dir: parseFloat(successRate) >= 90 ? 'up' : 'down', text: `${failedRuns} failed` }}
+            sparkData={sparklines.sr}
+            sparkColor={parseFloat(successRate) >= 80 ? '#22c55e' : '#ef4444'}
+          />
+          <KpiCard
+            label="Avg Match Rate"
+            value={`${avgMatchRate}%`}
+            accent="border-l-purple-500"
+            icon={TrendingUp}
+            iconBg="bg-purple-50"
+            iconColor="text-purple-600"
+            trend={{ dir: parseFloat(avgMatchRate) >= 90 ? 'up' : 'down', text: `${parseFloat(avgMatchRate) >= 90 ? '+' : ''}${(parseFloat(avgMatchRate) - 90).toFixed(1)}%` }}
+            sparkData={sparklines.sr}
+            sparkColor="#a855f7"
+          />
+          <KpiCard
+            label="Total Rows Processed"
+            value={fmt(totalRows)}
+            accent="border-l-orange-500"
+            icon={Database}
+            iconBg="bg-orange-50"
+            iconColor="text-orange-500"
+            trend={fdiff !== null ? { dir: fdiff <= 0 ? 'up' : 'down', text: `${fdiff > 0 ? '+' : ''}${fdiff}% failures` } : { dir: 'neutral', text: 'Across all runs' }}
+            sparkData={sparklines.rows}
+            sparkColor="#f59e0b"
+          />
+        </div>
+      </div>
+    );
+  };
 
   const renderExecutions = () => (
     <div className={`w-full h-full flex flex-col ${isGridMode ? 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden' : 'bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 transition-all duration-200'}`} style={fadeIn(150)}>
@@ -2822,7 +3261,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                     </th>
                     <th className="px-4 py-3">
                       <div className="flex items-center gap-1.5 cursor-pointer">
-                        <span>Time Until Run</span>
+                        <span>Pipeline Pass Rate</span>
                         <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
                       </div>
                     </th>
@@ -2889,9 +3328,21 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                           )}
                         </td>
 
-                        {/* Time Until Run */}
-                        <td className="px-4 py-3.5 text-xs text-slate-400 font-medium font-mono">
-                          {pipe?.is_scheduled ? '23h 14m' : '—'}
+                        {/* Pipeline Pass Rate */}
+                        <td className="px-4 py-3.5">
+                          {(() => {
+                            const pJobs = jobs.filter(j => j.pipeline_id === job.pipeline_id);
+                            const rate = pJobs.length > 0 ? Math.round((pJobs.filter(j => j.status === 'passed').length / pJobs.length) * 100) : null;
+                            if (rate === null) return <span className="text-xs text-slate-400 font-mono">—</span>;
+                            return (
+                              <div className="flex items-center gap-2">
+                                <div className="w-14 bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                                  <div className={`h-1.5 rounded-full transition-all ${rate >= 90 ? 'bg-green-500' : rate >= 70 ? 'bg-amber-500' : 'bg-red-500'}`} style={{ width: `${rate}%` }} />
+                                </div>
+                                <span className={`text-[11px] font-black font-mono ${rate >= 90 ? 'text-green-600 dark:text-green-400' : rate >= 70 ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400'}`}>{rate}%</span>
+                              </div>
+                            );
+                          })()}
                         </td>
 
                         {/* Priority */}
@@ -3105,175 +3556,144 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     </div>
   );
 
-  const renderHealth = () => (
-    heatmapData.length > 0 ? (
-      <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : 'p-5'}`} style={fadeIn(380)}>
+  const renderHealth = () => {
+    const pipelineHealth = pipelines.map(p => {
+      const pJobs = jobs.filter(j => j.pipeline_id === p.id);
+      const rate = pJobs.length > 0 ? (pJobs.filter(j => j.status === 'passed').length / pJobs.length) * 100 : null;
+      return { pipeline: p, rate };
+    });
+    const healthy   = pipelineHealth.filter(r => r.rate !== null && r.rate >= 90).length;
+    const degraded  = pipelineHealth.filter(r => r.rate !== null && r.rate >= 70 && r.rate < 90).length;
+    const unhealthy = pipelineHealth.filter(r => r.rate === null || r.rate < 70).length;
+    const total = pipelines.length || 1;
+    const healthPct = Math.round((healthy / total) * 100);
+    const slaCompliance = parseFloat(successRate);
+    const breached = jobs.filter(j => j.status === 'failed').length;
+
+    // SVG donut
+    const R = 48; const CX = 60; const CY = 60; const circ = 2 * Math.PI * R;
+    const seg = (val: number, color: string, offset: number) => {
+      const dash = (val / total) * circ;
+      return <circle key={color} cx={CX} cy={CY} r={R} fill="none" stroke={color} strokeWidth="13"
+        strokeDasharray={`${dash} ${circ}`} strokeDashoffset={-offset}
+        strokeLinecap="round" style={{ transition: 'stroke-dasharray .8s ease' }} />;
+    };
+    const healthyDash  = (healthy  / total) * circ;
+    const degradedDash = (degraded / total) * circ;
+
+    return (
+      <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : ''}`} style={fadeIn(380)}>
         <DragHandle title="Pipeline Health" />
-        <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-5' : ''}`}>
+        <div className="flex-1 flex flex-col min-h-0 p-5">
           {/* Header */}
-          <div className="flex items-center justify-between mb-5 flex-wrap gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="h-8 w-8 rounded-xl bg-amber-50 dark:bg-amber-950/20 flex items-center justify-center icon-glow-amber">
-                <Zap size={15} className="text-amber-500 dark:text-amber-450" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Pipeline Health</h3>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Pass / fail breakdown per pipeline</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 text-[10px] font-bold text-slate-500 dark:text-slate-400 select-none">
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" /> Passed
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-red-400" /> Failed
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-slate-200 dark:bg-slate-700" /> No runs
-              </span>
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <Zap size={15} className="text-amber-500" /> Pipeline Health / SLA
+              </h3>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Overall pipeline compliance status</p>
             </div>
           </div>
 
-          {/* Rows */}
-          <div className="space-y-4">
-            {heatmapData.map(({ pipeline, recentJobs }) => {
-              const total = recentJobs.length;
-              const passed = recentJobs.filter(j => j.status === 'passed').length;
-              const failed = recentJobs.filter(j => j.status === 'failed').length;
-              const running = recentJobs.filter(j => j.status === 'running').length;
-              const passRate = total > 0 ? Math.round((passed / total) * 100) : null;
-              const passW = total > 0 ? (passed / total) * 100 : 0;
-              const failW = total > 0 ? (failed / total) * 100 : 0;
-              const runW  = total > 0 ? (running / total) * 100 : 0;
-              const rateColor = passRate === null ? 'text-slate-450'
-                : passRate >= 90 ? 'text-emerald-600'
-                : passRate >= 70 ? 'text-amber-600'
-                : 'text-red-500';
+          {/* Body: donut + legend + stats */}
+          <div className="flex items-stretch gap-5 flex-1">
+            {/* Donut — grows to fill card height */}
+            <div className="relative self-stretch" style={{ aspectRatio: '1 / 1', minWidth: 120, maxWidth: 200 }}>
+              <svg viewBox="0 0 120 120" className="w-full h-full">
+                <circle cx={CX} cy={CY} r={R} fill="none" stroke="#f1f5f9" strokeWidth="13" className="dark:stroke-slate-800" />
+                {seg(healthy,  '#22c55e', 0)}
+                {seg(degraded, '#f59e0b', healthyDash)}
+                {seg(unhealthy,'#ef4444', healthyDash + degradedDash)}
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-2xl font-black text-slate-900 dark:text-slate-100 leading-none">{healthPct}%</span>
+                <span className="text-[10px] font-bold text-slate-400 uppercase mt-1">Healthy</span>
+              </div>
+            </div>
 
-              const statusBadgeLabel = passRate === null ? "-"
-                : passRate >= 90 ? "Passed"
-                : passRate >= 70 ? "Warning"
-                : "Critical";
-
-              const statusDotColor = passRate === null ? "bg-slate-300 dark:bg-slate-600"
-                : passRate >= 90 ? "bg-green-500"
-                : passRate >= 70 ? "bg-amber-400 animate-pulse"
-                : "bg-red-500 animate-bounce";
-
-              const lastJob = recentJobs[0];
-              const relativeLastRun = lastJob ? getRelativeTime(lastJob.started_at) : 'Never';
-
-              return (
-                <div key={pipeline.id} className="group">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate max-w-[240px]">{pipeline.name}</span>
-                      {pipeline.is_scheduled ? (
-                        <span className="text-[8px] px-1.5 py-0.5 bg-blue-50 text-blue-600 border border-blue-100 rounded font-bold uppercase tracking-wide dark:bg-blue-950/20 dark:text-blue-450 dark:border-blue-900/50">Scheduled</span>
-                      ) : (
-                        <span className="text-[8px] px-1.5 py-0.5 bg-slate-100 text-slate-600 border border-slate-200 rounded font-bold uppercase tracking-wide dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">Manual</span>
-                      )}
-                      <span className="text-[8px] px-1.5 py-0.5 bg-slate-50 text-slate-500 border border-slate-200 rounded font-bold dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
-                        Last run: {relativeLastRun}
-                      </span>
-                      <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium font-mono">({passed} passed{failed > 0 ? `, ${failed} failed` : ''})</span>
-                    </div>
-                    <div className="flex items-center gap-6 shrink-0 text-xs select-none">
-                      <div className="w-12 text-center text-slate-700 dark:text-slate-300 font-extrabold">{total}</div>
-                      <div className={`w-14 text-center font-black ${rateColor}`}>{passRate !== null ? `${passRate}%` : '—'}</div>
-                      <div className="w-20 flex justify-end">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-50 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-800/80">
-                          <span className={`h-1.5 w-1.5 rounded-full ${statusDotColor}`} />
-                          {statusBadgeLabel}
-                        </span>
-                      </div>
-                    </div>
+            {/* Legend */}
+            <div className="flex flex-col gap-3 flex-1 justify-center">
+              {[
+                { label: 'Healthy',   count: healthy,   color: 'bg-emerald-500' },
+                { label: 'Degraded',  count: degraded,  color: 'bg-amber-400' },
+                { label: 'Unhealthy', count: unhealthy, color: 'bg-red-500' },
+              ].map(({ label, count, color }) => (
+                <div key={label} className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className={`h-2.5 w-2.5 rounded-[3px] ${color} shrink-0`} />
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">{label}</span>
                   </div>
-
-                  {/* Stacked Progress Bar */}
-                  <div className="h-3 w-full rounded-full overflow-hidden bg-slate-100 dark:bg-slate-800 flex">
-                    {total === 0 ? (
-                      <div className="flex-1 bg-slate-100 dark:bg-slate-800" />
-                    ) : (
-                      <>
-                        {passW > 0 && (
-                          <div
-                            title={`${passed} passed`}
-                            className="h-full transition-all duration-700"
-                            style={{
-                              width: `${passW}%`,
-                              background: 'linear-gradient(90deg, #22c55e, #10b981)',
-                            }}
-                          />
-                        )}
-                        {runW > 0 && (
-                          <div
-                            title={`${running} running`}
-                            className="h-full animate-pulse"
-                            style={{ width: `${runW}%`, background: 'linear-gradient(90deg, #3b82f6, #2563eb)' }}
-                          />
-                        )}
-                        {failW > 0 && (
-                          <div
-                            title={`${failed} failed`}
-                            className="h-full transition-all duration-700"
-                            style={{
-                              width: `${failW}%`,
-                              background: 'linear-gradient(90deg, #f87171, #ef4444)',
-                            }}
-                          />
-                        )}
-                      </>
-                    )}
-                  </div>
+                  <span className="text-xs font-black text-slate-800 dark:text-slate-200">{count} <span className="text-slate-400 font-normal">({total > 0 ? Math.round((count/total)*100) : 0}%)</span></span>
                 </div>
-              );
-            })}
+              ))}
+            </div>
+
+            {/* Stats */}
+            <div className="flex flex-col gap-3 pl-4 border-l border-slate-100 dark:border-slate-800 shrink-0 justify-center">
+              <div>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">SLA Compliance</p>
+                <p className="text-2xl font-black text-slate-900 dark:text-slate-100 leading-tight">{slaCompliance}%</p>
+                <p className="text-[11px] font-semibold text-green-600 dark:text-green-400 mt-0.5">↑ vs yesterday</p>
+              </div>
+              <div className="border-t border-slate-100 dark:border-slate-800 pt-3">
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Breached SLAs</p>
+                <p className={`text-2xl font-black leading-tight ${breached > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'}`}>{breached}</p>
+              </div>
+              <button onClick={onViewHistoryClick} className="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline text-left mt-1">
+                View SLA Report →
+              </button>
+            </div>
           </div>
         </div>
       </div>
-    ) : null
-  );
+    );
+  };
 
-  const renderHeatmap = () => (
-    <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : 'p-5'}`}>
-      <DragHandle title="Execution Heatmap" />
-      <div className={`flex-1 flex flex-col min-h-0 overflow-auto ${isGridMode ? 'p-5' : ''}`}>
-        <div className="flex items-center justify-between gap-2.5 mb-2.5">
+  const renderHeatmap = () => {
+    const hmodeLabel = heatmapDays <= 1 ? 'Last 24 Hours' : heatmapDays <= 7 ? 'Last 7 Days' : 'Last 30 Days';
+    const hmodeHours = heatmapDays <= 1 ? 24 : heatmapDays <= 7 ? 168 : 720;
+    return (
+      <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : ''}`}>
+        <DragHandle title="Execution Heatmap" />
+        <div className="flex-1 flex flex-col min-h-0 p-5">
+          {/* Header */}
+          <div className="flex items-center justify-between gap-2.5 mb-4">
             <div className="flex items-center gap-2.5">
               <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
-                <FileCheck size={16} className="text-blue-600 dark:text-blue-450" />
+                <BarChart3 size={16} className="text-blue-600 dark:text-blue-450" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Execution Heatmap ({heatmapDays} Days)</h3>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Daily pass rate · last {Math.ceil(heatmapDays / 7)} weeks</p>
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Execution Heatmap</h3>
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Per-pipeline execution pass rate · {hmodeLabel}</p>
               </div>
             </div>
             <select
               value={heatmapDays}
               onChange={(e) => setHeatmapDays(Number(e.target.value))}
-              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-lg px-2.5 py-1 text-slate-600 dark:text-slate-350 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-100 cursor-pointer transition-all shrink-0"
+              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-lg px-2.5 py-1 text-slate-600 dark:text-slate-300 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-100 cursor-pointer transition-all shrink-0"
             >
-              <option value="7">7 Days</option>
-              <option value="30">30 Days</option>
-              <option value="60">60 Days</option>
-              <option value="90">90 Days</option>
+              <option value="1">Last 24 Hours</option>
+              <option value="7">Last 7 Days</option>
+              <option value="30">Last 30 Days</option>
             </select>
           </div>
-          <div className="flex-1 flex flex-col justify-center items-center">
-            <MonSunHeatmap jobsList={jobs} days={heatmapDays} />
+
+          {/* Pipeline heatmap fills remaining space */}
+          <div className="flex-1 flex flex-col justify-center">
+            <PipelineHourlyHeatmap jobsList={jobs} pipelinesList={pipelines} hours={hmodeHours} />
           </div>
-          {/* Heatmap Legend */}
-          <div className="flex flex-wrap gap-x-3 gap-y-1.5 items-center mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase select-none">
-            <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-emerald-500" /> 100%</span>
-            <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-emerald-300 dark:bg-emerald-450" /> 80%-99%</span>
-            <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-amber-500" /> 50%-79%</span>
-            <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-rose-500" /> &lt;50%</span>
-            <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-slate-100 dark:bg-slate-800" /> No runs</span>
+
+          {/* Legend */}
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5 items-center mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase select-none">
+            <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-emerald-500" /> Success</span>
+            <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-amber-400" /> Warning</span>
+            <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-red-500" /> Failure</span>
+            <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-slate-100 dark:bg-slate-800" /> No Runs</span>
           </div>
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderFunnel = () => (
     <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : 'p-5'}`}>
@@ -3328,7 +3748,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
 
       {/* ── Error banner ── */}
       {error && (
@@ -3484,39 +3904,30 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           draggableHandle=".drag-handle"
         >
           <div key="kpis">{renderKpis()}</div>
-          <div key="executions">{renderExecutions()}</div>
-          <div key="trends">{renderTrends()}</div>
-          <div key="accuracy">{renderAccuracy()}</div>
-          <div key="health">{renderHealth()}</div>
+          <div key="alerts">{renderAlerts()}</div>
           <div key="heatmap">{renderHeatmap()}</div>
-          <div key="funnel">{renderFunnel()}</div>
-          <div key="gauge">{renderGauge()}</div>
+          <div key="executions">{renderExecutions()}</div>
+          <div key="health">{renderHealth()}</div>
+          <div key="freshness">{renderDataFreshness()}</div>
         </ResponsiveGridLayout>
       ) : (
         <>
+          {/* Row 1: KPI cards */}
           {renderKpis()}
-          {renderExecutions()}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch" style={fadeIn(220)}>
-            {renderTrends()}
-            {renderAccuracy()}
+          {/* Row 2: Active Alerts (40%) + Execution Heatmap (60%) */}
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-stretch" style={fadeIn(160)}>
+            <div className="lg:col-span-2">{renderAlerts()}</div>
+            <div className="lg:col-span-3">{renderHeatmap()}</div>
           </div>
-          {renderHealth()}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
-            {renderHeatmap()}
-            {renderFunnel()}
-            {renderGauge()}
+          {/* Row 3: Executions table full width */}
+          {renderExecutions()}
+          {/* Row 4: Pipeline Health (50%) + Data Freshness (50%) */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch" style={fadeIn(320)}>
+            {renderHealth()}
+            {renderDataFreshness()}
           </div>
         </>
       )}
-
-{/* ── Anomaly Heatmap Calendar (A2) ── */}
-      <AnomalyCalendarHeatmap jobsList={jobs} />
-
-      {/* ── Column-level Drift Report (A4) ── */}
-      <ColumnDriftReport />
-
-      {/* ── SLA Compliance Grid (A3) ── */}
-      <SlaComplianceGrid />
 
       {/* ── AI Diagnostics Drawer ── */}
       {selectedJob && (

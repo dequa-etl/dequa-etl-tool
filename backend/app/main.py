@@ -35,7 +35,7 @@ try:
                 ("payload_template", "TEXT"),
                 ("digest_mode", "VARCHAR DEFAULT 'instant'"),
                 ("digest_buffer", "JSON"),
-                ("last_digest_sent_at", "DATETIME"),
+                ("last_digest_sent_at", "TIMESTAMP"),
                 ("rate_limit_max", "INTEGER"),
                 ("rate_limit_window_hours", "INTEGER"),
                 ("rate_limit_tracker", "JSON"),
@@ -54,6 +54,8 @@ try:
                 ("dead_letter_conn_id", "INTEGER"),
                 ("dead_letter_table", "VARCHAR"),
                 ("format_config", "JSON"),
+                ("last_run_status", "VARCHAR"),
+                ("last_run_at", "TIMESTAMP"),
             ]),
             ("validation_jobs", [
                 ("mismatch_samples", "JSON"),
@@ -62,23 +64,34 @@ try:
                 ("estimated_duration_seconds", "INTEGER"),
             ]),
             ("data_connections", [
-                ("is_deleted", "BOOLEAN DEFAULT 0"),
+                ("is_deleted", "BOOLEAN DEFAULT FALSE"),
             ]),
             ("custom_agents", [
                 ("api_key", "VARCHAR"),
             ]),
             # Auth & Security columns added in session 5
             ("users", [
-                ("last_login_at", "DATETIME"),
+                ("last_login_at", "TIMESTAMP"),
                 ("failed_login_attempts", "INTEGER DEFAULT 0"),
-                ("locked_until", "DATETIME"),
+                ("locked_until", "TIMESTAMP"),
                 ("password_reset_token_hash", "VARCHAR"),
-                ("password_reset_expires_at", "DATETIME"),
+                ("password_reset_expires_at", "TIMESTAMP"),
                 ("totp_secret", "VARCHAR"),
-                ("totp_enabled", "BOOLEAN DEFAULT 0"),
+                ("totp_enabled", "BOOLEAN DEFAULT FALSE"),
             ]),
             # #104 Scheduled Reports table
             ("scheduled_reports", []),  # create_all handles new tables; patch is a no-op guard
+            ("table_observability_configs", [
+                ("trend_type", "VARCHAR DEFAULT 'daily'"),
+                ("lookback_days", "INTEGER DEFAULT 7"),
+                ("max_drop_percent", "FLOAT DEFAULT 20.0"),
+                ("max_increase_percent", "FLOAT"),
+                ("email_recipients", "JSON"),
+                ("schedule_cron", "VARCHAR"),
+                ("schedule_enabled", "BOOLEAN DEFAULT FALSE"),
+                ("next_run_at", "TIMESTAMP"),
+                ("last_run_at", "TIMESTAMP"),
+            ]),
         ]
         for table, cols in _patches:
             for col_name, col_type in cols:
@@ -107,7 +120,13 @@ app.add_middleware(IPAllowlistMiddleware)
 app.add_middleware(RequestIDMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Lock down to the frontend URL in production
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost",
+        "http://localhost:80",
+    ],
+    allow_origin_regex="https?://.*",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

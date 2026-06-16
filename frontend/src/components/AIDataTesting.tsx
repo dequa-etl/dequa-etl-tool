@@ -1,0 +1,1038 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  FlaskConical, Wand2, MessageSquareCode, GitCompareArrows, FileCode2,
+  ShieldCheck, Clock3, Loader2, Play, Check, Copy, Download, Sparkles,
+  AlertTriangle, Database, Table2, RefreshCw, FileWarning, BarChart3, Code2,
+  CheckCircle2, XCircle, Gauge, Zap,
+} from 'lucide-react';
+import { apiService, phase11Service } from '../services/api';
+import { toast } from '../utils/toast';
+
+/* ═══ Phase 10 + 11 — AI-Powered Data Testing ════════════════════════════════
+   Phase 10 tools: Profiler & Rules · NL Rule Builder · Drift Check ·
+   Generators · Mismatch Advisor · Freshness Forecast
+   Phase 11 additions: Coverage Score (P11-5) · SQL Optimizer (P11-6) */
+
+type Tool = 'profile' | 'nl' | 'drift' | 'generate' | 'mismatch' | 'freshness' | 'coverage' | 'sql';
+
+const TOOLS: { key: Tool; label: string; icon: React.ElementType; blurb: string; badge?: string }[] = [
+  { key: 'profile', label: 'Profiler & Rules', icon: FlaskConical, blurb: 'Profile a table and let AI propose validation rules' },
+  { key: 'nl', label: 'NL Rule Builder', icon: MessageSquareCode, blurb: 'Describe a check in plain English — get a rule' },
+  { key: 'drift', label: 'Drift Check', icon: GitCompareArrows, blurb: 'PSI / KS distribution comparison source vs target' },
+  { key: 'generate', label: 'Generators', icon: FileCode2, blurb: 'dbt tests, SLA contracts, synthetic edge-case data' },
+  { key: 'mismatch', label: 'Mismatch Advisor', icon: ShieldCheck, blurb: 'Cluster mismatches and auto-suggest format fixes' },
+  { key: 'freshness', label: 'Freshness Forecast', icon: Clock3, blurb: 'Predict SLA breaches before they fire' },
+  { key: 'coverage', label: 'Coverage Score', icon: Gauge, blurb: 'Score validation coverage across 6 check categories', badge: 'New' },
+  { key: 'sql', label: 'SQL Advisor', icon: Code2, blurb: 'Detect performance anti-patterns and suggest rewrites', badge: 'New' },
+];
+
+const VERDICT_STYLES: Record<string, string> = {
+  stable: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400',
+  moderate_drift: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400',
+  significant_drift: 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400',
+  insufficient_data: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
+  on_schedule: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400',
+  at_risk: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400',
+  overdue: 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400',
+  insufficient_history: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
+};
+
+interface Props { currentUser: any }
+
+export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
+  const tenantId = currentUser?.tenant_id || 1;
+  const [tool, setTool] = useState<Tool>('profile');
+
+  const [connections, setConnections] = useState<any[]>([]);
+  const [pipelines, setPipelines] = useState<any[]>([]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const [conns, pipes] = await Promise.all([
+          apiService.getConnections(tenantId),
+          apiService.getPipelines(tenantId),
+        ]);
+        setConnections(Array.isArray(conns) ? conns : (conns as any)?.items ?? []);
+        setPipelines(Array.isArray(pipes) ? pipes : (pipes as any)?.items ?? []);
+      } catch (e) {
+        console.error('Failed to load connections/pipelines', e);
+      }
+    })();
+  }, [tenantId]);
+
+  const activeTool = TOOLS.find(t => t.key === tool)!;
+
+  return (
+    <div className="space-y-5">
+      {/* ── Toolbar with tool selector ── */}
+      <div className="bg-white/60 dark:bg-slate-900/60 backdrop-blur-lg rounded-2xl border border-slate-200/60 dark:border-slate-700/50 p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)]">
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-blue-600 rounded-xl shrink-0">
+              <FlaskConical size={18} className="text-white" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">AI Data Testing</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{activeTool.blurb}</p>
+            </div>
+          </div>
+        </div>
+        {/* Tab strip */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          {TOOLS.map(t => {
+            const Icon = t.icon;
+            const active = tool === t.key;
+            return (
+              <button
+                key={t.key}
+                onClick={() => setTool(t.key)}
+                className={`relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border transition-all shrink-0 ${
+                  active
+                    ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-700 shadow-sm'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600'
+                }`}
+              >
+                <Icon size={13} className={active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'} />
+                {t.label}
+                {t.badge && (
+                  <span className="text-[8px] font-bold bg-emerald-500 text-white px-1 py-0.5 rounded uppercase leading-none">
+                    {t.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {tool === 'profile' && <ProfilerTool connections={connections} pipelines={pipelines} />}
+      {tool === 'nl' && <NlRuleTool connections={connections} pipelines={pipelines} />}
+      {tool === 'drift' && <DriftTool connections={connections} />}
+      {tool === 'generate' && <GeneratorsTool connections={connections} pipelines={pipelines} />}
+      {tool === 'mismatch' && <MismatchTool tenantId={tenantId} />}
+      {tool === 'freshness' && <FreshnessTool tenantId={tenantId} />}
+      {tool === 'coverage' && <CoverageTool pipelines={pipelines} />}
+      {tool === 'sql' && <SqlAdvisorTool />}
+    </div>
+  );
+};
+
+/* ── shared bits ───────────────────────────────────────────────────────────── */
+
+const Card: React.FC<{ title: string; subtitle?: string; children: React.ReactNode }> = ({ title, subtitle, children }) => (
+  <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-700/50 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] flex flex-col gap-4">
+    <div>
+      <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">{title}</h3>
+      {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{subtitle}</p>}
+    </div>
+    <div className="flex flex-col gap-3">
+      {children}
+    </div>
+  </div>
+);
+
+const TableSelector: React.FC<{
+  connections: any[];
+  connectionId: number | '';
+  table: string;
+  onConnection: (id: number | '') => void;
+  onTable: (t: string) => void;
+  label?: string;
+}> = ({ connections, connectionId, table, onConnection, onTable, label }) => {
+  const [tables, setTables] = useState<string[]>([]);
+  const [loadingTables, setLoadingTables] = useState(false);
+
+  useEffect(() => {
+    if (!connectionId) { setTables([]); return; }
+    setLoadingTables(true);
+    apiService.getConnectionTables(Number(connectionId))
+      .then((t: any) => setTables(Array.isArray(t) ? t.map((x: any) => typeof x === 'string' ? x : x.name) : []))
+      .catch(() => setTables([]))
+      .finally(() => setLoadingTables(false));
+  }, [connectionId]);
+
+  return (
+    <div className="flex flex-col sm:flex-row gap-2">
+      <div className="flex-1">
+        {label && <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">{label} connection</label>}
+        <div className="relative mt-1">
+          <Database size={13} className="absolute left-2.5 top-2.5 text-slate-400" />
+          <select
+            value={connectionId}
+            onChange={e => { onConnection(e.target.value ? Number(e.target.value) : ''); onTable(''); }}
+            className="form-select w-full pl-8 text-sm"
+          >
+            <option value="">Select connection…</option>
+            {connections.map(c => <option key={c.id} value={c.id}>{c.name} ({c.db_type})</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="flex-1">
+        {label && <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">{label} table</label>}
+        <div className="relative mt-1">
+          <Table2 size={13} className="absolute left-2.5 top-2.5 text-slate-400" />
+          {tables.length > 0 ? (
+            <select value={table} onChange={e => onTable(e.target.value)} className="form-select w-full pl-8 text-sm">
+              <option value="">{loadingTables ? 'Loading tables…' : 'Select table…'}</option>
+              {tables.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          ) : (
+            <input
+              value={table}
+              onChange={e => onTable(e.target.value)}
+              placeholder={loadingTables ? 'Loading tables…' : 'Table name'}
+              className="form-input w-full pl-8 text-sm"
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const CodeBlock: React.FC<{ content: string; filename: string }> = ({ content, filename }) => {
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    navigator.clipboard.writeText(content);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+  const download = () => {
+    const blob = new Blob([content], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  return (
+    <div className="relative mt-3">
+      <div className="absolute right-2 top-2 flex gap-1.5">
+        <button onClick={copy} aria-label="Copy" className="p-1.5 rounded-md bg-slate-700/80 text-slate-200 hover:bg-slate-600">
+          {copied ? <Check size={13} /> : <Copy size={13} />}
+        </button>
+        <button onClick={download} aria-label="Download" className="p-1.5 rounded-md bg-slate-700/80 text-slate-200 hover:bg-slate-600">
+          <Download size={13} />
+        </button>
+      </div>
+      <pre className="bg-slate-950 text-slate-200 text-xs rounded-lg p-4 overflow-x-auto max-h-96 whitespace-pre">{content}</pre>
+    </div>
+  );
+};
+
+const RuleBadge: React.FC<{ rule: any }> = ({ rule }) => (
+  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 text-[11px] font-mono font-semibold">
+    {rule.rule}{rule.value !== null && rule.value !== undefined ? `: ${String(rule.value).length > 30 ? String(rule.value).slice(0, 30) + '…' : rule.value}` : ''}
+  </span>
+);
+
+const ApplyToPipeline: React.FC<{ pipelines: any[]; rules: any[]; disabled?: boolean }> = ({ pipelines, rules, disabled }) => {
+  const [pipelineId, setPipelineId] = useState<number | ''>('');
+  const [applying, setApplying] = useState(false);
+  const apply = async () => {
+    if (!pipelineId || rules.length === 0) return;
+    setApplying(true);
+    try {
+      const res = await apiService.applySuggestedRules(Number(pipelineId), rules);
+      toast.success(`Added ${res.rules_added} rule(s) — pipeline now has ${res.total_rules}.`);
+    } catch (e: any) {
+      toast.error(e.message || 'Failed to apply rules');
+    } finally {
+      setApplying(false);
+    }
+  };
+  return (
+    <div className="flex items-center gap-2 mt-3">
+      <select value={pipelineId} onChange={e => setPipelineId(e.target.value ? Number(e.target.value) : '')} className="form-select text-sm flex-1">
+        <option value="">Apply to pipeline…</option>
+        {pipelines.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+      <button
+        onClick={apply}
+        disabled={disabled || applying || !pipelineId || rules.length === 0}
+        className="btn-sm px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-40 flex items-center gap-1.5"
+      >
+        {applying ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+        Apply {rules.length > 0 ? `(${rules.length})` : ''}
+      </button>
+    </div>
+  );
+};
+
+/* ── AT1 + AT2: Profiler & Rule Suggestions ───────────────────────────────── */
+
+const ProfilerTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ connections, pipelines }) => {
+  const [connectionId, setConnectionId] = useState<number | ''>('');
+  const [table, setTable] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [profile, setProfile] = useState<any | null>(null);
+  const [rules, setRules] = useState<any[]>([]);
+  const [engine, setEngine] = useState<string>('');
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+
+  const run = async () => {
+    if (!connectionId || !table) { toast.error('Pick a connection and table first.'); return; }
+    setLoading(true);
+    setProfile(null); setRules([]);
+    try {
+      const res = await apiService.suggestValidationRules(Number(connectionId), table);
+      setProfile(res.profile);
+      setRules(res.rules || []);
+      setEngine(res.engine);
+      setSelected(new Set((res.rules || []).map((_: any, i: number) => i)));
+    } catch (e: any) {
+      toast.error(e.message || 'Profiling failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const chosenRules = useMemo(() => rules.filter((_, i) => selected.has(i)), [rules, selected]);
+
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <Card title="1 · Profile a table" subtitle="Per-column nulls, distincts, ranges, top values and inferred semantic types (AT1)">
+        <TableSelector connections={connections} connectionId={connectionId} table={table} onConnection={setConnectionId} onTable={setTable} />
+        <button
+          onClick={run}
+          disabled={loading}
+          className="mt-3 px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
+        >
+          {loading ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+          Profile & Suggest Rules
+        </button>
+
+        {profile && (
+          <div className="mt-4">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-3 font-semibold uppercase tracking-wider">
+              {profile.total_rows?.toLocaleString?.() ?? '?'} total rows · {profile.sampled_rows?.toLocaleString?.()} sampled{profile.is_sampled ? ' (sampled stats)' : ''}
+            </p>
+            <div className="overflow-x-auto border border-slate-100 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50/50 dark:bg-slate-950/50 border-b border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none">
+                    <th className="px-4 py-3">Column</th>
+                    <th className="px-4 py-3">Type</th>
+                    <th className="px-4 py-3">Null %</th>
+                    <th className="px-4 py-3">Distinct</th>
+                    <th className="px-4 py-3">Range / Top</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                  {profile.columns?.map((c: any) => (
+                    <tr key={c.name} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition-colors">
+                      <td className="px-4 py-3 font-mono font-semibold text-slate-700 dark:text-slate-200">
+                        {c.name}
+                        {c.pii_suspect && <span className="ml-2 inline-flex items-center text-[9px] text-rose-700 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 px-1.5 py-0.5 rounded font-sans font-bold uppercase tracking-wider">PII?</span>}
+                      </td>
+                      <td className="px-4 py-3 text-slate-500">{c.semantic_type || c.inferred_type}</td>
+                      <td className={`px-4 py-3 ${c.null_percent > 5 ? 'text-amber-600 font-bold' : 'text-slate-500'}`}>{c.null_percent}%</td>
+                      <td className="px-4 py-3 text-slate-500">{c.distinct_count?.toLocaleString?.()}{c.is_unique ? ' (unique)' : ''}</td>
+                      <td className="px-4 py-3 text-slate-500 max-w-[200px] truncate" title={c.inferred_type === 'numeric' ? `${c.min} → ${c.max}` : c.top_values ? c.top_values.slice(0, 3).map((v: any) => v.value).join(', ') : `${c.min_length ?? '?'}–${c.max_length ?? '?'} chars`}>
+                        {c.inferred_type === 'numeric'
+                          ? `${c.min} → ${c.max}`
+                          : c.top_values ? c.top_values.slice(0, 3).map((v: any) => v.value).join(', ') : `${c.min_length ?? '?'}–${c.max_length ?? '?'} chars`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      <Card title="2 · Review suggested rules" subtitle={`AI-proposed validation rules — untick anything you disagree with, then apply (AT2)${engine ? ` · engine: ${engine}` : ''}`}>
+        {rules.length === 0 && !loading && (
+          <p className="text-xs text-slate-400 dark:text-slate-500 italic">Run a profile to see suggestions here.</p>
+        )}
+        {loading && <div className="skeleton h-24 rounded-lg" />}
+        <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+          {rules.map((r, i) => (
+            <label key={i} className="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={selected.has(i)}
+                onChange={() => {
+                  const next = new Set(selected);
+                  next.has(i) ? next.delete(i) : next.add(i);
+                  setSelected(next);
+                }}
+                className="mt-0.5"
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-mono text-xs font-bold text-slate-800 dark:text-slate-200">{r.column}</span>
+                  <RuleBadge rule={r} />
+                  <span className="text-[10px] text-slate-400">conf {Math.round((r.confidence ?? 0.5) * 100)}%</span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{r.reason}</p>
+              </div>
+            </label>
+          ))}
+        </div>
+        {rules.length > 0 && <ApplyToPipeline pipelines={pipelines} rules={chosenRules} />}
+      </Card>
+    </div>
+  );
+};
+
+/* ── AT3: NL Rule Builder ─────────────────────────────────────────────────── */
+
+const NlRuleTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ connections, pipelines }) => {
+  const [connectionId, setConnectionId] = useState<number | ''>('');
+  const [table, setTable] = useState('');
+  const [text, setText] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [rule, setRule] = useState<any | null>(null);
+  const [engine, setEngine] = useState('');
+
+  const EXAMPLES = [
+    'amount should never be negative',
+    'email must not be null',
+    'order id must be unique',
+    'status must be one of (active, inactive, pending)',
+    'amount should be between 0 and 10000',
+    'updated_at must be fresh within 24 hours',
+  ];
+
+  const compile = async () => {
+    if (!text.trim()) return;
+    setLoading(true); setRule(null);
+    try {
+      const res = await apiService.compileNlRule(text.trim(), [], table, connectionId ? Number(connectionId) : undefined);
+      setRule(res.rule);
+      setEngine(res.engine);
+    } catch (e: any) {
+      toast.error(e.message || 'Compilation failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <Card title="Describe the check" subtitle="Plain English in, machine-readable validation rule out (AT3)">
+        <TableSelector connections={connections} connectionId={connectionId} table={table} onConnection={setConnectionId} onTable={setTable} label="Target" />
+        <textarea
+          value={text}
+          onChange={e => setText(e.target.value)}
+          rows={3}
+          placeholder='e.g. "amount should never be negative"'
+          className="form-input w-full mt-3 text-sm"
+        />
+        <div className="flex flex-wrap gap-1.5 mt-2">
+          {EXAMPLES.map(ex => (
+            <button key={ex} onClick={() => setText(ex)} className="px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-blue-950/40">
+              {ex}
+            </button>
+          ))}
+        </div>
+        <button
+          onClick={compile}
+          disabled={loading || !text.trim()}
+          className="mt-3 px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
+        >
+          {loading ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
+          Compile Rule
+        </button>
+      </Card>
+
+      <Card title="Compiled rule" subtitle={engine ? `Compiled by: ${engine === 'llm' ? 'AI agent' : 'deterministic compiler'}` : 'The result appears here'}>
+        {!rule && !loading && <p className="text-xs text-slate-400 dark:text-slate-500 italic">No rule compiled yet.</p>}
+        {loading && <div className="skeleton h-24 rounded-lg" />}
+        {rule && (
+          <>
+            <div className="flex items-center gap-2 flex-wrap mb-2">
+              <span className="font-mono text-sm font-bold text-slate-800 dark:text-slate-200">{rule.column || '—'}</span>
+              <RuleBadge rule={rule} />
+              {rule.confidence !== undefined && (
+                <span className={`text-[10px] font-semibold ${rule.confidence >= 0.7 ? 'text-emerald-600' : 'text-amber-600'}`}>
+                  confidence {Math.round(rule.confidence * 100)}%
+                </span>
+              )}
+            </div>
+            {rule.confidence !== undefined && rule.confidence < 0.5 && (
+              <p className="flex items-center gap-1.5 text-[11px] text-amber-600 mb-2">
+                <AlertTriangle size={12} /> Low confidence — review the generated SQL before applying.
+              </p>
+            )}
+            <CodeBlock content={JSON.stringify(rule, null, 2)} filename="rule.json" />
+            <ApplyToPipeline pipelines={pipelines} rules={[rule]} />
+          </>
+        )}
+      </Card>
+    </div>
+  );
+};
+
+/* ── AT7: Drift Check ─────────────────────────────────────────────────────── */
+
+const DriftTool: React.FC<{ connections: any[] }> = ({ connections }) => {
+  const [srcConn, setSrcConn] = useState<number | ''>('');
+  const [srcTable, setSrcTable] = useState('');
+  const [tgtConn, setTgtConn] = useState<number | ''>('');
+  const [tgtTable, setTgtTable] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [report, setReport] = useState<any | null>(null);
+
+  const run = async () => {
+    if (!srcConn || !srcTable || !tgtConn || !tgtTable) { toast.error('Select both source and target tables.'); return; }
+    setLoading(true); setReport(null);
+    try {
+      const res = await apiService.detectDrift(Number(srcConn), srcTable, Number(tgtConn), tgtTable);
+      setReport(res.drift);
+    } catch (e: any) {
+      toast.error(e.message || 'Drift analysis failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Card title="Distribution drift check" subtitle="PSI + Kolmogorov–Smirnov per shared column — catches data that is still valid but changed shape (AT7). PSI: <0.1 stable · 0.1–0.25 moderate · >0.25 significant.">
+      <div className="grid md:grid-cols-2 gap-3">
+        <TableSelector connections={connections} connectionId={srcConn} table={srcTable} onConnection={setSrcConn} onTable={setSrcTable} label="Source" />
+        <TableSelector connections={connections} connectionId={tgtConn} table={tgtTable} onConnection={setTgtConn} onTable={setTgtTable} label="Target" />
+      </div>
+      <button
+        onClick={run}
+        disabled={loading}
+        className="mt-3 px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
+      >
+        {loading ? <Loader2 size={14} className="animate-spin" /> : <GitCompareArrows size={14} />}
+        Run Drift Analysis
+      </button>
+
+      {report && (
+        <div className="mt-4">
+          <div className="flex items-center gap-3 mb-4">
+            <span className={`px-2.5 py-1 rounded-md text-xs font-bold ${VERDICT_STYLES[report.overall_verdict] || ''}`}>
+              {String(report.overall_verdict).replace('_', ' ').toUpperCase()}
+            </span>
+            <span className="text-xs text-slate-500 font-medium">
+              <strong className="text-slate-700 dark:text-slate-300">{report.drifted_columns} of {report.columns_compared}</strong> columns drifted · {report.sampled_rows?.source?.toLocaleString?.()} vs {report.sampled_rows?.target?.toLocaleString?.()} rows sampled
+            </span>
+          </div>
+          <div className="overflow-x-auto border border-slate-100 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-50/50 dark:bg-slate-950/50 border-b border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none">
+                  <th className="px-4 py-3">Column</th>
+                  <th className="px-4 py-3">Kind</th>
+                  <th className="px-4 py-3">PSI</th>
+                  <th className="px-4 py-3">KS</th>
+                  <th className="px-4 py-3">Nulls src→tgt</th>
+                  <th className="px-4 py-3">Verdict</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                {report.results?.map((r: any) => (
+                  <tr key={r.column} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition-colors">
+                    <td className="px-4 py-3 font-mono font-semibold text-slate-700 dark:text-slate-200">{r.column}</td>
+                    <td className="px-4 py-3 text-slate-500">{r.kind}</td>
+                    <td className="px-4 py-3 text-slate-500 font-mono text-[11px]">{r.psi ?? '—'}</td>
+                    <td className="px-4 py-3 text-slate-500 font-mono text-[11px]">{r.ks_statistic ?? '—'}</td>
+                    <td className="px-4 py-3 text-slate-500 font-mono text-[11px]">{r.source_nulls_pct}% → {r.target_nulls_pct}%</td>
+                    <td className="px-4 py-3">
+                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ${VERDICT_STYLES[r.verdict] || ''}`}>
+                        {String(r.verdict).replace('_', ' ')}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+};
+
+/* ── AT4 / AT5 / AT11: Generators ─────────────────────────────────────────── */
+
+const GeneratorsTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ connections, pipelines }) => {
+  const [connectionId, setConnectionId] = useState<number | ''>('');
+  const [table, setTable] = useState('');
+  const [kind, setKind] = useState<'dbt' | 'contract' | 'synthetic'>('dbt');
+  const [pipelineId, setPipelineId] = useState<number | ''>('');
+  const [rowCount, setRowCount] = useState(25);
+  const [loading, setLoading] = useState(false);
+  const [output, setOutput] = useState<{ content: string; filename: string } | null>(null);
+  const [synth, setSynth] = useState<any | null>(null);
+
+  const run = async () => {
+    if (!connectionId || !table) { toast.error('Pick a connection and table first.'); return; }
+    setLoading(true); setOutput(null); setSynth(null);
+    try {
+      if (kind === 'dbt') {
+        const res = await apiService.generateDbtTests(Number(connectionId), table);
+        setOutput({ content: res.schema_yml, filename: 'schema.yml' });
+      } else if (kind === 'contract') {
+        const res = await apiService.draftDataContract(Number(connectionId), table, pipelineId ? Number(pipelineId) : undefined, false);
+        setOutput({ content: res.contract_yaml, filename: `${table}-contract.yml` });
+      } else {
+        const res = await apiService.generateSyntheticData(Number(connectionId), table, rowCount);
+        setSynth(res);
+        setOutput({ content: res.csv, filename: `${table}-edge-cases.csv` });
+      }
+    } catch (e: any) {
+      toast.error(e.message || 'Generation failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const applyContract = async () => {
+    if (!pipelineId || !output) return;
+    try {
+      await apiService.draftDataContract(Number(connectionId), table, Number(pipelineId), true);
+      toast.success('Contract saved onto the pipeline (contract_yaml).');
+    } catch (e: any) {
+      toast.error(e.message || 'Failed to save contract');
+    }
+  };
+
+  return (
+    <Card title="Test artifact generators" subtitle="Generate dbt schema tests (AT4), an SLA data contract (AT5), or synthetic edge-case rows (AT11) from any table.">
+      <div className="flex gap-1.5 mb-3">
+        {([['dbt', 'dbt schema.yml'], ['contract', 'SLA Contract'], ['synthetic', 'Synthetic Data']] as const).map(([k, label]) => (
+          <button
+            key={k}
+            onClick={() => { setKind(k); setOutput(null); setSynth(null); }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${kind === k ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <TableSelector connections={connections} connectionId={connectionId} table={table} onConnection={setConnectionId} onTable={setTable} />
+
+      <div className="flex items-center gap-2 mt-3">
+        {kind === 'contract' && (
+          <select value={pipelineId} onChange={e => setPipelineId(e.target.value ? Number(e.target.value) : '')} className="form-select text-sm">
+            <option value="">Optional: pipeline to attach…</option>
+            {pipelines.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        )}
+        {kind === 'synthetic' && (
+          <label className="flex items-center gap-2 text-xs text-slate-500">
+            Rows
+            <input type="number" min={1} max={500} value={rowCount} onChange={e => setRowCount(Number(e.target.value) || 25)} className="form-input w-20 text-sm" />
+          </label>
+        )}
+        <button
+          onClick={run}
+          disabled={loading}
+          className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
+        >
+          {loading ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+          Generate
+        </button>
+        {kind === 'contract' && output && pipelineId && (
+          <button onClick={applyContract} className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 flex items-center gap-1.5">
+            <Check size={13} /> Save to pipeline
+          </button>
+        )}
+      </div>
+
+      {synth && (
+        <div className="flex gap-2 mt-3">
+          <button
+            onClick={() => setOutput({ content: synth.csv, filename: `${table}-edge-cases.csv` })}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${output?.filename.endsWith('.csv') ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
+          >
+            CSV
+          </button>
+          <button
+            onClick={() => setOutput({ content: synth.insert_sql, filename: `${table}-edge-cases.sql` })}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${output?.filename.endsWith('.sql') ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
+          >
+            INSERT SQL
+          </button>
+        </div>
+      )}
+
+      {loading && <div className="skeleton h-32 rounded-lg mt-3" />}
+      {output && <CodeBlock content={output.content} filename={output.filename} />}
+    </Card>
+  );
+};
+
+/* ── AT9 + AT10: Mismatch Advisor ─────────────────────────────────────────── */
+
+const MismatchTool: React.FC<{ tenantId: number }> = ({ tenantId }) => {
+  const [jobs, setJobs] = useState<any[]>([]);
+  const [jobId, setJobId] = useState<number | ''>('');
+  const [loading, setLoading] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [result, setResult] = useState<any | null>(null);
+
+  useEffect(() => {
+    apiService.getJobs(undefined, tenantId).then((j: any[]) => {
+      const failed = (j || []).filter(x => x.status === 'failed');
+      setJobs(failed.length ? failed : (j || []).slice(0, 20));
+    }).catch(() => setJobs([]));
+  }, [tenantId]);
+
+  const analyze = async (applyPatch = false) => {
+    if (!jobId) { toast.error('Pick a validation run first.'); return; }
+    applyPatch ? setApplying(true) : setLoading(true);
+    try {
+      const res = await apiService.analyzeMismatches(Number(jobId), applyPatch);
+      setResult(res);
+      if (applyPatch && res.format_patch_applied) toast.success('Format rules applied to the pipeline — re-run to verify.');
+    } catch (e: any) {
+      toast.error(e.message || 'Analysis failed');
+    } finally {
+      setLoading(false); setApplying(false);
+    }
+  };
+
+  const analysis = result?.analysis;
+  const fp = result?.false_positive_scores;
+
+  return (
+    <div className="space-y-4">
+      <Card title="Triage a failed run" subtitle="Clusters mismatch samples by root cause and suggests the Phase 8 format rule that fixes each cluster (AT9). Also flags mismatches matching previously acknowledged anomalies (AT10).">
+        <div className="flex items-center gap-2">
+          <select value={jobId} onChange={e => setJobId(e.target.value ? Number(e.target.value) : '')} className="form-select text-sm flex-1">
+            <option value="">Select a validation run…</option>
+            {jobs.map(j => (
+              <option key={j.id} value={j.id}>
+                #{j.id} · {j.pipeline_name || `Pipeline ${j.pipeline_id}`} · {j.status} · {j.started_at ? new Date(j.started_at).toLocaleString() : ''}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={() => analyze(false)}
+            disabled={loading}
+            className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
+          >
+            {loading ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
+            Analyze
+          </button>
+        </div>
+      </Card>
+
+      {analysis && (
+        <>
+          <Card title="Cluster analysis" subtitle={analysis.summary}>
+            <div className="grid grid-cols-3 gap-3 mb-4">
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 text-center">
+                <p className="text-lg font-bold text-slate-800 dark:text-slate-100">{analysis.total_samples_analyzed}</p>
+                <p className="text-[10px] uppercase tracking-wide text-slate-500">samples</p>
+              </div>
+              <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 text-center">
+                <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">{analysis.fixable_percent}%</p>
+                <p className="text-[10px] uppercase tracking-wide text-slate-500">format-fixable</p>
+              </div>
+              <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 text-center">
+                <p className="text-lg font-bold text-rose-700 dark:text-rose-400">{analysis.genuine_differences}</p>
+                <p className="text-[10px] uppercase tracking-wide text-slate-500">genuine diffs</p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {analysis.clusters?.map((c: any, i: number) => (
+                <div key={i} className="p-3 rounded-lg border border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">{c.count}× {c.label}</span>
+                    <span className="font-mono text-[11px] text-slate-500">on {c.column}</span>
+                    {c.f_rule
+                      ? <span className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 text-[10px] font-bold">Fix: {c.f_rule}</span>
+                      : <span className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 text-[10px] font-bold flex items-center gap-1"><FileWarning size={11} /> investigate</span>}
+                  </div>
+                  {c.examples?.[0] && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono">
+                      e.g. key {c.examples[0].key}: "{c.examples[0].source_value}" → "{c.examples[0].target_value}"
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {analysis.format_config_patch && (
+              <button
+                onClick={() => analyze(true)}
+                disabled={applying}
+                className="mt-4 px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2"
+              >
+                {applying ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
+                Apply suggested format rules to pipeline
+              </button>
+            )}
+          </Card>
+
+          {fp && fp.acknowledged_history > 0 && (
+            <Card title="Known-issue matches (false-positive suppression)" subtitle={fp.summary}>
+              {fp.scored?.length === 0 && <p className="text-xs text-slate-400 italic">No matches against acknowledged history.</p>}
+              <div className="space-y-1.5">
+                {fp.scored?.map((s: any, i: number) => (
+                  <div key={i} className="flex items-start gap-2 p-2 rounded-lg bg-amber-50/60 dark:bg-amber-950/20 text-[11px]">
+                    <AlertTriangle size={12} className="text-amber-500 mt-0.5 shrink-0" />
+                    <div>
+                      <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">key {s.key} · {s.column}</span>
+                      <span className="ml-2 text-amber-700 dark:text-amber-400 font-semibold">{Math.round(s.confidence * 100)}% likely known</span>
+                      <p className="text-slate-500 dark:text-slate-400">{s.explanation}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
+
+/* ── AT12: Freshness Forecast ─────────────────────────────────────────────── */
+
+const FreshnessTool: React.FC<{ tenantId: number }> = ({ tenantId }) => {
+  const [loading, setLoading] = useState(true);
+  const [forecasts, setForecasts] = useState<any[]>([]);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const res = await apiService.getFreshnessForecasts(tenantId);
+      setForecasts(res.forecasts || []);
+    } catch (e: any) {
+      toast.error(e.message || 'Failed to load forecasts');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tenantId]);
+
+  return (
+    <Card title="Freshness breach forecast" subtitle="Learned run cadence per pipeline — flags pipelines whose expected run hasn't arrived before the SLA fires (AT12).">
+      <button onClick={load} className="mb-3 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+        <RefreshCw size={12} /> Refresh
+      </button>
+      {loading && <div className="skeleton h-32 rounded-lg" />}
+      {!loading && forecasts.length === 0 && <p className="text-xs text-slate-400 italic">No pipelines found.</p>}
+      <div className="space-y-2">
+        {forecasts.map(f => (
+          <div key={f.pipeline_id} className="p-3 rounded-lg border border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-slate-800 dark:text-slate-100">{f.pipeline_name}</span>
+              <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${VERDICT_STYLES[f.status] || ''}`}>
+                {String(f.status).replace('_', ' ').toUpperCase()}
+              </span>
+              {typeof f.breach_risk === 'number' && (
+                <span className={`text-[11px] font-semibold ${f.breach_risk > 0.6 ? 'text-red-600' : f.breach_risk > 0.3 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                  breach risk {Math.round(f.breach_risk * 100)}%
+                </span>
+              )}
+              {f.median_interval_human && <span className="text-[11px] text-slate-400">cadence: every {f.median_interval_human}</span>}
+            </div>
+            {typeof f.breach_risk === 'number' && (
+              <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 mt-2 overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${f.breach_risk > 0.6 ? 'bg-red-500' : f.breach_risk > 0.3 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                  style={{ width: `${Math.round(f.breach_risk * 100)}%` }}
+                />
+              </div>
+            )}
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">{f.message}</p>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+};
+
+// ── P11-5: Coverage Score Tool ─────────────────────────────────────────────
+
+const CoverageTool: React.FC<{ pipelines: any[] }> = ({ pipelines }) => {
+  const [selectedPipeline, setSelectedPipeline] = useState<number | null>(null);
+  const [coverage, setCoverage] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+
+  const run = async () => {
+    if (!selectedPipeline) return;
+    setLoading(true);
+    setCoverage(null);
+    try {
+      const res = await phase11Service.getCoverageScore(selectedPipeline);
+      setCoverage(res.coverage);
+    } catch (e: any) {
+      toast.error('Coverage score failed', e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const GRADE_COLORS: Record<string, string> = {
+    A: 'text-emerald-600 dark:text-emerald-400',
+    B: 'text-blue-600 dark:text-blue-400',
+    C: 'text-amber-600 dark:text-amber-400',
+    D: 'text-red-600 dark:text-red-400',
+  };
+
+  return (
+    <Card title="Validation Coverage Score" subtitle="Score a pipeline's rule coverage across 6 check categories">
+      <div className="flex gap-2">
+        <select
+          value={selectedPipeline ?? ''}
+          onChange={e => setSelectedPipeline(Number(e.target.value) || null)}
+          className="flex-1 px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100"
+        >
+          <option value="">Select pipeline…</option>
+          {pipelines.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <button
+          onClick={run}
+          disabled={!selectedPipeline || loading}
+          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold disabled:opacity-50 flex items-center gap-2"
+        >
+          {loading ? <Loader2 size={14} className="animate-spin" /> : <Gauge size={14} />}
+          Score
+        </button>
+      </div>
+
+      {coverage && (
+        <div className="space-y-4 mt-2">
+          {/* Score header */}
+          <div className="flex items-center gap-4 p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
+            <div className="text-center shrink-0">
+              <p className={`text-5xl font-black ${GRADE_COLORS[coverage.grade] || 'text-slate-700'}`}>{coverage.grade}</p>
+              <p className="text-xs text-slate-400 mt-0.5">Grade</p>
+            </div>
+            <div className="flex-1">
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-2xl font-bold text-slate-800 dark:text-slate-100">{coverage.coverage_score}%</span>
+                <span className="text-xs text-slate-500">{coverage.covered_count}/{coverage.total_categories} categories covered</span>
+              </div>
+              <div className="h-2.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${coverage.coverage_score >= 90 ? 'bg-emerald-500' : coverage.coverage_score >= 75 ? 'bg-blue-500' : coverage.coverage_score >= 50 ? 'bg-amber-500' : 'bg-red-500'}`}
+                  style={{ width: `${coverage.coverage_score}%` }}
+                />
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">{coverage.summary}</p>
+            </div>
+          </div>
+
+          {/* Category grid */}
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+            {coverage.covered_categories?.map((cat: any) => (
+              <div key={cat.category} className={`flex items-center gap-2 p-3 rounded-xl border text-xs font-semibold ${cat.covered ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400' : 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800 text-red-600 dark:text-red-400'}`}>
+                {cat.covered ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
+                {cat.label}
+              </div>
+            ))}
+          </div>
+
+          {/* Missing category recommendations */}
+          {coverage.missing_categories?.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Recommended Additions</p>
+              {coverage.missing_categories.map((m: any) => (
+                <div key={m.category} className="p-3 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-xl space-y-1">
+                  <p className="text-xs font-bold text-amber-800 dark:text-amber-300">{m.label}</p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">{m.hint}</p>
+                  <code className="text-[10px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-blue-600 dark:text-blue-400">rule: {m.rule}</code>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+};
+
+// ── P11-6: SQL Optimization Advisor Tool ──────────────────────────────────
+
+const SqlAdvisorTool: React.FC = () => {
+  const [sql, setSql] = useState('');
+  const [result, setResult] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+
+  const SEVERITY_STYLES: Record<string, string> = {
+    high: 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800 text-red-700 dark:text-red-400',
+    warning: 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400',
+    info: 'bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400',
+  };
+
+  const run = async () => {
+    if (!sql.trim()) return;
+    setLoading(true);
+    setResult(null);
+    try {
+      const res = await phase11Service.optimizeSQL(sql);
+      setResult(res);
+    } catch (e: any) {
+      toast.error('SQL analysis failed', e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Card title="SQL Optimization Advisor" subtitle="Detect performance anti-patterns in SQL and get rewrite suggestions">
+      <textarea
+        value={sql}
+        onChange={e => setSql(e.target.value)}
+        placeholder="Paste a SQL query to analyse…"
+        rows={6}
+        className="w-full px-3 py-2 text-sm font-mono bg-slate-950 text-slate-200 border border-slate-700 rounded-xl resize-y focus:outline-none focus:border-blue-500"
+      />
+      <button
+        onClick={run}
+        disabled={!sql.trim() || loading}
+        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold disabled:opacity-50 flex items-center gap-2"
+      >
+        {loading ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
+        Analyse SQL
+      </button>
+
+      {result && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 text-xs">
+            <span className={`font-bold ${result.finding_count === 0 ? 'text-emerald-600' : result.has_critical ? 'text-red-600' : 'text-amber-600'}`}>
+              {result.finding_count === 0 ? '✓ No issues found' : `${result.finding_count} issue${result.finding_count !== 1 ? 's' : ''} detected`}
+            </span>
+            {result.engine && <span className="text-slate-400 capitalize">· {result.engine} engine</span>}
+          </div>
+
+          {result.findings?.map((f: any, i: number) => (
+            <div key={i} className={`p-3.5 rounded-xl border space-y-1.5 ${SEVERITY_STYLES[f.severity] || SEVERITY_STYLES.info}`}>
+              <div className="flex items-center gap-2">
+                <AlertTriangle size={13} />
+                <span className="text-xs font-bold">{f.title}</span>
+                <span className={`ml-auto text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${f.severity === 'high' ? 'bg-red-200 dark:bg-red-900 text-red-700 dark:text-red-300' : f.severity === 'warning' ? 'bg-amber-200 dark:bg-amber-900 text-amber-700' : 'bg-blue-200 dark:bg-blue-900 text-blue-700'}`}>{f.severity}</span>
+              </div>
+              <p className="text-[11px] leading-relaxed">{f.detail}</p>
+              <p className="text-[11px] font-semibold">→ {f.recommendation}</p>
+            </div>
+          ))}
+
+          {result.optimized_sql && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                <Sparkles size={11} className="text-blue-500" /> Optimized Rewrite
+              </p>
+              <pre className="text-[11px] font-mono bg-slate-950 text-slate-200 p-4 rounded-xl overflow-x-auto whitespace-pre-wrap leading-relaxed">{result.optimized_sql}</pre>
+              <button
+                onClick={() => { navigator.clipboard.writeText(result.optimized_sql); toast.success('Copied', 'SQL copied to clipboard'); }}
+                className="flex items-center gap-1 text-[11px] text-blue-500 hover:text-blue-700"
+              >
+                <Copy size={11} /> Copy optimized SQL
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+};
+
+export default AIDataTesting;

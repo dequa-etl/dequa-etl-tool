@@ -482,7 +482,7 @@ def get_column_profile(
 
             profile_sql = f"""
                 SELECT
-                    COUNT(*) AS row_count,
+                    COUNT(1) AS row_count,
                     COUNT("{column_name}") AS non_null_count,
                     COUNT(DISTINCT "{column_name}") AS distinct_count
                     {', MIN("' + column_name + '") AS min_value, MAX("' + column_name + '") AS max_value, AVG(CAST("' + column_name + '" AS FLOAT)) AS avg_value' if is_numeric else ''}
@@ -513,7 +513,7 @@ def get_column_profile(
             }
 
             if not is_numeric:
-                top_sql = f'SELECT "{column_name}" AS value, COUNT(*) AS cnt FROM "{table_name}" GROUP BY "{column_name}" ORDER BY cnt DESC LIMIT 10'
+                top_sql = f'SELECT "{column_name}" AS value, COUNT(1) AS cnt FROM "{table_name}" GROUP BY "{column_name}" ORDER BY cnt DESC LIMIT 10'
                 with eng.connect() as connection:
                     top_rows = connection.execute(sa_text(top_sql)).fetchall()
                 result["top_values"] = [{"value": str(r[0]), "count": int(r[1])} for r in top_rows]
@@ -689,4 +689,96 @@ def delete_connection_file(
         return {"status": "success", "message": f"Successfully deleted '{filename}'"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to delete file: {str(e)}")
+
+# ---------------------------------------------------------------------------
+# Table Observability
+# ---------------------------------------------------------------------------
+
+@router.get("/{connection_id}/tables/{table_name}/observability", response_model=dict)
+def get_table_observability(
+    connection_id: int,
+    table_name: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+    
+    config = db.query(models.TableObservabilityConfig).filter(
+        models.TableObservabilityConfig.connection_id == connection_id,
+        models.TableObservabilityConfig.table_name == table_name
+    ).first()
+    
+    logs = db.query(models.TableRowCountLog).filter(
+        models.TableRowCountLog.connection_id == connection_id,
+        models.TableRowCountLog.table_name == table_name
+    ).order_by(models.TableRowCountLog.measured_at.desc()).limit(10).all()
+    
+    return {
+        "config": schemas.TableObservabilityConfigResponse.model_validate(config) if config else None,
+        "logs": [schemas.TableRowCountLogResponse.model_validate(log) for log in logs]
+    }
+
+@router.post("/{connection_id}/tables/{table_name}/observability", response_model=schemas.TableObservabilityConfigResponse)
+def configure_table_observability(
+    connection_id: int,
+    table_name: str,
+    config_in: schemas.TableObservabilityConfigUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+    
+    config = db.query(models.TableObservabilityConfig).filter(
+        models.TableObservabilityConfig.connection_id == connection_id,
+        models.TableObservabilityConfig.table_name == table_name
+    ).first()
+    
+    if not config:
+        config = models.TableObservabilityConfig(
+            tenant_id=conn.tenant_id,
+            connection_id=connection_id,
+            table_name=table_name,
+            **config_in.model_dump(exclude_unset=True)
+        )
+        db.add(config)
+    else:
+        for key, value in config_in.model_dump(exclude_unset=True).items():
+            setattr(config, key, value)
+            
+    db.commit()
+    db.refresh(config)
+    return config
+
+@router.post("/{connection_id}/tables/{table_name}/observability/run")
+def run_table_observability_check(
+    connection_id: int,
+    table_name: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+    
+    config = db.query(models.TableObservabilityConfig).filter(
+        models.TableObservabilityConfig.connection_id == connection_id,
+        models.TableObservabilityConfig.table_name == table_name
+    ).first()
+    
+    if not config or not config.enabled:
+        raise HTTPException(status_code=400, detail="Observability is not enabled for this table")
+        
+    from app.services.observability import run_observability_check_for_table
+    try:
+        run_observability_check_for_table(db, config)
+        return {"status": "success", "message": "Observability check completed"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 

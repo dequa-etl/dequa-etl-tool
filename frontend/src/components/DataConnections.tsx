@@ -35,6 +35,7 @@ interface Connection {
 
 interface DataConnectionsProps {
   currentUser: any;
+  environment: string;
 }
 
 const renderDbBrandIcon = (dbType: string) => {
@@ -151,7 +152,7 @@ const renderDbBrandIcon = (dbType: string) => {
   return <Database size={16} className="text-slate-500" />;
 };
 
-export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser }) => {
+export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, environment }) => {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [loading, setLoading] = useState(false);
   const [testingId, setTestingId] = useState<number | null>(null);
@@ -322,7 +323,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
 
   useEffect(() => {
     loadConnections();
-  }, []);
+  }, [environment]);
 
   useEffect(() => {
     const handleCreateConn = () => {
@@ -1262,7 +1263,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
                 </div>
               ) : (
                 <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-                  <div className="overflow-x-auto border border-slate-100 dark:border-slate-850 rounded-xl">
+                  <div className="overflow-x-auto border border-slate-100 dark:border-slate-850 rounded-xl min-h-[350px]">
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
@@ -1456,7 +1457,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser })
               )}
 
               {/* Pagination */}
-              {totalPages > 1 && (
+              {true && (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl shadow-sm mt-4 select-none">
                   <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
                     <span>Rows per page:</span>

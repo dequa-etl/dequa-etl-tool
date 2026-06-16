@@ -2,7 +2,7 @@
 
 > **Legend:** ✅ Complete · ⬜ Pending · 🔒 Deferred (Security — implementing last)
 >
-> Last updated: 2026-06-11 (session 7 — Phase 8 complete)
+> Last updated: 2026-06-12 (session 8 — Phase 10 AI-Powered Data Testing)
 
 ---
 
@@ -26,7 +26,10 @@
 | Phase 6 Roadmap | 12 | 12 | 0 |
 | Phase 7 Roadmap | 10 | 10 | 0 |
 | Phase 8 Format Normalization | 14 | 14 | 0 |
-| **Total** | **221** | **221** | **0** |
+| Phase 10 AI-Powered Data Testing | 14 | 14 | 0 |
+| Phase 11 AI Platform & Product Gaps | 7 | 7 | 0 |
+| Phase 12 Metrics & Observability Intelligence | 20 | 0 | 20 |
+| **Total** | **262** | **242** | **20** |
 
 ---
 
@@ -540,3 +543,137 @@ The following areas focus on enterprise data observability, AI-driven root cause
 | # | Improvement | Status | Notes |
 |---|---|---|---|
 | N13 | Onboarding tour rewritten as a workflow story: "first you connect, then you build, then you monitor" following the new 7-hub structure | ✅ Complete | Welcome step introduces the 7 hubs; steps 1–3 follow connect → build & run → monitor & alert; final step points to Ctrl+K, quick-start cards, and hub tooltips; copy updated for 5-step wizard incl. Format Rules 2026-06-11 |
+
+---
+
+## 🧪 Phase 10: AI-Powered Data Testing
+
+> **Goal:** Make Aegis generate, explain, and maintain data tests itself. Today users hand-author validation rules, anomaly baselines are a flat z-score over the last 15 runs, and mismatch triage is manual. This phase adds AI/ML-driven test generation (profile → suggested rules, NL → rule, dbt tests, SLA contracts), smarter anomaly detection (seasonality, distribution drift, cross-metric correlation), AI triage (mismatch clustering → format-rule suggestions, false-positive suppression), synthetic edge-case data, and freshness breach forecasting.
+
+### 🤖 1. AI-Generated Tests & Rules
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| AT1 | Table data profiler — per-column null %, distinct count, min/max/avg, top values, inferred semantic type (email, phone, date, id, currency) | ✅ Complete | `data_profiler.py` profile_table(): COUNT(*) push-down + pandas sample; semantic types (email/phone/date/uuid/currency/id) + PII hints; `POST /ai-testing/profile` 2026-06-12 |
+| AT2 | AI rule suggestion engine — feed profile to agent → proposed `validation_rules` (not_null, unique, min/max, regex, accepted-values) with one-click apply to pipeline | ✅ Complete | `test_advisor.suggest_rules_ai`: CrewAI Data Test Advisor agent with heuristic fallback; `POST /ai-testing/suggest-rules` + `/apply-rules` merge into `Pipeline.validation_rules`; review-checkbox UI 2026-06-12 |
+| AT3 | Natural-language → validation rule compiler ("amount should never be negative" → min_value/custom_sql rule) | ✅ Complete | `compile_nl_rule_ai`: LLM task + deterministic pattern compiler (not-null, unique, negative, between, one-of, freshness, future-date, custom_sql scaffold); `POST /ai-testing/nl-rule` 2026-06-12 |
+| AT4 | AI dbt test generator — emit `schema.yml` test blocks (unique, not_null, accepted_values, relationships) from profiled schema | ✅ Complete | `test_advisor.generate_dbt_tests` emits schema.yml with not_null/unique/accepted_values/dbt_utils.accepted_range; `POST /ai-testing/dbt-tests` 2026-06-12 |
+| AT5 | AI SLA contract drafter — generate `contract_yaml` data contract from schema + profile instead of hand-written YAML | ✅ Complete | `draft_contract_yaml` from profile (nullability bands, ranges, formats, freshness SLA); `POST /ai-testing/draft-contract` with apply_to_pipeline → `contract_yaml` 2026-06-12 |
+
+### 📈 2. ML Anomaly Detection Upgrades
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| AT6 | Seasonality-aware anomaly baselines — day-of-week segmented mean/σ so Monday spikes aren't flagged against a flat 15-run mean | ✅ Complete | Day-of-week segmented mean/σ in `anomaly_detection.py` (60-job window, ≥3 same-weekday samples, baseline labeled in reason) 2026-06-12 |
+| AT7 | Distribution drift tests — PSI + Kolmogorov–Smirnov comparison of column distributions between source and target (catches "valid but changed shape" data) | ✅ Complete | `data_profiler.compute_drift`: decile PSI + two-sample KS (scipy-free) for numerics, category PSI for strings; `POST /ai-testing/drift`; verdict bands 0.1/0.25 2026-06-12 |
+| AT8 | Cross-metric correlation anomaly check — e.g. row count up sharply while distinct keys flat ⇒ duplicate inflation warning | ✅ Complete | `detect_correlation_anomalies`: null-rate inflation (rate>2× historical) + duplicate-load signature (rows +25% while distinct flat) 2026-06-12 |
+
+### 🧰 3. AI Triage & Self-Healing
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| AT9 | Mismatch clustering advisor — group `mismatch_samples` by root cause (case, whitespace, date format, decimal locale, currency, null synonyms, precision) and auto-suggest the matching F1–F13 format rule | ✅ Complete | `mismatch_advisor.classify_pair` → clusters mapped to F1/F2/F3/F4/F5/F6/F7/F8/F9/F13 with ready `format_config` patch; one-click apply via `POST /ai-testing/analyze-mismatches` 2026-06-12 |
+| AT10 | Smart false-positive suppression — score new anomalies against `AcknowledgedAnomaly` history and flag "likely known issue" matches | ✅ Complete | `score_known_anomalies`: exact key+column and ≥3-ack column-pattern matching vs `AcknowledgedAnomaly`; surfaced in Mismatch Advisor UI 2026-06-12 |
+
+### 🧬 4. Synthetic Data & Prediction
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| AT11 | Synthetic edge-case test data generator — boundary rows (max-length strings, unicode, leap days, negatives, null combos) as CSV / INSERT statements from any table schema | ✅ Complete | `generate_synthetic_rows`: seeded boundary numerics, unicode/SQL-quote strings, leap days, null combos, unknown categories → rows + CSV + INSERTs; `POST /ai-testing/synthetic-data` 2026-06-12 |
+| AT12 | Data freshness breach forecast — learn run/arrival cadence from job history and predict next expected run + breach risk before the SLA fires | ✅ Complete | `AnomalyDetector.forecast_freshness`: median cadence + 1.5×IQR breach threshold + failure-rate weighting; `GET /ai-testing/freshness-forecast[/{id}]`; fleet view UI 2026-06-12 |
+
+### 🖥️ 5. UI & API Integration
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| AT13 | "Data Testing" page under the AI Assistant hub — profiler, rule suggestions, NL rule builder, drift check, dbt/contract generators, synthetic data, freshness forecast | ✅ Complete | `AIDataTesting.tsx` 6-tool page (Profiler & Rules / NL Builder / Drift / Generators / Mismatch Advisor / Freshness); new `testing` sub-tab in AI Assistant hub 2026-06-12 |
+| AT14 | `api.ts` client methods + simulated-mode fallbacks for all Phase 10 endpoints | ✅ Complete | 11 apiService methods with high-fidelity simulated fallbacks; 48/48 logic tests pass (`backend/scratch/verify_phase10.py`); vite build clean 2026-06-12 |
+
+---
+
+## 🚀 Phase 11: AI Platform & Product Gaps
+
+> **Goal:** Close the 7 remaining gaps identified in the product review against industry-leading data quality platforms. Implements the final Phase 4 release roadmap items: Incident Auto-Triage, Documentation Copilot (RAG), Alert Deduplication, AI Executive Summaries, Validation Coverage Score, SQL Optimization Advisor, and Validation Marketplace.
+
+### 🚨 1. Incident Intelligence (Priority 1 — MVP Gap)
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| P11-1 | **Incident Auto-Triage** — AI analyzes failed pipeline context and auto-assigns severity (Critical/High/Medium/Low), predicts business impact (affected dashboards/teams), and suggests owner based on pipeline domain tags | ✅ Complete | `incident_triage.py` + `POST /incidents/triage`; AI Triage panel in IncidentBoard with auto-severity apply (2026-06-16) |
+| P11-2 | **Documentation Copilot (RAG)** — In-app AI assistant trained on product docs, runbooks, validation templates, and incident resolution history; answers "how do I configure X?" and "why does this error happen?" | ✅ Complete | `rag_service.py` (keyword inverted index, 15 docs) + `POST /ai-testing/rag-query`; RagCopilot sliding panel in Documentation (2026-06-16) |
+
+### 🔔 2. Alert Intelligence (Priority 2)
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| P11-3 | **Alert Deduplication** — When 10+ alerts fire within a window, AI identifies shared root cause (e.g. "Snowflake connection down") and collapses them into a single grouped incident instead of flooding the board | ✅ Complete | `alert_dedup_service.py` + `POST /incidents/deduplicate-alerts`; Deduplicate panel in AlertSettings (2026-06-16) |
+| P11-4 | **AI Executive Summaries** — LLM-generated narrative weekly digest ("Success Rate: 98.4%, 7 incidents (-22%), 3 schema changes, 0 critical failures") replacing the raw-stats HTML email | ✅ Complete | `summary_service.py` + `POST /reports/generate-summary`; gradient summary card in ScheduledReports with clipboard copy (2026-06-16) |
+
+### 📊 3. Validation Intelligence (Missing Features)
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| P11-5 | **AI Validation Coverage Score** — Per-table coverage % showing which check types are applied (null, duplicate, freshness, range, schema, volume) vs missing, with AI recommendations to close the gaps | ✅ Complete | `coverage_scorer.py` + `GET /ai-testing/coverage/{pipeline_id}`; CoverageTool panel in AI Data Testing with grade display and missing-category hints (2026-06-16) |
+| P11-6 | **AI SQL Optimization Advisor** — Detect performance anti-patterns in custom SQL rules (SELECT *, CAST/function in WHERE, missing partition filter) and suggest rewrites with explanation | ✅ Complete | `sql_advisor.py` (7 regex patterns) + `POST /ai-testing/optimize-sql`; SqlAdvisorTool panel in AI Data Testing with severity badges and optimized rewrite copy (2026-06-16) |
+
+### 🏪 4. Validation Marketplace (Phase 4 Roadmap)
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| P11-7 | **AI Validation Marketplace** — Curated industry-specific validation template packs (Banking, Retail, Healthcare, E-commerce) that users can browse, preview, and one-click apply to any pipeline; AI recommends the best-fit pack based on table schema | ✅ Complete | `marketplace_service.py` (4 packs, 46 total rules) + 4 endpoints; `ValidationMarketplace.tsx` with pack cards, detail modal, AI recommender, and apply flow; wired as "Marketplace" tab in AI Assistant hub (2026-06-16) |
+
+---
+
+## 📊 Phase 12: Metrics & Observability Intelligence
+
+> **Goal:** Elevate Aegis from a validation checker into a full data observability platform by adding the metrics that matter most to data teams and business stakeholders — a composite Data Quality Score across 6 dimensions, SRE-grade MTTD/MTTR tracking, rule effectiveness scoring, business impact quantification, AI performance analytics, and predictive quality forecasting.
+
+### 🏅 1. Data Quality Score (DQS) — 6-Dimension Composite
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| P12-1 | **Composite DQS Dashboard** — Single headline score (0–100) combining Completeness, Uniqueness, Validity, Consistency, Timeliness, and Accuracy dimensions per pipeline and globally | ⬜ Pending | Backend: `dqs_service.py` computing per-dimension scores from job history + validation rules. Frontend: `DataQualityScore.tsx` gauge card on Dashboard with per-dimension breakdown radar/bar |
+| P12-2 | **Completeness Score** — % of non-null values per column/table, trended over time with threshold alerting | ⬜ Pending | Backend: derive from profiler null_percent data + rule results. Frontend: per-table completeness sparklines |
+| P12-3 | **Uniqueness Rate** — Duplicate record % per pipeline, with offending key samples and trend | ⬜ Pending | Backend: unique rule failure rate aggregation. Frontend: uniqueness panel in DQS breakdown |
+| P12-4 | **Consistency Score** — Cross-table referential integrity health score; does FK column always resolve? | ⬜ Pending | Backend: aggregate referential_integrity rule pass rates. Frontend: consistency dimension in DQS |
+
+### ⏱️ 2. SRE Operational Metrics (MTTD / MTTR)
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| P12-5 | **MTTD Panel** — Mean Time to Detect: time from data issue creation (job failure) to alert fired, trended weekly | ⬜ Pending | Backend: `sre_metrics_service.py` computing job.failed_at → first alert dispatched delta. Frontend: MTTD card + 30-day trend line |
+| P12-6 | **MTTR Panel** — Mean Time to Resolve: time from incident opened → closed, per severity, trended weekly | ⬜ Pending | Backend: incident.created_at → resolved_at delta grouped by severity. Frontend: MTTR card alongside MTTD |
+| P12-7 | **Alert Fatigue Score** — % of alerts acknowledged as noise (false positives), surfaced as a health metric | ⬜ Pending | Backend: ratio of acknowledged_anomalies to total alerts. Frontend: fatigue badge on Alerts page header |
+| P12-8 | **Pipeline SLA Compliance %** — Of pipelines with a configured schedule, what % ran on time this week/month | ⬜ Pending | Backend: compare job.started_at to pipeline schedule window. Frontend: SLA compliance grid (weekly columns × pipeline rows) |
+
+### 🎯 3. Rule Effectiveness Score
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| P12-9 | **Rule Effectiveness Score** — Per-rule fire rate: which rules have never caught anything (dead weight) vs. which catch issues regularly | ⬜ Pending | Backend: `rule_analytics_service.py` tracking rule_name → pass/fail counts across all job runs. Frontend: Rule Effectiveness table in AI Data Testing, sortable by fire rate |
+| P12-10 | **Flaky Pipeline Detector** — Pipelines that alternate pass/fail without data changes — signals a brittle or over-sensitive rule | ⬜ Pending | Backend: detect alternating pass/fail patterns in last 10 runs. Frontend: "Flaky" badge on pipeline cards + dedicated panel |
+| P12-11 | **Dead Rule Cleanup Advisor** — AI-suggested list of rules that have never fired in 30+ days, with one-click archive | ⬜ Pending | Backend: zero-fire rules query + AI explanation of why rule may be redundant. Frontend: Dead Rules panel in AI Data Testing |
+
+### 💸 4. Business Impact Metrics
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| P12-12 | **Issues Prevented Counter** — Estimated count of data issues caught before reaching downstream, with configurable cost-per-issue for dollar impact | ⬜ Pending | Backend: count validation failures × tenant-configured cost_per_issue. Frontend: "Issues Prevented" KPI card on Dashboard with cost estimate |
+| P12-13 | **Downstream Systems Protected** — Count of downstream consumers (connections, pipelines) that would have received bad data if validation hadn't caught it | ⬜ Pending | Backend: lineage traversal from failed pipeline → downstream dependents. Frontend: Protected Systems badge per pipeline in lineage view |
+| P12-14 | **Compliance Coverage %** — What % of PII/GDPR/HIPAA-tagged columns have at least one active validation rule | ⬜ Pending | Backend: join PII-tagged columns against pipeline validation_rules. Frontend: Compliance Coverage gauge in Data Catalog |
+
+### 🤖 5. AI Performance Analytics
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| P12-15 | **AI Rule Suggestion Acceptance Rate** — Of rules AI proposes via profiler/NL builder, what % do users keep vs. discard | ⬜ Pending | Backend: track apply_rules calls vs. suggested count. Frontend: acceptance rate metric in AI Data Testing header |
+| P12-16 | **Triage Accuracy Tracker** — Of AI-triaged incidents, what % had the correct severity confirmed (not overridden) by a human | ⬜ Pending | Backend: compare ai_suggested_severity vs. final severity on resolved incidents. Frontend: triage accuracy % in IncidentBoard header |
+| P12-17 | **Coverage Score Distribution** — Histogram of coverage grades (A/B/C/D) across all pipelines — how covered is the fleet overall | ⬜ Pending | Backend: aggregate coverage_scorer results fleet-wide. Frontend: grade distribution donut chart on Dashboard |
+
+### 📈 6. Predictive & Trend Analytics
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| P12-18 | **Row Count Anomaly Score** — Z-score of today's row count vs. 30-day rolling average per table, surfaced as a per-pipeline risk indicator | ⬜ Pending | Backend: rolling mean/σ from job history row counts. Frontend: anomaly score badge on pipeline cards |
+| P12-19 | **Schema Change Velocity** — How frequently schemas are changing per connection — leading indicator of instability | ⬜ Pending | Backend: count schema drift events per connection per week. Frontend: velocity sparkline in Connections page |
+| P12-20 | **Predicted Quality Score (7-day forecast)** — ML forecast of DQS trajectory: "at current rate, this pipeline will fall below 80% by Thursday" | ⬜ Pending | Backend: linear regression on last 14 DQS data points → 7-day projection. Frontend: forecast line on DQS trend chart with threshold warning band |

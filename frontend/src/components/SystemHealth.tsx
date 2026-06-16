@@ -347,8 +347,18 @@ export const SystemHealth: React.FC = () => {
   useEffect(() => {
     fetchAll();
     if (!autoRefresh) return;
-    const interval = setInterval(fetchAll, 8000);
-    return () => clearInterval(interval);
+    // Skip refreshes while the browser tab is hidden; catch up on return
+    const interval = setInterval(() => {
+      if (!document.hidden) fetchAll();
+    }, 8000);
+    const handleVisibility = () => {
+      if (!document.hidden) fetchAll();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [fetchAll, autoRefresh]);
 
   // ── Derived values ────────────────────────────────────────────────────────

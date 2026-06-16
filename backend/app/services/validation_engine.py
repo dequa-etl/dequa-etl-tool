@@ -314,6 +314,8 @@ def _q(identifier: str, db_type: str) -> str:
 def _qt(table: str, db_type: str) -> str:
     """Quote a possibly schema-qualified table reference.
     Produces `schema`.`table` (Databricks/MySQL) or "schema"."table" (others)."""
+    if db_type.lower() == "file":
+        return _q(table, db_type)
     if "." in table:
         schema, tbl = table.split(".", 1)
         return f"{_q(schema, db_type)}.{_q(tbl, db_type)}"
@@ -443,9 +445,9 @@ class _DuckDBFileEngine:
     in the connection's folder as a named view (e.g.  "sales_2024.csv").
 
     This means queries like:
-        SELECT COUNT(*) FROM "sales_2024.csv"
+        SELECT COUNT(1) FROM "sales_2024.csv"
         SELECT SUM("amount"), MIN("date") FROM "orders.json"
-        SELECT COUNT(*) FROM "src.csv" s
+        SELECT COUNT(1) FROM "src.csv" s
           LEFT JOIN "tgt.csv" t ON s."id" = t."id"
           WHERE t."id" IS NULL
     all run entirely inside DuckDB using vectorised file readers —
@@ -476,7 +478,7 @@ class _DuckDBFileEngine:
             ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
             try:
                 if ext == "csv":
-                    conn.execute(f"CREATE OR REPLACE VIEW \"{fname}\" AS SELECT * FROM read_csv_auto('{fpath}')")
+                    conn.execute(f"CREATE OR REPLACE VIEW \"{fname}\" AS SELECT * FROM read_csv_auto('{fpath}', all_varchar=true)")
                 elif ext == "json":
                     conn.execute(f"CREATE OR REPLACE VIEW \"{fname}\" AS SELECT * FROM read_json_auto('{fpath}')")
                 elif ext in ("xlsx", "xls"):
@@ -525,25 +527,31 @@ def _stream_to_duckdb(duck, duck_table: str, sa_engine, sql_table: str, db_type:
     Only the columns we actually need (key + compare) are transferred —
     never the full wide table.
     """
-    needed = list(dict.fromkeys(key_cols + [
-        c if isinstance(c, str) else c.get("source" if "source" in (c or {}) else "target", "")
-        for c in compare_cols
-    ]))
+    _raw_cols: list = []
+    for c in compare_cols:
+        if isinstance(c, str):
+            _raw_cols.append(c)
+        elif isinstance(c, dict) and "sources" in c:
+            # Shape-3 aggregation: include ALL source columns
+            _raw_cols.extend(c["sources"])
+        elif isinstance(c, dict):
+            _raw_cols.append(c.get("source" if "source" in c else "target", ""))
+    needed = list(dict.fromkeys(key_cols + _raw_cols))
     col_sql = ", ".join(_q(c, db_type) for c in needed) if needed else "*"
 
     # Determine total to decide whether to use offset pagination or ROWID
     with sa_engine.connect() as conn:
-        total_sql = f"SELECT COUNT(*) FROM {sql_table}"
+        total_sql = f"SELECT COUNT(1) FROM {_qt(sql_table, db_type)}"
         if is_incremental and watermark_col and watermark_val:
-            total_sql = f"SELECT COUNT(*) FROM {sql_table} WHERE {_q(watermark_col, db_type)} > '{watermark_val}'"
+            total_sql = f"SELECT COUNT(1) FROM {_qt(sql_table, db_type)} WHERE {_q(watermark_col, db_type)} > '{watermark_val}'"
         total_rows = int(conn.execute(text(total_sql)).fetchone()[0] or 0)
 
     created = False
     offset = 0
     while offset < max(total_rows, 1):
-        chunk_sql = f"SELECT {col_sql} FROM {sql_table} LIMIT {chunk_size} OFFSET {offset}"
+        chunk_sql = f"SELECT {col_sql} FROM {_qt(sql_table, db_type)} LIMIT {chunk_size} OFFSET {offset}"
         if is_incremental and watermark_col and watermark_val:
-            chunk_sql = f"SELECT {col_sql} FROM {sql_table} WHERE {_q(watermark_col, db_type)} > '{watermark_val}' LIMIT {chunk_size} OFFSET {offset}"
+            chunk_sql = f"SELECT {col_sql} FROM {_qt(sql_table, db_type)} WHERE {_q(watermark_col, db_type)} > '{watermark_val}' LIMIT {chunk_size} OFFSET {offset}"
         with sa_engine.connect() as conn:
             rows = conn.execute(text(chunk_sql)).fetchall()
         if not rows:
@@ -563,6 +571,42 @@ def _stream_to_duckdb(duck, duck_table: str, sa_engine, sql_table: str, db_type:
     if not created:
         # Empty table — create with correct columns
         duck.execute(f"CREATE TABLE {duck_table} ({', '.join(c + ' VARCHAR' for c in needed)})")
+
+
+
+def _build_agg_duckdb_expr(sources: list, formula: str, custom_expr: str = None) -> str:
+    """
+    Build a DuckDB SQL expression for a multi-source aggregation mapping (Shape-3).
+
+    Supported formulas:
+      SUM       - COALESCE(col1,0) + COALESCE(col2,0) + ...
+      CONCAT    - CONCAT(col1, col2, ...)
+      COALESCE  - COALESCE(col1, col2, ...)
+      MAX       - GREATEST(col1, col2, ...)
+      MIN       - LEAST(col1, col2, ...)
+      CUSTOM    - raw custom_expr with column names substituted
+    """
+    quoted = [f'"{s}"' for s in sources]
+    f = (formula or "SUM").upper()
+    if f == "SUM":
+        return " + ".join(f"COALESCE({q}, 0)" for q in quoted)
+    elif f == "CONCAT":
+        return f"CONCAT({', '.join(quoted)})"
+    elif f == "COALESCE":
+        return f"COALESCE({', '.join(quoted)})"
+    elif f == "MAX":
+        return f"GREATEST({', '.join(quoted)})" if len(quoted) > 1 else quoted[0]
+    elif f == "MIN":
+        return f"LEAST({', '.join(quoted)})" if len(quoted) > 1 else quoted[0]
+    elif f == "CUSTOM" and custom_expr:
+        expr = custom_expr
+        for src in sources:
+            # Wrap bare column names with double-quotes
+            import re as _re2
+            expr = _re2.sub(rf"\b{_re2.escape(src)}\b", f'"{src}"', expr)
+        return expr
+    # Default: SUM
+    return " + ".join(f"COALESCE({q}, 0)" for q in quoted)
 
 
 def _duckdb_full_recon(
@@ -597,12 +641,15 @@ def _duckdb_full_recon(
         f"(src={src_count:,} rows, tgt={tgt_count:,} rows, chunk={_FULL_RECON_CHUNK:,}) ...")
 
     # Build the list of compare pairs [(src_col, tgt_col), ...]
+    # Shape-3 items ({"sources":[...], "target":"...", "formula":"SUM"}) are
+    # handled via virtual DuckDB views — skip them from the raw pairs list.
     pairs: list[tuple[str, str]] = []
     for item in compare_cols:
         if isinstance(item, str):
             pairs.append((item, item))
-        elif isinstance(item, dict):
+        elif isinstance(item, dict) and "sources" not in item:
             pairs.append((item.get("source", ""), item.get("target", "")))
+        # Shape-3: handled below via virtual view
 
     duck = duckdb.connect(":memory:")
     try:
@@ -614,10 +661,15 @@ def _duckdb_full_recon(
 
         log("  Streaming target table into DuckDB...")
         # For target, compare_cols may use different column names — pass target side
-        tgt_compare_cols = [
-            c if isinstance(c, str) else {"source": c.get("target", ""), "target": c.get("target", "")}
-            for c in compare_cols
-        ]
+        tgt_compare_cols = []
+        for c in compare_cols:
+            if isinstance(c, str):
+                tgt_compare_cols.append(c)
+            elif isinstance(c, dict) and "sources" in c:
+                # Shape-3: target side uses the single target column
+                tgt_compare_cols.append({"source": c.get("target", ""), "target": c.get("target", "")})
+            else:
+                tgt_compare_cols.append({"source": c.get("target", ""), "target": c.get("target", "")})
         _stream_to_duckdb(duck, "tgt_full", tgt_engine, tgt_table, tgt_type,
                           key_cols, tgt_compare_cols, is_incremental=is_incremental,
                           watermark_col=watermark_col, watermark_val=watermark_val)
@@ -630,6 +682,34 @@ def _duckdb_full_recon(
             src_view = _apply_format_config_duckdb(duck, "src_full", format_config)
             tgt_view = _apply_format_config_duckdb(duck, "tgt_full", format_config)
 
+        # Shape-3 aggregation: build virtual computed-column view on source side
+        agg_items = [
+            (item, f"__agg_{idx}_{item.get('target', 'col')}")
+            for idx, item in enumerate(compare_cols)
+            if isinstance(item, dict) and "sources" in item
+        ]
+        if agg_items:
+            try:
+                existing_src_cols = [row[0] for row in duck.execute(f'DESCRIBE "{src_view}"').fetchall()]
+                src_selects = [f'"{c}"' for c in existing_src_cols]
+                for item, alias in agg_items:
+                    expr = _build_agg_duckdb_expr(
+                        item["sources"], item.get("formula", "SUM"), item.get("custom_expr")
+                    )
+                    src_selects.append(f"({expr}) AS \"{alias}\"")
+                enhanced_src_view = f"{src_view}_with_agg"
+                duck.execute(
+                    f'CREATE OR REPLACE VIEW "{enhanced_src_view}" AS '
+                    f'SELECT {", ".join(src_selects)} FROM "{src_view}"'
+                )
+                src_view = enhanced_src_view
+                # Register aggregation virtual-column pairs for value comparison
+                for item, alias in agg_items:
+                    pairs.append((alias, item["target"]))
+                log(f"  Aggregation mappings: {len(agg_items)} computed virtual column(s) added to source view.")
+            except Exception as _agg_e:
+                log(f"  Warning: Could not build aggregation virtual view: {_agg_e}")
+
         pk = key_cols[0] if key_cols else None
 
         # --- 2. Orphan detection: rows in src not in tgt ---------------------
@@ -637,11 +717,11 @@ def _duckdb_full_recon(
             join_cond = " AND ".join(f's."{k}" = t."{k}"' for k in key_cols)
 
             missing_in_tgt = int(duck.execute(
-                f'SELECT COUNT(*) FROM "{src_view}" s LEFT JOIN "{tgt_view}" t ON {join_cond} WHERE t."{pk}" IS NULL'
+                f'SELECT COUNT(1) FROM "{src_view}" s LEFT JOIN "{tgt_view}" t ON {join_cond} WHERE t."{pk}" IS NULL'
             ).fetchone()[0] or 0)
 
             missing_in_src = int(duck.execute(
-                f'SELECT COUNT(*) FROM "{tgt_view}" t LEFT JOIN "{src_view}" s ON {join_cond} WHERE s."{pk}" IS NULL'
+                f'SELECT COUNT(1) FROM "{tgt_view}" t LEFT JOIN "{src_view}" s ON {join_cond} WHERE s."{pk}" IS NULL'
             ).fetchone()[0] or 0)
 
             if missing_in_tgt > 0:
@@ -685,7 +765,7 @@ def _duckdb_full_recon(
             )
             if where_parts:
                 mismatch_count = int(duck.execute(
-                    f'SELECT COUNT(*) FROM "{src_view}" s JOIN "{tgt_view}" t ON {join_cond} WHERE {where_parts}'
+                    f'SELECT COUNT(1) FROM "{src_view}" s JOIN "{tgt_view}" t ON {join_cond} WHERE {where_parts}'
                 ).fetchone()[0] or 0)
 
                 if mismatch_count > 0:
@@ -1134,6 +1214,18 @@ def execute_validation_job(job_id: int, db: Session):
         src_type    = source_conn.db_type.lower()
         tgt_type    = target_conn.db_type.lower()
 
+        # Validation mode — stored in format_config to avoid a DB migration.
+        # Values: "full" (default) | "row_count_only" | "aggregate_only" |
+        #         "schema_only" | "full_row_diff"
+        _fmt_cfg      = getattr(pipeline, "format_config", None) or {}
+        validation_mode = str(_fmt_cfg.get("validation_mode", "full")).lower()
+        _skip_schema    = validation_mode not in ("full", "schema_only")
+        _skip_row_count = validation_mode == "full_row_diff"
+        _skip_agg       = validation_mode in ("row_count_only", "schema_only")
+        _skip_row_diff  = validation_mode in ("row_count_only", "aggregate_only", "schema_only")
+        if validation_mode != "full":
+            log(f"Validation mode: '{validation_mode}' — some check phases will be skipped.")
+
         # Determine incremental validation parameters
         is_incremental = bool(pipeline.is_incremental)
         watermark_col = pipeline.watermark_column
@@ -1295,7 +1387,7 @@ def execute_validation_job(job_id: int, db: Session):
             log(f"Loaded API ({'source' if file_is_src else 'target'}): {len(df_file):,} rows.")
 
             with _engine_ctx(db_conn_m) as db_eng:
-                db_count_sql = f"SELECT COUNT(*) FROM {_qt(d_table, d_type)}"
+                db_count_sql = f"SELECT COUNT(1) FROM {_qt(d_table, d_type)}"
                 if file_is_src:
                     db_count_sql = run_db_query_tgt(db_count_sql)
                 else:
@@ -1329,9 +1421,12 @@ def execute_validation_job(job_id: int, db: Session):
 
                 # --- Check A: Schema ---
                 update_progress(10, "Executing schema validation")
-                log("Executing Schema Validation...")
+                # Always fetch column names (needed by downstream checks) but skip
+                # anomaly reporting when the mode excludes schema validation.
                 src_cols = _col_names(src_eng, src_table)
                 tgt_cols = _col_names(tgt_eng, tgt_table)
+                if not _skip_schema:
+                    log("Executing Schema Validation...")
 
                 # Schema column count
                 col_count_anomaly = len(src_cols) != len(tgt_cols)
@@ -1350,8 +1445,34 @@ def execute_validation_job(job_id: int, db: Session):
                 # Schema drift: columns present in source but missing from target
                 src_cols_lower = [c.lower() for c in src_cols]
                 tgt_cols_lower = [c.lower() for c in tgt_cols]
-                cols_only_in_source = [c for c in src_cols if c.lower() not in tgt_cols_lower]
-                cols_only_in_target = [c for c in tgt_cols if c.lower() not in src_cols_lower]
+
+                mapped_src_to_tgt = {}
+                mapped_tgt_to_src = {}
+                for item in compare_cols:
+                    if isinstance(item, dict):
+                        s_c = item.get("source", "")
+                        t_c = item.get("target", "")
+                        if s_c and t_c:
+                            mapped_src_to_tgt[s_c.lower()] = t_c.lower()
+                            mapped_tgt_to_src[t_c.lower()] = s_c.lower()
+
+                cols_only_in_source = []
+                for c in src_cols:
+                    cl = c.lower()
+                    if cl in tgt_cols_lower:
+                        continue
+                    if cl in mapped_src_to_tgt and mapped_src_to_tgt[cl] in tgt_cols_lower:
+                        continue
+                    cols_only_in_source.append(c)
+
+                cols_only_in_target = []
+                for c in tgt_cols:
+                    cl = c.lower()
+                    if cl in src_cols_lower:
+                        continue
+                    if cl in mapped_tgt_to_src and mapped_tgt_to_src[cl] in src_cols_lower:
+                        continue
+                    cols_only_in_target.append(c)
 
                 if cols_only_in_source:
                     anomalies.append(
@@ -1459,10 +1580,15 @@ def execute_validation_job(job_id: int, db: Session):
                 _check_cancel(job_id)
 
                 # --- Check B: Row count ---
-                update_progress(30, "Executing row count reconciliation")
-                log("Executing Row Count Reconciliation...")
-                src_count = _scalar(src_eng, run_db_query_src(f"SELECT COUNT(*) FROM {qts(src_table)}"))
-                tgt_count = _scalar(tgt_eng, run_db_query_tgt(f"SELECT COUNT(*) FROM {qtt(tgt_table)}"))
+                if _skip_row_count:
+                    log("Skipping row count reconciliation (validation_mode=full_row_diff).")
+                    src_count = _scalar(src_eng, run_db_query_src(f"SELECT COUNT(1) FROM {qts(src_table)}"))
+                    tgt_count = _scalar(tgt_eng, run_db_query_tgt(f"SELECT COUNT(1) FROM {qtt(tgt_table)}"))
+                else:
+                    update_progress(30, "Executing row count reconciliation")
+                    log("Executing Row Count Reconciliation...")
+                    src_count = _scalar(src_eng, run_db_query_src(f"SELECT COUNT(1) FROM {qts(src_table)}"))
+                    tgt_count = _scalar(tgt_eng, run_db_query_tgt(f"SELECT COUNT(1) FROM {qtt(tgt_table)}"))
                 diff      = abs(src_count - tgt_count)
                 is_anomaly = diff > 0
                 if is_anomaly:
@@ -1495,7 +1621,7 @@ def execute_validation_job(job_id: int, db: Session):
                         parts = []
                         for col in valid_cols:
                             parts.append(f"SUM(CASE WHEN {qfn(col)} IS NULL THEN 1 ELSE 0 END)")
-                            parts.append(f"COUNT(*) - COUNT(DISTINCT {qfn(col)})")
+                            parts.append(f"COUNT(1) - COUNT(DISTINCT {qfn(col)})")
                         
                         run_fn = run_db_query_src if side == "source" else run_db_query_tgt
                         try:
@@ -1525,7 +1651,7 @@ def execute_validation_job(job_id: int, db: Session):
                                 if dup_cnt > 0 and len(mismatch_samples) < 10:
                                     try:
                                         dup_rows = _fetchmany(eng,
-                                            run_fn(f"SELECT {qfn(col)}, COUNT(*) FROM {qtfn(tbl)} GROUP BY {qfn(col)} HAVING COUNT(*) > 1 LIMIT 5"))
+                                            run_fn(f"SELECT {qfn(col)}, COUNT(1) FROM {qtfn(tbl)} GROUP BY {qfn(col)} HAVING COUNT(1) > 1 LIMIT 5"))
                                         for r in dup_rows[:3]:
                                             mismatch_samples.append({
                                                 "key": str(r[0]), "column": col,
@@ -1561,6 +1687,9 @@ def execute_validation_job(job_id: int, db: Session):
 
                     valid_pairs = []
                     for item in compare_cols:
+                        # Skip Shape-3 aggregation items — handled separately below
+                        if isinstance(item, dict) and "sources" in item:
+                            continue
                         sc = item if isinstance(item, str) else item.get("source")
                         tc = item if isinstance(item, str) else item.get("target")
                         if sc not in src_cols or tc not in tgt_cols:
@@ -1652,6 +1781,65 @@ def execute_validation_job(job_id: int, db: Session):
                                     is_anomaly=is_anomaly,
                                 )
 
+                    # Check D ext: Shape-3 Aggregation Reconciliation (push-down SQL per rule)
+                    for item in compare_cols:
+                        if not (isinstance(item, dict) and "sources" in item):
+                            continue
+                        agg_sources = item["sources"]
+                        agg_target  = item["target"]
+                        agg_formula = item.get("formula", "SUM").upper()
+                        valid_srcs  = [s for s in agg_sources if s in src_cols]
+                        if not valid_srcs:
+                            log(f"  Aggregation {agg_sources}→{agg_target}: skipping — source columns not in schema.")
+                            continue
+                        if agg_target not in tgt_cols:
+                            log(f"  Aggregation {agg_sources}→{agg_target}: skipping — target column not in schema.")
+                            continue
+                        try:
+                            if agg_formula == "SUM":
+                                src_expr = " + ".join(f"COALESCE({qs(s)}, 0)" for s in valid_srcs)
+                            elif agg_formula == "CONCAT":
+                                src_expr = f"CONCAT({', '.join(qs(s) for s in valid_srcs)})"
+                            elif agg_formula == "COALESCE":
+                                src_expr = f"COALESCE({', '.join(qs(s) for s in valid_srcs)})"
+                            elif agg_formula == "MAX":
+                                src_expr = f"GREATEST({', '.join(qs(s) for s in valid_srcs)})"
+                            elif agg_formula == "MIN":
+                                src_expr = f"LEAST({', '.join(qs(s) for s in valid_srcs)})"
+                            else:
+                                src_expr = " + ".join(f"COALESCE({qs(s)}, 0)" for s in valid_srcs)
+                            agg_src_row = _fetchmany(
+                                src_eng,
+                                run_db_query_src(f"SELECT SUM({src_expr}) FROM {qts(src_table)}"),
+                                n=1
+                            )
+                            agg_tgt_row = _fetchmany(
+                                tgt_eng,
+                                run_db_query_tgt(f"SELECT SUM({qt(agg_target)}) FROM {qtt(tgt_table)}"),
+                                n=1
+                            )
+                            agg_s_sum = float(agg_src_row[0][0]) if agg_src_row and agg_src_row[0][0] is not None else None
+                            agg_t_sum = float(agg_tgt_row[0][0]) if agg_tgt_row and agg_tgt_row[0][0] is not None else None
+                            agg_is_anomaly = (
+                                agg_s_sum is not None and agg_t_sum is not None
+                                and round(agg_s_sum, 4) != round(agg_t_sum, 4)
+                            )
+                            rule_label = '+'.join(agg_sources)
+                            if agg_is_anomaly:
+                                anomalies.append(
+                                    f"Aggregation mismatch: {rule_label}→{agg_target} "
+                                    f"sum={agg_s_sum} (source) vs {agg_t_sum} (target)"
+                                )
+                            add_result(
+                                metric_name=f"agg_{'_'.join(agg_sources[:3])}_vs_{agg_target}",
+                                source_value=f"sum={agg_s_sum}",
+                                target_value=f"sum={agg_t_sum}",
+                                is_anomaly=agg_is_anomaly,
+                            )
+                            log(f"  Aggregation check {rule_label}→{agg_target}: src_sum={agg_s_sum}, tgt_sum={agg_t_sum} ({'MISMATCH' if agg_is_anomaly else 'OK'})")
+                        except Exception as _agg_err:
+                            log(f"  Aggregation check {agg_sources}→{agg_target} failed: {_agg_err}")
+
                     # Same-DB: orphan detection via LEFT JOIN push-down
                     update_progress(90, "Running row-level comparison & diagnostics")
                     if same_db and key_cols and not getattr(pipeline, "checksum_mode", False):
@@ -1660,9 +1848,9 @@ def execute_validation_job(job_id: int, db: Session):
                         pk = key_cols[0]
                         try:
                             missing_in_tgt = _scalar(src_eng,
-                                run_db_query_src(f"SELECT COUNT(*) FROM {qts(src_table)} s LEFT JOIN {qtt(tgt_table)} t ON {join_cond} WHERE t.{qt(pk)} IS NULL", alias="s"))
+                                run_db_query_src(f"SELECT COUNT(1) FROM {qts(src_table)} s LEFT JOIN {qtt(tgt_table)} t ON {join_cond} WHERE t.{qt(pk)} IS NULL", alias="s"))
                             missing_in_src = _scalar(tgt_eng,
-                                run_db_query_tgt(f"SELECT COUNT(*) FROM {qtt(tgt_table)} t LEFT JOIN {qts(src_table)} s ON {join_cond} WHERE s.{qs(pk)} IS NULL", alias="t"))
+                                run_db_query_tgt(f"SELECT COUNT(1) FROM {qtt(tgt_table)} t LEFT JOIN {qts(src_table)} s ON {join_cond} WHERE s.{qs(pk)} IS NULL", alias="t"))
 
                             if missing_in_tgt > 0:
                                 anomalies.append(f"Found {missing_in_tgt:,} rows in Source missing from Target.")
@@ -1725,7 +1913,7 @@ def execute_validation_job(job_id: int, db: Session):
                                 where_parts = " OR ".join(distinct_clause(sc, tc) for sc, tc in valid_pairs)
                                 try:
                                     mismatch_count = _scalar(src_eng,
-                                        run_db_query_src(f"SELECT COUNT(*) FROM {qts(src_table)} s JOIN {qtt(tgt_table)} t ON {join_cond} WHERE {where_parts}", alias="s"))
+                                        run_db_query_src(f"SELECT COUNT(1) FROM {qts(src_table)} s JOIN {qtt(tgt_table)} t ON {join_cond} WHERE {where_parts}", alias="s"))
                                     
                                     if mismatch_count > 0:
                                         anomalies.append(f"Value mismatches: {mismatch_count:,} rows have different values in compare columns.")
@@ -1800,10 +1988,10 @@ def execute_validation_job(job_id: int, db: Session):
                                 jcond = " AND ".join(f's."{k}" = t."{k}"' for k in key_cols)
 
                                 missing_tgt = int(shared.execute(
-                                    f'SELECT COUNT(*) FROM src_file s LEFT JOIN tgt_file t ON {jcond} WHERE t."{pk}" IS NULL'
+                                    f'SELECT COUNT(1) FROM src_file s LEFT JOIN tgt_file t ON {jcond} WHERE t."{pk}" IS NULL'
                                 ).fetchone()[0] or 0)
                                 missing_src = int(shared.execute(
-                                    f'SELECT COUNT(*) FROM tgt_file t LEFT JOIN src_file s ON {jcond} WHERE s."{pk}" IS NULL'
+                                    f'SELECT COUNT(1) FROM tgt_file t LEFT JOIN src_file s ON {jcond} WHERE s."{pk}" IS NULL'
                                 ).fetchone()[0] or 0)
 
                                 if missing_tgt > 0:
@@ -1929,10 +2117,10 @@ def execute_validation_job(job_id: int, db: Session):
                             try:
                                 run_fn = run_db_query_src if side_name == "Source" else run_db_query_tgt
                                 if rule_type == "not_null":
-                                    fail_count = _scalar(eng, run_fn(f"SELECT COUNT(*) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NULL"))
+                                    fail_count = _scalar(eng, run_fn(f"SELECT COUNT(1) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NULL"))
                                     fail_msg = f"{fail_count:,} rows failed."
                                 elif rule_type == "unique":
-                                    fail_count = _scalar(eng, run_fn(f"SELECT COUNT(*) - COUNT(DISTINCT {qfn(col)}) FROM {qtfn(tbl)}"))
+                                    fail_count = _scalar(eng, run_fn(f"SELECT COUNT(1) - COUNT(DISTINCT {qfn(col)}) FROM {qtfn(tbl)}"))
                                     fail_msg = f"{fail_count:,} rows failed."
                                 elif rule_type == "referential_integrity":
                                     parts = str(constraint).strip().split(".")
@@ -1955,7 +2143,7 @@ def execute_validation_job(job_id: int, db: Session):
                                     q_child_tbl = qtfn(tbl)
                                     
                                     fail_count = _scalar(eng, run_fn(
-                                        f"SELECT COUNT(*) FROM {q_child_tbl} "
+                                        f"SELECT COUNT(1) FROM {q_child_tbl} "
                                         f"WHERE {q_child_col} IS NOT NULL AND {q_child_col} NOT IN "
                                         f"(SELECT {q_parent_key} FROM {q_parent_tbl})"
                                     ))
@@ -1980,11 +2168,11 @@ def execute_validation_job(job_id: int, db: Session):
                                             log(f"    Failed to fetch referential integrity mismatch samples: {sample_err}")
                                 elif rule_type == "min_value":
                                     fail_count = _scalar(eng,
-                                        run_fn(f"SELECT COUNT(*) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) < {float(constraint)}"))
+                                        run_fn(f"SELECT COUNT(1) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) < {float(constraint)}"))
                                     fail_msg = f"{fail_count:,} rows failed."
                                 elif rule_type == "max_value":
                                     fail_count = _scalar(eng,
-                                        run_fn(f"SELECT COUNT(*) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) > {float(constraint)}"))
+                                        run_fn(f"SELECT COUNT(1) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) > {float(constraint)}"))
                                     fail_msg = f"{fail_count:,} rows failed."
                                 elif rule_type == "freshness":
                                     max_val_scalar = _scalar_raw(eng, run_fn(f"SELECT MAX({qfn(col)}) FROM {qtfn(tbl)}"))
@@ -2036,7 +2224,7 @@ def execute_validation_job(job_id: int, db: Session):
                                         import math
                                         std_dev = math.sqrt(float(std))
                                         fail_count = _scalar(eng, run_fn(
-                                            f"SELECT COUNT(*) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL "
+                                            f"SELECT COUNT(1) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL "
                                             f"AND ABS(CAST({qfn(col)} AS FLOAT) - {float(avg)}) / {std_dev} > {threshold}"
                                         ))
                                         fail_msg = f"{fail_count:,} outliers (|z| > {threshold}, mean={float(avg):.4g}, std={std_dev:.4g})."
@@ -2059,7 +2247,7 @@ def execute_validation_job(job_id: int, db: Session):
                                         lower = q1 - fence * iqr_val
                                         upper = q3 + fence * iqr_val
                                         fail_count = _scalar(eng, run_fn(
-                                            f"SELECT COUNT(*) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL "
+                                            f"SELECT COUNT(1) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL "
                                             f"AND (CAST({qfn(col)} AS FLOAT) < {lower} OR CAST({qfn(col)} AS FLOAT) > {upper})"
                                         ))
                                         fail_msg = f"{fail_count:,} outliers (IQR fence={fence}×, [{lower:.4g}, {upper:.4g}])."
@@ -2133,7 +2321,7 @@ def execute_validation_job(job_id: int, db: Session):
 
                 # --- Check F: Custom SQL Assertion Rules (push-down) ---
                 # Users define rules with rule_type="custom_sql", providing a
-                # SELECT COUNT(*) query. If count > 0 (or > threshold), it is an anomaly.
+                # SELECT COUNT(1) query. If count > 0 (or > threshold), it is an anomaly.
                 custom_sql_rules = [r for r in (pipeline.validation_rules or []) if r.get("rule") == "custom_sql"]
                 if custom_sql_rules:
                     log(f"Executing {len(custom_sql_rules)} Custom SQL Assertion Rule(s)...")
@@ -2362,6 +2550,9 @@ def execute_validation_job(job_id: int, db: Session):
         else:
             job.current_step = "Completed"
         job.completed_at = datetime.utcnow()
+        pipeline.last_run_status = job.status
+        pipeline.last_run_at = job.completed_at
+        db.add(pipeline)
         entry = {"step": job.current_step, "timestamp": job.completed_at.isoformat() + "Z"}
         current_log = list(job.step_log or [])
         if not current_log or current_log[-1].get("step") != job.current_step:
@@ -2723,13 +2914,13 @@ def _evaluate_mixed_rule(
         fail_count = 0
         try:
             if rule_type == "not_null":
-                fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(*) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NULL"))
+                fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(1) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NULL"))
             elif rule_type == "unique":
-                fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(*) - COUNT(DISTINCT {qfn(col)}) FROM {qtfn(db_table)}"))
+                fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(1) - COUNT(DISTINCT {qfn(col)}) FROM {qtfn(db_table)}"))
             elif rule_type == "min_value":
-                fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(*) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) < {float(constraint)}"))
+                fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(1) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) < {float(constraint)}"))
             elif rule_type == "max_value":
-                fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(*) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) > {float(constraint)}"))
+                fail_count = _scalar(db_eng, run_db_query(f"SELECT COUNT(1) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) > {float(constraint)}"))
             elif rule_type == "regex":
                 local_logs.append(f"  Regex rule on '{col}' skipped for DB side (push-down regex is dialect-specific).")
                 return local_anomalies, local_results, local_logs, local_failed_count
@@ -2744,7 +2935,7 @@ def _evaluate_mixed_rule(
                     import math
                     std_dev = math.sqrt(float(std))
                     fail_count = _scalar(db_eng, run_db_query(
-                        f"SELECT COUNT(*) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL "
+                        f"SELECT COUNT(1) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL "
                         f"AND ABS(CAST({qfn(col)} AS FLOAT) - {float(avg)}) / {std_dev} > {threshold}"
                     ))
                 except Exception as ze:
@@ -2765,7 +2956,7 @@ def _evaluate_mixed_rule(
                     lower = q1 - fence * iqr_val
                     upper = q3 + fence * iqr_val
                     fail_count = _scalar(db_eng, run_db_query(
-                        f"SELECT COUNT(*) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL "
+                        f"SELECT COUNT(1) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL "
                         f"AND (CAST({qfn(col)} AS FLOAT) < {lower} OR CAST({qfn(col)} AS FLOAT) > {upper})"
                     ))
                 except Exception as ie:
@@ -2876,7 +3067,7 @@ def _run_mixed_checks(
     # --- B: Row count (push-down COUNT on DB side) ---
     log("Executing Row Count Reconciliation (mixed)...")
     file_count = len(df_file)
-    db_count   = _scalar(db_eng, run_db_query(f"SELECT COUNT(*) FROM {qtfn(db_table)}"))
+    db_count   = _scalar(db_eng, run_db_query(f"SELECT COUNT(1) FROM {qtfn(db_table)}"))
     if file_is_source:
         s_count = file_count
         t_count = db_count
@@ -2927,7 +3118,7 @@ def _run_mixed_checks(
             parts = []
             for col in valid_db_keys:
                 parts.append(f"SUM(CASE WHEN {qfn(col)} IS NULL THEN 1 ELSE 0 END)")
-                parts.append(f"COUNT(*) - COUNT(DISTINCT {qfn(col)})")
+                parts.append(f"COUNT(1) - COUNT(DISTINCT {qfn(col)})")
             try:
                 rows = _fetchmany(db_eng, run_db_query(f"SELECT {', '.join(parts)} FROM {qtfn(db_table)}"), n=1)
                 row  = rows[0] if rows else [0] * len(parts)
@@ -3156,10 +3347,10 @@ WHERE src.{sc} <> tgt.{tc} OR (src.{sc} IS NULL AND tgt.{tc} IS NOT NULL) OR (sr
 
     if "duplicate" in anom_text:
         sql_blocks.append(f"""-- 🔍 Query to find duplicates on the primary key '{pk}' in the source table
-SELECT {pk}, COUNT(*) 
+SELECT {pk}, COUNT(1) 
 FROM {src_tbl} 
 GROUP BY {pk} 
-HAVING COUNT(*) > 1;""")
+HAVING COUNT(1) > 1;""")
         
     if "null" in anom_text:
         sql_blocks.append(f"""-- 🔍 Query to find records with null primary keys '{pk}' in the source table

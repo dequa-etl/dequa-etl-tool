@@ -167,6 +167,31 @@ def _execute_pipeline(pipeline_id: int, tenant_id: int) -> None:
         db.close()
 
 
+def _execute_trend_check(config_id: int, tenant_id: int) -> None:
+    """Scheduled job: run a single observability config's row-count check."""
+    from app.database.session import SessionLocal
+    from app.database import models
+    from app.services.observability import run_observability_check_for_table
+
+    db = SessionLocal()
+    try:
+        config = db.query(models.TableObservabilityConfig).filter(
+            models.TableObservabilityConfig.id == config_id,
+            models.TableObservabilityConfig.tenant_id == tenant_id,
+        ).first()
+        if not config:
+            logger.warning("[Scheduler] Trend config %d not found — skipping", config_id)
+            return
+        run_observability_check_for_table(db, config)
+        config.last_run_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        db.commit()
+        logger.info("[Scheduler] Trend check completed for config %d (%s)", config_id, config.table_name)
+    except Exception:
+        logger.exception("[Scheduler] Trend check failed for config %d", config_id)
+    finally:
+        db.close()
+
+
 # ── Singleton scheduler ───────────────────────────────────────────────────────
 
 class SchedulerService:
@@ -265,6 +290,19 @@ class SchedulerService:
             logger.info("[Scheduler] Registered validation results archiving job (24h interval)")
         except Exception as e:
             logger.error("[Scheduler] Failed to register results archiving job: %s", e)
+            
+        # Add background check for trend validation / observability (every 24 hours)
+        try:
+            cls._scheduler.add_job(
+                func=cls._run_observability_checks,
+                trigger="interval",
+                hours=24,
+                id="trend_validation_observability_check",
+                replace_existing=True,
+            )
+            logger.info("[Scheduler] Registered trend validation observability check job (24h interval)")
+        except Exception as e:
+            logger.error("[Scheduler] Failed to register trend validation observability check job: %s", e)
 
         logger.info("[Scheduler] APScheduler started — %d job(s) loaded from DB",
                     len(cls._scheduler.get_jobs()))
@@ -333,6 +371,54 @@ class SchedulerService:
             return True
         except Exception:
             logger.exception("[Scheduler] Failed to unschedule pipeline %d", pipeline_id)
+            return False
+
+    # ── Trend-check job management ────────────────────────────────────────────
+
+    @classmethod
+    def schedule_trend(
+        cls,
+        config_id: int,
+        table_name: str,
+        schedule_cron: str,
+        tenant_id: int,
+    ) -> Optional[datetime]:
+        """Add/replace a cron job for a single observability config. Returns next_run_time or None."""
+        if not cls.is_running():
+            logger.warning("[Scheduler] Scheduler not running — cannot schedule trend config %d", config_id)
+            return None
+        try:
+            trigger = _parse_cron_trigger(schedule_cron)
+            job_id = f"trend_{config_id}"
+            cls._scheduler.add_job(
+                func=_execute_trend_check,
+                trigger=trigger,
+                args=[config_id, tenant_id],
+                id=job_id,
+                name=f"Trend | {table_name}",
+                replace_existing=True,
+            )
+            job = cls._scheduler.get_job(job_id)
+            nrt = job.next_run_time if job and job.next_run_time else None
+            logger.info("[Scheduler] Scheduled trend config %d (%s) next=%s", config_id, schedule_cron, nrt)
+            return nrt
+        except Exception:
+            logger.exception("[Scheduler] Failed to schedule trend config %d", config_id)
+            return None
+
+    @classmethod
+    def unschedule_trend(cls, config_id: int) -> bool:
+        """Remove the cron job for an observability config."""
+        if not cls.is_running():
+            return False
+        job_id = f"trend_{config_id}"
+        try:
+            if cls._scheduler.get_job(job_id):
+                cls._scheduler.remove_job(job_id)
+                logger.info("[Scheduler] Unscheduled trend config %d", config_id)
+            return True
+        except Exception:
+            logger.exception("[Scheduler] Failed to unschedule trend config %d", config_id)
             return False
 
     @classmethod
@@ -605,5 +691,31 @@ class SchedulerService:
         except Exception as e:
             logger.exception("[Scheduler] Error running validation result archiving background job")
             db.rollback()
+        finally:
+            db.close()
+
+    @classmethod
+    def _run_observability_checks(cls) -> None:
+        """Scheduled background task to run trend validation checks."""
+        from app.database.session import SessionLocal
+        from app.database import models
+        from app.services.observability import run_observability_check_for_table
+        
+        db = SessionLocal()
+        try:
+            logger.info("[Scheduler] Executing trend validation observability daemon...")
+            configs = db.query(models.TableObservabilityConfig).filter(
+                models.TableObservabilityConfig.enabled == True
+            ).all()
+            
+            for config in configs:
+                try:
+                    run_observability_check_for_table(db, config)
+                except Exception as ex:
+                    logger.error("[Scheduler] Failed to run observability check for config %d: %s", config.id, ex)
+            
+            logger.info("[Scheduler] Trend validation checks completed.")
+        except Exception as e:
+            logger.exception("[Scheduler] Error running trend validation background job")
         finally:
             db.close()

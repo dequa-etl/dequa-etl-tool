@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, Plus, Trash2, Loader2, Play, AlertTriangle, Check, ShieldCheck, ToggleLeft, ToggleRight, CheckCircle, Eye, EyeOff, Inbox, Edit3, RefreshCw, Code2, ArrowLeft, ArrowRight, LayoutGrid, List, Copy, Search, ChevronLeft, ChevronRight, ChevronDown, X, Database, ShieldAlert, Key, Activity, Terminal, Upload, FileText, Maximize2, Minimize2, ArrowUpDown } from 'lucide-react';
-import { apiService } from '../services/api';
+import { Bell, Plus, Trash2, Loader2, Play, AlertTriangle, Check, ShieldCheck, ToggleLeft, ToggleRight, CheckCircle, Eye, EyeOff, Inbox, Edit3, RefreshCw, Code2, ArrowLeft, ArrowRight, LayoutGrid, List, Copy, Search, ChevronLeft, ChevronRight, ChevronDown, X, Database, ShieldAlert, Key, Activity, Terminal, Upload, FileText, Maximize2, Minimize2, ArrowUpDown, Sparkles, Layers } from 'lucide-react';
+import { apiService, phase11Service } from '../services/api';
 
 interface NotificationChannel {
   id: number;
@@ -31,9 +31,10 @@ interface NotificationChannel {
 
 interface AlertSettingsProps {
   currentUser: any;
+  environment: string;
 }
 
-export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => {
+export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, environment }) => {
   const [channels, setChannels] = useState<NotificationChannel[]>([]);
   const [loading, setLoading] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
@@ -103,10 +104,14 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
   const [filterStatus, setFilterStatus] = useState<'all' | 'unread' | 'read'>('all');
   const [filterSeverity, setFilterSeverity] = useState<'all' | 'error' | 'warning' | 'info'>('all');
   const [feedPage, setFeedPage] = useState(1);
+  const [dedupResult, setDedupResult] = useState<any>(null);
+  const [deduping, setDeduping] = useState(false);
   const [feedLogsPerPage, setFeedLogsPerPage] = useState(10);
   const [feedViewMode, setFeedViewMode] = useState<'card' | 'table'>('table');
   const [channelsViewMode, setChannelsViewMode] = useState<'card' | 'table'>('card');
   const [searchTerm, setSearchTerm] = useState('');
+  const [channelsPage, setChannelsPage] = useState(1);
+  const [channelsItemsPerPage, setChannelsItemsPerPage] = useState(10);
 
   const loadChannels = async () => {
     setLoading(true);
@@ -146,7 +151,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
     loadChannels();
     loadFeeds();
     loadPipelines();
-  }, []);
+  }, [environment]);
 
   const resetModal = () => {
     setIsModalOpen(false);
@@ -268,6 +273,17 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
 
   const totalFeedPages = Math.ceil(filteredFeeds.length / feedLogsPerPage);
   const pagedFeeds = filteredFeeds.slice((feedPage - 1) * feedLogsPerPage, feedPage * feedLogsPerPage);
+
+  const filteredChannels = channels.filter(c =>
+    c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    c.destination.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    c.channel_type.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+  
+  const totalChannelPages = Math.ceil(filteredChannels.length / channelsItemsPerPage);
+  const paginatedChannels = filteredChannels.slice((channelsPage - 1) * channelsItemsPerPage, channelsPage * channelsItemsPerPage);
+  
+  useEffect(() => { setChannelsPage(1); }, [filteredChannels.length, channelsItemsPerPage]);
 
   const handleToggleActive = async (channel: NotificationChannel) => {
     if (isViewer) return;
@@ -1260,7 +1276,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                    {channels.map(channel => {
+                    {paginatedChannels.map(channel => {
                       const isActive = channel.is_active;
 
                       // Map raw severity values → friendly labels + colours
@@ -1428,7 +1444,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {channels.map(channel => (
+              {paginatedChannels.map(channel => (
                 <div
                   key={channel.id}
                   className={`bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 flex flex-col justify-between transition-all duration-200 hover:shadow-md ${!channel.is_active ? 'opacity-60' : ''
@@ -1643,8 +1659,131 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser }) => 
               )}
             </div>
           )}
+
+          {channels.length > 0 && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl shadow-sm mt-4 select-none">
+              <div className="flex items-center gap-2 text-xs text-slate-550 font-medium">
+                <span>Rows per page:</span>
+                <div className="relative">
+                  <select
+                    value={channelsItemsPerPage}
+                    onChange={e => {
+                      setChannelsItemsPerPage(Number(e.target.value));
+                      setChannelsPage(1);
+                    }}
+                    className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold dark:text-slate-300 focus:outline-none appearance-none cursor-pointer"
+                  >
+                    <option value={5}>5</option>
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                  </select>
+                  <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                </div>
+                <span className="mx-2 text-slate-200 dark:text-slate-800">|</span>
+                <span>{filteredChannels.length === 0 ? 0 : (channelsPage - 1) * channelsItemsPerPage + 1}–{Math.min(channelsPage * channelsItemsPerPage, filteredChannels.length)} of {filteredChannels.length} channels</span>
+              </div>
+
+              <div className="flex items-center gap-1 select-none">
+                <button type="button" onClick={() => setChannelsPage(p => Math.max(1, p - 1))} disabled={channelsPage === 1}
+                  className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
+                  <ChevronLeft size={14} />
+                </button>
+                {Array.from({ length: totalChannelPages }, (_, i) => {
+                  const p = i + 1;
+                  if (p === 1 || p === totalChannelPages || Math.abs(channelsPage - p) <= 1) {
+                    return (
+                      <button
+                        key={p}
+                        onClick={() => setChannelsPage(p)}
+                        className={`h-8 w-8 rounded-full text-xs font-semibold transition-colors border flex items-center justify-center ${channelsPage === p ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
+                      >
+                        {p}
+                      </button>
+                    );
+                  }
+                  if (Math.abs(channelsPage - p) === 2) {
+                    return <span key={p} className="text-slate-400 px-0.5">...</span>;
+                  }
+                  return null;
+                })}
+                <button type="button" onClick={() => setChannelsPage(p => Math.min(totalChannelPages, p + 1))} disabled={channelsPage === totalChannelPages}
+                  className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
+      </div>
+
+      {/* P11-3: Alert Deduplication Panel */}
+      <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+              <Layers size={15} className="text-indigo-500" />
+              Alert Deduplication
+              <span className="text-[10px] bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 px-1.5 py-0.5 rounded font-bold uppercase tracking-wide">AI</span>
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Group related alerts by shared root cause to reduce noise and create one consolidated incident</p>
+          </div>
+          <button
+            onClick={async () => {
+              setDeduping(true);
+              setDedupResult(null);
+              try {
+                const alertItems = feeds.slice(0, 20).map((f: any) => ({
+                  pipeline_id: f.pipeline_id || 1,
+                  pipeline_name: f.pipeline_name || `Pipeline ${f.pipeline_id}`,
+                  error_text: f.message || f.description || '',
+                  fired_at: f.created_at || new Date().toISOString(),
+                }));
+                const res = await phase11Service.deduplicateAlerts(alertItems, 60, 2);
+                setDedupResult(res);
+              } catch (e: any) {
+                setError(e.message || 'Deduplication failed');
+              } finally {
+                setDeduping(false);
+              }
+            }}
+            disabled={deduping || feeds.length === 0}
+            className="flex items-center gap-1.5 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-50"
+          >
+            {deduping ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+            {deduping ? 'Analysing…' : 'Deduplicate Alerts'}
+          </button>
+        </div>
+
+        {dedupResult && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-3 text-xs text-slate-500">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">{dedupResult.total_alerts} alerts analysed</span>
+              <span>·</span>
+              <span>{dedupResult.groups?.length || 0} root-cause group{dedupResult.groups?.length !== 1 ? 's' : ''} found</span>
+              <span>·</span>
+              <span className="text-emerald-600 font-semibold">{Math.round((dedupResult.deduplication_ratio || 0) * 100)}% noise reduction</span>
+            </div>
+            {dedupResult.groups?.length === 0 && (
+              <div className="p-4 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs text-emerald-700 dark:text-emerald-400">
+                No significant alert clusters found — alerts appear to be from independent causes.
+              </div>
+            )}
+            {dedupResult.groups?.map((g: any, i: number) => (
+              <div key={i} className="p-4 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-xl space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold text-amber-800 dark:text-amber-300">{g.headline}</p>
+                    <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">{g.alert_count} alerts · {g.pipeline_names?.slice(0, 3).join(', ')}{g.pipeline_names?.length > 3 ? ` +${g.pipeline_names.length - 3} more` : ''}</p>
+                  </div>
+                  <span className="shrink-0 text-[10px] bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded font-bold uppercase">{g.category?.replace(/_/g, ' ')}</span>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">{g.recommendation}</p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Alert Feed Log */}

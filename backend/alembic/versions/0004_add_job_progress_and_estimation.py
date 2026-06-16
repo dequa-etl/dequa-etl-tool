@@ -14,10 +14,16 @@ depends_on = None
 
 
 def upgrade():
-    # SQLite requires server_default for non-nullable columns added in migrations
-    op.add_column("validation_jobs", sa.Column("progress_percent", sa.Integer(), nullable=False, server_default="0"))
-    op.add_column("validation_jobs", sa.Column("current_step", sa.String(), nullable=True))
-    op.add_column("validation_jobs", sa.Column("estimated_duration_seconds", sa.Integer(), nullable=True))
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    job_cols = {c['name'] for c in inspector.get_columns('validation_jobs')}
+
+    if 'progress_percent' not in job_cols:
+        op.add_column("validation_jobs", sa.Column("progress_percent", sa.Integer(), nullable=False, server_default="0"))
+    if 'current_step' not in job_cols:
+        op.add_column("validation_jobs", sa.Column("current_step", sa.String(), nullable=True))
+    if 'estimated_duration_seconds' not in job_cols:
+        op.add_column("validation_jobs", sa.Column("estimated_duration_seconds", sa.Integer(), nullable=True))
 
 
 def downgrade():

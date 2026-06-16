@@ -49,7 +49,7 @@ def test_ri():
     with engine.begin() as connection:
         # Reconstruct the SQL executed in the backend
         sql_query = (
-            f"SELECT COUNT(*) FROM {q_child_tbl} "
+            f"SELECT COUNT(1) FROM {q_child_tbl} "
             f"WHERE {q_child_col} IS NOT NULL AND {q_child_col} NOT IN "
             f"(SELECT {q_parent_key} FROM {q_parent_tbl})"
         )
