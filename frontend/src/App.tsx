@@ -301,6 +301,47 @@ const App: React.FC = () => {
     init();
   }, []);
 
+  // Handle OAuth redirect: ?oauth_token=<jwt> or ?oauth_error=<code>
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const oauthToken = params.get('oauth_token');
+    const oauthError = params.get('oauth_error');
+
+    if (oauthError) {
+      const messages: Record<string, string> = {
+        google_failed: 'Google sign-in failed. Please try again.',
+        microsoft_failed: 'Microsoft sign-in failed. Please try again.',
+        domain_not_allowed: 'Your email domain is not authorised to access this application.',
+        missing_email: 'OAuth provider did not return an email address.',
+      };
+      sessionStorage.setItem('aegis_oauth_error', messages[oauthError] || 'Sign-in failed. Please try again.');
+      window.history.replaceState({}, '', window.location.pathname);
+      return;
+    }
+
+    if (!oauthToken) return;
+
+    window.history.replaceState({}, '', window.location.pathname);
+    localStorage.setItem('aegis_token', oauthToken);
+
+    const base = (import.meta as any).env?.VITE_API_URL
+      ? ((import.meta as any).env.VITE_API_URL as string).replace(/\/$/, '')
+      : `${window.location.protocol}//${window.location.hostname}:8000/api/v1`;
+
+    fetch(`${base}/users/me`, { headers: { Authorization: `Bearer ${oauthToken}` } })
+      .then(r => { if (!r.ok) throw new Error('profile fetch failed'); return r.json(); })
+      .then(user => {
+        localStorage.setItem('aegis_user', JSON.stringify(user));
+        setCurrentUser(user);
+        if (!localStorage.getItem('aegis_onboarded')) {
+          localStorage.setItem('aegis_onboarded', 'true');
+          setTimeout(() => setShowOnboarding(true), 600);
+        }
+      })
+      .catch(() => { localStorage.removeItem('aegis_token'); });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Ctrl+K and Global Command Event Listeners
   useEffect(() => {
     const keyHandler = (e: KeyboardEvent) => {

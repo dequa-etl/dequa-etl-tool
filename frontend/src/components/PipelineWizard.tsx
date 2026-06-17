@@ -720,8 +720,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   // mapping→4, format→5; 0 = canvas home, no drawer open.
   const NODE_STEP = { source: 2, target: 2, settings: 3, schedule: 3, notify: 3, mapping: 4, format: 5, schema: 5, ai_diagnostics: 6 } as const;
   const [activeNode, setActiveNode] = useState<keyof typeof NODE_STEP | null>(null);
-  const openNode = (n: keyof typeof NODE_STEP) => { pushToHistory(formData, mappings); setError(''); setActiveNode(n); setStep(NODE_STEP[n]); };
-  const closeNode = () => { setActiveNode(null); setStep(0); };
+  const openNode = (n: keyof typeof NODE_STEP) => { pushToHistory(formData, mappings); setError(''); setActiveNode(n); setStep(NODE_STEP[n]); document.body.dataset.rightPanel = '1'; };
+  const closeNode = () => { setActiveNode(null); setStep(0); delete document.body.dataset.rightPanel; };
 
   const autoArrangeNodes = () => {
     let xOffset = 630;
@@ -857,6 +857,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   });
 
   const [aiDiagnosticsEnabled, setAiDiagnosticsEnabled] = useState(true);
+  const [showNameModal, setShowNameModal] = useState(false);
+  const [pendingSaveAction, setPendingSaveAction] = useState<string | null>(null);
 
   const isViewer = currentUser?.role === 'viewer';
 
@@ -1866,8 +1868,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       return;
     }
     if (!formData.name) {
-      openNode('settings');
-      setError('Please enter a pipeline name (you can use the autogenerate button).');
+      setPendingSaveAction(actionType);
+      setShowNameModal(true);
       return;
     }
     setError('');
@@ -6949,6 +6951,57 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       </div>
                     </div>
                   )}
+
+                  {/* Incremental / Delta Validation */}
+                  <div className={cardCls + " p-5 space-y-4"}>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 text-[10px]">⏱</span>
+                          Incremental Validation
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-0.5">Only validate rows inserted or updated since the last run, using a watermark column.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setFormData(prev => ({ ...prev, is_incremental: !prev.is_incremental }))}
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${formData.is_incremental ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-700'}`}
+                      >
+                        <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${formData.is_incremental ? 'translate-x-5' : 'translate-x-0'}`} />
+                      </button>
+                    </div>
+
+                    {formData.is_incremental && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 animate-in fade-in slide-in-from-top-2 duration-200">
+                        <div>
+                          <label className={labelCls}>Watermark Column <span className="text-red-400">*</span></label>
+                          <input
+                            type="text"
+                            name="watermark_column"
+                            value={formData.watermark_column || ''}
+                            onChange={handleChange}
+                            placeholder="e.g. updated_at, created_at, id"
+                            className={inputCls}
+                            required={formData.is_incremental}
+                          />
+                          <span className="text-xs text-slate-400 mt-1 block">Must exist in both source and target tables</span>
+                        </div>
+                        <div>
+                          <label className={labelCls}>Last Watermark Value <span className="text-slate-400 font-normal">(optional)</span></label>
+                          <input
+                            type="text"
+                            name="last_watermark_value"
+                            value={formData.last_watermark_value || ''}
+                            onChange={handleChange}
+                            placeholder="Leave blank to start from beginning"
+                            className={inputCls}
+                          />
+                          <span className="text-xs text-slate-400 mt-1 block">Auto-updated after each successful run</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                 </div>
                 )}
                 </NodeDrawer>
@@ -7521,6 +7574,146 @@ done`;
             </form>
           </div>
         </div>,
+        document.body
+      )}
+
+      {/* ── Pipeline Name & Description Modal ── */}
+      {showNameModal && createPortal(
+        <>
+          <div className="fixed inset-0 z-[200] bg-black/40 backdrop-blur-sm" onClick={() => {
+            setConfirmDialog({
+              isOpen: true,
+              title: 'Save without a name?',
+              message: 'The pipeline will be saved with an auto-generated name. You can rename it later.',
+              confirmText: 'Save Anyway',
+              cancelText: 'Go Back',
+              variant: 'warning',
+              onConfirm: () => {
+                setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+                setShowNameModal(false);
+                setError('');
+                handleSubmit(undefined, pendingSaveAction ?? undefined);
+              }
+            });
+          }} />
+          <div className="fixed inset-0 z-[201] flex items-center justify-center p-4 pointer-events-none">
+            <div
+              className="pointer-events-auto w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-in fade-in zoom-in-95 duration-200"
+              onClick={e => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
+                    <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                  </span>
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100">Name your pipeline</h2>
+                    <p className="text-xs text-slate-400 mt-0.5">Give this pipeline a name before saving</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDialog({
+                      isOpen: true,
+                      title: 'Save without a name?',
+                      message: 'The pipeline will be saved with an auto-generated name. You can rename it later.',
+                      confirmText: 'Save Anyway',
+                      cancelText: 'Go Back',
+                      variant: 'warning',
+                      onConfirm: () => {
+                        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+                        setShowNameModal(false);
+                        setError('');
+                        handleSubmit(undefined, pendingSaveAction ?? undefined);
+                      }
+                    });
+                  }}
+                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="px-6 py-5 space-y-4">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1.5">
+                    Pipeline Name <span className="text-red-400">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    autoFocus
+                    value={formData.name}
+                    onChange={e => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                    placeholder="e.g. Daily Orders Reconciliation"
+                    className="w-full text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all"
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && formData.name.trim()) {
+                        setShowNameModal(false);
+                        setError('');
+                        handleSubmit(undefined, pendingSaveAction ?? undefined);
+                      }
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1.5">
+                    Description <span className="text-slate-400 font-normal normal-case">(optional)</span>
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={formData.description}
+                    onChange={e => setFormData(prev => ({ ...prev, description: e.target.value }))}
+                    placeholder="What does this pipeline validate?"
+                    className="w-full text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all resize-none"
+                  />
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDialog({
+                      isOpen: true,
+                      title: 'Save without a name?',
+                      message: 'The pipeline will be saved with an auto-generated name. You can rename it later.',
+                      confirmText: 'Save Anyway',
+                      cancelText: 'Go Back',
+                      variant: 'warning',
+                      onConfirm: () => {
+                        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+                        setShowNameModal(false);
+                        setError('');
+                        handleSubmit(undefined, pendingSaveAction ?? undefined);
+                      }
+                    });
+                  }}
+                  className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  Skip
+                </button>
+                <button
+                  type="button"
+                  disabled={!formData.name.trim()}
+                  onClick={() => {
+                    if (!formData.name.trim()) return;
+                    setShowNameModal(false);
+                    setError('');
+                    handleSubmit(undefined, pendingSaveAction ?? undefined);
+                  }}
+                  className="px-5 py-2 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-600/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
+                >
+                  <svg width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                  Save & Continue
+                </button>
+              </div>
+            </div>
+          </div>
+        </>,
         document.body
       )}
 

@@ -80,6 +80,9 @@ try:
                 ("password_reset_expires_at", "TIMESTAMP"),
                 ("totp_secret", "VARCHAR"),
                 ("totp_enabled", "BOOLEAN DEFAULT FALSE"),
+                # OAuth SSO columns
+                ("oauth_provider", "VARCHAR"),
+                ("oauth_id", "VARCHAR"),
             ]),
             # #104 Scheduled Reports table
             ("scheduled_reports", []),  # create_all handles new tables; patch is a no-op guard

@@ -3,8 +3,11 @@ import logging
 from datetime import datetime, timedelta
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, status
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import RedirectResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from jose import JWTError
 from pydantic import BaseModel, EmailStr
@@ -134,6 +137,13 @@ def login(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Incorrect email or password")
 
     _check_lockout(user)
+
+    if user.hashed_password is None:
+        provider = user.oauth_provider or "SSO"
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"This account uses {provider.capitalize()} sign-in. Please use the '{provider.capitalize()}' button to log in.",
+        )
 
     if not security.verify_password(form_data.password, user.hashed_password):
         _record_failed_attempt(user, db)
@@ -286,6 +296,169 @@ def disable_2fa(
     current_user.totp_enabled = False
     db.commit()
     return {"detail": "Two-factor authentication disabled"}
+
+
+# ---------------------------------------------------------------------------
+# Google & Microsoft OAuth 2.0
+# ---------------------------------------------------------------------------
+
+_GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+_GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+_GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
+
+_MS_AUTH_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
+_MS_TOKEN_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
+_MS_GRAPH_ME_URL = "https://graph.microsoft.com/v1.0/me"
+
+
+def _get_or_create_oauth_user(db: Session, email: str, provider: str, oauth_id: str):
+    """Resolve email → User row, creating one if needed. Returns (user, error_code | None)."""
+    if not email:
+        return None, "missing_email"
+
+    if settings.ALLOWED_EMAIL_DOMAINS:
+        allowed = {d.strip().lower() for d in settings.ALLOWED_EMAIL_DOMAINS.split(",") if d.strip()}
+        if allowed and email.split("@")[-1].lower() not in allowed:
+            return None, "domain_not_allowed"
+
+    user = db.query(models.User).filter(models.User.email == email).first()
+    if user:
+        if not user.oauth_provider:
+            user.oauth_provider = provider
+            user.oauth_id = oauth_id
+        user.last_login_at = datetime.utcnow()
+        db.commit()
+        return user, None
+
+    # Provision new OAuth user in the first available tenant (or create one)
+    tenant = db.query(models.Tenant).first()
+    if not tenant:
+        tenant = models.Tenant(name="Default")
+        db.add(tenant)
+        db.commit()
+        db.refresh(tenant)
+
+    user = models.User(
+        email=email,
+        hashed_password=None,
+        oauth_provider=provider,
+        oauth_id=oauth_id,
+        role=models.RoleEnum.DATA_ENGINEER,
+        tenant_id=tenant.id,
+        is_active=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user, None
+
+
+def _oauth_error_redirect(code: str) -> RedirectResponse:
+    return RedirectResponse(f"{settings.FRONTEND_URL}?oauth_error={code}", status_code=302)
+
+
+@router.get("/google/login")
+def google_login():
+    """Redirect the browser to Google's OAuth consent screen."""
+    if not settings.GOOGLE_CLIENT_ID:
+        raise HTTPException(status_code=501, detail="Google OAuth is not configured on this server.")
+    params = urlencode({
+        "client_id": settings.GOOGLE_CLIENT_ID,
+        "redirect_uri": f"{settings.BACKEND_URL}/api/v1/auth/google/callback",
+        "response_type": "code",
+        "scope": "openid email profile",
+        "access_type": "online",
+        "prompt": "select_account",
+    })
+    return RedirectResponse(f"{_GOOGLE_AUTH_URL}?{params}", status_code=302)
+
+
+@router.get("/google/callback")
+def google_callback(code: str = Query(...), db: Session = Depends(get_db)):
+    """Exchange Google auth code for a user JWT and redirect to the frontend."""
+    callback_uri = f"{settings.BACKEND_URL}/api/v1/auth/google/callback"
+    try:
+        with httpx.Client(timeout=10) as client:
+            token_res = client.post(_GOOGLE_TOKEN_URL, data={
+                "code": code,
+                "client_id": settings.GOOGLE_CLIENT_ID,
+                "client_secret": settings.GOOGLE_CLIENT_SECRET,
+                "redirect_uri": callback_uri,
+                "grant_type": "authorization_code",
+            })
+            token_res.raise_for_status()
+            access_token = token_res.json().get("access_token")
+
+            userinfo_res = client.get(
+                _GOOGLE_USERINFO_URL,
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            userinfo_res.raise_for_status()
+            info = userinfo_res.json()
+    except Exception as exc:
+        logger.error("Google OAuth exchange failed: %s", exc)
+        return _oauth_error_redirect("google_failed")
+
+    user, err = _get_or_create_oauth_user(db, info.get("email", ""), "google", info.get("sub", ""))
+    if err:
+        return _oauth_error_redirect(err)
+
+    jwt = security.create_access_token(user.id, expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
+    return RedirectResponse(f"{settings.FRONTEND_URL}?oauth_token={jwt}", status_code=302)
+
+
+@router.get("/microsoft/login")
+def microsoft_login():
+    """Redirect the browser to Microsoft's OAuth consent screen."""
+    if not settings.MICROSOFT_CLIENT_ID:
+        raise HTTPException(status_code=501, detail="Microsoft OAuth is not configured on this server.")
+    params = urlencode({
+        "client_id": settings.MICROSOFT_CLIENT_ID,
+        "redirect_uri": f"{settings.BACKEND_URL}/api/v1/auth/microsoft/callback",
+        "response_type": "code",
+        "scope": "openid email profile User.Read",
+        "response_mode": "query",
+        "prompt": "select_account",
+    })
+    return RedirectResponse(f"{_MS_AUTH_URL}?{params}", status_code=302)
+
+
+@router.get("/microsoft/callback")
+def microsoft_callback(code: str = Query(...), db: Session = Depends(get_db)):
+    """Exchange Microsoft auth code for a user JWT and redirect to the frontend."""
+    callback_uri = f"{settings.BACKEND_URL}/api/v1/auth/microsoft/callback"
+    try:
+        with httpx.Client(timeout=10) as client:
+            token_res = client.post(_MS_TOKEN_URL, data={
+                "code": code,
+                "client_id": settings.MICROSOFT_CLIENT_ID,
+                "client_secret": settings.MICROSOFT_CLIENT_SECRET,
+                "redirect_uri": callback_uri,
+                "grant_type": "authorization_code",
+                "scope": "openid email profile User.Read",
+            })
+            token_res.raise_for_status()
+            access_token = token_res.json().get("access_token")
+
+            me_res = client.get(
+                _MS_GRAPH_ME_URL,
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            me_res.raise_for_status()
+            me = me_res.json()
+    except Exception as exc:
+        logger.error("Microsoft OAuth exchange failed: %s", exc)
+        return _oauth_error_redirect("microsoft_failed")
+
+    # Microsoft Graph returns userPrincipalName or mail for the email
+    email = me.get("mail") or me.get("userPrincipalName", "")
+    oauth_id = me.get("id", "")
+    user, err = _get_or_create_oauth_user(db, email, "microsoft", oauth_id)
+    if err:
+        return _oauth_error_redirect(err)
+
+    jwt = security.create_access_token(user.id, expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
+    return RedirectResponse(f"{settings.FRONTEND_URL}?oauth_token={jwt}", status_code=302)
 
 
 # OIDC / SSO Configuration (SEC2)

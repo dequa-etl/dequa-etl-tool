@@ -52,9 +52,24 @@ export const FloatingChatWidget: React.FC<{ onNavigateToStudio?: () => void }> =
   const [ragLoading, setRagLoading] = useState(false);
   const [unread, setUnread] = useState(0);
   const [showProviderPicker, setShowProviderPicker] = useState(false);
+  // True while a right-side node/config panel is open in PipelineWizard
+  const [rightPanelOpen, setRightPanelOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+
+  // Watch for PipelineWizard node panels (they set data-right-panel on <body>)
+  useEffect(() => {
+    const sync = () => setRightPanelOpen(!!document.body.dataset.rightPanel);
+    const obs = new MutationObserver(sync);
+    obs.observe(document.body, { attributes: true, attributeFilter: ['data-right-panel'] });
+    return () => obs.disconnect();
+  }, []);
+
+  // Close the chat widget when a right panel opens so buttons are never blocked
+  useEffect(() => {
+    if (rightPanelOpen) setOpen(false);
+  }, [rightPanelOpen]);
 
   // Scroll to bottom on new messages
   useEffect(() => {
@@ -357,11 +372,13 @@ export const FloatingChatWidget: React.FC<{ onNavigateToStudio?: () => void }> =
         onClick={() => setOpen(v => !v)}
         title={open ? 'Close assistant' : 'Open Aegis AI Assistant'}
         className={`fixed bottom-6 right-6 z-[9998] flex items-center justify-center h-14 w-14 rounded-full shadow-xl transition-all duration-300 hover:scale-105 active:scale-95 ${
-          open
-            ? 'bg-slate-600 hover:bg-slate-700 shadow-slate-400/30'
-            : 'shadow-indigo-500/40 hover:shadow-indigo-500/60 hover:shadow-2xl'
+          rightPanelOpen
+            ? 'translate-y-28 opacity-0 pointer-events-none'
+            : open
+              ? 'bg-slate-600 hover:bg-slate-700 shadow-slate-400/30 translate-y-0 opacity-100'
+              : 'shadow-indigo-500/40 hover:shadow-indigo-500/60 hover:shadow-2xl translate-y-0 opacity-100'
         }`}
-        style={open ? {} : { background: 'linear-gradient(135deg, #3b82f6, #6366f1)' }}
+        style={open || rightPanelOpen ? {} : { background: 'linear-gradient(135deg, #3b82f6, #6366f1)' }}
       >
         {open ? (
           <X size={20} className="text-white" />

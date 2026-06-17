@@ -39,9 +39,22 @@ class Settings(BaseSettings):
     SMTP_FROM_EMAIL: str = os.getenv("SMTP_FROM_EMAIL", "alerts@aegis-etl.io")
     SMTP_USE_TLS: bool = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
 
-    # Frontend base URL (used in password-reset emails)
+    # Frontend base URL (used in password-reset emails and OAuth redirects)
     FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:5173")
+    # Backend public URL (used to build OAuth callback URIs)
+    BACKEND_URL: str = os.getenv("BACKEND_URL", "http://localhost:8000")
     SSO_OIDC_ISSUER_URL: str = os.getenv("SSO_OIDC_ISSUER_URL", "")
+
+    # Google OAuth 2.0
+    GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "")
+    GOOGLE_CLIENT_SECRET: str = os.getenv("GOOGLE_CLIENT_SECRET", "")
+
+    # Microsoft OAuth 2.0
+    MICROSOFT_CLIENT_ID: str = os.getenv("MICROSOFT_CLIENT_ID", "")
+    MICROSOFT_CLIENT_SECRET: str = os.getenv("MICROSOFT_CLIENT_SECRET", "")
+
+    # Comma-separated list of allowed email domains for SSO (empty = allow all)
+    ALLOWED_EMAIL_DOMAINS: str = os.getenv("ALLOWED_EMAIL_DOMAINS", "")
 
     class Config:
         case_sensitive = True

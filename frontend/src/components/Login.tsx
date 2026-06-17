@@ -3,6 +3,12 @@ import { Mail, Lock, Loader2, KeyRound, RotateCcw, Smartphone, Eye, EyeOff } fro
 import { apiService } from '../services/api';
 import AegisLogo from './AegisLogo';
 
+const _API_BASE = (() => {
+  const raw = (import.meta as any).env?.VITE_API_URL ?? '';
+  if (raw) return (raw as string).replace(/\/$/, '');
+  return `${window.location.protocol}//${window.location.hostname}:8000/api/v1`;
+})();
+
 interface LoginProps {
   onLoginSuccess: (user: any) => void;
 }
@@ -26,7 +32,15 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
   const [resetEmail, setResetEmail] = useState('');
 
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string>(() => {
+    const oauthErr = sessionStorage.getItem('aegis_oauth_error') || '';
+    if (oauthErr) sessionStorage.removeItem('aegis_oauth_error');
+    return oauthErr;
+  });
+
+  const handleOAuth = (provider: 'google' | 'microsoft') => {
+    window.location.href = `${_API_BASE}/auth/${provider}/login`;
+  };
 
   // ---------------------------------------------------------------------------
   // Step 1 — credentials
@@ -148,6 +162,45 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         {/* Step: credentials                                                 */}
         {/* ---------------------------------------------------------------- */}
         {step === 'credentials' && (
+          <div>
+            {/* SSO buttons */}
+            <div className="space-y-2.5 mb-6">
+              <button
+                type="button"
+                onClick={() => handleOAuth('google')}
+                className="w-full flex items-center justify-center gap-3 h-11 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 hover:border-white/20 text-slate-200 text-sm font-semibold transition-all"
+              >
+                <svg width="18" height="18" viewBox="0 0 48 48" fill="none">
+                  <path d="M43.611 20.083H42V20H24v8h11.303C33.654 32.657 29.332 36 24 36c-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z" fill="#FFC107"/>
+                  <path d="M6.306 14.691l6.571 4.819C14.655 15.108 19.001 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z" fill="#FF3D00"/>
+                  <path d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238C29.211 35.091 26.715 36 24 36c-5.315 0-9.626-3.318-11.29-7.876l-6.522 5.025C9.505 39.556 16.227 44 24 44z" fill="#4CAF50"/>
+                  <path d="M43.611 20.083H42V20H24v8h11.303c-.792 2.237-2.231 4.166-4.087 5.571l6.19 5.238C42.021 35.591 44 30.138 44 24c0-1.341-.138-2.65-.389-3.917z" fill="#1976D2"/>
+                </svg>
+                Continue with Google
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleOAuth('microsoft')}
+                className="w-full flex items-center justify-center gap-3 h-11 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 hover:border-white/20 text-slate-200 text-sm font-semibold transition-all"
+              >
+                <svg width="18" height="18" viewBox="0 0 21 21" fill="none">
+                  <rect x="1" y="1" width="9" height="9" fill="#F25022"/>
+                  <rect x="11" y="1" width="9" height="9" fill="#7FBA00"/>
+                  <rect x="1" y="11" width="9" height="9" fill="#00A4EF"/>
+                  <rect x="11" y="11" width="9" height="9" fill="#FFB900"/>
+                </svg>
+                Continue with Microsoft
+              </button>
+            </div>
+
+            {/* Divider */}
+            <div className="flex items-center gap-3 mb-5">
+              <div className="flex-1 h-px bg-white/10" />
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-500/80">or sign in with email</span>
+              <div className="flex-1 h-px bg-white/10" />
+            </div>
+
           <form onSubmit={handleCredentials} className="space-y-4">
             {/* Email field */}
             <div>
@@ -224,6 +277,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
               }
             </button>
           </form>
+          </div>
         )}
 
         {/* ---------------------------------------------------------------- */}
