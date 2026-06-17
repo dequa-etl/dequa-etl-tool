@@ -721,7 +721,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const NODE_STEP = { source: 2, target: 2, settings: 3, schedule: 3, notify: 3, mapping: 4, format: 5, schema: 5, ai_diagnostics: 6 } as const;
   const [activeNode, setActiveNode] = useState<keyof typeof NODE_STEP | null>(null);
   const openNode = (n: keyof typeof NODE_STEP) => { pushToHistory(formData, mappings); setError(''); setActiveNode(n); setStep(NODE_STEP[n]); document.body.dataset.rightPanel = '1'; };
-  const closeNode = () => { setActiveNode(null); setStep(0); delete document.body.dataset.rightPanel; };
+  const closeNode = () => { setActiveNode(null); setStep(0); delete document.body.dataset.rightPanel; setWatermarkPickerOpen(false); };
 
   const autoArrangeNodes = () => {
     let xOffset = 630;
@@ -859,6 +859,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [aiDiagnosticsEnabled, setAiDiagnosticsEnabled] = useState(true);
   const [showNameModal, setShowNameModal] = useState(false);
   const [pendingSaveAction, setPendingSaveAction] = useState<string | null>(null);
+  const [watermarkPickerOpen, setWatermarkPickerOpen] = useState(false);
+  const watermarkPickerRef = useRef<HTMLDivElement>(null);
 
   const isViewer = currentUser?.role === 'viewer';
 
@@ -2413,14 +2415,15 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     const lastJob = pipeJobs[0];
 
     const isConfigured = {
+      schedule: formData.is_scheduled,
       source: !!(formData.source_conn_id && formData.source_conn_id !== 'direct_upload' && formData.source_table),
       target: !!(formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && formData.target_table),
       mapping: mappings.some(m => m.isKey),
       format: Object.keys(formatConfig.columns || {}).length > 0,
-      schema: true, // Preconfigured with 'full' by default
+      schema: true,           // always usable — starts with valid 'full' default
       notify: formData.alert_threshold_percent > 0,
-      ai_diagnostics: true // Preconfigured with auto-remediation enabled
-    }[nodeId as 'source' | 'target' | 'mapping' | 'format' | 'schema' | 'notify' | 'ai_diagnostics'] ?? false;
+      ai_diagnostics: aiDiagnosticsEnabled
+    }[nodeId as 'schedule' | 'source' | 'target' | 'mapping' | 'format' | 'schema' | 'notify' | 'ai_diagnostics'] ?? false;
 
     if (!isConfigured) {
       return 'ready';
@@ -6953,54 +6956,189 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   )}
 
                   {/* Incremental / Delta Validation */}
-                  <div className={cardCls + " p-5 space-y-4"}>
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 text-[10px]">⏱</span>
-                          Incremental Validation
-                        </h3>
-                        <p className="text-xs text-slate-400 mt-0.5">Only validate rows inserted or updated since the last run, using a watermark column.</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setFormData(prev => ({ ...prev, is_incremental: !prev.is_incremental }))}
-                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${formData.is_incremental ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-700'}`}
-                      >
-                        <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${formData.is_incremental ? 'translate-x-5' : 'translate-x-0'}`} />
-                      </button>
-                    </div>
+                  {(() => {
+                    // Heuristic: columns whose names suggest a date/time type
+                    const DATE_HINT = /(_at|_on|_date|_time|_ts|date|time|timestamp|created|updated|modified|inserted|deleted|expired|valid_from|valid_to|effective|start_|end_)/i;
+                    const allCols = Array.isArray(sourceColumns) && sourceColumns.length > 0 ? sourceColumns : (Array.isArray(targetColumns) ? targetColumns : []);
+                    const dateCols = allCols.filter(c => DATE_HINT.test(c));
+                    const otherCols = allCols.filter(c => !DATE_HINT.test(c));
+                    const sortedCols = [...dateCols, ...otherCols];
 
-                    {formData.is_incremental && (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 animate-in fade-in slide-in-from-top-2 duration-200">
+                    const selectedCols = (formData.watermark_column || '').split(',').map(s => s.trim()).filter(Boolean);
+
+                    const toggleCol = (col: string) => {
+                      const next = selectedCols.includes(col)
+                        ? selectedCols.filter(c => c !== col)
+                        : [...selectedCols, col];
+                      setFormData(prev => ({ ...prev, watermark_column: next.join(', ') }));
+                    };
+
+                    return (
+                    <div className={cardCls + " p-5 space-y-4"}>
+                      <div className="flex items-center justify-between">
                         <div>
-                          <label className={labelCls}>Watermark Column <span className="text-red-400">*</span></label>
-                          <input
-                            type="text"
-                            name="watermark_column"
-                            value={formData.watermark_column || ''}
-                            onChange={handleChange}
-                            placeholder="e.g. updated_at, created_at, id"
-                            className={inputCls}
-                            required={formData.is_incremental}
-                          />
-                          <span className="text-xs text-slate-400 mt-1 block">Must exist in both source and target tables</span>
+                          <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 text-[10px]">⏱</span>
+                            Incremental Validation
+                          </h3>
+                          <p className="text-xs text-slate-400 mt-0.5">Only validate rows inserted or updated since the last run, using a watermark column.</p>
                         </div>
-                        <div>
-                          <label className={labelCls}>Last Watermark Value <span className="text-slate-400 font-normal">(optional)</span></label>
-                          <input
-                            type="text"
-                            name="last_watermark_value"
-                            value={formData.last_watermark_value || ''}
-                            onChange={handleChange}
-                            placeholder="Leave blank to start from beginning"
-                            className={inputCls}
-                          />
-                          <span className="text-xs text-slate-400 mt-1 block">Auto-updated after each successful run</span>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setFormData(prev => ({ ...prev, is_incremental: !prev.is_incremental }))}
+                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${formData.is_incremental ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-700'}`}
+                        >
+                          <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${formData.is_incremental ? 'translate-x-5' : 'translate-x-0'}`} />
+                        </button>
                       </div>
-                    )}
-                  </div>
+
+                      {formData.is_incremental && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 animate-in fade-in slide-in-from-top-2 duration-200">
+
+                          {/* Watermark Column picker */}
+                          <div>
+                            <label className={labelCls}>
+                              Watermark Column <span className="text-red-400">*</span>
+                              {dateCols.length > 0 && (
+                                <span className="ml-1.5 normal-case font-normal text-blue-500 dark:text-blue-400">
+                                  — {dateCols.length} date/time column{dateCols.length !== 1 ? 's' : ''} detected
+                                </span>
+                              )}
+                            </label>
+
+                            <div className="relative" ref={watermarkPickerRef}>
+                              {/* Trigger */}
+                              <button
+                                type="button"
+                                onClick={() => setWatermarkPickerOpen(o => !o)}
+                                className={`w-full text-left flex items-center flex-wrap gap-1 min-h-[38px] px-3 py-1.5 rounded-xl border transition-all ${
+                                  watermarkPickerOpen
+                                    ? 'border-blue-500 ring-2 ring-blue-500/20 bg-blue-500/5'
+                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-slate-300'
+                                }`}
+                              >
+                                {selectedCols.length === 0 ? (
+                                  <span className="text-xs text-slate-400">
+                                    {sortedCols.length > 0 ? 'Select column(s)…' : 'e.g. updated_at, created_at'}
+                                  </span>
+                                ) : (
+                                  selectedCols.map(col => (
+                                    <span
+                                      key={col}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800"
+                                    >
+                                      {DATE_HINT.test(col) && <span className="text-[10px]">📅</span>}
+                                      {col}
+                                      <span
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={e => { e.stopPropagation(); toggleCol(col); }}
+                                        onKeyDown={e => e.key === 'Enter' && toggleCol(col)}
+                                        className="text-blue-400 hover:text-blue-600 cursor-pointer leading-none"
+                                      >×</span>
+                                    </span>
+                                  ))
+                                )}
+                                <span className="ml-auto shrink-0 text-slate-400">
+                                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+                                    className={`transition-transform duration-150 ${watermarkPickerOpen ? 'rotate-180' : ''}`}>
+                                    <polyline points="6 9 12 15 18 9"/>
+                                  </svg>
+                                </span>
+                              </button>
+
+                              {/* Dropdown */}
+                              {watermarkPickerOpen && sortedCols.length > 0 && (
+                                <div className="absolute z-[150] top-full left-0 right-0 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl overflow-hidden">
+                                  {dateCols.length > 0 && (
+                                    <div className="px-3 pt-2.5 pb-1">
+                                      <span className="text-[9px] font-bold uppercase tracking-widest text-blue-500 dark:text-blue-400 flex items-center gap-1">
+                                        <span>📅</span> Date / Time Columns
+                                      </span>
+                                    </div>
+                                  )}
+                                  <div className="max-h-48 overflow-y-auto">
+                                    {sortedCols.map((col, idx) => {
+                                      const isDate = DATE_HINT.test(col);
+                                      const checked = selectedCols.includes(col);
+                                      const showOtherHeader = idx === dateCols.length && otherCols.length > 0 && dateCols.length > 0;
+                                      return (
+                                        <React.Fragment key={col}>
+                                          {showOtherHeader && (
+                                            <div className="px-3 pt-2.5 pb-1 border-t border-slate-100 dark:border-slate-700">
+                                              <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Other Columns</span>
+                                            </div>
+                                          )}
+                                          <button
+                                            type="button"
+                                            onClick={() => toggleCol(col)}
+                                            className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs text-left transition-colors ${
+                                              checked
+                                                ? 'bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300'
+                                                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50'
+                                            }`}
+                                          >
+                                            <span className={`flex-shrink-0 w-4 h-4 rounded border-2 flex items-center justify-center transition-colors ${
+                                              checked ? 'bg-blue-600 border-blue-600' : 'border-slate-300 dark:border-slate-600'
+                                            }`}>
+                                              {checked && <svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="white" strokeWidth="2.5"><polyline points="2 6 5 9 10 3"/></svg>}
+                                            </span>
+                                            {isDate && <span className="text-[11px]">📅</span>}
+                                            <span className="font-mono">{col}</span>
+                                            {isDate && <span className="ml-auto text-[9px] font-semibold text-blue-400 dark:text-blue-500 uppercase tracking-wide">date/time</span>}
+                                          </button>
+                                        </React.Fragment>
+                                      );
+                                    })}
+                                  </div>
+                                  <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between">
+                                    <span className="text-[10px] text-slate-400">{selectedCols.length} selected</span>
+                                    <button type="button" onClick={() => setWatermarkPickerOpen(false)}
+                                      className="text-[10px] font-semibold text-blue-600 hover:text-blue-700">Done</button>
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Click-outside close */}
+                              {watermarkPickerOpen && (
+                                <div className="fixed inset-0 z-[149]" onClick={() => setWatermarkPickerOpen(false)} />
+                              )}
+                            </div>
+
+                            {/* Free-text fallback when no columns loaded */}
+                            {sortedCols.length === 0 && (
+                              <input
+                                type="text"
+                                name="watermark_column"
+                                value={formData.watermark_column || ''}
+                                onChange={handleChange}
+                                placeholder="e.g. updated_at, created_at, id"
+                                className={inputCls + " mt-2"}
+                                required={formData.is_incremental}
+                              />
+                            )}
+                            <span className="text-xs text-slate-400 mt-1 block">Must exist in both source and target tables</span>
+                          </div>
+
+                          {/* Last Watermark Value */}
+                          <div>
+                            <label className={labelCls}>Last Watermark Value <span className="text-slate-400 font-normal">(optional)</span></label>
+                            <input
+                              type="text"
+                              name="last_watermark_value"
+                              value={formData.last_watermark_value || ''}
+                              onChange={handleChange}
+                              placeholder="e.g. 2026-06-01 12:00:00 (Optional)"
+                              className={inputCls}
+                            />
+                            <span className="text-xs text-slate-400 mt-1 block">Leave empty to scan everything initially, or override to seed baseline</span>
+                          </div>
+
+                        </div>
+                      )}
+                    </div>
+                    );
+                  })()}
 
                 </div>
                 )}
