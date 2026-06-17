@@ -31,6 +31,8 @@ const ValidationHistory = lazy(() => import('./components/ValidationHistory').th
 const Documentation = lazy(() => import('./components/Documentation').then(m => ({ default: m.Documentation })));
 const CustomAgentBuilder = lazy(() => import('./components/CustomAgentBuilder').then(m => ({ default: m.CustomAgentBuilder })));
 const MultiplayerCursors = lazy(() => import('./components/MultiplayerCursors').then(m => ({ default: m.MultiplayerCursors })));
+const FloatingChatWidget = lazy(() => import('./components/FloatingChatWidget').then(m => ({ default: m.FloatingChatWidget })));
+const LLMProviderSettings = lazy(() => import('./components/LLMProviderSettings').then(m => ({ default: m.LLMProviderSettings })));
 const ManageEnvironmentsModal = lazy(() => import('./components/ManageEnvironmentsModal').then(m => ({ default: m.ManageEnvironmentsModal })));
 const IncidentBoard = lazy(() => import('./components/IncidentBoard').then(m => ({ default: m.IncidentBoard })));
 const StatusPage = lazy(() => import('./components/StatusPage').then(m => ({ default: m.StatusPage })));
@@ -48,7 +50,8 @@ const TabFallback = () => (
 type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
-  | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing' | 'trends' | 'marketplace';
+  | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing' | 'trends' | 'marketplace'
+  | 'llm-config';
 
 /* ─── Workflow Hubs ───────────────────────────────────────────────────────────
    The sidebar is organized by user journey (connect → build → run → monitor →
@@ -71,7 +74,7 @@ const HUBS: Hub[] = [
   { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['incidents', 'health', 'trends'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
   { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
   { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'agents', 'marketplace'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
-  { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, and users', tabs: ['alerts', 'reports', 'management'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
+  { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, and users', tabs: ['alerts', 'reports', 'management', 'llm-config'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
 ];
 
 /* Short labels for the sub-tab bar inside a hub */
@@ -91,6 +94,7 @@ const TAB_LABELS: Record<Tab, string> = {
   alerts: 'Notifications',
   reports: 'Scheduled Reports',
   management: 'Users',
+  'llm-config': 'AI Providers',
   docs: 'Documentation',
   marketplace: 'Marketplace',
 };
@@ -113,6 +117,7 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   catalog: { title: 'Global Data Catalog', subtitle: 'Search corporate glossary, mapped schemas, and compliance tags' },
   testing: { title: 'AI Data Testing', subtitle: 'Profile tables, generate tests, detect drift, and triage mismatches with AI' },
   marketplace: { title: 'Validation Marketplace', subtitle: 'Apply industry-curated validation rule packs in one click' },
+  'llm-config': { title: 'AI Provider Settings', subtitle: 'Configure LLM providers, API keys, and default models' },
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
@@ -925,6 +930,7 @@ const App: React.FC = () => {
               {activeTab === 'catalog' && <DataCatalog />}
               {activeTab === 'docs' && <Documentation currentUser={currentUser} />}
               {activeTab === 'management' && isAdmin && <UserManagement />}
+              {activeTab === 'llm-config' && <LLMProviderSettings currentUser={currentUser} />}
               {activeTab === 'agents' && isAdmin && <CustomAgentBuilder />}
               {activeTab === 'incidents' && <IncidentBoard environment={environment} />}
               {activeTab === 'testing' && !isViewer && <AIDataTesting currentUser={currentUser} />}
@@ -1083,6 +1089,18 @@ const App: React.FC = () => {
       <Suspense fallback={null}>
         <MultiplayerCursors currentUser={currentUser} />
       </Suspense>
+
+      {/* Floating AI Chat Widget — visible on every page */}
+      {currentUser && (
+        <Suspense fallback={null}>
+          <FloatingChatWidget
+            onNavigateToStudio={() => {
+              setActiveTab('playground');
+              localStorage.setItem('aegis_active_tab', 'playground');
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

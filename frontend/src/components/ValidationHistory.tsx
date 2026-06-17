@@ -49,7 +49,7 @@ export const ValidationHistory: React.FC<Props> = ({
   environment
 }) => {
   const tenantId = currentUser?.tenant_id ?? 1;
-  const isAdmin = currentUser?.role === 'superadmin' || currentUser?.role === 'tenant_admin' || currentUser?.role === 'admin';
+  const isAdmin = currentUser?.role === 'superadmin' || currentUser?.role === 'tenant_admin';
   const isViewer = currentUser?.role === 'viewer';
 
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
@@ -448,238 +448,223 @@ export const ValidationHistory: React.FC<Props> = ({
   };
 
   const renderTimelineView = () => {
-    let minTime = Infinity;
-    let maxTime = -Infinity;
-
-    pagedJobs.forEach(job => {
-      const start = new Date(job.started_at).getTime();
-      const end = job.completed_at ? new Date(job.completed_at).getTime() : Date.now();
-      if (start < minTime) minTime = start;
-      if (end > maxTime) maxTime = end;
-    });
-
-    if (minTime === Infinity) minTime = Date.now() - 60000;
-    if (maxTime === -Infinity || maxTime === minTime) maxTime = minTime + 60000;
-    const timelineDuration = maxTime - minTime;
-
-    const formatTimeHeader = (timeMs: number) => {
-      return new Date(timeMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    };
+    const STEP_LEGEND = [
+      { color: 'bg-indigo-500', label: 'Init / Connection' },
+      { color: 'bg-violet-500', label: 'Schema Introspection' },
+      { color: 'bg-sky-500',    label: 'Row Count Check' },
+      { color: 'bg-teal-500',   label: 'Key Column Quality' },
+      { color: 'bg-emerald-500',label: 'Column Aggregates' },
+      { color: 'bg-amber-500',  label: 'Row-level Diffing' },
+      { color: 'bg-green-500',  label: 'Passed / Finished' },
+      { color: 'bg-red-500',    label: 'Failed' },
+    ];
 
     return (
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 space-y-6">
-        {/* Legend */}
-        <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-600 dark:text-slate-400 border-b border-slate-100 dark:border-slate-850 pb-4">
-          <span className="text-slate-400 uppercase tracking-wider text-[10px] mr-1">Steps Legend:</span>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-indigo-500 inline-block" />
-            <span>Init / Connection</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-violet-500 inline-block" />
-            <span>Schema Introspection</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-sky-500 inline-block" />
-            <span>Row Count Check</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-teal-500 inline-block" />
-            <span>Key Column Quality</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-emerald-500 inline-block" />
-            <span>Column Aggregates</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-amber-500 inline-block" />
-            <span>Row-level Diffing</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-green-500 inline-block" />
-            <span>Passed / Finished</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-red-500 inline-block" />
-            <span>Failed</span>
-          </div>
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+
+        {/* ── Legend ── */}
+        <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 shrink-0">Steps</span>
+          {STEP_LEGEND.map(({ color, label }) => (
+            <div key={label} className="flex items-center gap-1.5">
+              <span className={`w-2.5 h-2.5 rounded-sm ${color} shrink-0`} />
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">{label}</span>
+            </div>
+          ))}
         </div>
 
-        {/* Timeline Grid */}
-        <div className="space-y-4 overflow-x-auto min-w-[700px]">
-          {/* Timeline Time Labels Header */}
-          <div className="flex border-b border-slate-100 dark:border-slate-850 pb-2">
-            <div className="w-[220px] shrink-0 font-bold uppercase tracking-wider text-[10px] text-slate-400">
-              Pipeline / Job
-            </div>
-            <div className="flex-1 relative h-4">
-              <span className="absolute left-0 text-[10px] font-bold text-slate-400">{formatTimeHeader(minTime)}</span>
-              <span className="absolute left-1/4 -translate-x-1/2 text-[10px] font-bold text-slate-400">{formatTimeHeader(minTime + timelineDuration * 0.25)}</span>
-              <span className="absolute left-1/2 -translate-x-1/2 text-[10px] font-bold text-slate-400">{formatTimeHeader(minTime + timelineDuration * 0.5)}</span>
-              <span className="absolute left-3/4 -translate-x-1/2 text-[10px] font-bold text-slate-400">{formatTimeHeader(minTime + timelineDuration * 0.75)}</span>
-              <span className="absolute right-0 text-[10px] font-bold text-slate-400">{formatTimeHeader(maxTime)}</span>
-            </div>
-          </div>
+        {/* ── Column headers ── */}
+        <div className="grid items-center px-5 py-2.5 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 text-[10px] font-bold uppercase tracking-widest text-slate-400"
+          style={{ gridTemplateColumns: '240px 1fr 72px 90px 80px' }}>
+          <span>Pipeline / Run</span>
+          <span>Step Breakdown</span>
+          <span className="text-right">Duration</span>
+          <span className="text-center">Status</span>
+          <span className="text-right">Issues</span>
+        </div>
 
-          {/* Rows */}
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {pagedJobs.map(job => {
-              const pipeName = getPipelineName(job.pipeline_id);
-              const jobStart = new Date(job.started_at).getTime();
-              const jobEnd = job.completed_at ? new Date(job.completed_at).getTime() : Date.now();
-              
-              const left = `${((jobStart - minTime) / timelineDuration) * 100}%`;
-              const width = `${Math.max(1.5, ((jobEnd - jobStart) / timelineDuration) * 100)}%`;
-              
-              const isPassed = job.status === 'passed';
-              const isRunning = job.status === 'running' || job.status === 'pending';
-              const isInterrupted = job.status === 'failed' && !!job.ai_root_cause_analysis?.includes('interrupted');
-              const anomalyCount = job.results?.filter(r => r.is_anomaly).length || 0;
-              const hasAnomalies = job.status === 'failed' && !isInterrupted && anomalyCount > 0;
-              
-              const blockColorClass = isPassed
-                ? 'bg-emerald-500 dark:bg-emerald-600'
-                : isRunning
-                  ? 'bg-blue-500 dark:bg-blue-600 animate-pulse'
-                  : isInterrupted
-                    ? 'bg-orange-500 dark:bg-orange-600'
-                    : hasAnomalies
-                      ? 'bg-amber-500 dark:bg-amber-600'
-                      : 'bg-red-500 dark:bg-red-600';
+        {/* ── Rows ── */}
+        <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          {pagedJobs.map(job => {
+            const pipeName = getPipelineName(job.pipeline_id);
+            const jobStart  = new Date(job.started_at).getTime();
+            const jobEnd    = job.completed_at ? new Date(job.completed_at).getTime() : Date.now();
+            const totalMs   = Math.max(1, jobEnd - jobStart);
+            const durationSec = (totalMs / 1000).toFixed(1);
 
-              const durationSec = ((jobEnd - jobStart) / 1000).toFixed(1);
+            const isPassed   = job.status === 'passed';
+            const isRunning  = job.status === 'running' || job.status === 'pending';
+            const isFailed   = !isPassed && !isRunning;
+            const anomalyCount = job.results?.filter(r => r.is_anomaly).length || 0;
 
-              return (
-                <div key={job.id} className="flex items-center py-3.5 hover:bg-slate-50/50 dark:hover:bg-slate-850/40 transition-colors">
-                  {/* Left Panel */}
-                  <div className="w-[220px] pr-4 shrink-0 flex flex-col justify-center text-left">
-                    <span className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate" title={pipeName}>
-                      {pipeName}
+            const startLabel = new Date(job.started_at).toLocaleString([], {
+              month: 'short', day: 'numeric',
+              hour: '2-digit', minute: '2-digit',
+            });
+
+            const statusCls = isPassed
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800'
+              : isRunning
+              ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/30 dark:text-blue-400 dark:border-blue-800'
+              : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/30 dark:text-red-400 dark:border-red-800';
+
+            const dotCls = isPassed ? 'bg-emerald-500' : isRunning ? 'bg-blue-500 animate-pulse' : 'bg-red-500';
+
+            return (
+              <div
+                key={job.id}
+                onClick={() => handleInspectJob(job)}
+                className="group grid items-center px-5 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
+                style={{ gridTemplateColumns: '240px 1fr 72px 90px 80px' }}
+              >
+                {/* Pipeline name + meta */}
+                <div className="flex flex-col justify-center pr-4 min-w-0">
+                  <span
+                    className="font-semibold text-xs text-slate-800 dark:text-slate-100 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors"
+                    title={pipeName}
+                  >
+                    {pipeName}
+                  </span>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}`} />
+                    <span className="text-[10px] text-slate-400 font-mono">
+                      #{job.id} · {startLabel}
                     </span>
-                    <div className="flex items-center gap-1.5 mt-1">
-                      <span className={`inline-flex h-2 w-2 rounded-full ${
-                        isPassed ? 'bg-green-500' : isRunning ? 'bg-blue-500 animate-pulse' : 'bg-red-500'
-                      }`} />
-                      <span className="text-[10px] font-mono text-slate-400 font-bold uppercase">
-                        Run #{job.id} · {durationSec}s
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Right Panel */}
-                  <div className="flex-1 h-8 relative flex items-center bg-slate-50 dark:bg-slate-900/40 rounded-lg overflow-hidden border border-slate-100 dark:border-slate-850">
-                    <div className="absolute left-1/4 top-0 bottom-0 w-px border-l border-dashed border-slate-200 dark:border-slate-850 pointer-events-none" />
-                    <div className="absolute left-1/2 top-0 bottom-0 w-px border-l border-dashed border-slate-200 dark:border-slate-850 pointer-events-none" />
-                    <div className="absolute left-3/4 top-0 bottom-0 w-px border-l border-dashed border-slate-200 dark:border-slate-850 pointer-events-none" />
-
-                    <div
-                      style={{ left, width }}
-                      onClick={() => handleInspectJob(job)}
-                      className="absolute h-5 rounded-md flex overflow-hidden cursor-pointer shadow-sm hover:scale-[1.01] hover:ring-2 hover:ring-blue-500/30 transition-all active:scale-[0.99]"
-                    >
-                      {job.step_log && job.step_log.length > 0 ? (
-                        job.step_log.map((logItem, idx, arr) => {
-                          const stepStart = new Date(logItem.timestamp).getTime();
-                          const stepEnd = idx + 1 < arr.length
-                            ? new Date(arr[idx + 1].timestamp).getTime()
-                            : jobEnd;
-                          
-                          const stepDuration = Math.max(0, stepEnd - stepStart);
-                          const totalJobDuration = Math.max(1, jobEnd - jobStart);
-                          const stepWidth = `${(stepDuration / totalJobDuration) * 100}%`;
-                          
-                          const stepColor = getStepColorClass(logItem.step);
-                          const stepDurationText = formatStepDuration(stepDuration);
-                          const stepTime = new Date(logItem.timestamp).toLocaleTimeString();
-                          const tooltip = `Step: ${logItem.step}\nDuration: ${stepDurationText}\nStarted: ${stepTime}`;
-
-                          return (
-                            <div
-                              key={idx}
-                              style={{ width: stepWidth }}
-                              className={`h-full ${stepColor} border-r border-black/10 last:border-r-0 transition-colors relative group/step`}
-                              title={tooltip}
-                            />
-                          );
-                        })
-                      ) : (
-                        <div
-                          className={`h-full w-full ${blockColorClass}`}
-                          title={`Job ID: #${job.id}\nDuration: ${durationSec}s\nStatus: ${job.status}`}
-                        />
-                      )}
-                    </div>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+
+                {/* Full-width step breakdown bar */}
+                <div className="pr-4 flex items-center">
+                  <div className="w-full h-8 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 flex shadow-inner ring-1 ring-black/5">
+                    {job.step_log && job.step_log.length > 0 ? (
+                      job.step_log.map((logItem, idx, arr) => {
+                        const stepStart = new Date(logItem.timestamp).getTime();
+                        const stepEnd   = idx + 1 < arr.length
+                          ? new Date(arr[idx + 1].timestamp).getTime()
+                          : jobEnd;
+                        const stepMs    = Math.max(0, stepEnd - stepStart);
+                        const pct       = (stepMs / totalMs) * 100;
+                        const color     = getStepColorClass(logItem.step);
+                        const tipText   = `${logItem.step} · ${formatStepDuration(stepMs)}`;
+                        return (
+                          <div
+                            key={idx}
+                            style={{ width: `${pct}%`, minWidth: '4px' }}
+                            className={`h-full ${color} border-r border-black/10 last:border-r-0`}
+                            title={tipText}
+                          />
+                        );
+                      })
+                    ) : (
+                      <div
+                        className={`h-full w-full ${
+                          isPassed  ? 'bg-emerald-500' :
+                          isRunning ? 'bg-blue-500 animate-pulse' :
+                                      'bg-red-500'
+                        }`}
+                        title={`#${job.id} · ${durationSec}s · ${job.status}`}
+                      />
+                    )}
+                  </div>
+                </div>
+
+                {/* Duration */}
+                <div className="flex items-center justify-end">
+                  <span className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                    {durationSec}s
+                  </span>
+                </div>
+
+                {/* Status badge */}
+                <div className="flex items-center justify-center">
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusCls}`}>
+                    {isPassed ? 'PASSED' : isRunning ? 'RUNNING' : 'FAILED'}
+                  </span>
+                </div>
+
+                {/* Issues */}
+                <div className="flex items-center justify-end">
+                  {anomalyCount > 0 ? (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800">
+                      {anomalyCount} issue{anomalyCount !== 1 ? 's' : ''}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-slate-300 dark:text-slate-600">—</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {pagedJobs.length === 0 && (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <div className="h-12 w-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-3">
+                <Clock size={22} className="text-slate-400" />
+              </div>
+              <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">No runs to display</p>
+              <p className="text-xs text-slate-400 mt-1">Try adjusting the filters above</p>
+            </div>
+          )}
         </div>
 
-        {/* Pagination */}
-        {true && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
-              <span>Rows per page:</span>
-              <div className="relative">
-                <select
-                  value={jobsPerPage}
-                  onChange={e => {
-                    setJobsPerPage(Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                  className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-350"
-                >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                </select>
-                <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-              </div>
-              <span className="mx-2 text-slate-200">|</span>
-              <span>{(currentPage - 1) * jobsPerPage + 1}–{Math.min(currentPage * jobsPerPage, filteredJobs.length)} of {filteredJobs.length} executions</span>
-            </div>
-
-            <div className="flex items-center gap-1 select-none">
-              <button
-                type="button"
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+        {/* ── Pagination ── */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+            <span>Rows per page:</span>
+            <div className="relative">
+              <select
+                value={jobsPerPage}
+                onChange={e => { setJobsPerPage(Number(e.target.value)); setCurrentPage(1); }}
+                className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-300"
               >
-                <ChevronLeft size={14} />
-              </button>
-
-              {getPageNumbers().map((page, idx) =>
-                page === '...' ? (
-                  <span key={`ellipsis-${idx}`} className="h-8 w-8 flex items-center justify-center text-xs text-slate-400">…</span>
-                ) : (
-                  <button
-                    key={page}
-                    type="button"
-                    onClick={() => setCurrentPage(page as number)}
-                    className={`h-8 w-8 rounded-full text-xs font-semibold transition-all border flex items-center justify-center ${currentPage === page
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm'
-                      }`}
-                  >
-                    {page}
-                  </button>
-                )
-              )}
-
-              <button
-                type="button"
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
-              >
-                <ChevronRight size={14} />
-              </button>
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+                <option value={50}>50</option>
+              </select>
+              <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             </div>
+            <span className="mx-1 text-slate-200 dark:text-slate-700">|</span>
+            <span>{(currentPage - 1) * jobsPerPage + 1}–{Math.min(currentPage * jobsPerPage, filteredJobs.length)} of {filteredJobs.length} runs</span>
           </div>
-        )}
+
+          <div className="flex items-center gap-1 select-none">
+            <button
+              type="button"
+              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              disabled={currentPage === 1}
+              className="h-8 w-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+            >
+              <ChevronLeft size={14} />
+            </button>
+            {getPageNumbers().map((page, idx) =>
+              page === '...' ? (
+                <span key={`ellipsis-${idx}`} className="h-8 w-8 flex items-center justify-center text-xs text-slate-400">…</span>
+              ) : (
+                <button
+                  key={page}
+                  type="button"
+                  onClick={() => setCurrentPage(page as number)}
+                  className={`h-8 w-8 rounded-full text-xs font-semibold transition-all border flex items-center justify-center ${
+                    currentPage === page
+                      ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm'
+                  }`}
+                >
+                  {page}
+                </button>
+              )
+            )}
+            <button
+              type="button"
+              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              disabled={currentPage === totalPages}
+              className="h-8 w-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
+            >
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
       </div>
     );
   };

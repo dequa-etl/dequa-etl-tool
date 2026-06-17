@@ -2345,6 +2345,41 @@ export const apiService = {
     if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to delete custom agent'); }
   },
 
+  getRagContext: async () => {
+    if (isSimulated) {
+      return {
+        status: 'success',
+        generated_at: new Date().toISOString(),
+        pipelines: [
+          { id: 1, name: 'Bronze → Gold Sales', source_table: 'BRONZE_SALES', target_table: 'GOLD_SALES_AGG', status: 'active', schedule: '0 2 * * *' },
+          { id: 2, name: 'Retail Inventory Sync', source_table: 'RAW_INVENTORY', target_table: 'CLEAN_INVENTORY', status: 'active', schedule: 'manual' },
+        ],
+        recent_jobs: [
+          { id: 101, pipeline_id: 1, status: 'passed', started_at: new Date(Date.now() - 3600000).toISOString(), completed_at: new Date(Date.now() - 3400000).toISOString(), error_message: null, row_count_source: 48200, row_count_target: 48198 },
+          { id: 100, pipeline_id: 2, status: 'failed', started_at: new Date(Date.now() - 7200000).toISOString(), completed_at: new Date(Date.now() - 7100000).toISOString(), root_cause: 'Null values in non-nullable column: customer_id' },
+        ],
+        failed_jobs_last_24h: [
+          { id: 100, pipeline_id: 2, root_cause: 'Null values in non-nullable column: customer_id', started_at: new Date(Date.now() - 7200000).toISOString() },
+        ],
+        open_incidents: [
+          { id: 5, title: 'Null key column in Inventory Sync', severity: 'high', status: 'open', pipeline_name: 'Retail Inventory Sync', created_at: new Date(Date.now() - 7200000).toISOString() },
+        ],
+        recent_alerts: [
+          { id: 11, pipeline_name: 'Bronze → Gold Sales', severity: 'info', status: 'passed', message: 'Validation passed: 48200 rows reconciled', created_at: new Date(Date.now() - 3400000).toISOString() },
+          { id: 10, pipeline_name: 'Retail Inventory Sync', severity: 'high', status: 'failed', message: 'Null values in non-nullable column: customer_id', created_at: new Date(Date.now() - 7100000).toISOString() },
+        ],
+        connections: [
+          { id: 1, name: 'SQLite Bronze Source', db_type: 'sqlite' },
+          { id: 2, name: 'SQLite Gold Target', db_type: 'sqlite' },
+        ],
+        summary: { total_pipelines: 2, total_recent_jobs: 2, failed_jobs_24h: 1, open_incidents: 1 },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai/context`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch RAG context');
+    return res.json();
+  },
+
   // --- Observability & Incidents (Phase 7) ---
   getIncidents: async () => {
     let incidents: any[] = [];
@@ -3273,10 +3308,80 @@ export const phase11Service = {
     if (isSimulated) {
       await new Promise(r => setTimeout(r, 300));
       const packs: Record<string, any> = {
-        'banking-finance': { id: 'banking-finance', name: 'Banking & Finance', icon: '🏦', industry: 'Banking', rule_count: 12, rules: [{ rule: 'not_null', column: 'transaction_id', target: 'Source', reason: 'Every transaction must have an ID' }, { rule: 'unique', column: 'transaction_id', target: 'Source', reason: 'Transaction IDs must be unique' }, { rule: 'min_value', column: 'amount', value: 0, target: 'Source', reason: 'Amounts must be non-negative' }] },
-        'retail-ecommerce': { id: 'retail-ecommerce', name: 'Retail & E-commerce', icon: '🛒', industry: 'Retail', rule_count: 11, rules: [{ rule: 'not_null', column: 'order_id', target: 'Source', reason: 'Every order must have an ID' }, { rule: 'unique', column: 'order_id', target: 'Source', reason: 'Order IDs must be unique' }] },
-        'healthcare': { id: 'healthcare', name: 'Healthcare & Life Sciences', icon: '🏥', industry: 'Healthcare', rule_count: 13, rules: [{ rule: 'not_null', column: 'patient_id', target: 'Source', reason: 'Patient ID required' }, { rule: 'unique', column: 'patient_id', target: 'Source', reason: 'Patient IDs must be unique' }] },
-        'saas-product-analytics': { id: 'saas-product-analytics', name: 'SaaS & Product Analytics', icon: '📊', industry: 'SaaS / Tech', rule_count: 10, rules: [{ rule: 'not_null', column: 'user_id', target: 'Source', reason: 'All events must be tied to a user' }, { rule: 'not_null', column: 'event_name', target: 'Source', reason: 'Event type required' }] },
+        'banking-finance': {
+          id: 'banking-finance', name: 'Banking & Finance', industry: 'Banking',
+          description: 'Enterprise-grade rules for financial data pipelines covering account balances, transaction integrity, AML thresholds, and regulatory compliance checks.',
+          rule_count: 12, tags: ['finance', 'banking', 'aml', 'compliance'],
+          rules: [
+            { name: 'Transaction ID Required',      rule_type: 'not_null',              column_name: 'transaction_id', description: 'Every transaction must have a non-null identifier.' },
+            { name: 'Transaction ID Unique',         rule_type: 'unique',                column_name: 'transaction_id', description: 'Duplicate transaction IDs indicate data integrity issues.' },
+            { name: 'Amount Non-Negative',           rule_type: 'range',                 column_name: 'amount',         description: 'Transaction amounts must be ≥ 0 to prevent invalid debits.' },
+            { name: 'Account ID Required',           rule_type: 'not_null',              column_name: 'account_id',     description: 'All transactions must be linked to a valid account.' },
+            { name: 'Account Referential Integrity', rule_type: 'referential_integrity',  column_name: 'account_id',     description: 'Account ID must exist in the accounts master table.' },
+            { name: 'Currency Code Required',        rule_type: 'not_null',              column_name: 'currency_code',  description: 'Currency code is mandatory for all monetary transactions.' },
+            { name: 'Currency Code Format',          rule_type: 'regex',                 column_name: 'currency_code',  description: 'Currency code must follow ISO 4217 3-letter format (e.g. USD, EUR).' },
+            { name: 'Transaction Date Required',     rule_type: 'not_null',              column_name: 'transaction_date', description: 'All transactions must have a recorded date.' },
+            { name: 'Transaction Date Freshness',    rule_type: 'freshness',             column_name: 'transaction_date', description: 'Transaction data must not be older than 24 hours.' },
+            { name: 'Balance Not Null',              rule_type: 'not_null',              column_name: 'balance',        description: 'Account balance must always be present after each transaction.' },
+            { name: 'Status Required',               rule_type: 'not_null',              column_name: 'status',         description: 'Transaction status (pending/settled/failed) must be populated.' },
+            { name: 'AML Risk Score Range',          rule_type: 'range',                 column_name: 'aml_risk_score', description: 'AML risk score must be between 0 and 100.' },
+          ],
+        },
+        'retail-ecommerce': {
+          id: 'retail-ecommerce', name: 'Retail & E-commerce', industry: 'Retail',
+          description: 'Validation rules for order management, inventory, customer data, and product catalog pipelines in retail environments.',
+          rule_count: 11, tags: ['retail', 'ecommerce', 'orders', 'inventory', 'customers'],
+          rules: [
+            { name: 'Order ID Required',         rule_type: 'not_null',  column_name: 'order_id',          description: 'Every order must have a unique identifier.' },
+            { name: 'Order ID Unique',            rule_type: 'unique',    column_name: 'order_id',          description: 'Duplicate order IDs indicate a processing error.' },
+            { name: 'Product ID Required',        rule_type: 'not_null',  column_name: 'product_id',        description: 'Each order line must reference a product.' },
+            { name: 'Customer ID Required',       rule_type: 'not_null',  column_name: 'customer_id',       description: 'Orders must be linked to a registered customer.' },
+            { name: 'Quantity Positive',          rule_type: 'range',     column_name: 'quantity',          description: 'Order quantity must be greater than 0.' },
+            { name: 'Unit Price Positive',        rule_type: 'range',     column_name: 'unit_price',        description: 'Unit price must be a positive value.' },
+            { name: 'Order Date Required',        rule_type: 'not_null',  column_name: 'order_date',        description: 'All orders must have a placed-at timestamp.' },
+            { name: 'Order Date Freshness',       rule_type: 'freshness', column_name: 'order_date',        description: 'Order feed must not be stale beyond 6 hours.' },
+            { name: 'Shipping Address Required',  rule_type: 'not_null',  column_name: 'shipping_address',  description: 'Shipping address is required for physical goods orders.' },
+            { name: 'Customer Email Format',      rule_type: 'regex',     column_name: 'email',             description: 'Customer email must match a valid email pattern.' },
+            { name: 'Inventory Count Non-Negative', rule_type: 'range',   column_name: 'inventory_count',   description: 'Inventory cannot be negative; alerts on oversell conditions.' },
+          ],
+        },
+        'healthcare': {
+          id: 'healthcare', name: 'Healthcare & Life Sciences', industry: 'Healthcare',
+          description: 'HIPAA-aligned validation rules for patient records, clinical trials, HL7/FHIR pipelines, and lab result feeds.',
+          rule_count: 13, tags: ['healthcare', 'hipaa', 'patient', 'clinical'],
+          rules: [
+            { name: 'Patient ID Required',         rule_type: 'not_null',              column_name: 'patient_id',       description: 'Every record must have a patient identifier.' },
+            { name: 'Patient ID Unique',            rule_type: 'unique',                column_name: 'patient_id',       description: 'Duplicate patient IDs risk mixing health records.' },
+            { name: 'MRN Required',                 rule_type: 'not_null',              column_name: 'mrn',              description: 'Medical Record Number must be present for all patient records.' },
+            { name: 'MRN Unique',                   rule_type: 'unique',                column_name: 'mrn',              description: 'Each MRN must uniquely identify one patient.' },
+            { name: 'Admission Date Required',      rule_type: 'not_null',              column_name: 'admission_date',   description: 'Admission date is required for all inpatient records.' },
+            { name: 'Admission Date Freshness',     rule_type: 'freshness',             column_name: 'admission_date',   description: 'Admission feed must refresh within 12 hours.' },
+            { name: 'Diagnosis Code Required',      rule_type: 'not_null',              column_name: 'diagnosis_code',   description: 'ICD-10 diagnosis code must be present on all encounters.' },
+            { name: 'Diagnosis Code Format',        rule_type: 'regex',                 column_name: 'diagnosis_code',   description: 'Must follow ICD-10 format (e.g. A01.0, Z00.00).' },
+            { name: 'Provider ID Required',         rule_type: 'not_null',              column_name: 'provider_id',      description: 'Encounter must reference a licensed provider.' },
+            { name: 'Provider Referential Integrity', rule_type: 'referential_integrity', column_name: 'provider_id',    description: 'Provider ID must exist in the provider master registry.' },
+            { name: 'Date of Birth Required',       rule_type: 'not_null',              column_name: 'date_of_birth',    description: 'Patient date of birth is required for age-based rules.' },
+            { name: 'Insurance ID Required',        rule_type: 'not_null',              column_name: 'insurance_id',     description: 'Insurance/payer ID required for billing pipelines.' },
+            { name: 'Lab Result Range',             rule_type: 'range',                 column_name: 'lab_value',        description: 'Numeric lab results must fall within clinically valid ranges.' },
+          ],
+        },
+        'saas-product-analytics': {
+          id: 'saas-product-analytics', name: 'SaaS & Product Analytics', industry: 'SaaS / Tech',
+          description: 'Validation rules for user event streams, feature usage, subscription billing, and cohort analytics pipelines.',
+          rule_count: 10, tags: ['saas', 'analytics', 'events', 'users'],
+          rules: [
+            { name: 'User ID Required',          rule_type: 'not_null',              column_name: 'user_id',         description: 'All events must be tied to an authenticated user.' },
+            { name: 'Event Name Required',        rule_type: 'not_null',              column_name: 'event_name',      description: 'Event type must always be specified.' },
+            { name: 'Session ID Required',        rule_type: 'not_null',              column_name: 'session_id',      description: 'Events without a session ID cannot be attributed to a funnel.' },
+            { name: 'Event Timestamp Required',   rule_type: 'not_null',              column_name: 'event_timestamp', description: 'All events must carry an ISO timestamp.' },
+            { name: 'Event Feed Freshness',       rule_type: 'freshness',             column_name: 'event_timestamp', description: 'Event feed must not lag more than 1 hour behind real time.' },
+            { name: 'Revenue Non-Negative',       rule_type: 'range',                 column_name: 'revenue',         description: 'Revenue values must be ≥ 0 (refunds tracked separately).' },
+            { name: 'Tenant ID Required',         rule_type: 'not_null',              column_name: 'tenant_id',       description: 'Multi-tenant events must always carry a tenant identifier.' },
+            { name: 'Tenant Referential Integrity', rule_type: 'referential_integrity', column_name: 'tenant_id',     description: 'Tenant ID must exist in the subscriptions table.' },
+            { name: 'Email Format',               rule_type: 'regex',                 column_name: 'email',           description: 'User email must match RFC 5322 pattern.' },
+            { name: 'Plan Type Required',         rule_type: 'not_null',              column_name: 'plan_type',       description: 'Subscription plan must be set for billing analytics.' },
+          ],
+        },
       };
       return { status: 'success', pack: packs[packId] || null };
     }
@@ -3289,12 +3394,22 @@ export const phase11Service = {
     if (isSimulated) {
       await new Promise(r => setTimeout(r, 400));
       const cols = columnNames.map(c => c.toLowerCase());
-      let packId = null;
-      if (cols.some(c => ['account_id','transaction_id','balance','iban'].includes(c))) packId = 'banking-finance';
-      else if (cols.some(c => ['order_id','product_id','sku','inventory'].includes(c))) packId = 'retail-ecommerce';
-      else if (cols.some(c => ['patient_id','mrn','diagnosis_code','npi'].includes(c))) packId = 'healthcare';
-      else if (cols.some(c => ['user_id','event_name','session_id','tenant_id'].includes(c))) packId = 'saas-product-analytics';
-      return { status: 'success', recommended_pack_id: packId, match_columns: columnNames };
+      const scores: Array<{ pack_id: string; pack_name: string; score: number; matched_columns: string[] }> = [];
+      const banking = ['account_id','transaction_id','balance','iban','currency_code','aml_risk_score'];
+      const retail  = ['order_id','product_id','sku','inventory','inventory_count','unit_price','shipping_address'];
+      const health  = ['patient_id','mrn','diagnosis_code','npi','admission_date','insurance_id','lab_value'];
+      const saas    = ['user_id','event_name','session_id','tenant_id','plan_type','event_timestamp'];
+      [
+        { pack_id: 'banking-finance',        pack_name: 'Banking & Finance',           keywords: banking },
+        { pack_id: 'retail-ecommerce',        pack_name: 'Retail & E-commerce',         keywords: retail },
+        { pack_id: 'healthcare',              pack_name: 'Healthcare & Life Sciences',  keywords: health },
+        { pack_id: 'saas-product-analytics',  pack_name: 'SaaS & Product Analytics',   keywords: saas },
+      ].forEach(({ pack_id, pack_name, keywords }) => {
+        const matched = cols.filter(c => keywords.some(k => c.includes(k)));
+        if (matched.length > 0) scores.push({ pack_id, pack_name, score: matched.length / keywords.length, matched_columns: matched });
+      });
+      scores.sort((a, b) => b.score - a.score);
+      return { status: 'success', recommendations: scores.length ? scores : [{ pack_id: 'saas-product-analytics', pack_name: 'SaaS & Product Analytics', score: 0.3, matched_columns: cols.slice(0, 2) }] };
     }
     const res = await fetch(`${BASE_API_URL}/marketplace/recommend?column_names=${encodeURIComponent(columnNames.join(','))}`, { headers: getAuthHeaders() });
     if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Recommendation failed'); }

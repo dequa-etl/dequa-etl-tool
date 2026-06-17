@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { observabilityApi, apiService } from '../services/api';
 import { toast } from '../utils/toast';
-import { BarChart2, TrendingDown, TrendingUp, Clock, Activity, Plus, Trash2, Mail, Database, Search, Check, X, CalendarClock, Play, Pause, Zap, CheckSquare, Square, PlayCircle, ArrowUpRight, ArrowDownRight, Minus, AlertTriangle, RefreshCw } from 'lucide-react';
+import { BarChart2, TrendingDown, TrendingUp, Clock, Activity, Plus, Trash2, Mail, Database, Search, Check, X, CalendarClock, Play, Pause, Zap, CheckSquare, Square, PlayCircle, ArrowUpRight, ArrowDownRight, Minus, AlertTriangle, RefreshCw, Home, ChevronLeft, ChevronRight } from 'lucide-react';
 import { List } from 'react-window';
 
 interface ObservabilityConfig {
@@ -916,24 +916,76 @@ export default function TrendValidation() {
           <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-700/50 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex flex-col h-full overflow-hidden">
 
             {/* Panel header */}
-            <div className="flex items-center justify-between px-6 py-3.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
-              <h2 className="font-bold text-slate-700 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-2">
-                <span className={`h-2 w-2 rounded-full ${activeConfigId ? 'bg-violet-500' : 'bg-blue-500'}`} />
-                {activeConfigId
-                  ? `Volume History — ${configs.find(c => c.id === activeConfigId)?.table_name ?? ''}`
-                  : 'All Checks Overview'}
-              </h2>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {/* Home button */}
+                <button
+                  onClick={() => { setActiveConfigId(null); setSelectedLogs([]); }}
+                  title="All Checks Overview"
+                  className={`h-7 w-7 flex items-center justify-center rounded-lg transition-colors shrink-0 ${
+                    !activeConfigId
+                      ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400'
+                      : 'text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 dark:hover:text-blue-400'
+                  }`}
+                >
+                  <Home size={14} />
+                </button>
+
+                {activeConfigId && (
+                  <>
+                    {/* Breadcrumb separator */}
+                    <ChevronRight size={12} className="text-slate-300 dark:text-slate-600 shrink-0" />
+
+                    {/* Back arrow */}
+                    <button
+                      onClick={() => {
+                        const idx = configs.findIndex(c => c.id === activeConfigId);
+                        if (idx > 0) viewLogs(configs[idx - 1].id);
+                      }}
+                      disabled={configs.findIndex(c => c.id === activeConfigId) === 0}
+                      title="Previous check"
+                      className="h-7 w-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 dark:hover:text-blue-400 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shrink-0"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+
+                    {/* Forward arrow */}
+                    <button
+                      onClick={() => {
+                        const idx = configs.findIndex(c => c.id === activeConfigId);
+                        if (idx < configs.length - 1) viewLogs(configs[idx + 1].id);
+                      }}
+                      disabled={configs.findIndex(c => c.id === activeConfigId) === configs.length - 1}
+                      title="Next check"
+                      className="h-7 w-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 dark:hover:text-blue-400 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shrink-0"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+
+                    {/* Breadcrumb label */}
+                    <span className="text-[10px] text-slate-400 mx-1 shrink-0">
+                      {configs.findIndex(c => c.id === activeConfigId) + 1} / {configs.length}
+                    </span>
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wide truncate">
+                      {configs.find(c => c.id === activeConfigId)?.table_name ?? ''}
+                    </span>
+                  </>
+                )}
+
+                {!activeConfigId && (
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wide ml-1">
+                    All Checks Overview
+                  </span>
+                )}
+              </div>
+
+              {/* Right side: connection name or table count */}
               {activeConfigId ? (
-                <span className="text-[10px] text-slate-400 font-medium">
+                <span className="text-[10px] text-slate-400 font-medium shrink-0 ml-2">
                   {connections.find(cn => cn.id === configs.find(c => c.id === activeConfigId)?.connection_id)?.name ?? ''}
                 </span>
               ) : (
-                <button
-                  onClick={() => setActiveConfigId(null)}
-                  className="text-[10px] text-blue-500 font-semibold hover:underline"
-                >
-                  {summary.length} tables
-                </button>
+                <span className="text-[10px] text-slate-400 font-medium">{summary.length} tables</span>
               )}
             </div>
 

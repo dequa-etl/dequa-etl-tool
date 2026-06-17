@@ -103,18 +103,30 @@ const PackDetail: React.FC<{
 
       {/* Rules list — scrollable */}
       <div className="flex-1 overflow-y-auto px-5 py-4 space-y-2">
-        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-3">Included validation rules</p>
-        {pack.rules?.map((r, i) => (
+        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-3">
+          Included validation rules
+          <span className="ml-2 text-slate-300 dark:text-slate-600 font-normal normal-case tracking-normal">({pack.rules?.length ?? 0})</span>
+        </p>
+
+        {!pack.rules?.length ? (
+          <div className="flex flex-col items-center justify-center py-10 gap-2 text-center">
+            <Layers size={24} className="text-slate-300 dark:text-slate-600" />
+            <p className="text-xs font-semibold text-slate-400">No rules loaded</p>
+            <p className="text-[11px] text-slate-400">Rule details were not returned by the server.</p>
+          </div>
+        ) : pack.rules.map((r, i) => (
           <div key={i} className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/50 hover:bg-white dark:hover:bg-slate-800 transition-colors">
             <CheckCircle2 size={13} className="text-emerald-500 shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">{r.name}</span>
+                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">{r.name || r.rule_type}</span>
                 <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${RULE_TYPE_BADGE[r.rule_type] || 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600'}`}>
                   {r.rule_type}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">{r.description}</p>
+              {r.description && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">{r.description}</p>
+              )}
               {r.column_name && (
                 <code className="text-[10px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-1.5 py-0.5 rounded text-blue-600 dark:text-blue-400 mt-1 inline-block">
                   col: {r.column_name}

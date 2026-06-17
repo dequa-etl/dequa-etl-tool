@@ -68,6 +68,8 @@ try:
             ]),
             ("custom_agents", [
                 ("api_key", "VARCHAR"),
+                ("custom_api_url", "VARCHAR"),
+                ("custom_headers", "JSON"),
             ]),
             # Auth & Security columns added in session 5
             ("users", [

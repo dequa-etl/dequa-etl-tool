@@ -10,6 +10,149 @@ import { apiService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 
 // ---------------------------------------------------------------------------
+// Read configured LLM providers from Settings → AI Providers (localStorage)
+// ---------------------------------------------------------------------------
+
+const PROVIDER_LABELS: Record<string, string> = {
+  ollama: 'Ollama', gemini: 'Gemini', openai: 'OpenAI',
+  groq: 'Groq', mistral: 'Mistral', custom: 'Custom',
+};
+const PROVIDER_MODEL_HINTS: Record<string, string> = {
+  ollama: 'Local', gemini: '1.5 Flash', openai: 'GPT-4o',
+  groq: 'Llama 3 70B', mistral: 'Large', custom: 'Endpoint',
+};
+
+function getConfiguredProviders(): { key: string; label: string; model: string }[] {
+  try {
+    const raw = localStorage.getItem('aegis_llm_provider_configs');
+    if (raw) {
+      const configs: Record<string, { enabled: boolean; model: string }> = JSON.parse(raw);
+      return Object.entries(configs)
+        .filter(([, v]) => v.enabled)
+        .map(([key, v]) => ({
+          key,
+          label: PROVIDER_LABELS[key] || key,
+          model: v.model || PROVIDER_MODEL_HINTS[key] || '',
+        }));
+    }
+  } catch { /* ignore */ }
+  // Default fallback: show all providers
+  return Object.entries(PROVIDER_LABELS).map(([key, label]) => ({
+    key, label, model: PROVIDER_MODEL_HINTS[key] || '',
+  }));
+}
+
+function getSavedDefaultProvider(): string {
+  return localStorage.getItem('aegis_llm_default_provider') || 'ollama';
+}
+
+// ---------------------------------------------------------------------------
+// Portal-based header dropdown — avoids z-index / overflow clipping issues
+// ---------------------------------------------------------------------------
+
+interface HSelectOption {
+  value: string;
+  label: string;
+  sublabel?: string;
+  isGroupHeader?: boolean;
+}
+
+function HeaderSelect({
+  value, onChange, options, icon: Icon, disabled = false,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  options: HSelectOption[];
+  icon: React.ElementType;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [dropRect, setDropRect] = useState<DOMRect | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (btnRef.current?.contains(e.target as Node)) return;
+      if (listRef.current?.contains(e.target as Node)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const selected = options.find(o => !o.isGroupHeader && o.value === value);
+
+  const toggle = () => {
+    if (disabled) return;
+    if (btnRef.current) setDropRect(btnRef.current.getBoundingClientRect());
+    setOpen(o => !o);
+  };
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={toggle}
+        disabled={disabled}
+        className="flex items-center gap-1.5 pl-2.5 pr-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 font-semibold hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none disabled:opacity-50 transition-all shadow-sm max-w-[160px] shrink-0"
+      >
+        <Icon size={12} className="text-slate-400 shrink-0" />
+        <span className="truncate flex-1 min-w-0 text-left">{selected?.label ?? value}</span>
+        <ChevronDown size={10} className={`shrink-0 text-slate-400 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && dropRect && createPortal(
+        <div
+          ref={listRef}
+          className="fixed z-[9999] min-w-[180px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl py-1.5 overflow-hidden"
+          style={{ top: dropRect.bottom + 4, left: dropRect.left }}
+        >
+          {options.map((opt, i) =>
+            opt.isGroupHeader ? (
+              <div
+                key={`grp-${i}`}
+                className="px-3 pt-2 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 select-none"
+              >
+                {opt.label}
+              </div>
+            ) : (
+              <button
+                key={opt.value || `opt-${i}`}
+                type="button"
+                onClick={() => { onChange(opt.value); setOpen(false); }}
+                className={`w-full flex items-start gap-2 px-3.5 py-2 text-xs font-medium text-left transition-colors ${
+                  opt.value === value
+                    ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50'
+                }`}
+              >
+                <span className="w-3 shrink-0 flex items-center mt-0.5">
+                  {opt.value === value && <Check size={11} strokeWidth={2.5} />}
+                </span>
+                <span className="flex-1">
+                  <span className="block">{opt.label}</span>
+                  {opt.sublabel && (
+                    <span className="block text-[10px] font-normal opacity-60 mt-0.5">{opt.sublabel}</span>
+                  )}
+                </span>
+              </button>
+            )
+          )}
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
@@ -846,9 +989,15 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   const [rightPanelOpen, setRightPanelOpen] = useState(false);
 
   // --- Provider / sessions ---
-  const [provider, setProvider] = useState('ollama');
+  const [provider, setProvider] = useState(() => getSavedDefaultProvider());
+  const [configuredProviders] = useState(() => getConfiguredProviders());
   const [activeAgent, setActiveAgent] = useState<string>('pyspark_generator');
   const [customAgents, setCustomAgents] = useState<any[]>([]);
+  const [liveContextEnabled, setLiveContextEnabled] = useState<boolean>(
+    () => localStorage.getItem('aegis_live_context') === 'true'
+  );
+  const [ragContext, setRagContext] = useState<any | null>(null);
+  const [ragContextLoading, setRagContextLoading] = useState(false);
   const [selectedCustomAgentId, setSelectedCustomAgentId] = useState<number | null>(null);
   const [sessions, setSessions] = useState<any[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -2231,7 +2380,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       return;
     }
 
-    const userText = input;
+    const userText = trimmedInput;
 
     // --- Classify intent FIRST so conversational questions always go to chat ---
     const intent = classifyIntent(userText);
@@ -2261,7 +2410,39 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
       try {
         setStreamingLogs(['🔌 Contacting Aegis AI Assistant conversational portal...']);
-        const response = await apiService.chat(userText, context, provider, selectedCustomAgentId || undefined);
+
+        // RAG: prepend live system context when toggle is on
+        let enrichedQuery = userText;
+        if (liveContextEnabled) {
+          let ctx = ragContext;
+          if (!ctx) {
+            setStreamingLogs(prev => [...prev, '📡 Fetching live pipeline context...']);
+            try {
+              ctx = await apiService.getRagContext();
+              setRagContext(ctx);
+            } catch { /* non-fatal — fall back to plain query */ }
+          }
+          if (ctx) {
+            const s = ctx.summary || {};
+            const failedLines = (ctx.failed_jobs_last_24h || []).map((j: any) =>
+              `  - Job ${j.id} on pipeline #${j.pipeline_id}: ${j.root_cause || 'unknown error'}`
+            ).join('\n') || '  None';
+            const incidentLines = (ctx.open_incidents || []).map((i: any) =>
+              `  - [${i.severity?.toUpperCase()}] ${i.title} (${i.pipeline_name})`
+            ).join('\n') || '  None';
+            const pipelineLines = (ctx.pipelines || []).map((p: any) =>
+              `  - ${p.name}: ${p.source_table} → ${p.target_table} (${p.status}, schedule: ${p.schedule})`
+            ).join('\n') || '  None';
+            enrichedQuery =
+              `[LIVE SYSTEM CONTEXT — generated ${ctx.generated_at}]\n` +
+              `Pipelines (${s.total_pipelines ?? 0} total):\n${pipelineLines}\n` +
+              `Failed jobs in last 24h (${s.failed_jobs_24h ?? 0}):\n${failedLines}\n` +
+              `Open incidents (${s.open_incidents ?? 0}):\n${incidentLines}\n` +
+              `[END CONTEXT]\n\nUser question: ${userText}`;
+          }
+        }
+
+        const response = await apiService.chat(enrichedQuery, context, provider, selectedCustomAgentId || undefined);
         setLoading(false);
         setStreamingLogs([]);
         setMessages((prev) => [
@@ -3095,55 +3276,76 @@ if __name__ == "__main__":
         </div>
 
         {/* Agent selector */}
-        <div className="relative shrink-0">
-          <Bot size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-          <select
-            value={activeAgent}
-            onChange={(e) => {
-              const val = e.target.value;
-              setActiveAgent(val);
-              if (val.startsWith('custom_')) {
-                const id = parseInt(val.replace('custom_', ''), 10);
-                setSelectedCustomAgentId(id);
-              } else {
-                setSelectedCustomAgentId(null);
-              }
-            }}
-            disabled={loading || isViewer}
-            title="Select Agent"
-            className="pl-7 pr-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 font-semibold focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none cursor-pointer disabled:opacity-50 transition-all shadow-sm max-w-[130px]"
-          >
-            <optgroup label="System Agents">
-              <option value="pyspark_generator">Code Generator</option>
-              <option value="data_validator">Data Validator</option>
-            </optgroup>
-            {customAgents.length > 0 && (
-              <optgroup label="Custom Agents">
-                {customAgents.map((agent) => (
-                  <option key={agent.id} value={`custom_${agent.id}`}>
-                    {agent.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-        </div>
+        <HeaderSelect
+          value={activeAgent}
+          onChange={(val) => {
+            setActiveAgent(val);
+            if (val.startsWith('custom_')) {
+              setSelectedCustomAgentId(parseInt(val.replace('custom_', ''), 10));
+            } else {
+              setSelectedCustomAgentId(null);
+            }
+          }}
+          options={[
+            { value: '__grp_sys__', label: 'System Agents', isGroupHeader: true },
+            { value: 'pyspark_generator', label: 'Code Generator' },
+            { value: 'data_validator', label: 'Data Validator' },
+            ...(customAgents.length > 0 ? [
+              { value: '__grp_custom__', label: 'Custom Agents', isGroupHeader: true },
+              ...customAgents.map((a: any) => ({ value: `custom_${a.id}`, label: a.name })),
+            ] : []),
+          ]}
+          icon={Bot}
+          disabled={loading || isViewer}
+        />
 
-        {/* LLM Engine selector */}
-        <div className="relative shrink-0">
-          <Cpu size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-          <select
-            value={provider}
-            onChange={(e) => setProvider(e.target.value)}
-            disabled={loading || isViewer}
-            title="Select LLM Engine"
-            className="pl-7 pr-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 font-semibold focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none cursor-pointer disabled:opacity-50 transition-all shadow-sm max-w-[140px]"
-          >
-            <option value="ollama">Ollama (Mistral)</option>
-            <option value="openai">OpenAI (GPT-4o)</option>
-            <option value="gemini">Gemini (1.5 Flash)</option>
-          </select>
-        </div>
+        {/* LLM Engine selector — shows only providers enabled in Settings → AI Providers */}
+        <HeaderSelect
+          value={provider}
+          onChange={setProvider}
+          options={configuredProviders.length === 0
+            ? [{ value: '', label: 'No providers configured' }]
+            : configuredProviders.map(p => ({
+                value: p.key,
+                label: p.label,
+                sublabel: p.model || undefined,
+              }))
+          }
+          icon={Cpu}
+          disabled={loading || isViewer}
+        />
+
+        {/* Live Context toggle */}
+        <button
+          type="button"
+          onClick={async () => {
+            const next = !liveContextEnabled;
+            setLiveContextEnabled(next);
+            localStorage.setItem('aegis_live_context', String(next));
+            if (next && !ragContext) {
+              setRagContextLoading(true);
+              try {
+                const ctx = await apiService.getRagContext();
+                setRagContext(ctx);
+              } catch { /* ignore */ } finally {
+                setRagContextLoading(false);
+              }
+            }
+            if (!next) setRagContext(null);
+          }}
+          disabled={loading}
+          title={liveContextEnabled ? 'Live Context ON — AI sees your pipelines, incidents, and job history' : 'Enable Live Context — inject real-time pipeline data into every AI message'}
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all border shadow-sm shrink-0 ${
+            liveContextEnabled
+              ? 'bg-indigo-600 text-white border-indigo-700 hover:bg-indigo-700'
+              : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 hover:text-indigo-600 hover:border-indigo-300'
+          }`}
+        >
+          {ragContextLoading
+            ? <Loader2 size={12} className="animate-spin" />
+            : <Zap size={12} className={liveContextEnabled ? 'text-white' : ''} />}
+          <span className="hidden sm:inline">{liveContextEnabled ? 'Live Context' : 'Live Context'}</span>
+        </button>
 
         {/* Clear chat */}
         <button

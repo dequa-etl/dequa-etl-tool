@@ -22,6 +22,11 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+
+  // Never intercept cross-origin requests (API calls to the backend at :8000, CDN assets, etc.)
+  // Let the browser handle them directly so CORS headers flow through untouched.
+  if (url.origin !== self.location.origin) return;
+
   const isAppShell = request.mode === 'navigate' || url.pathname.endsWith('.js') || url.pathname.endsWith('.css');
 
   if (isAppShell) {

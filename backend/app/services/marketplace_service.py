@@ -175,7 +175,22 @@ def list_packs() -> List[Dict[str, Any]]:
 
 
 def get_pack(pack_id: str) -> Optional[Dict[str, Any]]:
-    return _PACK_INDEX.get(pack_id)
+    pack = _PACK_INDEX.get(pack_id)
+    if not pack:
+        return None
+    # Normalize rules to the display schema expected by the frontend
+    normalized_rules = []
+    for r in pack.get("rules", []):
+        rule_key = r.get("rule_type") or r.get("rule") or ""
+        col = r.get("column_name") or r.get("column") or ""
+        normalized_rules.append({
+            **r,
+            "name": r.get("name") or f"{rule_key.replace('_', ' ').title()} — {col}",
+            "rule_type": rule_key,
+            "column_name": col,
+            "description": r.get("description") or r.get("reason") or "",
+        })
+    return {**pack, "rules": normalized_rules}
 
 
 def apply_pack_to_pipeline(

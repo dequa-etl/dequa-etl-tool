@@ -398,10 +398,51 @@ class ChatRequest(BaseModel):
     custom_agent_id: Optional[int] = None
 
 
+def _extract_user_question(query: str) -> str:
+    """When the query contains a RAG preamble, return only the user question portion."""
+    marker = "User question:"
+    if marker in query:
+        return query.split(marker, 1)[1].strip()
+    return query
+
+
+def _parse_rag_preamble(query: str) -> Optional[dict]:
+    """Extract structured data from the [LIVE SYSTEM CONTEXT] preamble if present."""
+    if "[LIVE SYSTEM CONTEXT" not in query:
+        return None
+    try:
+        lines = query.split("\n")
+        data: dict = {"pipelines": [], "failed_jobs": [], "incidents": []}
+        section = None
+        for line in lines:
+            stripped = line.strip()
+            if stripped.startswith("Pipelines ("):
+                section = "pipelines"
+            elif stripped.startswith("Failed jobs in last 24h"):
+                section = "failed"
+            elif stripped.startswith("Open incidents"):
+                section = "incidents"
+            elif stripped.startswith("[END CONTEXT]") or stripped.startswith("User question:"):
+                section = None
+            elif stripped.startswith("- ") and section:
+                entry = stripped[2:]
+                if section == "pipelines":
+                    data["pipelines"].append(entry)
+                elif section == "failed":
+                    data["failed_jobs"].append(entry)
+                elif section == "incidents":
+                    data["incidents"].append(entry)
+        return data
+    except Exception:
+        return None
+
+
 def get_fallback_chat_response(query: str, context: Optional[dict] = None) -> str:
-    q = query.lower()
+    # Only keyword-match the user's actual question, not the full RAG preamble
+    user_q = _extract_user_question(query).lower()
+    rag = _parse_rag_preamble(query)
     ctx = context or {}
-    
+
     source_table = ctx.get("sourceTable") or "BRONZE_SALES"
     target_table = ctx.get("targetTable") or "GOLD_SALES_AGG"
     source_conn = ctx.get("sourceConnectionName") or "SQLite Bronze Source"
@@ -409,8 +450,8 @@ def get_fallback_chat_response(query: str, context: Optional[dict] = None) -> st
     source_cols = ctx.get("sourceColumns") or []
     target_cols = ctx.get("targetColumns") or []
     mappings = ctx.get("mappings") or []
-    
-    if any(k in q for k in ["who are you", "what is your name", "your role", "what are you"]):
+
+    if any(k in user_q for k in ["who are you", "what is your name", "your role", "what are you"]):
         return (
             "I am **Aegis AI Assistant**, your dedicated intelligent companion built to assist with ETL validations, "
             "automated data reconciliation, schema checks, and data quality debugging within the Aegis ETL framework.\n\n"
@@ -420,14 +461,43 @@ def get_fallback_chat_response(query: str, context: Optional[dict] = None) -> st
             "3. 🔍 **Error Diagnostics**: Deep-dive into failure logs, trace root-causes, and map anomalies.\n"
             "4. 📊 **SaaS Navigation Guidance**: Guide you through how to establish data connections, schedule digests, or monitor lineage."
         )
-        
-    if any(k in q for k in ["schema", "column", "table", "data", "active", "mapping", "connection"]):
+
+    # RAG-aware: answer questions about pipeline jobs and incidents using live context
+    if rag and any(k in user_q for k in ["fail", "error", "incident", "job", "broke", "yesterday", "last 24", "recent"]):
+        failed = rag.get("failed_jobs", [])
+        incidents = rag.get("incidents", [])
+        if failed or incidents:
+            parts = ["Here is what I found from your **live system context**:\n"]
+            if failed:
+                parts.append(f"### ❌ Failed Jobs (last 24 hours)\n")
+                for item in failed:
+                    parts.append(f"- {item}")
+            else:
+                parts.append("### ✅ No failed jobs in the last 24 hours.")
+            if incidents:
+                parts.append(f"\n### 🚨 Open Incidents\n")
+                for item in incidents:
+                    parts.append(f"- {item}")
+            return "\n".join(parts)
+        else:
+            return "✅ **No failed jobs or open incidents** were found in the last 24 hours based on your live system context."
+
+    # RAG-aware: pipeline listing
+    if rag and any(k in user_q for k in ["pipeline", "how many pipeline", "list pipeline", "show pipeline"]):
+        pipelines = rag.get("pipelines", [])
+        if pipelines:
+            lines = ["Here are your **active pipelines** from live context:\n"]
+            for p in pipelines:
+                lines.append(f"- {p}")
+            return "\n".join(lines)
+
+    if any(k in user_q for k in ["schema", "column", "table", "data", "active", "mapping", "connection"]):
         mappings_str = ""
         if mappings:
             mappings_str = "\n".join(f"- `{m.get('source')}` {'🔑 (Join Key)' if m.get('isKey') else '➡️'} `{m.get('target') or m.get('source')}`" for m in mappings)
         else:
             mappings_str = "No active column mappings defined yet."
-            
+
         return (
             f"Based on your current workspace configuration, here is an overview of the active dataset properties:\n\n"
             f"### 📥 Source Endpoint: `{source_conn}`\n"
@@ -439,7 +509,7 @@ def get_fallback_chat_response(query: str, context: Optional[dict] = None) -> st
             f"### 🔀 Active Mappings:\n"
             f"{mappings_str}"
         )
-        
+
     return (
         "I am here to help you configure your pipelines, generate custom validation scripts, and troubleshoot anomalies.\n\n"
         "If you want me to generate a script, simply let me know what you want to reconcile. Otherwise, you can "
@@ -760,7 +830,7 @@ def trigger_ai_diagnosis(req: DiagnosisRequest, db: Session = Depends(get_db)):
         
         prompt_full = f"Diagnose job {req.job_id} with anomalies."
         usage = calculate_token_usage(prompt_full, analysis, req.provider)
-        
+
         return {
             "status": "success",
             "text": analysis,
@@ -768,4 +838,140 @@ def trigger_ai_diagnosis(req: DiagnosisRequest, db: Session = Depends(get_db)):
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/context")
+def get_rag_context(db: Session = Depends(get_db)):
+    """
+    RAG context endpoint: returns a structured summary of the current system state —
+    pipelines, recent failed jobs, open incidents, active validation rules, and alerts —
+    so the AI chat can answer data-aware questions without hallucinating.
+    """
+    from datetime import datetime, timedelta
+
+    # --- Pipelines (last 20) ---
+    pipelines = db.query(models.Pipeline).order_by(models.Pipeline.id.desc()).limit(20).all()
+    pipeline_summaries = [
+        {
+            "id": p.id,
+            "name": p.name,
+            "source_table": p.source_table,
+            "target_table": p.target_table,
+            "status": p.status,
+            # Pipeline has schedule_interval + is_scheduled, not schedule_cron
+            "schedule": p.schedule_interval if getattr(p, "is_scheduled", False) else "manual",
+        }
+        for p in pipelines
+    ]
+
+    # --- Recent validation jobs (last 10, newest first) ---
+    recent_jobs = (
+        db.query(models.ValidationJob)
+        .order_by(models.ValidationJob.id.desc())
+        .limit(10)
+        .all()
+    )
+    job_summaries = [
+        {
+            "id": j.id,
+            "pipeline_id": j.pipeline_id,
+            "status": j.status,
+            "started_at": j.started_at.isoformat() if j.started_at else None,
+            "completed_at": j.completed_at.isoformat() if j.completed_at else None,
+            # ai_root_cause_analysis is the closest to an error message
+            "root_cause": (j.ai_root_cause_analysis or "")[:200] if j.ai_root_cause_analysis else None,
+        }
+        for j in recent_jobs
+    ]
+
+    # --- Failed jobs in last 24 h ---
+    cutoff = datetime.utcnow() - timedelta(hours=24)
+    failed_jobs = (
+        db.query(models.ValidationJob)
+        .filter(
+            models.ValidationJob.status == "failed",
+            models.ValidationJob.started_at >= cutoff,
+        )
+        .order_by(models.ValidationJob.id.desc())
+        .limit(10)
+        .all()
+    )
+    failed_summaries = [
+        {
+            "id": j.id,
+            "pipeline_id": j.pipeline_id,
+            "root_cause": (j.ai_root_cause_analysis or "")[:200] if j.ai_root_cause_analysis else "Unknown",
+            "started_at": j.started_at.isoformat() if j.started_at else None,
+        }
+        for j in failed_jobs
+    ]
+
+    # --- Open incidents ---
+    try:
+        open_incidents = (
+            db.query(models.Incident)
+            .filter(models.Incident.status.in_(["open", "investigating"]))
+            .order_by(models.Incident.id.desc())
+            .limit(10)
+            .all()
+        )
+        incident_summaries = [
+            {
+                "id": i.id,
+                "title": i.title,
+                "severity": i.severity,
+                "status": i.status,
+                "pipeline_name": getattr(i, "pipeline_name", None),
+                "created_at": i.created_at.isoformat() if i.created_at else None,
+            }
+            for i in open_incidents
+        ]
+    except Exception:
+        incident_summaries = []
+
+    # --- Recent alerts (last 10) ---
+    try:
+        recent_alerts = (
+            db.query(models.AlertFeed)
+            .order_by(models.AlertFeed.id.desc())
+            .limit(10)
+            .all()
+        )
+        alert_summaries = [
+            {
+                "id": a.id,
+                "pipeline_name": a.pipeline_name,
+                "severity": a.severity,
+                "status": a.status,
+                "message": a.message,
+                "created_at": a.created_at.isoformat() if a.created_at else None,
+            }
+            for a in recent_alerts
+        ]
+    except Exception:
+        alert_summaries = []
+
+    # --- Data connections ---
+    connections = db.query(models.DataConnection).limit(20).all()
+    connection_summaries = [
+        {"id": c.id, "name": c.name, "db_type": c.db_type}
+        for c in connections
+    ]
+
+    return {
+        "status": "success",
+        "generated_at": datetime.utcnow().isoformat(),
+        "pipelines": pipeline_summaries,
+        "recent_jobs": job_summaries,
+        "failed_jobs_last_24h": failed_summaries,
+        "open_incidents": incident_summaries,
+        "recent_alerts": alert_summaries,
+        "connections": connection_summaries,
+        "summary": {
+            "total_pipelines": len(pipeline_summaries),
+            "total_recent_jobs": len(job_summaries),
+            "failed_jobs_24h": len(failed_summaries),
+            "open_incidents": len(incident_summaries),
+        },
+    }
 

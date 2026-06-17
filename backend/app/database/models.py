@@ -326,9 +326,11 @@ class CustomAgent(TenantAwareBase):
     role = Column(String, nullable=False)
     goal = Column(String, nullable=False)
     backstory = Column(Text, nullable=False)
-    llm_provider = Column(String, default="gemini", nullable=False) # gemini, openai, ollama
+    llm_provider = Column(String, default="gemini", nullable=False) # gemini, openai, ollama, custom
     model_name = Column(String, nullable=True) # e.g. gemini-1.5-flash
     api_key = Column(String, nullable=True)  # provider API key — never returned in responses
+    custom_api_url = Column(String, nullable=True)   # endpoint URL when llm_provider == 'custom'
+    custom_headers = Column(JSON, nullable=True)     # optional request headers {key: value}
     is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 

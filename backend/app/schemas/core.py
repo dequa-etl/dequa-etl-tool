@@ -334,6 +334,8 @@ class CustomAgentBase(BaseModel):
     llm_provider: Optional[str] = "gemini"
     model_name: Optional[str] = None
     api_key: Optional[str] = None  # write-only — stored but never echoed back
+    custom_api_url: Optional[str] = None      # required when llm_provider == 'custom'
+    custom_headers: Optional[dict] = None     # optional extra headers for custom endpoints
     is_active: Optional[bool] = True
 
 class CustomAgentCreate(CustomAgentBase):
@@ -347,6 +349,8 @@ class CustomAgentUpdate(BaseModel):
     llm_provider: Optional[str] = None
     model_name: Optional[str] = None
     api_key: Optional[str] = None  # pass empty string "" to clear the key
+    custom_api_url: Optional[str] = None
+    custom_headers: Optional[dict] = None
     is_active: Optional[bool] = None
 
 class CustomAgentResponse(BaseModel):
@@ -358,6 +362,8 @@ class CustomAgentResponse(BaseModel):
     backstory: str
     llm_provider: Optional[str] = "gemini"
     model_name: Optional[str] = None
+    custom_api_url: Optional[str] = None
+    custom_headers: Optional[dict] = None
     is_active: Optional[bool] = True
     has_api_key: bool = False  # true when an API key is stored; the key itself is never returned
     created_at: datetime
