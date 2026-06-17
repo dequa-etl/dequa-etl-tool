@@ -423,6 +423,25 @@ def get_table_columns(
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@router.get("/{connection_id}/tables/{table_name}/columns-with-types")
+def get_table_columns_with_types(
+    connection_id: int,
+    table_name: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+    _rl=Depends(rate_limit_introspection),
+):
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(conn.tenant_id, current_user)
+    from app.services.schema_extractor import fetch_columns_with_types
+    try:
+        return fetch_columns_with_types(conn.db_type, conn.connection_details, table_name)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @router.get("/{connection_id}/tables/{table_name}/columns-metadata")
 def get_table_columns_metadata(
     connection_id: int,

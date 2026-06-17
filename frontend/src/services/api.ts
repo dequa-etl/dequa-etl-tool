@@ -1005,6 +1005,26 @@ export const apiService = {
     return res.json();
   },
 
+  getTableColumnsWithTypes: async (connectionId: number, tableName: string): Promise<{name: string; data_type: string}[]> => {
+    if (isSimulated) {
+      return [
+        { name: "id", data_type: "INTEGER" },
+        { name: "created_at", data_type: "TIMESTAMP" },
+        { name: "updated_at", data_type: "TIMESTAMP" },
+        { name: "name", data_type: "VARCHAR" },
+        { name: "amount", data_type: "FLOAT" },
+      ];
+    }
+    const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/tables/${encodeURIComponent(tableName)}/columns-with-types`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to fetch column types");
+    }
+    return res.json();
+  },
+
   getTableColumnsMetadata: async (connectionId: number, tableName: string) => {
     if (isSimulated) {
       const isSales = tableName.includes("SALES") || tableName.includes("orders");

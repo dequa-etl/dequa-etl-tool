@@ -535,6 +535,101 @@ def fetch_columns(db_type: str, details: dict, table_name: str):
             return []
 
 
+def fetch_columns_with_types(db_type: str, details: dict, table_name: str) -> list:
+    """Returns [{name, data_type}] for each column. data_type is a normalized uppercase string."""
+    db_type_lower = db_type.lower()
+
+    if db_type_lower == "file":
+        folder = details.get("folder_path", "test_files")
+        filepath = os.path.join(folder, table_name)
+        try:
+            import pandas as pd
+            if table_name.endswith(".csv"):
+                df = pd.read_csv(filepath, nrows=1)
+            elif table_name.endswith(".json"):
+                df = pd.read_json(filepath, nrows=1)
+            elif table_name.endswith((".xlsx", ".xls")):
+                df = pd.read_excel(filepath, nrows=1)
+            else:
+                raise ValueError("Unsupported file type")
+            _dtype_map = [
+                ('datetime64', 'TIMESTAMP'), ('datetime', 'TIMESTAMP'),
+                ('int64', 'INTEGER'), ('int32', 'INTEGER'), ('int16', 'INTEGER'), ('int8', 'INTEGER'),
+                ('float64', 'FLOAT'), ('float32', 'FLOAT'),
+                ('bool', 'BOOLEAN'),
+            ]
+            result = []
+            for col, dtype in df.dtypes.items():
+                dtype_str = str(dtype).lower()
+                mapped = 'VARCHAR'
+                for key, val in _dtype_map:
+                    if key in dtype_str:
+                        mapped = val
+                        break
+                result.append({"name": col, "data_type": mapped})
+            return result
+        except Exception as e:
+            print(f"Failed to read file headers with types: {e}")
+        return [{"name": n, "data_type": "VARCHAR"} for n in ["id", "name", "email", "role", "status"]]
+
+    if db_type_lower == "api":
+        base_url = details.get("base_url", "https://jsonplaceholder.typicode.com").rstrip("/")
+        url = f"{base_url}/{table_name.lstrip('/')}"
+        try:
+            import requests
+            resp = requests.get(url, timeout=3.0)
+            if resp.status_code == 200:
+                data = resp.json()
+                items = data if isinstance(data, list) and data else [data] if isinstance(data, dict) else []
+                if items:
+                    return [{"name": k, "data_type": "VARCHAR"} for k in items[0].keys()]
+        except Exception as e:
+            print(f"Failed to fetch columns with types from API {url}: {e}")
+        return [{"name": n, "data_type": "VARCHAR"} for n in ["id", "name", "email", "role", "status"]]
+
+    if db_type_lower == "databricks":
+        try:
+            with _databricks_connect(details) as conn:
+                with conn.cursor() as cur:
+                    parts = [f"`{p}`" for p in table_name.split(".")]
+                    qualified = ".".join(parts)
+                    cur.execute(f"DESCRIBE {qualified}")
+                    rows = cur.fetchall()
+                    result = []
+                    for row in rows:
+                        col_name = row[0] if row[0] else ""
+                        if col_name.startswith("#") or col_name == "":
+                            break
+                        result.append({"name": col_name, "data_type": str(row[1]).split("(")[0].upper() if row[1] else "VARCHAR"})
+                    return result
+        except Exception as e:
+            print(f"[Databricks] Failed to fetch columns with types for '{table_name}': {e}")
+            return []
+
+    # SQL databases via SQLAlchemy
+    schema = None
+    if "." in table_name:
+        parts = table_name.split(".", 1)
+        schema = parts[0]
+        table_name = parts[1]
+
+    with ssh_tunnel_context(db_type, details) as local_port:
+        url = get_sqlalchemy_url(db_type, details, local_port)
+        if not url:
+            return []
+        try:
+            engine = create_engine(url)
+            inspector = inspect(engine)
+            columns = inspector.get_columns(table_name, schema=schema)
+            return [
+                {"name": col['name'], "data_type": type(col['type']).__name__.upper()}
+                for col in columns
+            ]
+        except Exception as e:
+            print(f"Failed to fetch columns with types for {schema}.{table_name}: {e}")
+            return []
+
+
 def fetch_columns_metadata(db_type: str, details: dict, table_name: str):
     """
     E22: Automatically tag PII fields based on regex checks on the column name on extraction.
