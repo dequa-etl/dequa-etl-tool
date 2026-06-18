@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import connections, ai, pipelines, auth, tenants, users, notifications, system, api_keys, reports, scheduler, custom_agents, incidents, format_profiles, ai_testing, observability, marketplace
+from app.api.v1.endpoints import connections, ai, pipelines, auth, tenants, users, notifications, system, api_keys, reports, scheduler, custom_agents, incidents, format_profiles, ai_testing, observability, marketplace, setup, license as license_router
 from app.api.v1.graphql_router import graphql_app
 
 api_router = APIRouter()
@@ -24,3 +24,5 @@ api_router.include_router(format_profiles.router, prefix="/format-profiles", tag
 api_router.include_router(ai_testing.router, prefix="/ai-testing", tags=["AI Data Testing"])
 api_router.include_router(observability.router, prefix="/observability", tags=["Trend Validation"])
 api_router.include_router(marketplace.router, prefix="/marketplace", tags=["Validation Marketplace"])
+api_router.include_router(setup.router, prefix="/setup", tags=["Setup"])
+api_router.include_router(license_router.router, prefix="/license", tags=["License"])

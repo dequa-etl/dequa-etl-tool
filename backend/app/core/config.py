@@ -80,6 +80,12 @@ class Settings(BaseSettings):
     # Comma-separated list of allowed email domains for SSO (empty = allow all)
     ALLOWED_EMAIL_DOMAINS: str = os.getenv("ALLOWED_EMAIL_DOMAINS", "")
 
+    # License key signing secret — MUST match the secret used in generate_license.py
+    LICENSE_SECRET: str = os.getenv("LICENSE_SECRET", "aegis-license-secret-change-in-production")
+
+    # Contact email shown in the trial banner — set to your sales/support address
+    LICENSE_CONTACT_EMAIL: str = os.getenv("LICENSE_CONTACT_EMAIL", "license@aegis-etl.io")
+
     class Config:
         case_sensitive = True
 

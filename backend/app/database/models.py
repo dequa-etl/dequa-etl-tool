@@ -26,7 +26,14 @@ class Tenant(Base):
     subscription_tier = Column(String, default="free")
     created_at = Column(DateTime, default=datetime.utcnow)
     ip_allowlist = Column(JSON, nullable=True) # list of allowed IP patterns (e.g. ["127.0.0.1", "192.168.1.*"])
-    
+
+    # License management
+    license_key = Column(String, nullable=True)
+    license_tier = Column(String, default='trial')
+    license_expires_at = Column(DateTime, nullable=True)
+    license_max_users = Column(Integer, default=3)
+    license_customer_name = Column(String, nullable=True)
+
     users = relationship("User", back_populates="tenant")
     pipelines = relationship("Pipeline", back_populates="tenant")
     connections = relationship("DataConnection", back_populates="tenant")

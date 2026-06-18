@@ -97,6 +97,15 @@ try:
                 ("next_run_at", "TIMESTAMP"),
                 ("last_run_at", "TIMESTAMP"),
             ]),
+            # License columns added for self-hosted commercial licensing
+            ("tenants", [
+                ("ip_allowlist", "JSON"),
+                ("license_key", "VARCHAR"),
+                ("license_tier", "VARCHAR DEFAULT 'trial'"),
+                ("license_expires_at", "TIMESTAMP"),
+                ("license_max_users", "INTEGER DEFAULT 5"),
+                ("license_customer_name", "VARCHAR"),
+            ]),
         ]
         for table, cols in _patches:
             for col_name, col_type in cols:
@@ -119,12 +128,6 @@ app = FastAPI(
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
 )
 
-# Middleware stack (outermost → innermost, i.e. first added = last to execute on request)
-app.add_middleware(SecurityHeadersMiddleware, environment=settings.ENVIRONMENT)
-app.add_middleware(RateLimitMiddleware, max_requests=200, window_seconds=60.0)
-app.add_middleware(IPAllowlistMiddleware)
-app.add_middleware(RequestIDMiddleware)
-
 # ---------------------------------------------------------------------------
 # CORS: In production, use explicit ALLOWED_ORIGINS. In dev, allow localhost.
 # ---------------------------------------------------------------------------
@@ -140,10 +143,24 @@ if settings.ALLOWED_ORIGINS:
     # Production: only allow explicitly listed origins
     _cors_origins = [o.strip() for o in settings.ALLOWED_ORIGINS.split(",") if o.strip()]
 
-app.add_middleware(
+# ---------------------------------------------------------------------------
+# Middleware stack — Starlette executes in REVERSE order of add_middleware():
+#   Last added = outermost wrapper = runs FIRST on every request/response.
+#
+# Correct execution order (outermost → innermost):
+#   CORSMiddleware → SecurityHeaders → RateLimit → IPAllowlist → RequestID → App
+#
+# CORSMiddleware MUST be outermost so Access-Control-Allow-Origin is present
+# on ALL responses, including 403/429 errors from inner middlewares.
+# ---------------------------------------------------------------------------
+app.add_middleware(RequestIDMiddleware)                                          # innermost
+app.add_middleware(IPAllowlistMiddleware)                                        # ↑
+app.add_middleware(RateLimitMiddleware, max_requests=200, window_seconds=60.0)  # ↑
+app.add_middleware(SecurityHeadersMiddleware, environment=settings.ENVIRONMENT) # ↑
+app.add_middleware(                                                              # outermost
     CORSMiddleware,
     allow_origins=_cors_origins,
-    # No wildcard regex in production — only explicit origins above
+    # Allow all localhost ports in dev for Vite HMR etc.
     allow_origin_regex=(
         r"https?://localhost(:\d+)?" if settings.ENVIRONMENT == "development" else None
     ),
@@ -153,6 +170,36 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
+
+# ---------------------------------------------------------------------------
+# Global exception handler — ensures CORS headers are always present even on
+# unhandled 500 errors. BaseHTTPMiddleware can swallow exceptions and return
+# a plain-text 500 that bypasses CORSMiddleware; this handler catches them
+# at the FastAPI level before they hit the middleware layer.
+# ---------------------------------------------------------------------------
+from fastapi import Request as _Request
+from fastapi.responses import JSONResponse as _JSONResponse
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: _Request, exc: Exception) -> _JSONResponse:
+    origin = request.headers.get("origin", "")
+    cors_origin = origin if origin else "*"
+    headers = {
+        "Access-Control-Allow-Origin": cors_origin,
+        "Access-Control-Allow-Credentials": "true",
+        "Vary": "Origin",
+    }
+    import traceback, logging
+    logging.getLogger("app.errors").error(
+        "Unhandled exception on %s %s: %s\n%s",
+        request.method, request.url.path, exc,
+        traceback.format_exc(),
+    )
+    return _JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error. Please try again or contact support."},
+        headers=headers,
+    )
 
 # ---------------------------------------------------------------------------
 # Database seeding helpers

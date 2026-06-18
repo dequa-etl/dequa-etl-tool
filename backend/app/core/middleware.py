@@ -119,10 +119,11 @@ class IPAllowlistMiddleware(BaseHTTPMiddleware):
     Validates client IP against tenant's ip_allowlist if configured.
     """
     async def dispatch(self, request: Request, call_next):
-        # Exempt routes (docs, health checks, login, sso callbacks, websockets, local assets)
+        # Exempt routes (docs, health checks, login, sso callbacks, websockets, local assets, public setup)
         exempt_prefixes = [
-            "/docs", "/redoc", "/openapi.json", "/health", 
-            "/api/v1/auth", "/api/v1/pipelines/webhook", "/ws"
+            "/docs", "/redoc", "/openapi.json", "/health",
+            "/api/v1/auth", "/api/v1/setup", "/api/v1/license",
+            "/api/v1/pipelines/webhook", "/ws"
         ]
         if any(request.url.path.startswith(prefix) for prefix in exempt_prefixes):
             return await call_next(request)

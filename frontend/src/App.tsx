@@ -4,9 +4,10 @@ import {
   LogOut, Layers, Activity, Search, Menu, X,
   ChevronDown, HelpCircle, BookOpen,
   ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info,
-  Keyboard, Bell
+  Keyboard, Bell, KeyRound
 } from 'lucide-react';
 import { Login } from './components/Login';
+import { SetupWizard } from './components/SetupWizard';
 import AegisLogo from './components/AegisLogo';
 import { apiService, EnvironmentConfig } from './services/api';
 import { ConfirmModal } from './components/ConfirmModal';
@@ -23,6 +24,7 @@ const UserManagement = lazy(() => import('./components/UserManagement').then(m =
 const DataConnections = lazy(() => import('./components/DataConnections').then(m => ({ default: m.DataConnections })));
 const AlertSettings = lazy(() => import('./components/AlertSettings').then(m => ({ default: m.AlertSettings })));
 const SystemHealth = lazy(() => import('./components/SystemHealth').then(m => ({ default: m.SystemHealth })));
+const LicenseSettings = lazy(() => import('./components/LicenseSettings').then(m => ({ default: m.LicenseSettings })));
 const DataLineage = lazy(() => import('./components/DataLineage').then(m => ({ default: m.DataLineage })));
 const GlobalSearch = lazy(() => import('./components/GlobalSearch').then(m => ({ default: m.GlobalSearch })));
 const OnboardingWizard = lazy(() => import('./components/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })));
@@ -51,7 +53,7 @@ type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
   | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing' | 'trends' | 'marketplace'
-  | 'llm-config';
+  | 'llm-config' | 'license';
 
 /* ─── Workflow Hubs ───────────────────────────────────────────────────────────
    The sidebar is organized by user journey (connect → build → run → monitor →
@@ -74,7 +76,7 @@ const HUBS: Hub[] = [
   { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['incidents', 'health', 'trends'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
   { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
   { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'agents', 'marketplace'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
-  { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, and users', tabs: ['alerts', 'reports', 'management', 'llm-config'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
+  { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, users, and license', tabs: ['alerts', 'reports', 'management', 'llm-config', 'license'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
 ];
 
 /* Short labels for the sub-tab bar inside a hub */
@@ -95,6 +97,7 @@ const TAB_LABELS: Record<Tab, string> = {
   reports: 'Scheduled Reports',
   management: 'Users',
   'llm-config': 'AI Providers',
+  license: 'License',
   docs: 'Documentation',
   marketplace: 'Marketplace',
 };
@@ -118,11 +121,14 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   testing: { title: 'AI Data Testing', subtitle: 'Profile tables, generate tests, detect drift, and triage mismatches with AI' },
   marketplace: { title: 'Validation Marketplace', subtitle: 'Apply industry-curated validation rule packs in one click' },
   'llm-config': { title: 'AI Provider Settings', subtitle: 'Configure LLM providers, API keys, and default models' },
+  license: { title: 'License', subtitle: 'Activate and manage your Aegis software license' },
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
 const App: React.FC = () => {
   const { i18n } = useTranslation();
+  const [setupChecked, setSetupChecked] = useState(false);
+  const [needsSetup, setNeedsSetup] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>(() => (localStorage.getItem('aegis_active_tab') as Tab) || 'dashboard');
   // Mount the AI playground only after its first visit (it stays mounted after
   // that to preserve chat state) — saves its chunk + render cost at startup.
@@ -274,6 +280,17 @@ const App: React.FC = () => {
       window.removeEventListener('aegis:new-alert', handleNewAlert);
     };
   }, [currentUser, fetchAlerts]);
+
+  // First-boot setup check — runs once before auth
+  useEffect(() => {
+    const base = (import.meta as any).env?.VITE_API_URL
+      ? `${(import.meta as any).env.VITE_API_URL}/api/v1`
+      : 'http://localhost:8000/api/v1';
+    fetch(`${base}/setup/status`)
+      .then(r => r.json())
+      .then(data => { setNeedsSetup(data.needs_setup === true); setSetupChecked(true); })
+      .catch(() => setSetupChecked(true));
+  }, []);
 
   // Init API
   useEffect(() => {
@@ -436,6 +453,14 @@ const App: React.FC = () => {
       </div>
     );
   }
+
+  // First-boot gate
+  if (!setupChecked) return (
+    <div className="min-h-screen bg-slate-900 flex items-center justify-center">
+      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" />
+    </div>
+  );
+  if (needsSetup) return <SetupWizard />;
 
   // Login screen
   if (!currentUser) {
@@ -972,6 +997,7 @@ const App: React.FC = () => {
               {activeTab === 'docs' && <Documentation currentUser={currentUser} />}
               {activeTab === 'management' && isAdmin && <UserManagement />}
               {activeTab === 'llm-config' && <LLMProviderSettings currentUser={currentUser} />}
+              {activeTab === 'license' && <LicenseSettings currentUser={currentUser} />}
               {activeTab === 'agents' && isAdmin && <CustomAgentBuilder />}
               {activeTab === 'incidents' && <IncidentBoard environment={environment} />}
               {activeTab === 'testing' && !isViewer && <AIDataTesting currentUser={currentUser} />}
