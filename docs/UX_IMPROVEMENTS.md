@@ -50,7 +50,7 @@
 | # | Issue | Fix | Priority | Status |
 |---|-------|-----|----------|--------|
 | P1 | No step progress indicator | Step bar at top: "Step X of Y — [Name]" | 🔴 | ✅ |
-| P2 | Unsaved changes lost on navigation | "Unsaved Changes" warning prompt | 🔴 | ⬜ |
+| P2 | Unsaved changes lost on navigation | "Unsaved Changes" warning prompt | 🔴 | ✅ |
 | P3 | Save without name opens wrong flow | Opens settings sidebar (pencil icon flow) | 🔴 | ✅ |
 | P4 | Watermark column uses name heuristics only | Fetch real DB data types for date/time detection | 🔴 | ✅ |
 | P5 | List search/sort not persisted | `usePersistedState` for search, sort, per-page | 🔴 | ✅ |
@@ -82,7 +82,7 @@
 | VH3 | "Rerun job" has no confirmation | Confirm modal showing last run error | 🟡 | ✅ |
 | VH4 | Created incident has no link-back badge | "Incident #42 created" badge on the run row | 🟡 | ✅ |
 | VH5 | Filters/sort/view not persisted | `usePersistedState` for all filter state | 🔴 | ✅ |
-| VH6 | No "Follow job" real-time log stream | WebSocket subscribe on job select, live append | 🟡 | ⬜ |
+| VH6 | No "Follow job" real-time log stream | WebSocket subscribe on job select, live append | 🟡 | ✅ |
 | VH7 | No job comparison view | Select 2 runs → side-by-side breakdown | 🟢 | ⬜ |
 | VH8 | Bulk rerun missing | Date range picker → rerun all failed in range | 🟢 | ⬜ |
 
@@ -92,8 +92,8 @@
 
 | # | Issue | Fix | Priority | Status |
 |---|-------|-----|----------|--------|
-| IB1 | Archive feature missing | is_archived flag, Archive tab, backend endpoint | 🔴 | ⬜ |
-| IB2 | No bulk actions | Checkboxes → bulk assign, severity, resolve | 🔴 | ⬜ |
+| IB1 | Archive feature missing | is_archived flag, Archive tab, backend endpoint | 🔴 | ✅ |
+| IB2 | No bulk actions | Checkboxes → bulk assign, severity, resolve | 🔴 | ✅ |
 | IB3 | AI confidence score unexplained | Tooltip: "Confidence based on pattern analysis" | 🟡 | ✅ |
 | IB4 | Assignee email not validated | onBlur email regex with red border | 🔴 | ✅ |
 | IB5 | No preset filter buttons | "All / Critical / Unassigned / My Issues" quick pills | 🟡 | ✅ |
@@ -114,7 +114,7 @@
 | DC4 | File upload has no progress bar | `<progress>` element with bytes uploaded | 🟡 | ✅ |
 | DC5 | Password toggle missing tooltip | `title="Show/hide password"` | 🟢 | ✅ |
 | DC6 | Search/sort/view not persisted | `usePersistedState` | 🔴 | ✅ |
-| DC7 | Connection health badge missing | Weekly ping job, green/amber/red badge on list | 🔴 | ⬜ |
+| DC7 | Connection health badge missing | Weekly ping job, green/amber/red badge on list | 🔴 | ✅ |
 | DC8 | No "Clone Connection" feature | Duplicate existing with minor tweaks | 🟢 | ⬜ |
 | DC9 | Query runner results not paginated | Paginate results table (100 rows at a time) | 🟡 | ⬜ |
 
@@ -245,10 +245,10 @@
 
 | # | Feature | Pages | Priority | Status |
 |---|---------|-------|----------|--------|
-| M1 | Connection health badge (weekly ping) | DataConnections | 🔴 | ⬜ |
-| M2 | Follow-job real-time stream | ValidationHistory | 🔴 | ⬜ |
-| M3 | Bulk actions on IncidentBoard | IncidentBoard | 🔴 | ⬜ |
-| M4 | Archive resolved incidents | IncidentBoard | 🔴 | ⬜ |
+| M1 | Connection health badge (weekly ping) | DataConnections | 🔴 | ✅ |
+| M2 | Follow-job real-time stream | ValidationHistory | 🔴 | ✅ |
+| M3 | Bulk actions on IncidentBoard | IncidentBoard | 🔴 | ✅ |
+| M4 | Archive resolved incidents | IncidentBoard | 🔴 | ✅ |
 | M5 | Job comparison view | ValidationHistory | 🟡 | ⬜ |
 | M6 | Smarter empty states (why empty) | All list pages | 🟡 | ⬜ |
 | M7 | Keyboard navigation (arrow keys in tables) | Dashboard, ValidationHistory | 🟡 | ⬜ |

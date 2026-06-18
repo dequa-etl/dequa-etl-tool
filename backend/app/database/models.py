@@ -430,6 +430,7 @@ class Incident(TenantAwareBase):
     assigned_to = Column(String, nullable=True) # user email
     jira_ticket_id = Column(String, nullable=True)
     servicenow_ticket_id = Column(String, nullable=True)
+    is_archived = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

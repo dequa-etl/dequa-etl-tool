@@ -85,6 +85,11 @@ export const ValidationHistory: React.FC<Props> = ({
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [selectedPipelineName, setSelectedPipelineName] = useState<string>('');
 
+  // Follow Job real-time polling
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const prevStatusRef = useRef<string | null>(null);
+  const logEndRef = useRef<HTMLDivElement>(null);
+
   // Rerun confirmation state
   const [rerunConfirmOpen, setRerunConfirmOpen] = useState(false);
   const [pendingRerunJob, setPendingRerunJob] = useState<Job | null>(null);
@@ -153,6 +158,66 @@ export const ValidationHistory: React.FC<Props> = ({
       }
     }
   }, [initialJobId, jobs, onClearInitialJob]);
+
+  // Follow Job: auto-refresh selectedJob while it is in a running state
+  useEffect(() => {
+    const isRunningState = (status: string | undefined) =>
+      status === 'running' || status === 'pending';
+
+    if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+
+    if (!selectedJob || !isRunningState(selectedJob.status)) {
+      prevStatusRef.current = selectedJob?.status ?? null;
+      return;
+    }
+
+    prevStatusRef.current = selectedJob.status;
+
+    pollRef.current = setInterval(async () => {
+      try {
+        const jobsData: Job[] = await apiService.getJobs(undefined, tenantId);
+        const fresh = jobsData.find((j: Job) => j.id === selectedJob.id);
+        if (!fresh) return;
+
+        // Detect running → terminal transition and fire toast
+        const wasRunning = isRunningState(prevStatusRef.current ?? undefined);
+        const nowTerminal = !isRunningState(fresh.status);
+        if (wasRunning && nowTerminal) {
+          if (fresh.status === 'passed') {
+            toast.success('Run completed — passed!', selectedPipelineName);
+          } else {
+            toast.error('Run completed — failed', selectedPipelineName);
+          }
+          // Stop polling once the job is done
+          if (pollRef.current) {
+            clearInterval(pollRef.current);
+            pollRef.current = null;
+          }
+        }
+
+        prevStatusRef.current = fresh.status;
+        setSelectedJob(fresh);
+        setJobs(prev =>
+          prev.map(j => (j.id === fresh.id ? { ...j, ...fresh } : j))
+        );
+
+        // Auto-scroll to bottom of step log
+        logEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      } catch {
+        // silent — don't surface polling errors
+      }
+    }, 3000);
+
+    return () => {
+      if (pollRef.current) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+    };
+  }, [selectedJob?.id, selectedJob?.status, tenantId, selectedPipelineName]);
 
   // Subscribe to WebSocket live job status updates in ValidationHistory
   useEffect(() => {

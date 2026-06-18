@@ -160,6 +160,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
   const [showMetrics, setShowMetrics] = React.useState(true);
   const [isExpanded, setIsExpanded] = React.useState(false);
   const [secondsTick, setSecondsTick] = React.useState(0);
+  const logEndRef = React.useRef<HTMLDivElement>(null);
 
   // W7 states
   const [acknowledgedAnomalies, setAcknowledgedAnomalies] = React.useState<any[]>([]);
@@ -261,6 +262,12 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
     }, 1000);
     return () => clearInterval(interval);
   }, [job]);
+
+  // Auto-scroll step log to bottom when job data refreshes during a live run
+  React.useEffect(() => {
+    if (!job || (job.status !== 'running' && job.status !== 'pending')) return;
+    logEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [job?.step_log?.length, job?.status]);
 
   const getRemainingTimeText = () => {
     if (!job || !job.started_at) return 'Estimating...';
@@ -629,6 +636,12 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                 return <span className={`h-2.5 w-2.5 rounded-full ${dotCls}`} />;
               })()}
               <span className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">Validation Diagnostics</span>
+              {(job.status === 'running' || job.status === 'pending') && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-[10px] font-bold border border-red-200 dark:border-red-800/40">
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                  LIVE
+                </span>
+              )}
             </div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-slate-200 mt-1 font-sans">{pipelineName}</h2>
           </div>
@@ -782,6 +795,9 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
               </div>
             </div>
           )}
+
+          {/* Log end sentinel — used by auto-scroll during live polling */}
+          <div ref={logEndRef} />
 
           {/* Granular Reconciliation Results */}
           <div>

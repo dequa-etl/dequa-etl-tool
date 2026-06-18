@@ -856,6 +856,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     target_keys: '',
     target_watermark: ''
   });
+  // Track the last-saved/loaded snapshot so we can detect unsaved changes
+  const savedFormDataRef = useRef<typeof formData | null>(null);
 
   const [aiDiagnosticsEnabled, setAiDiagnosticsEnabled] = useState(true);
   const [watermarkPickerOpen, setWatermarkPickerOpen] = useState(false);
@@ -1885,11 +1887,27 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     handleSubmit(undefined, actionType);
   };
 
-  const handleCancel = () => { setMode('list'); closeNode(); setError(''); };
+  const handleCancel = () => {
+    const isDirty = savedFormDataRef.current !== null &&
+      JSON.stringify(formData) !== JSON.stringify(savedFormDataRef.current);
+    if (isDirty) {
+      setConfirmDialog({
+        isOpen: true,
+        title: 'Discard unsaved changes?',
+        message: 'You have unsaved changes to this pipeline. Going back will discard them.',
+        confirmText: 'Discard Changes',
+        cancelText: 'Keep Editing',
+        variant: 'danger',
+        onConfirm: () => { setMode('list'); closeNode(); setError(''); }
+      });
+      return;
+    }
+    setMode('list'); closeNode(); setError('');
+  };
 
   const handleAddNewClick = () => {
     if (isViewer) return;
-    setFormData({
+    const emptyForm = {
       name: '', description: '', folder: '', source_conn_id: '', target_conn_id: '',
       source_table: '', target_table: '', key_column_input: '',
       compare_column_input: '', is_scheduled: false,
@@ -1897,7 +1915,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       is_incremental: false, watermark_column: '', last_watermark_value: '',
       tolerance: 0,
       webhook_url: '', source_keys: '', source_watermark: '', target_keys: '', target_watermark: ''
-    });
+    };
+    setFormData(emptyForm);
+    savedFormDataRef.current = emptyForm;
     setValidationRules([]);
     setFormatConfig({ columns: {}, global: {} });
     setAggregationRules([]);
@@ -1953,7 +1973,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     setUploadingTgt(false);
     setIsSourceDirectUpload(false);
     setIsTargetDirectUpload(false);
-    setFormData({
+    const loadedForm = {
       name: pipe.name, description: pipe.description || '',
       folder: (pipe as any).folder || '',
       source_conn_id: pipe.source_conn_id ? pipe.source_conn_id.toString() : '',
@@ -1973,7 +1993,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       source_watermark: (pipe as any).source_watermark || '',
       target_keys: (pipe as any).target_keys || '',
       target_watermark: (pipe as any).target_watermark || ''
-    });
+    };
+    setFormData(loadedForm);
+    savedFormDataRef.current = loadedForm;
     setValidationRules((pipe as any).validation_rules || []);
     const savedFmtCfg = (pipe as any).format_config || {};
     setFormatConfig(savedFmtCfg && typeof savedFmtCfg === 'object'
@@ -2219,6 +2241,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         else delete updated[editingPipelineId];
         saveTags(updated);
       }
+
+      // Mark form as clean after successful save
+      savedFormDataRef.current = { ...formData };
 
       if (actionType === 'activate' && savedId !== null) {
         if (formData.is_scheduled) {
@@ -3808,6 +3833,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
                 {/* Pipeline name & description inline editor wrapper */}
                 <div className="flex items-center gap-2.5">
+                  {savedFormDataRef.current !== null && JSON.stringify(formData) !== JSON.stringify(savedFormDataRef.current) && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40 animate-pulse">
+                      Unsaved changes
+                    </span>
+                  )}
                   <div
                     onClick={() => openNode('settings')}
                     className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-blue-500 dark:hover:border-blue-500 transition-all cursor-pointer shadow-sm group"

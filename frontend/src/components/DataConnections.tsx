@@ -218,6 +218,10 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
   const [showPasswordMap, setShowPasswordMap] = useState<Record<number, boolean>>({});
   const [lastTestedMap, setLastTestedMap] = useState<Record<number, { at: string; status: 'success' | 'error' }>>({});
 
+  // Connection health badge state
+  const [connectionHealth, setConnectionHealth] = useState<Record<number, 'healthy' | 'warning' | 'error' | 'unknown'>>({});
+  const [healthChecking, setHealthChecking] = useState<Record<number, boolean>>({});
+
   // File upload state (for file-type connections in the modal)
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [isDragOverFileZone, setIsDragOverFileZone] = useState(false);
@@ -341,6 +345,35 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
   }, [searchTerm]);
 
   useEffect(() => {
+    if (connections.length === 0) return;
+    let cancelled = false;
+    const runSequential = async () => {
+      for (const conn of connections) {
+        if (cancelled) break;
+        setHealthChecking(prev => ({ ...prev, [conn.id]: true }));
+        try {
+          await apiService.testConnection(conn.id);
+          if (!cancelled) setConnectionHealth(prev => ({ ...prev, [conn.id]: 'healthy' }));
+        } catch (err: any) {
+          if (!cancelled) {
+            const msg = (err.message || '').toLowerCase();
+            if (msg.includes('timeout') || msg.includes('timed out')) {
+              setConnectionHealth(prev => ({ ...prev, [conn.id]: 'warning' }));
+            } else {
+              setConnectionHealth(prev => ({ ...prev, [conn.id]: 'error' }));
+            }
+          }
+        } finally {
+          if (!cancelled) setHealthChecking(prev => ({ ...prev, [conn.id]: false }));
+        }
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+    };
+    runSequential();
+    return () => { cancelled = true; };
+  }, [connections]);
+
+  useEffect(() => {
     if (success) {
       const timer = setTimeout(() => setSuccess(''), 4000);
       return () => clearTimeout(timer);
@@ -373,6 +406,23 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
       setError(err.message || 'Failed to retrieve database connections.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const runHealthCheck = async (connectionId: number) => {
+    setHealthChecking(prev => ({ ...prev, [connectionId]: true }));
+    try {
+      await apiService.testConnection(connectionId);
+      setConnectionHealth(prev => ({ ...prev, [connectionId]: 'healthy' }));
+    } catch (err: any) {
+      const msg = (err.message || '').toLowerCase();
+      if (msg.includes('timeout') || msg.includes('timed out')) {
+        setConnectionHealth(prev => ({ ...prev, [connectionId]: 'warning' }));
+      } else {
+        setConnectionHealth(prev => ({ ...prev, [connectionId]: 'error' }));
+      }
+    } finally {
+      setHealthChecking(prev => ({ ...prev, [connectionId]: false }));
     }
   };
 
@@ -970,6 +1020,17 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
             />
           </div>
 
+          {/* CENTER: health summary */}
+          {Object.keys(connectionHealth).length > 0 && (() => {
+            const total = connections.length;
+            const healthyCount = Object.values(connectionHealth).filter(s => s === 'healthy').length;
+            return (
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium shrink-0">
+                {healthyCount} of {total} healthy
+              </span>
+            );
+          })()}
+
           {/* RIGHT: view toggle + actions */}
           <div className="flex items-center gap-2 ml-auto flex-wrap">
             <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
@@ -1066,6 +1127,9 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                     const showPass = showPasswordMap[conn.id] || false;
                     const lastTested = lastTestedMap[conn.id];
 
+                    const healthStatus = connectionHealth[conn.id];
+                    const isHealthChecking = healthChecking[conn.id] || false;
+
                     return (
                       <div key={conn.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card hover:border-slate-350 dark:hover:border-slate-700 hover:shadow-md transition-all flex flex-col">
                         {/* Card Header */}
@@ -1084,7 +1148,33 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                             </div>
                             <div className="min-w-0">
                               <h3 className="text-sm font-semibold text-slate-800 truncate">{conn.name}</h3>
-                              <span className="text-xs text-slate-400 font-mono">ID #{conn.id}</span>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                <span className="text-xs text-slate-400 font-mono">ID #{conn.id}</span>
+                                {isHealthChecking ? (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400">
+                                    <Loader2 size={9} className="animate-spin" />
+                                    Checking
+                                  </span>
+                                ) : healthStatus ? (
+                                  <span className={`inline-flex items-center gap-1 text-[10px] font-medium ${
+                                    healthStatus === 'healthy' ? 'text-green-600' :
+                                    healthStatus === 'warning' ? 'text-amber-500' :
+                                    healthStatus === 'error' ? 'text-red-500' :
+                                    'text-slate-400'
+                                  }`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                      healthStatus === 'healthy' ? 'bg-green-500' :
+                                      healthStatus === 'warning' ? 'bg-amber-400' :
+                                      healthStatus === 'error' ? 'bg-red-500' :
+                                      'bg-slate-400'
+                                    }`} />
+                                    {healthStatus === 'healthy' ? 'Healthy' :
+                                     healthStatus === 'warning' ? 'Slow' :
+                                     healthStatus === 'error' ? 'Error' :
+                                     'Untested'}
+                                  </span>
+                                ) : null}
+                              </div>
                             </div>
                           </div>
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border uppercase tracking-wide ${getDbBadgeStyles(conn.db_type)}`}>
@@ -1239,6 +1329,15 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                               <><Activity size={12} className="text-blue-500" />Test</>
                             )}
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => runHealthCheck(conn.id)}
+                            disabled={isHealthChecking}
+                            title="Re-check connection health"
+                            className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-teal-600 hover:border-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/20 transition-all disabled:opacity-50"
+                          >
+                            <RefreshCw size={13} className={isHealthChecking ? 'animate-spin' : ''} />
+                          </button>
                           {canModify && (
                             <>
                               <button
@@ -1349,6 +1448,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                           const isTesting = testingId === conn.id;
                           const isDeleting = deletingId === conn.id;
                           const lastTested = lastTestedMap[conn.id];
+                          const tableHealthStatus = connectionHealth[conn.id];
+                          const tableHealthChecking = healthChecking[conn.id] || false;
                           return (
                             <tr key={conn.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100/60 dark:border-slate-800/60 transition-colors">
                               {canModify && (
@@ -1368,7 +1469,33 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                   </div>
                                   <div>
                                     <span className="text-sm font-semibold text-slate-800 block">{conn.name}</span>
-                                    <span className="text-xs text-slate-400 font-mono">ID #{conn.id}</span>
+                                    <div className="flex items-center gap-1.5 mt-0.5">
+                                      <span className="text-xs text-slate-400 font-mono">ID #{conn.id}</span>
+                                      {tableHealthChecking ? (
+                                        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400">
+                                          <Loader2 size={9} className="animate-spin" />
+                                          Checking
+                                        </span>
+                                      ) : tableHealthStatus ? (
+                                        <span className={`inline-flex items-center gap-1 text-[10px] font-medium ${
+                                          tableHealthStatus === 'healthy' ? 'text-green-600' :
+                                          tableHealthStatus === 'warning' ? 'text-amber-500' :
+                                          tableHealthStatus === 'error' ? 'text-red-500' :
+                                          'text-slate-400'
+                                        }`}>
+                                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                            tableHealthStatus === 'healthy' ? 'bg-green-500' :
+                                            tableHealthStatus === 'warning' ? 'bg-amber-400' :
+                                            tableHealthStatus === 'error' ? 'bg-red-500' :
+                                            'bg-slate-400'
+                                          }`} />
+                                          {tableHealthStatus === 'healthy' ? 'Healthy' :
+                                           tableHealthStatus === 'warning' ? 'Slow' :
+                                           tableHealthStatus === 'error' ? 'Error' :
+                                           'Untested'}
+                                        </span>
+                                      ) : null}
+                                    </div>
                                   </div>
                                 </div>
                               </td>
@@ -1416,6 +1543,15 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                               </td>
                               <td className="px-4 py-3.5">
                                 <div className="flex items-center gap-1.5 justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() => runHealthCheck(conn.id)}
+                                    disabled={tableHealthChecking}
+                                    title="Re-check connection health"
+                                    className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-teal-600 flex items-center justify-center shrink-0 shadow-sm transition-colors disabled:opacity-50"
+                                  >
+                                    <RefreshCw size={12} className={tableHealthChecking ? 'animate-spin' : ''} />
+                                  </button>
                                   <button
                                     onClick={() => handleTestConnection(conn.id)}
                                     disabled={isTesting}

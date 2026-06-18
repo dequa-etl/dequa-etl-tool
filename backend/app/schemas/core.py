@@ -454,6 +454,7 @@ class IncidentUpdate(BaseModel):
 class IncidentResponse(IncidentBase):
     id: int
     tenant_id: int
+    is_archived: bool = False
     created_at: datetime
     updated_at: datetime
 

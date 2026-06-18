@@ -6,7 +6,7 @@ import {
   AlertTriangle, Clock, CheckCircle2, UserPlus, RefreshCw,
   ExternalLink, ShieldAlert, Search, MessageSquare, AlertOctagon,
   User, Check, ChevronRight, X, Sparkles, Loader2, ShieldCheck,
-  CheckSquare, Square, Users, CheckCheck,
+  CheckSquare, Square, Users, CheckCheck, Archive, ArchiveRestore,
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { phase11Service } from '../services/api';
@@ -47,6 +47,14 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
   const [triageResult, setTriageResult] = useState<any>(null);
   const [triaging, setTriaging] = useState(false);
   const [filterUnassigned, setFilterUnassigned] = useState(false);
+
+  // Bulk selection state
+  const [selectedIncidentIds, setSelectedIncidentIds] = useState<Set<number>>(new Set());
+
+  // Archive state
+  const [showArchive, setShowArchive] = useState(false);
+  const [archivedIncidents, setArchivedIncidents] = useState<any[]>([]);
+  const [archiveLoading, setArchiveLoading] = useState(false);
 
   const fetchIncidents = async () => {
     try {
@@ -184,6 +192,88 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
       setSyncingId(null);
     }
   };
+
+  const handleBulkResolve = async () => {
+    const ids = Array.from(selectedIncidentIds);
+    try {
+      await Promise.all(ids.map(id => apiService.updateIncident(id, { status: 'resolved' })));
+      setIncidents(prev => prev.map(inc => selectedIncidentIds.has(inc.id) ? { ...inc, status: 'resolved' } : inc));
+      setSelectedIncidentIds(new Set());
+      toast.success('Bulk Resolve', `${ids.length} incident${ids.length !== 1 ? 's' : ''} resolved`);
+    } catch (err: any) {
+      fetchIncidents();
+      toast.error('Bulk Resolve Failed', err.message);
+    }
+  };
+
+  const handleArchiveIncident = async (inc: Incident) => {
+    // Optimistically remove from active list
+    setIncidents(prev => prev.filter(i => i.id !== inc.id));
+    try {
+      if (apiService.isSimulatedMode()) {
+        // Simulated: just keep it removed, optionally add to archivedIncidents local state
+        setArchivedIncidents(prev => [{ ...inc, archived: true }, ...prev]);
+      } else {
+        await fetch(`${(import.meta.env.VITE_API_URL ?? 'http://localhost:8000')}/api/v1/incidents/${inc.id}/archive`, {
+          method: 'PATCH',
+          headers: (() => {
+            const token = localStorage.getItem('aegis_token');
+            return token ? { Authorization: `Bearer ${token}` } : {};
+          })(),
+        });
+        setArchivedIncidents(prev => [{ ...inc, archived: true }, ...prev]);
+      }
+      toast.success('Incident Archived', `"${inc.title}" moved to archive`);
+    } catch (err: any) {
+      // Revert: put it back
+      fetchIncidents();
+      toast.error('Archive Failed', err.message);
+    }
+  };
+
+  const fetchArchivedIncidents = async () => {
+    setArchiveLoading(true);
+    try {
+      if (apiService.isSimulatedMode()) {
+        // In simulated mode archivedIncidents is maintained locally; nothing extra to fetch
+      } else {
+        const token = localStorage.getItem('aegis_token');
+        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+        const res = await fetch(`${(import.meta.env.VITE_API_URL ?? 'http://localhost:8000')}/api/v1/incidents?archived=true`, { headers });
+        if (!res.ok) throw new Error(`Failed to fetch archived incidents: ${res.status}`);
+        setArchivedIncidents(await res.json());
+      }
+    } catch (err: any) {
+      toast.error('Failed to load archive', err.message);
+    } finally {
+      setArchiveLoading(false);
+    }
+  };
+
+  const handleUnarchiveIncident = async (inc: any) => {
+    try {
+      if (!apiService.isSimulatedMode()) {
+        const token = localStorage.getItem('aegis_token');
+        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+        const res = await fetch(`${(import.meta.env.VITE_API_URL ?? 'http://localhost:8000')}/api/v1/incidents/${inc.id}/unarchive`, {
+          method: 'PATCH',
+          headers,
+        });
+        if (!res.ok) throw new Error(`Unarchive failed: ${res.status}`);
+      }
+      setArchivedIncidents(prev => prev.filter(i => i.id !== inc.id));
+      // Add back to active incidents
+      setIncidents(prev => [{ ...inc, archived: false }, ...prev]);
+      toast.success('Incident Unarchived', `"${inc.title}" restored to board`);
+    } catch (err: any) {
+      toast.error('Unarchive Failed', err.message);
+    }
+  };
+
+  // Load archived incidents when switching to archive view
+  useEffect(() => {
+    if (showArchive) fetchArchivedIncidents();
+  }, [showArchive]);
 
   const getSeverityBadge = (severity: string) => {
     switch (severity) {
@@ -342,6 +432,22 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
               <option value="info">Info</option>
             </select>
 
+            {/* Active / Archive toggle */}
+            <div className="flex rounded-lg border border-slate-200 dark:border-slate-700/50 overflow-hidden">
+              <button
+                onClick={() => setShowArchive(false)}
+                className={!showArchive ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-3 py-1.5 text-xs font-medium' : 'px-3 py-1.5 text-xs text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors'}
+              >
+                Active
+              </button>
+              <button
+                onClick={() => setShowArchive(true)}
+                className={showArchive ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-3 py-1.5 text-xs font-medium' : 'px-3 py-1.5 text-xs text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors'}
+              >
+                Archive{archivedIncidents.length > 0 ? ` (${archivedIncidents.length})` : ''}
+              </button>
+            </div>
+
             {/* Refresh */}
             <button
               onClick={fetchIncidents}
@@ -354,7 +460,64 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
         </div>
       </div>
 
-      {loading ? (
+      {showArchive ? (
+        /* ── Archive View ── */
+        <div className="bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl rounded-2xl border border-slate-200/60 dark:border-slate-700/50 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden animate-in fade-in duration-300">
+          <div className="flex items-center gap-3 px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800">
+            <Archive size={16} className="text-slate-500 dark:text-slate-400" />
+            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Archived Incidents</h3>
+            <span className="ml-auto px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700/50">
+              {archivedIncidents.length}
+            </span>
+          </div>
+          {archiveLoading ? (
+            <div className="flex items-center justify-center h-40">
+              <div className="animate-spin rounded-full h-7 w-7 border-t-2 border-b-2 border-blue-500" />
+            </div>
+          ) : archivedIncidents.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-40 gap-3">
+              <Archive size={28} className="text-slate-300 dark:text-slate-600" />
+              <p className="text-sm text-slate-400 dark:text-slate-500">No archived incidents</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40">
+                    <th className="text-left px-5 py-2.5 font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Severity</th>
+                    <th className="text-left px-5 py-2.5 font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Title</th>
+                    <th className="text-left px-5 py-2.5 font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Pipeline</th>
+                    <th className="text-left px-5 py-2.5 font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Assigned To</th>
+                    <th className="text-right px-5 py-2.5 font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {archivedIncidents.map((inc, idx) => (
+                    <tr
+                      key={inc.id}
+                      className={`border-b border-slate-100/70 dark:border-slate-800/60 hover:bg-slate-50/80 dark:hover:bg-slate-800/30 transition-colors ${idx % 2 === 0 ? '' : 'bg-slate-50/30 dark:bg-slate-800/10'}`}
+                    >
+                      <td className="px-5 py-3">{getSeverityBadge(inc.severity)}</td>
+                      <td className="px-5 py-3 font-medium text-slate-800 dark:text-slate-200 max-w-xs truncate">{inc.title}</td>
+                      <td className="px-5 py-3 text-slate-500 dark:text-slate-400">#{inc.pipeline_id}</td>
+                      <td className="px-5 py-3 text-slate-500 dark:text-slate-400">{inc.assigned_to || <span className="italic text-slate-300 dark:text-slate-600">Unassigned</span>}</td>
+                      <td className="px-5 py-3 text-right">
+                        <button
+                          onClick={() => handleUnarchiveIncident(inc)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 rounded-lg font-semibold transition-colors"
+                        >
+                          <ArchiveRestore size={11} />
+                          Unarchive
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : loading ? (
         <div className="flex items-center justify-center h-64">
           <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-blue-500" />
         </div>
@@ -408,7 +571,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
                         <Draggable key={inc.id} draggableId={inc.id.toString()} index={index} isDragDisabled={isViewer}>
                           {(provided, snapshot) => (
                             <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} style={provided.draggableProps.style}>
-                              <IncidentCard incident={inc} onSelect={setSelectedIncident} onSync={handleSyncTicket} syncingId={syncingId} getSeverityIcon={getSeverityIcon} getSeverityBadge={getSeverityBadge} isDragging={snapshot.isDragging} />
+                              <IncidentCard incident={inc} onSelect={setSelectedIncident} onSync={handleSyncTicket} syncingId={syncingId} getSeverityIcon={getSeverityIcon} getSeverityBadge={getSeverityBadge} isDragging={snapshot.isDragging} selectedIncidentIds={selectedIncidentIds} onToggleSelect={setSelectedIncidentIds} />
                             </div>
                           )}
                         </Draggable>
@@ -453,7 +616,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
                         <Draggable key={inc.id} draggableId={inc.id.toString()} index={index} isDragDisabled={isViewer}>
                           {(provided, snapshot) => (
                             <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} style={provided.draggableProps.style}>
-                              <IncidentCard incident={inc} onSelect={setSelectedIncident} onSync={handleSyncTicket} syncingId={syncingId} getSeverityIcon={getSeverityIcon} getSeverityBadge={getSeverityBadge} isDragging={snapshot.isDragging} />
+                              <IncidentCard incident={inc} onSelect={setSelectedIncident} onSync={handleSyncTicket} syncingId={syncingId} getSeverityIcon={getSeverityIcon} getSeverityBadge={getSeverityBadge} isDragging={snapshot.isDragging} selectedIncidentIds={selectedIncidentIds} onToggleSelect={setSelectedIncidentIds} />
                             </div>
                           )}
                         </Draggable>
@@ -498,7 +661,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
                         <Draggable key={inc.id} draggableId={inc.id.toString()} index={index} isDragDisabled={isViewer}>
                           {(provided, snapshot) => (
                             <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} style={provided.draggableProps.style}>
-                              <IncidentCard incident={inc} onSelect={setSelectedIncident} onSync={handleSyncTicket} syncingId={syncingId} getSeverityIcon={getSeverityIcon} getSeverityBadge={getSeverityBadge} isDragging={snapshot.isDragging} />
+                              <IncidentCard incident={inc} onSelect={setSelectedIncident} onSync={handleSyncTicket} syncingId={syncingId} getSeverityIcon={getSeverityIcon} getSeverityBadge={getSeverityBadge} isDragging={snapshot.isDragging} selectedIncidentIds={selectedIncidentIds} onToggleSelect={setSelectedIncidentIds} onArchive={handleArchiveIncident} />
                             </div>
                           )}
                         </Draggable>
@@ -511,6 +674,29 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
             </Droppable>
           </div>
         </DragDropContext>
+      )}
+
+      {/* ── Bulk Action Floating Bar ── */}
+      {!showArchive && selectedIncidentIds.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 bg-slate-900 dark:bg-slate-800 text-white rounded-2xl shadow-2xl border border-slate-700 animate-in slide-in-from-bottom-4 duration-200">
+          <CheckCheck size={15} className="text-blue-400 shrink-0" />
+          <span className="text-sm font-medium">{selectedIncidentIds.size} selected</span>
+          <div className="w-px h-5 bg-slate-700" />
+          <button
+            onClick={handleBulkResolve}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold transition-colors"
+          >
+            <CheckCircle2 size={13} />
+            Move to Resolved
+          </button>
+          <button
+            onClick={() => setSelectedIncidentIds(new Set())}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg text-xs font-semibold transition-colors"
+          >
+            <X size={13} />
+            Clear
+          </button>
+        </div>
       )}
 
       {/* Incident Detail Drawer / Modal */}
@@ -748,23 +934,69 @@ interface IncidentCardProps {
   getSeverityIcon: (sev: string) => React.ReactNode;
   getSeverityBadge: (sev: string) => React.ReactNode;
   isDragging?: boolean;
+  selectedIncidentIds?: Set<number>;
+  onToggleSelect?: React.Dispatch<React.SetStateAction<Set<number>>>;
+  onArchive?: (inc: Incident) => void;
 }
 
-const IncidentCard: React.FC<IncidentCardProps> = ({ 
-  incident, onSelect, onSync, syncingId, getSeverityIcon, getSeverityBadge, isDragging 
+const IncidentCard: React.FC<IncidentCardProps> = ({
+  incident, onSelect, onSync, syncingId, getSeverityIcon, getSeverityBadge, isDragging,
+  selectedIncidentIds, onToggleSelect, onArchive,
 }) => {
+  const isSelected = selectedIncidentIds?.has(incident.id) ?? false;
+  const anySelected = (selectedIncidentIds?.size ?? 0) > 0;
+  const isResolved = incident.status === 'resolved' || incident.status === 'false_positive';
+
   return (
-    <div 
+    <div
       onClick={() => onSelect(incident)}
-      className={`bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl hover:bg-white dark:hover:bg-slate-800 border border-slate-200/60 dark:border-slate-700/50 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] transition-all duration-300 group space-y-3 relative overflow-hidden hover:-translate-y-1 ${isDragging ? 'opacity-90 scale-[1.02] shadow-floating cursor-grabbing z-50 ring-2 ring-blue-500 rotate-1' : 'cursor-grab hover:shadow'}`}
+      className={`bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl hover:bg-white dark:hover:bg-slate-800 border border-slate-200/60 dark:border-slate-700/50 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] transition-all duration-300 group space-y-3 relative overflow-hidden hover:-translate-y-1 ${
+        isDragging
+          ? 'opacity-90 scale-[1.02] shadow-floating cursor-grabbing z-50 ring-2 ring-blue-500 rotate-1'
+          : isSelected
+            ? 'cursor-grab hover:shadow ring-2 ring-blue-500'
+            : 'cursor-grab hover:shadow'
+      }`}
     >
       {/* Top row */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
+          {/* Checkbox — always visible when any selected, otherwise visible on hover */}
+          {onToggleSelect && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleSelect(prev => {
+                  const n = new Set(prev);
+                  n.has(incident.id) ? n.delete(incident.id) : n.add(incident.id);
+                  return n;
+                });
+              }}
+              className={`shrink-0 transition-opacity ${anySelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+              title={isSelected ? 'Deselect' : 'Select'}
+            >
+              {isSelected
+                ? <CheckSquare size={15} className="text-blue-500" />
+                : <Square size={15} className="text-slate-400 hover:text-blue-400" />
+              }
+            </button>
+          )}
           {getSeverityIcon(incident.severity)}
           <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">INC-{incident.id}</span>
         </div>
-        {getSeverityBadge(incident.severity)}
+        <div className="flex items-center gap-1.5">
+          {getSeverityBadge(incident.severity)}
+          {/* Archive button — only for Resolved column cards */}
+          {isResolved && onArchive && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onArchive(incident); }}
+              className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-amber-500 dark:hover:text-amber-400"
+              title="Archive incident"
+            >
+              <Archive size={12} />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Body */}
@@ -784,7 +1016,7 @@ const IncidentCard: React.FC<IncidentCardProps> = ({
             <span className="bg-slate-50 dark:bg-slate-950 px-1.5 py-0.5 rounded font-mono font-bold text-blue-500 dark:text-blue-400 border border-slate-100 dark:border-slate-800">{incident.jira_ticket_id}</span>
           )}
         </div>
-        <button 
+        <button
           onClick={(e) => {
             e.stopPropagation();
             onSync(incident.id);

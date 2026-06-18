@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from typing import List, Optional
@@ -14,12 +14,14 @@ router = APIRouter()
 
 @router.get("/", response_model=List[schemas.IncidentResponse])
 def list_incidents(
+    archived: bool = Query(False),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user)
 ):
     """List all incidents for the active tenant."""
     return db.query(models.Incident).filter(
-        models.Incident.tenant_id == current_user.tenant_id
+        models.Incident.tenant_id == current_user.tenant_id,
+        models.Incident.is_archived == archived
     ).order_by(models.Incident.created_at.desc()).all()
 
 
@@ -154,6 +156,44 @@ def delete_incident(
     db.delete(db_incident)
     db.commit()
     return None
+
+
+@router.patch("/{incident_id}/archive", response_model=schemas.IncidentResponse)
+def archive_incident(
+    incident_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
+    """Archive an incident."""
+    db_incident = db.query(models.Incident).filter(
+        models.Incident.id == incident_id,
+        models.Incident.tenant_id == current_user.tenant_id
+    ).first()
+    if not db_incident:
+        raise HTTPException(status_code=404, detail="Incident not found.")
+    db_incident.is_archived = True
+    db.commit()
+    db.refresh(db_incident)
+    return db_incident
+
+
+@router.patch("/{incident_id}/unarchive", response_model=schemas.IncidentResponse)
+def unarchive_incident(
+    incident_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
+    """Unarchive an incident."""
+    db_incident = db.query(models.Incident).filter(
+        models.Incident.id == incident_id,
+        models.Incident.tenant_id == current_user.tenant_id
+    ).first()
+    if not db_incident:
+        raise HTTPException(status_code=404, detail="Incident not found.")
+    db_incident.is_archived = False
+    db.commit()
+    db.refresh(db_incident)
+    return db_incident
 
 
 # ── P11-1: Incident Auto-Triage ────────────────────────────────────────────
