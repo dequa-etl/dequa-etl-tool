@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { usePersistedState } from '../hooks/usePersistedState';
 import {
   Search, ArrowLeft, ArrowRight, LayoutGrid, List,
-  Download, RefreshCw, AlertTriangle, ArrowUpRight, Eye, ArrowUpDown,
+  Download, RefreshCw, AlertTriangle, ArrowUpRight, Eye, ArrowUpDown, ArrowUp, ArrowDown,
   Check, ChevronDown, ChevronLeft, ChevronRight, X, RotateCcw, Trash2, Clock,
   ShieldAlert
 } from 'lucide-react';
@@ -70,19 +71,23 @@ export const ValidationHistory: React.FC<Props> = ({
     }
   }, [error]);
 
-  // Dynamic Filters State
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filterStatus, setFilterStatus] = useState<'all' | 'passed' | 'failed' | 'running'>('all');
-  const [timeRange, setTimeRange] = useState<'7d' | '30d' | '90d' | 'all'>('all');
-  const [viewMode, setViewMode] = useState<'card' | 'table' | 'timeline'>('table');
+  // Dynamic Filters State — persisted across sessions per user
+  const [searchTerm, setSearchTerm] = usePersistedState('vh_search', '');
+  const [filterStatus, setFilterStatus] = usePersistedState<'all' | 'passed' | 'failed' | 'running'>('vh_filter_status', 'all');
+  const [timeRange, setTimeRange] = usePersistedState<'7d' | '30d' | '90d' | 'all'>('vh_time_range', 'all');
+  const [viewMode, setViewMode] = usePersistedState<'card' | 'table' | 'timeline'>('vh_view_mode', 'table');
   const [currentPage, setCurrentPage] = useState(1);
-  const [sortField, setSortField] = useState<string>('id');
-  const [sortDirection, setSortDirection] = useState<'desc' | 'asc'>('desc');
-  const [jobsPerPage, setJobsPerPage] = useState(10);
+  const [sortField, setSortField] = usePersistedState<string>('vh_sort_field', 'id');
+  const [sortDirection, setSortDirection] = usePersistedState<'desc' | 'asc'>('vh_sort_dir', 'desc');
+  const [jobsPerPage, setJobsPerPage] = usePersistedState<number>('vh_jobs_per_page', 10);
 
   // Inspector Drawer State
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [selectedPipelineName, setSelectedPipelineName] = useState<string>('');
+
+  // Rerun confirmation state
+  const [rerunConfirmOpen, setRerunConfirmOpen] = useState(false);
+  const [pendingRerunJob, setPendingRerunJob] = useState<Job | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -354,7 +359,7 @@ export const ValidationHistory: React.FC<Props> = ({
     setSelectedPipelineName(getPipelineName(job.pipeline_id));
   };
 
-  const handleRerun = useCallback(async (job: Job) => {
+  const executeRerun = useCallback(async (job: Job) => {
     try {
       await apiService.rerunJob(job.id, tenantId);
       toast.success('Re-run triggered', getPipelineName(job.pipeline_id));
@@ -364,6 +369,11 @@ export const ValidationHistory: React.FC<Props> = ({
       toast.error('Re-run failed', e?.message || `Could not re-run job #${job.id}`);
     }
   }, [tenantId, loadData]);
+
+  const handleRerun = useCallback((job: Job) => {
+    setPendingRerunJob(job);
+    setRerunConfirmOpen(true);
+  }, []);
 
   // N10: promote a failed run to an incident on the triage board
   const [creatingIncidentId, setCreatingIncidentId] = useState<number | null>(null);
@@ -871,6 +881,17 @@ export const ValidationHistory: React.FC<Props> = ({
           ))}
         </div>
 
+      ) : jobs.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-3 text-center p-16 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="h-14 w-14 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400">
+            <RotateCcw size={24} />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">No validation runs yet</p>
+            <p className="text-xs text-slate-500 mt-1">Run a pipeline to see its history here.</p>
+          </div>
+        </div>
+
       ) : filteredJobs.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-4 text-center p-16 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="h-14 w-14 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400">
@@ -1083,7 +1104,11 @@ export const ValidationHistory: React.FC<Props> = ({
                       className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                     >
                       <span>Run #</span>
-                      <ArrowUpDown size={11} className={sortField === 'id' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      {sortField === 'id' ? (
+                        sortDirection === 'asc' ? <ArrowUp size={11} className="text-blue-600 shrink-0" /> : <ArrowDown size={11} className="text-blue-600 shrink-0" />
+                      ) : (
+                        <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
+                      )}
                     </button>
                   </th>
                   <th className="px-4 py-3 whitespace-nowrap">
@@ -1093,7 +1118,11 @@ export const ValidationHistory: React.FC<Props> = ({
                       className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                     >
                       <span>Pipeline</span>
-                      <ArrowUpDown size={11} className={sortField === 'pipeline' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      {sortField === 'pipeline' ? (
+                        sortDirection === 'asc' ? <ArrowUp size={11} className="text-blue-600 shrink-0" /> : <ArrowDown size={11} className="text-blue-600 shrink-0" />
+                      ) : (
+                        <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
+                      )}
                     </button>
                   </th>
                   <th className="px-4 py-3 whitespace-nowrap">
@@ -1103,7 +1132,11 @@ export const ValidationHistory: React.FC<Props> = ({
                       className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                     >
                       <span>Status</span>
-                      <ArrowUpDown size={11} className={sortField === 'status' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      {sortField === 'status' ? (
+                        sortDirection === 'asc' ? <ArrowUp size={11} className="text-blue-600 shrink-0" /> : <ArrowDown size={11} className="text-blue-600 shrink-0" />
+                      ) : (
+                        <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
+                      )}
                     </button>
                   </th>
                   <th className="px-4 py-3 whitespace-nowrap">
@@ -1113,7 +1146,11 @@ export const ValidationHistory: React.FC<Props> = ({
                       className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                     >
                       <span>Assertions</span>
-                      <ArrowUpDown size={11} className={sortField === 'results' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      {sortField === 'results' ? (
+                        sortDirection === 'asc' ? <ArrowUp size={11} className="text-blue-600 shrink-0" /> : <ArrowDown size={11} className="text-blue-600 shrink-0" />
+                      ) : (
+                        <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
+                      )}
                     </button>
                   </th>
                   <th className="px-4 py-3 whitespace-nowrap">
@@ -1123,7 +1160,11 @@ export const ValidationHistory: React.FC<Props> = ({
                       className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                     >
                       <span>Drift Assertions</span>
-                      <ArrowUpDown size={11} className={sortField === 'drift' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      {sortField === 'drift' ? (
+                        sortDirection === 'asc' ? <ArrowUp size={11} className="text-blue-600 shrink-0" /> : <ArrowDown size={11} className="text-blue-600 shrink-0" />
+                      ) : (
+                        <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
+                      )}
                     </button>
                   </th>
                   <th className="px-4 py-3 whitespace-nowrap">
@@ -1133,7 +1174,11 @@ export const ValidationHistory: React.FC<Props> = ({
                       className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                     >
                       <span>Started At</span>
-                      <ArrowUpDown size={11} className={sortField === 'started_at' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      {sortField === 'started_at' ? (
+                        sortDirection === 'asc' ? <ArrowUp size={11} className="text-blue-600 shrink-0" /> : <ArrowDown size={11} className="text-blue-600 shrink-0" />
+                      ) : (
+                        <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
+                      )}
                     </button>
                   </th>
                   <th className="px-4 py-3 whitespace-nowrap">
@@ -1143,7 +1188,11 @@ export const ValidationHistory: React.FC<Props> = ({
                       className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                     >
                       <span>Completed At</span>
-                      <ArrowUpDown size={11} className={sortField === 'completed_at' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      {sortField === 'completed_at' ? (
+                        sortDirection === 'asc' ? <ArrowUp size={11} className="text-blue-600 shrink-0" /> : <ArrowDown size={11} className="text-blue-600 shrink-0" />
+                      ) : (
+                        <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
+                      )}
                     </button>
                   </th>
                   <th className="px-4 py-3 text-right text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider text-[10px] whitespace-nowrap">Inspect</th>
@@ -1369,6 +1418,27 @@ export const ValidationHistory: React.FC<Props> = ({
           )}
         </div>
       )}
+
+      {/* ── Rerun Confirm Modal ── */}
+      <ConfirmModal
+        isOpen={rerunConfirmOpen}
+        title="Rerun this validation?"
+        message="This will re-run the pipeline with the same configuration."
+        confirmText="Rerun"
+        cancelText="Cancel"
+        variant="warning"
+        onConfirm={() => {
+          setRerunConfirmOpen(false);
+          if (pendingRerunJob) {
+            executeRerun(pendingRerunJob);
+            setPendingRerunJob(null);
+          }
+        }}
+        onCancel={() => {
+          setRerunConfirmOpen(false);
+          setPendingRerunJob(null);
+        }}
+      />
 
       {/* ── Confirm Modal ── */}
       <ConfirmModal

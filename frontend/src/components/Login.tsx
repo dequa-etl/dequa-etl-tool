@@ -382,8 +382,8 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
           </div>
         )}
 
-        {/* Demo accounts hint */}
-        {step === 'credentials' && (
+        {/* Demo accounts hint — only shown in development builds */}
+        {step === 'credentials' && (import.meta as any).env?.VITE_DEV_MODE === 'true' && (
           <div className="mt-7 pt-6 border-t border-white/5">
             <span className="block text-[9px] font-bold uppercase tracking-widest text-center mb-3 text-slate-500/75">
               Demo Accounts — click to pre-fill

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
 import {
   CalendarClock, Plus, Trash2, Send, Edit3, ToggleLeft, ToggleRight,
@@ -38,6 +39,17 @@ function fmtDate(iso: string | null) {
   return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function validateEmails(str: string): string[] {
+  if (!str.trim()) return [];
+  return str
+    .split(/[,\n]+/)
+    .map(s => s.trim())
+    .filter(s => s.length > 0)
+    .filter(s => !EMAIL_REGEX.test(s));
+}
+
 interface Props {
   currentUser: any;
 }
@@ -60,12 +72,14 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryGeneratedAt, setSummaryGeneratedAt] = useState<Date | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
     message: string;
     confirmText?: string;
     cancelText?: string;
+    variant?: 'danger' | 'warning' | 'info';
     onConfirm: () => void;
   }>({
     isOpen: false,
@@ -75,8 +89,8 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
   });
   const [reportPage, setReportPage] = useState(1);
   const [reportsPerPage, setReportsPerPage] = useState(10);
-  const [sortField, setSortField] = useState<string>('name');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [sortField, setSortField] = usePersistedState<string>('sr_sort_field', 'name');
+  const [sortDirection, setSortDirection] = usePersistedState<'asc' | 'desc'>('sr_sort_dir', 'asc');
 
   const handleSort = (field: string) => {
     if (sortField === field) {
@@ -116,7 +130,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
     }
   }, [tenantId]);
 
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = usePersistedState<string>('sr_search', '');
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setReportPage(1); }, [reports, searchTerm, reportsPerPage]);
@@ -151,6 +165,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
 
   const totalReportPages = Math.ceil(filteredReports.length / reportsPerPage);
   const pagedReports = sortedReports.slice((reportPage - 1) * reportsPerPage, reportPage * reportsPerPage);
+  const failedOnlyCount = reports.filter(r => r.include_failed_only).length;
 
   const flash = (msg: string) => {
     setSuccess(msg);
@@ -269,10 +284,14 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
 
   const handleBulkDeleteReports = () => {
     if (currentUser?.role === 'viewer') return;
+    const selectedReports = reports.filter(r => selectedIds.includes(r.id));
+    const nameList = selectedReports.slice(0, 3).map(r => `"${r.name}"`).join(', ');
+    const remainder = selectedReports.length > 3 ? ` + ${selectedReports.length - 3} more` : '';
+    const namesDisplay = nameList + remainder;
     setConfirmDialog({
       isOpen: true,
       title: "Bulk Delete Reports",
-      message: `Are you sure you want to permanently delete the ${selectedIds.length} selected scheduled reports? This cannot be undone.`,
+      message: `Permanently delete ${selectedIds.length} scheduled report${selectedIds.length !== 1 ? 's' : ''}: ${namesDisplay}? This cannot be undone.`,
       confirmText: "Yes, Delete All",
       onConfirm: async () => {
         setConfirmDialog(p => ({ ...p, isOpen: false }));
@@ -292,16 +311,26 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
     });
   };
 
-  const handleSendNow = async (r: ScheduledReport) => {
-    setSendingId(r.id);
-    try {
-      const res = await apiService.sendReportNow(r.id);
-      flash(res.detail || `Report "${r.name}" dispatched.`);
-    } catch (e: any) {
-      setError(e.message || 'Send failed');
-    } finally {
-      setSendingId(null);
-    }
+  const handleSendNow = (r: ScheduledReport) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Send report now?',
+      message: 'This will immediately email the report to all recipients.',
+      confirmText: 'Send Now',
+      variant: 'warning',
+      onConfirm: async () => {
+        setConfirmDialog(p => ({ ...p, isOpen: false }));
+        setSendingId(r.id);
+        try {
+          const res = await apiService.sendReportNow(r.id);
+          flash(res.detail || `Report "${r.name}" dispatched.`);
+        } catch (e: any) {
+          setError(e.message || 'Send failed');
+        } finally {
+          setSendingId(null);
+        }
+      }
+    });
   };
 
   return (
@@ -360,31 +389,63 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
               <p className="text-[11px] text-indigo-600/70 dark:text-indigo-400/70">Generate an AI-written narrative of this week's pipeline health for your reports</p>
             </div>
           </div>
-          <button
-            onClick={async () => {
-              setSummaryLoading(true);
-              setAiSummary(null);
-              try {
-                const tenantId = currentUser?.tenant_id || 1;
-                const res = await phase11Service.generateExecutiveSummary(tenantId, 'This week');
-                setAiSummary(res.summary);
-              } catch (e: any) {
-                setError(e.message || 'Failed to generate summary');
-              } finally {
-                setSummaryLoading(false);
-              }
-            }}
-            disabled={summaryLoading}
-            className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-60 shrink-0"
-          >
-            {summaryLoading ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-            {summaryLoading ? 'Generating…' : aiSummary ? 'Regenerate' : 'Generate Summary'}
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {aiSummary && (
+              <button
+                onClick={async () => {
+                  setSummaryLoading(true);
+                  setAiSummary(null);
+                  setSummaryGeneratedAt(null);
+                  try {
+                    const res = await phase11Service.generateExecutiveSummary(tenantId, 'This week');
+                    setAiSummary(res.summary);
+                    setSummaryGeneratedAt(new Date());
+                  } catch (e: any) {
+                    setError(e.message || 'Failed to generate summary');
+                  } finally {
+                    setSummaryLoading(false);
+                  }
+                }}
+                disabled={summaryLoading}
+                title="Regenerate summary"
+                className="flex items-center gap-1.5 px-3 py-2 bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/50 text-indigo-600 dark:text-indigo-400 rounded-lg text-xs font-semibold hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors disabled:opacity-60"
+              >
+                <RefreshCw size={12} className={summaryLoading ? 'animate-spin' : ''} />
+                Regenerate
+              </button>
+            )}
+            <button
+              onClick={async () => {
+                setSummaryLoading(true);
+                setAiSummary(null);
+                setSummaryGeneratedAt(null);
+                try {
+                  const res = await phase11Service.generateExecutiveSummary(tenantId, 'This week');
+                  setAiSummary(res.summary);
+                  setSummaryGeneratedAt(new Date());
+                } catch (e: any) {
+                  setError(e.message || 'Failed to generate summary');
+                } finally {
+                  setSummaryLoading(false);
+                }
+              }}
+              disabled={summaryLoading}
+              className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-60"
+            >
+              {summaryLoading ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+              {summaryLoading ? 'Generating…' : aiSummary ? 'Refresh' : 'Generate Summary'}
+            </button>
+          </div>
         </div>
 
         {aiSummary && (
           <div className="p-3.5 bg-white/80 dark:bg-slate-900/80 rounded-lg border border-indigo-200/60 dark:border-indigo-800/40">
             <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{aiSummary}</p>
+            {summaryGeneratedAt && (
+              <p className="mt-1.5 text-[10px] text-slate-400 dark:text-slate-500">
+                Generated at {summaryGeneratedAt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+              </p>
+            )}
             <button
               onClick={() => { navigator.clipboard.writeText(aiSummary); }}
               className="mt-2 flex items-center gap-1 text-[11px] text-indigo-500 hover:text-indigo-700 transition-colors"
@@ -467,18 +528,18 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
           ))}
         </div>
       ) : reports.length === 0 ? (
-        <div className="flex flex-col items-center py-12 text-center bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="h-14 w-14 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 dark:text-slate-500 mb-4">
-            <CalendarClock size={26} />
+        <div className="flex flex-col items-center py-16 text-center bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="h-16 w-16 rounded-2xl bg-blue-50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/40 flex items-center justify-center text-blue-400 dark:text-blue-500 mb-4">
+            <CalendarClock size={30} />
           </div>
-          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">No scheduled reports yet</p>
-          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Create a report to receive automatic pipeline health digests by email.</p>
+          <p className="text-base font-semibold text-slate-800 dark:text-slate-200">No scheduled reports</p>
+          <p className="text-sm text-slate-400 dark:text-slate-500 mt-1.5 max-w-xs">Set up automated report delivery to keep your team informed.</p>
           {currentUser?.role !== 'viewer' && (
             <button
               onClick={openCreate}
-              className="mt-4 flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/50 text-blue-700 dark:text-blue-400 text-sm font-semibold hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-all"
+              className="mt-5 flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-all shadow-sm"
             >
-              <Plus size={13} /> Create First Report
+              <Plus size={14} /> Create Report
             </button>
           )}
         </div>
@@ -525,7 +586,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                     </span>
                     {r.include_failed_only && (
                       <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-red-100 border border-red-200 text-red-700">
-                        Failed only
+                        Failed only<span className="ml-1 text-xs">({failedOnlyCount} reports)</span>
                       </span>
                     )}
                     <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
@@ -868,8 +929,17 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                   onChange={e => setForm(f => ({ ...f, recipientsRaw: e.target.value }))}
                   placeholder="admin@company.com, oncall@company.com"
                   rows={3}
-                  className="w-full px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:border-blue-500 focus:outline-none transition-all placeholder:text-slate-400 resize-none"
+                  className={`w-full px-3 py-2.5 bg-white dark:bg-slate-950 border rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:outline-none transition-all placeholder:text-slate-400 resize-none ${
+                    validateEmails(form.recipientsRaw).length > 0
+                      ? 'border-red-400 dark:border-red-600 focus:border-red-500'
+                      : 'border-slate-200 dark:border-slate-800 focus:border-blue-500'
+                  }`}
                 />
+                {validateEmails(form.recipientsRaw).length > 0 && (
+                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                    Invalid email{validateEmails(form.recipientsRaw).length !== 1 ? 's' : ''}: {validateEmails(form.recipientsRaw).join(', ')}
+                  </p>
+                )}
               </div>
 
               {/* Failed only toggle */}
@@ -895,7 +965,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                   Cancel
                 </button>
                 <button
-                  type="submit" disabled={saving}
+                  type="submit" disabled={saving || validateEmails(form.recipientsRaw).length > 0}
                   className="flex-1 h-10 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold transition-all flex items-center justify-center gap-2"
                 >
                   {saving ? <><Loader2 size={13} className="animate-spin" />Saving...</> : (editingId !== null ? 'Update Report' : 'Create Report')}
@@ -912,6 +982,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
         message={confirmDialog.message}
         confirmText={confirmDialog.confirmText}
         cancelText={confirmDialog.cancelText}
+        variant={confirmDialog.variant}
         onConfirm={confirmDialog.onConfirm}
         onCancel={() => setConfirmDialog(p => ({ ...p, isOpen: false }))}
       />

@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
 import { observabilityApi, apiService } from '../services/api';
 import { toast } from '../utils/toast';
-import { BarChart2, TrendingDown, TrendingUp, Clock, Activity, Plus, Trash2, Mail, Database, Search, Check, X, CalendarClock, Play, Pause, Zap, CheckSquare, Square, PlayCircle, ArrowUpRight, ArrowDownRight, Minus, AlertTriangle, RefreshCw, Home, ChevronLeft, ChevronRight } from 'lucide-react';
+import { BarChart2, TrendingDown, TrendingUp, Clock, Activity, Plus, Trash2, Mail, Database, Search, Check, X, CalendarClock, Play, Pause, Zap, CheckSquare, Square, PlayCircle, ArrowUpRight, ArrowDownRight, Minus, AlertTriangle, RefreshCw, Home, ChevronLeft, ChevronRight, Sliders } from 'lucide-react';
 import { List } from 'react-window';
 
 interface ObservabilityConfig {
@@ -96,7 +97,7 @@ export default function TrendValidation() {
   const [showCreate, setShowCreate] = useState(false);
   const [selectedLogs, setSelectedLogs] = useState<any[]>([]);
   const [activeConfigId, setActiveConfigId] = useState<number | null>(null);
-  const [configSearchQuery, setConfigSearchQuery] = useState('');
+  const [configSearchQuery, setConfigSearchQuery] = usePersistedState<string>('tv_search', '');
   const [runningNow, setRunningNow] = useState<number | null>(null);
   const [runningAll, setRunningAll] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -127,6 +128,20 @@ export default function TrendValidation() {
     email_recipients: ''
   });
 
+  // ── Bulk edit state ──
+  const [showBulkEdit, setShowBulkEdit] = useState(false);
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [bulkConfig, setBulkConfig] = useState({ trend_type: 'daily', lookback_days: 7, max_drop_percent: 20.0, email_recipients: '' });
+  const [applyAnomaly, setApplyAnomaly] = useState(false);
+  const [applyNotifications, setApplyNotifications] = useState(false);
+  const [applySchedule, setApplySchedule] = useState(false);
+  const [bulkScheduleEnabled, setBulkScheduleEnabled] = useState(false);
+  const [bulkScheduleFreq, setBulkScheduleFreq] = useState<'Hourly' | 'Daily' | 'Weekly' | 'Custom'>('Daily');
+  const [bulkScheduleHour, setBulkScheduleHour] = useState('09');
+  const [bulkScheduleMinute, setBulkScheduleMinute] = useState('00');
+  const [bulkScheduleDow, setBulkScheduleDow] = useState('1');
+  const [bulkCustomCron, setBulkCustomCron] = useState('');
+
   const derivedCron = useMemo(() => {
     if (!scheduleEnabled) return null;
     if (scheduleFreq === 'Hourly') return '0 * * * *';
@@ -134,6 +149,14 @@ export default function TrendValidation() {
     if (scheduleFreq === 'Weekly') return `${scheduleMinute} ${scheduleHour} * * ${scheduleDow}`;
     return customCron.trim() || null;
   }, [scheduleEnabled, scheduleFreq, scheduleHour, scheduleMinute, scheduleDow, customCron]);
+
+  const bulkDerivedCron = useMemo(() => {
+    if (!bulkScheduleEnabled) return null;
+    if (bulkScheduleFreq === 'Hourly') return '0 * * * *';
+    if (bulkScheduleFreq === 'Daily') return `${bulkScheduleMinute} ${bulkScheduleHour} * * *`;
+    if (bulkScheduleFreq === 'Weekly') return `${bulkScheduleMinute} ${bulkScheduleHour} * * ${bulkScheduleDow}`;
+    return bulkCustomCron.trim() || null;
+  }, [bulkScheduleEnabled, bulkScheduleFreq, bulkScheduleHour, bulkScheduleMinute, bulkScheduleDow, bulkCustomCron]);
 
   useEffect(() => {
     loadData();
@@ -279,6 +302,93 @@ export default function TrendValidation() {
     }
   };
 
+  const handleSelectAll = () => {
+    if (allFilteredSelected) {
+      setSelectedIds(prev => {
+        const next = new Set(prev);
+        filteredConfigs.forEach(c => next.delete(c.id));
+        return next;
+      });
+    } else {
+      setSelectedIds(prev => {
+        const next = new Set(prev);
+        filteredConfigs.forEach(c => next.add(c.id));
+        return next;
+      });
+    }
+  };
+
+  const openBulkEdit = () => {
+    const firstId = [...selectedIds][0];
+    const first = configs.find(c => c.id === firstId);
+    if (first) {
+      setBulkConfig({
+        trend_type: first.trend_type,
+        lookback_days: first.lookback_days,
+        max_drop_percent: first.max_drop_percent,
+        email_recipients: (first.email_recipients ?? []).join(', '),
+      });
+      if (first.schedule_cron) {
+        const parts = first.schedule_cron.split(' ');
+        if (parts.length === 5) {
+          const [min, hr, , , dow] = parts;
+          setBulkScheduleEnabled(first.schedule_enabled ?? false);
+          if (hr === '*') { setBulkScheduleFreq('Hourly'); }
+          else if (dow === '*') { setBulkScheduleFreq('Daily'); setBulkScheduleHour(hr); setBulkScheduleMinute(min); }
+          else { setBulkScheduleFreq('Weekly'); setBulkScheduleHour(hr); setBulkScheduleMinute(min); setBulkScheduleDow(dow); }
+        }
+      } else {
+        setBulkScheduleEnabled(false);
+        setBulkScheduleFreq('Daily');
+      }
+    }
+    setApplyAnomaly(false);
+    setApplyNotifications(false);
+    setApplySchedule(false);
+    setShowBulkEdit(true);
+  };
+
+  const handleBulkEdit = async () => {
+    if (!applyAnomaly && !applyNotifications && !applySchedule) {
+      toast.error('Nothing to apply', 'Enable at least one section to apply changes.');
+      return;
+    }
+    setBulkSaving(true);
+    try {
+      const ids = [...selectedIds];
+      const configUpdates: any = {};
+      if (applyAnomaly) {
+        configUpdates.trend_type = bulkConfig.trend_type;
+        configUpdates.lookback_days = bulkConfig.lookback_days;
+        configUpdates.max_drop_percent = bulkConfig.max_drop_percent;
+      }
+      if (applyNotifications) {
+        configUpdates.email_recipients = bulkConfig.email_recipients
+          ? bulkConfig.email_recipients.split(',').map((e: string) => e.trim()).filter(Boolean)
+          : null;
+      }
+      if (Object.keys(configUpdates).length > 0) {
+        await Promise.all(ids.map(id => observabilityApi.updateConfig(id, configUpdates)));
+      }
+      if (applySchedule) {
+        for (const id of ids) {
+          await observabilityApi.scheduleConfig(id, {
+            schedule_cron: bulkDerivedCron ?? '0 9 * * *',
+            schedule_enabled: bulkScheduleEnabled,
+          });
+        }
+      }
+      toast.success(`${ids.length} check${ids.length > 1 ? 's' : ''} updated`);
+      setShowBulkEdit(false);
+      setSelectedIds(new Set());
+      loadData();
+    } catch (e: any) {
+      toast.error('Bulk update failed', e?.message ?? 'Unknown error');
+    } finally {
+      setBulkSaving(false);
+    }
+  };
+
   const handleRunSelected = async () => {
     if (!selectedIds.size) return;
     setRunningAll(true);
@@ -375,6 +485,14 @@ export default function TrendValidation() {
 
   const activeChecks = configs.filter(c => c.enabled).length;
   const scheduledChecks = configs.filter(c => c.schedule_enabled).length;
+
+  const filteredConfigs = useMemo(() => configs.filter(c =>
+    c.table_name.toLowerCase().includes(configSearchQuery.toLowerCase()) ||
+    (connections.find(cn => cn.id === c.connection_id)?.name ?? '').toLowerCase().includes(configSearchQuery.toLowerCase())
+  ), [configs, connections, configSearchQuery]);
+
+  const allFilteredSelected = filteredConfigs.length > 0 && filteredConfigs.every(c => selectedIds.has(c.id));
+  const someFilteredSelected = filteredConfigs.length > 0 && filteredConfigs.some(c => selectedIds.has(c.id)) && !allFilteredSelected;
 
   return (
     <div className="space-y-5 animate-in fade-in duration-300">
@@ -725,6 +843,225 @@ export default function TrendValidation() {
         document.body
       )}
 
+      {/* ── Bulk Edit Drawer ── */}
+      {showBulkEdit && createPortal(
+        <div className="fixed inset-0 z-[100] flex justify-end pointer-events-auto">
+          <div className="absolute inset-0 bg-slate-900/20 backdrop-blur-sm" onClick={() => setShowBulkEdit(false)} />
+          <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300 border-l border-slate-200 dark:border-slate-800">
+            {/* Header */}
+            <div className="flex items-center justify-between p-6 border-b border-slate-100 dark:border-slate-800">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
+                <div className="h-8 w-8 rounded-lg bg-violet-50 dark:bg-violet-900/30 flex items-center justify-center text-violet-600 dark:text-violet-400">
+                  <Sliders size={16} />
+                </div>
+                Bulk Edit
+                <span className="ml-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-xs font-bold">{selectedIds.size} checks</span>
+              </h2>
+              <button onClick={() => setShowBulkEdit(false)} className="p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              <p className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-3 py-2.5 border border-slate-200 dark:border-slate-700">
+                Enable each section to apply those changes to all <strong>{selectedIds.size}</strong> selected checks. Sections left unchecked will not be modified.
+              </p>
+
+              {/* ── Section 2: Anomaly Criteria ── */}
+              <div className="space-y-4">
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <button type="button" onClick={() => setApplyAnomaly(v => !v)} className="shrink-0">
+                    {applyAnomaly ? <CheckSquare size={17} className="text-blue-500" /> : <Square size={17} className="text-slate-400" />}
+                  </button>
+                  <h3 className={`text-sm font-bold border-b pb-1 flex-1 ${applyAnomaly ? 'text-slate-900 dark:text-white border-slate-200 dark:border-slate-700' : 'text-slate-400 dark:text-slate-500 border-transparent'}`}>
+                    2. Anomaly Criteria
+                  </h3>
+                </label>
+                {applyAnomaly && (
+                  <div className="space-y-4 pl-7 animate-in fade-in duration-200">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Trend Type</label>
+                        <div className="relative">
+                          <Clock size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                          <select
+                            className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all appearance-none"
+                            value={bulkConfig.trend_type}
+                            onChange={e => setBulkConfig(p => ({ ...p, trend_type: e.target.value }))}
+                          >
+                            <option value="daily">Daily Comparison</option>
+                            <option value="weekly">Weekly Comparison</option>
+                            <option value="monthly">Monthly Comparison</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Lookback Window (Days)</label>
+                        <input
+                          type="number" min="1"
+                          className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                          value={bulkConfig.lookback_days}
+                          onChange={e => setBulkConfig(p => ({ ...p, lookback_days: parseInt(e.target.value) || 1 }))}
+                        />
+                      </div>
+                    </div>
+                    <div className="bg-blue-50 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-800/50 rounded-xl p-4 flex items-start gap-3">
+                      <TrendingDown className="text-blue-500 shrink-0 mt-0.5" size={16} />
+                      <div className="flex-1">
+                        <label className="block text-[13px] font-bold text-slate-800 dark:text-slate-200 mb-1">Max Acceptable Drop (%)</label>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">Alert when row count drops below historical average by this %.</p>
+                        <div className="relative w-1/2">
+                          <input
+                            type="number" min="0" step="0.1"
+                            className="w-full pl-4 pr-8 py-2 bg-white dark:bg-slate-950 border border-blue-200 dark:border-blue-800/50 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-mono font-medium"
+                            value={bulkConfig.max_drop_percent}
+                            onChange={e => setBulkConfig(p => ({ ...p, max_drop_percent: parseFloat(e.target.value) || 0 }))}
+                          />
+                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">%</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* ── Section 3: Notifications ── */}
+              <div className="space-y-4">
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <button type="button" onClick={() => setApplyNotifications(v => !v)} className="shrink-0">
+                    {applyNotifications ? <CheckSquare size={17} className="text-blue-500" /> : <Square size={17} className="text-slate-400" />}
+                  </button>
+                  <h3 className={`text-sm font-bold border-b pb-1 flex-1 ${applyNotifications ? 'text-slate-900 dark:text-white border-slate-200 dark:border-slate-700' : 'text-slate-400 dark:text-slate-500 border-transparent'}`}>
+                    3. Notifications
+                  </h3>
+                </label>
+                {applyNotifications && (
+                  <div className="pl-7 animate-in fade-in duration-200">
+                    <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Alert Emails (comma-separated)</label>
+                    <div className="relative">
+                      <Mail size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="text"
+                        className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                        placeholder="alerts@company.com, ops@company.com"
+                        value={bulkConfig.email_recipients}
+                        onChange={e => setBulkConfig(p => ({ ...p, email_recipients: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* ── Section 4: Schedule ── */}
+              <div className="space-y-4">
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <button type="button" onClick={() => setApplySchedule(v => !v)} className="shrink-0">
+                    {applySchedule ? <CheckSquare size={17} className="text-blue-500" /> : <Square size={17} className="text-slate-400" />}
+                  </button>
+                  <h3 className={`text-sm font-bold border-b pb-1 flex-1 flex items-center gap-2 ${applySchedule ? 'text-slate-900 dark:text-white border-slate-200 dark:border-slate-700' : 'text-slate-400 dark:text-slate-500 border-transparent'}`}>
+                    <CalendarClock size={13} className={applySchedule ? 'text-blue-500' : 'text-slate-400'} /> 4. Schedule
+                  </h3>
+                </label>
+                {applySchedule && (
+                  <div className="space-y-4 pl-7 animate-in fade-in duration-200">
+                    <label className="flex items-center justify-between gap-4 p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer select-none">
+                      <div>
+                        <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-200">Enable automatic schedule</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Run on a recurring basis</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setBulkScheduleEnabled(v => !v)}
+                        className={`w-11 h-6 rounded-full relative shrink-0 transition-all duration-300 border ${bulkScheduleEnabled ? 'bg-blue-500 border-blue-600' : 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700'}`}
+                      >
+                        <span className={`absolute top-[2px] left-[2px] bg-white w-5 h-5 rounded-full shadow transition-transform duration-300 ${bulkScheduleEnabled ? 'translate-x-[18px]' : ''}`} />
+                      </button>
+                    </label>
+                    {bulkScheduleEnabled && (
+                      <div className="space-y-4 animate-in fade-in duration-200">
+                        <div>
+                          <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-2">Frequency</label>
+                          <div className="flex gap-2 flex-wrap">
+                            {FREQ_PRESETS.map(p => (
+                              <button key={p.label} type="button" onClick={() => setBulkScheduleFreq(p.label as any)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${bulkScheduleFreq === p.label ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-700' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-blue-300'}`}
+                              >{p.label}</button>
+                            ))}
+                          </div>
+                        </div>
+                        {(bulkScheduleFreq === 'Daily' || bulkScheduleFreq === 'Weekly') && (
+                          <div className="grid grid-cols-2 gap-4">
+                            <div>
+                              <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Hour (UTC)</label>
+                              <select className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                                value={bulkScheduleHour} onChange={e => setBulkScheduleHour(e.target.value)}>
+                                {Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')).map(h => <option key={h} value={h}>{h}:00</option>)}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Minute</label>
+                              <select className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                                value={bulkScheduleMinute} onChange={e => setBulkScheduleMinute(e.target.value)}>
+                                {['00', '15', '30', '45'].map(m => <option key={m} value={m}>:{m}</option>)}
+                              </select>
+                            </div>
+                          </div>
+                        )}
+                        {bulkScheduleFreq === 'Weekly' && (
+                          <div>
+                            <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-2">Day of week</label>
+                            <div className="flex gap-1.5 flex-wrap">
+                              {DAY_OPTIONS.map(d => (
+                                <button key={d.value} type="button" onClick={() => setBulkScheduleDow(d.value)}
+                                  className={`w-10 h-10 rounded-lg text-xs font-bold border transition-all ${bulkScheduleDow === d.value ? 'bg-blue-500 text-white border-blue-600' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-blue-300'}`}
+                                >{d.label}</button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {bulkScheduleFreq === 'Custom' && (
+                          <div>
+                            <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Cron expression</label>
+                            <input type="text" placeholder="e.g. 0 9 * * 1-5"
+                              className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                              value={bulkCustomCron} onChange={e => setBulkCustomCron(e.target.value)} />
+                            <p className="text-xs text-slate-400 mt-1">Format: minute hour day month day-of-week</p>
+                          </div>
+                        )}
+                        {bulkDerivedCron && (
+                          <div className="flex items-center gap-2 px-3 py-2 bg-blue-50 dark:bg-blue-950/30 rounded-lg border border-blue-100 dark:border-blue-800/40">
+                            <CalendarClock size={13} className="text-blue-500 shrink-0" />
+                            <span className="text-xs font-medium text-blue-700 dark:text-blue-300">{describeCron(bulkDerivedCron)}</span>
+                            <code className="ml-auto text-[10px] text-slate-400 font-mono">{bulkDerivedCron}</code>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="p-6 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex justify-end gap-3 shrink-0">
+              <button onClick={() => setShowBulkEdit(false)} className="px-5 py-2.5 text-sm font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors">Cancel</button>
+              <button
+                onClick={handleBulkEdit}
+                disabled={bulkSaving || (!applyAnomaly && !applyNotifications && !applySchedule)}
+                className="px-6 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 disabled:opacity-50 transition-all shadow-sm shadow-blue-500/20 active:scale-95 flex items-center gap-2"
+              >
+                {bulkSaving ? (
+                  <><svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg> Saving…</>
+                ) : (
+                  <><Sliders size={14} /> Apply to {selectedIds.size} check{selectedIds.size !== 1 ? 's' : ''}</>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {/* Main Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
 
@@ -733,10 +1070,24 @@ export default function TrendValidation() {
           <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-700/50 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex flex-col h-full overflow-hidden">
             {/* Column header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
-              <h2 className="font-bold text-slate-700 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-blue-500" /> Checks
-                <span className="ml-1 px-1.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[10px] font-bold">{configs.length}</span>
-              </h2>
+              <div className="flex items-center gap-2">
+                {/* Select All checkbox */}
+                <button
+                  onClick={handleSelectAll}
+                  title={allFilteredSelected ? 'Deselect all' : 'Select all'}
+                  className="shrink-0 text-slate-400 hover:text-blue-500 transition-colors"
+                >
+                  {allFilteredSelected
+                    ? <CheckSquare size={14} className="text-blue-500" />
+                    : someFilteredSelected
+                      ? <CheckSquare size={14} className="text-blue-300" />
+                      : <Square size={14} />}
+                </button>
+                <h2 className="font-bold text-slate-700 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-blue-500" /> Checks
+                  <span className="ml-1 px-1.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[10px] font-bold">{configs.length}</span>
+                </h2>
+              </div>
               <div className="relative">
                 <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
@@ -749,7 +1100,7 @@ export default function TrendValidation() {
               </div>
             </div>
 
-            {/* Run Selected action bar */}
+            {/* Bulk action bar */}
             {selectedIds.size > 0 && (
               <div className="flex items-center justify-between px-3 py-2 bg-blue-600 shrink-0">
                 <span className="text-xs font-semibold text-white">{selectedIds.size} selected</span>
@@ -759,6 +1110,13 @@ export default function TrendValidation() {
                     className="text-xs text-blue-200 hover:text-white transition-colors"
                   >
                     Clear
+                  </button>
+                  <button
+                    onClick={openBulkEdit}
+                    className="flex items-center gap-1.5 px-3 py-1 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs font-bold transition-all active:scale-95 border border-white/30"
+                  >
+                    <Sliders size={12} />
+                    Bulk Edit
                   </button>
                   <button
                     onClick={handleRunSelected}
@@ -782,10 +1140,6 @@ export default function TrendValidation() {
                   <button onClick={() => setShowCreate(true)} className="text-xs text-blue-600 hover:underline font-semibold">+ Create one</button>
                 </div>
               ) : (() => {
-                const filteredConfigs = configs.filter(c =>
-                  c.table_name.toLowerCase().includes(configSearchQuery.toLowerCase()) ||
-                  (connections.find(cn => cn.id === c.connection_id)?.name ?? '').toLowerCase().includes(configSearchQuery.toLowerCase())
-                );
                 if (filteredConfigs.length === 0) return (
                   <div className="text-center py-10"><p className="text-sm text-slate-400">No results.</p></div>
                 );

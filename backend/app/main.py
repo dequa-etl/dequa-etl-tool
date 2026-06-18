@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.logging_config import setup_logging
-from app.core.middleware import RequestIDMiddleware, RateLimitMiddleware, IPAllowlistMiddleware
+from app.core.middleware import RequestIDMiddleware, RateLimitMiddleware, IPAllowlistMiddleware, SecurityHeadersMiddleware
 from app.api.router import api_router
 from app.database.session import engine
 from app.database import models
@@ -120,18 +120,33 @@ app = FastAPI(
 )
 
 # Middleware stack (outermost → innermost, i.e. first added = last to execute on request)
+app.add_middleware(SecurityHeadersMiddleware, environment=settings.ENVIRONMENT)
 app.add_middleware(RateLimitMiddleware, max_requests=200, window_seconds=60.0)
 app.add_middleware(IPAllowlistMiddleware)
 app.add_middleware(RequestIDMiddleware)
+
+# ---------------------------------------------------------------------------
+# CORS: In production, use explicit ALLOWED_ORIGINS. In dev, allow localhost.
+# ---------------------------------------------------------------------------
+_cors_origins = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost",
+    "http://localhost:80",
+]
+if settings.ALLOWED_ORIGINS:
+    # Production: only allow explicitly listed origins
+    _cors_origins = [o.strip() for o in settings.ALLOWED_ORIGINS.split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost",
-        "http://localhost:80",
-    ],
-    allow_origin_regex="https?://.*",
+    allow_origins=_cors_origins,
+    # No wildcard regex in production — only explicit origins above
+    allow_origin_regex=(
+        r"https?://localhost(:\d+)?" if settings.ENVIRONMENT == "development" else None
+    ),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -264,8 +279,19 @@ def on_startup():
         except Exception:
             pass
 
-    seed_db()
-    seed_sqlite_db()
+    # Only seed demo data when explicitly enabled (default in dev, disabled in prod)
+    if settings.SEED_DEV_DATA:
+        seed_db()
+        seed_sqlite_db()
+    else:
+        # Still ensure at least one tenant and admin exist for first-boot
+        db = SessionLocal()
+        try:
+            if db.query(models.Tenant).count() == 0 or db.query(models.User).count() == 0:
+                print("[Startup] No users found and SEED_DEV_DATA=false. "
+                      "Create your first admin via the CLI or API.")
+        finally:
+            db.close()
 
     db = SessionLocal()
     try:
@@ -363,12 +389,15 @@ def health_check():
 
 @app.get("/debug-db", tags=["System"])
 def debug_db():
+    # Disabled in production — this endpoint exposes user data
+    if settings.ENVIRONMENT != "development":
+        return {"error": "This endpoint is only available in development mode."}
     db = SessionLocal()
     try:
         users = [
             {"id": u.id, "email": u.email,
              "role": u.role.value if hasattr(u.role, "value") else str(u.role),
-             "is_active": u.is_active, "hashed_password": u.hashed_password}
+             "is_active": u.is_active}
             for u in db.query(models.User).all()
         ]
         tenants = [{"id": t.id, "name": t.name} for t in db.query(models.Tenant).all()]

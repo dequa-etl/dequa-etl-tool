@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import {
   AlertTriangle, Clock, CheckCircle2, UserPlus, RefreshCw,
   ExternalLink, ShieldAlert, Search, MessageSquare, AlertOctagon,
   User, Check, ChevronRight, X, Sparkles, Loader2, ShieldCheck,
+  CheckSquare, Square, Users, CheckCheck,
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { phase11Service } from '../services/api';
@@ -35,14 +37,16 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
   const isViewer = currentUser?.role === 'viewer';
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedSeverity, setSelectedSeverity] = useState<string>('all');
+  const [searchTerm, setSearchTerm] = usePersistedState<string>('ib_search', '');
+  const [selectedSeverity, setSelectedSeverity] = usePersistedState<string>('ib_severity', 'all');
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
   const [syncingId, setSyncingId] = useState<number | null>(null);
   const [assigneeEmail, setAssigneeEmail] = useState('');
+  const [assigneeEmailError, setAssigneeEmailError] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
   const [triageResult, setTriageResult] = useState<any>(null);
   const [triaging, setTriaging] = useState(false);
+  const [filterUnassigned, setFilterUnassigned] = useState(false);
 
   const fetchIncidents = async () => {
     try {
@@ -82,22 +86,52 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
     }
   };
 
-  const onDragEnd = (result: DropResult) => {
+  const onDragEnd = async (result: DropResult) => {
     const { destination, source, draggableId } = result;
     if (!destination) return;
     if (destination.droppableId === source.droppableId && destination.index === source.index) return;
-    
+
     const newStatus = destination.droppableId as Incident['status'];
     const incidentId = parseInt(draggableId, 10);
     const incident = incidents.find(inc => inc.id === incidentId);
     if (!incident || incident.status === newStatus || (incident.status === 'false_positive' && newStatus === 'resolved')) return;
-    
-    handleStatusChange(incident, newStatus);
+
+    // Optimistic update
+    const previousIncidents = incidents;
+    setIncidents(prev => prev.map(inc => inc.id === incidentId ? { ...inc, status: newStatus } : inc));
+
+    try {
+      const updated = await apiService.updateIncident(incidentId, { status: newStatus });
+      setIncidents(prev => prev.map(inc => inc.id === incidentId ? updated : inc));
+      if (selectedIncident?.id === incidentId) setSelectedIncident(updated);
+      toast.success('Incident Status Updated', `Status changed to ${newStatus}`);
+    } catch (err: any) {
+      // Revert optimistic update
+      setIncidents(previousIncidents);
+      toast.error('Failed to update incident', err.message);
+    }
+  };
+
+  const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  const validateAssigneeEmail = (value: string) => {
+    if (!value) {
+      setAssigneeEmailError('');
+      return true;
+    }
+    if (!EMAIL_REGEX.test(value)) {
+      setAssigneeEmailError('Please enter a valid email address');
+      return false;
+    }
+    setAssigneeEmailError('');
+    return true;
   };
 
   const handleAssigneeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedIncident) return;
+    const emailToSubmit = assigneeEmail || selectedIncident.assigned_to || '';
+    if (!validateAssigneeEmail(emailToSubmit)) return;
     try {
       setIsUpdating(true);
       const updated = await apiService.updateIncident(selectedIncident.id, { assigned_to: assigneeEmail });
@@ -182,13 +216,14 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
                             inc.description.toLowerCase().includes(term) ||
                             (inc.jira_ticket_id && inc.jira_ticket_id.toLowerCase().includes(term));
       const matchesSeverity = selectedSeverity === 'all' || inc.severity === selectedSeverity;
-      if (!matchesSearch || !matchesSeverity) return;
+      const matchesUnassigned = !filterUnassigned || !inc.assigned_to;
+      if (!matchesSearch || !matchesSeverity || !matchesUnassigned) return;
       if (inc.status === 'open') open.push(inc);
       else if (inc.status === 'investigating') investigating.push(inc);
       else if (inc.status === 'resolved' || inc.status === 'false_positive') resolved.push(inc);
     });
     return { openIncidents: open, investigatingIncidents: investigating, resolvedIncidents: resolved };
-  }, [incidents, searchTerm, selectedSeverity]);
+  }, [incidents, searchTerm, selectedSeverity, filterUnassigned]);
 
   const criticalCount = incidents.filter(i => i.severity === 'critical').length;
 
@@ -255,10 +290,50 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
               />
             </div>
 
+            {/* Preset filter pills */}
+            <div className="flex items-center gap-1.5">
+              {[
+                { label: 'All', value: 'all' },
+                { label: 'Critical', value: 'critical' },
+                { label: 'High', value: 'warning' },
+                { label: 'Unassigned', value: 'unassigned' },
+              ].map(pill => (
+                <button
+                  key={pill.value}
+                  onClick={() => {
+                    if (pill.value === 'unassigned') {
+                      setSelectedSeverity('all');
+                      setSearchTerm('');
+                      // We use a dedicated filter handled in the useMemo below via filterUnassigned state
+                      setFilterUnassigned(prev => !prev);
+                    } else {
+                      setFilterUnassigned(false);
+                      setSelectedSeverity(pill.value);
+                    }
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                    pill.value === 'unassigned'
+                      ? filterUnassigned
+                        ? 'bg-slate-700 text-white border-slate-700 dark:bg-slate-200 dark:text-slate-900 dark:border-slate-200'
+                        : 'bg-white dark:bg-slate-950/50 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700/50 hover:border-slate-400'
+                      : selectedSeverity === pill.value && !filterUnassigned
+                        ? pill.value === 'critical'
+                          ? 'bg-red-600 text-white border-red-600'
+                          : pill.value === 'warning'
+                            ? 'bg-amber-500 text-white border-amber-500'
+                            : 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white dark:bg-slate-950/50 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700/50 hover:border-slate-400'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+
             {/* Severity filter */}
             <select
               value={selectedSeverity}
-              onChange={(e) => setSelectedSeverity(e.target.value)}
+              onChange={(e) => { setSelectedSeverity(e.target.value); setFilterUnassigned(false); }}
               className="px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
             >
               <option value="all">All Severities</option>
@@ -282,6 +357,17 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
       {loading ? (
         <div className="flex items-center justify-center h-64">
           <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-blue-500" />
+        </div>
+      ) : incidents.length === 0 ? (
+        <div className="flex flex-col items-center justify-center h-64 gap-4 animate-in fade-in duration-300">
+          <div className="p-4 bg-emerald-50 dark:bg-emerald-950/30 rounded-full">
+            <ShieldAlert size={36} className="text-emerald-500" />
+          </div>
+          <div className="text-center space-y-1">
+            <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">No incidents</h3>
+            <p className="text-sm text-emerald-600 dark:text-emerald-400 font-medium">All clear! No incidents have been reported.</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500">Your pipelines are running smoothly. Check back later.</p>
+          </div>
         </div>
       ) : (
         /* Kanban Board */
@@ -437,8 +523,8 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
                 {getSeverityIcon(selectedIncident.severity)}
                 <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Incident Details</h3>
               </div>
-              <button 
-                onClick={() => { setSelectedIncident(null); setAssigneeEmail(''); }}
+              <button
+                onClick={() => { setSelectedIncident(null); setAssigneeEmail(''); setAssigneeEmailError(''); }}
                 className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 transition-colors"
               >
                 <X size={20} />
@@ -570,7 +656,10 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
                       <span className={`px-2 py-1 rounded font-bold uppercase tracking-wide ${triageResult.severity === 'critical' ? 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-400' : triageResult.severity === 'high' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400' : 'bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-400'}`}>
                         {triageResult.severity}
                       </span>
-                      <span className="px-2 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-600 dark:text-slate-300">
+                      <span
+                        title="AI triage confidence based on pattern matching and historical incident data"
+                        className="px-2 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-600 dark:text-slate-300 cursor-help"
+                      >
                         Confidence: {Math.round((triageResult.confidence_score || 0) * 100)}%
                       </span>
                       <span className="px-2 py-1 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 rounded capitalize">
@@ -603,17 +692,30 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
               <form onSubmit={handleAssigneeSubmit} className="space-y-2">
                 <label className="text-xs font-bold text-slate-500 dark:text-slate-400 block">Assignee Email</label>
                 <div className="flex gap-2">
-                  <input
-                    type="email"
-                    placeholder="e.g. engineer@aegis.com"
-                    value={assigneeEmail || selectedIncident.assigned_to || ''}
-                    onChange={(e) => setAssigneeEmail(e.target.value)}
-                    className="flex-1 px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl shadow-inner text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-500"
-                  />
-                  <button 
+                  <div className="flex-1 space-y-1">
+                    <input
+                      type="text"
+                      placeholder="e.g. engineer@aegis.com"
+                      value={assigneeEmail || selectedIncident.assigned_to || ''}
+                      onChange={(e) => {
+                        setAssigneeEmail(e.target.value);
+                        validateAssigneeEmail(e.target.value);
+                      }}
+                      onBlur={(e) => validateAssigneeEmail(e.target.value)}
+                      className={`w-full px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border rounded-xl shadow-inner text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none transition-colors ${
+                        assigneeEmailError
+                          ? 'border-red-500 focus:border-red-500'
+                          : 'border-slate-200 dark:border-slate-700/50 focus:border-blue-500'
+                      }`}
+                    />
+                    {assigneeEmailError && (
+                      <p className="text-xs text-red-500">{assigneeEmailError}</p>
+                    )}
+                  </div>
+                  <button
                     type="submit"
-                    disabled={isUpdating}
-                    className="px-4 py-2 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5"
+                    disabled={isUpdating || !!assigneeEmailError}
+                    className="self-start px-4 py-2 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <UserPlus size={14} />
                     Assign

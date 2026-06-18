@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
-import { Database, Plus, Trash2, ShieldAlert, Key, Loader2, Search, X, Check, Activity, Edit3, Copy, Clock, Terminal, Play, LayoutGrid, List, ChevronLeft, ChevronRight, ChevronDown, Upload, FileText, Maximize2, Minimize2, Eye, ArrowUpDown } from 'lucide-react';
+import { Database, Plus, Trash2, ShieldAlert, Key, Loader2, Search, X, Check, Activity, Edit3, Copy, Clock, Terminal, Play, LayoutGrid, List, ChevronLeft, ChevronRight, ChevronDown, Upload, FileText, Maximize2, Minimize2, Eye, ArrowUpDown, RefreshCw } from 'lucide-react';
 import { apiService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 
@@ -165,11 +166,13 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
     message: string;
     confirmText?: string;
     cancelText?: string;
+    variant?: 'danger' | 'warning' | 'info';
     onConfirm: () => void;
   }>({
     isOpen: false,
     title: '',
     message: '',
+    variant: 'danger',
     onConfirm: () => {}
   });
 
@@ -178,12 +181,12 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
   const [success, setSuccess] = useState('');
   const [testResults, setTestResults] = useState<Record<number, { status: 'success' | 'error'; message: string }>>({});
 
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = usePersistedState<string>('dc_search', '');
   const [currentPage, setCurrentPage] = useState(1);
-  const [viewMode, setViewMode] = useState<'card' | 'table'>('table');
-  const [itemsPerPage, setItemsPerPage] = useState(10);
-  const [sortField, setSortField] = useState<string>('name');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [viewMode, setViewMode] = usePersistedState<'card' | 'table'>('dc_view_mode', 'table');
+  const [itemsPerPage, setItemsPerPage] = usePersistedState<number>('dc_items_per_page', 10);
+  const [sortField, setSortField] = usePersistedState<string>('dc_sort_field', 'name');
+  const [sortDirection, setSortDirection] = usePersistedState<'asc' | 'desc'>('dc_sort_dir', 'asc');
 
   const handleSort = (field: string) => {
     if (sortField === field) {
@@ -463,9 +466,20 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
       setSuccess('Connection tested successfully!');
       setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
-      setTestResults(prev => ({ ...prev, [connectionId]: { status: 'error', message: err.message || 'Connection test failed.' } }));
+      const rawMsg: string = (err.message || '').toLowerCase();
+      let friendlyMsg: string;
+      if (rawMsg.includes('password') || rawMsg.includes('authentication') || rawMsg.includes('auth') || rawMsg.includes('credentials') || rawMsg.includes('login')) {
+        friendlyMsg = 'Authentication failed — check username/password';
+      } else if (rawMsg.includes('timeout') || rawMsg.includes('timed out')) {
+        friendlyMsg = 'Connection timed out — check host/port';
+      } else if (rawMsg.includes('refused') || rawMsg.includes('unreachable') || rawMsg.includes('no route') || rawMsg.includes('cannot connect')) {
+        friendlyMsg = 'Host unreachable — check hostname/port';
+      } else {
+        friendlyMsg = err.message || 'Connection test failed.';
+      }
+      setTestResults(prev => ({ ...prev, [connectionId]: { status: 'error', message: friendlyMsg } }));
       setLastTestedMap(prev => ({ ...prev, [connectionId]: { at: new Date().toISOString(), status: 'error' } }));
-      setError(`Connection test failed: ${err.message || 'Check connection details.'}`);
+      setError(`Connection test failed: ${friendlyMsg}`);
     } finally {
       setTestingId(null);
     }
@@ -517,9 +531,10 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
   const handleBulkDeleteConnections = () => {
     setConfirmDialog({
       isOpen: true,
-      title: "Bulk Delete Connections",
-      message: `Are you sure you want to permanently delete the ${selectedIds.length} selected database connections? This cannot be undone.`,
-      confirmText: "Yes, Delete All",
+      title: "Delete connections?",
+      message: `This will permanently delete ${selectedIds.length} connection${selectedIds.length !== 1 ? 's' : ''}. This cannot be undone.`,
+      confirmText: "Delete",
+      variant: "danger",
       onConfirm: async () => {
         setConfirmDialog(p => ({ ...p, isOpen: false }));
         setBulkDeleting(true);
@@ -650,37 +665,44 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
   const handleTypeChange = (newType: string) => {
     setFormType(newType);
 
-    // Auto-populate default ports
+    // Reset connection-specific fields when switching DB type
+    setFormHost('');
+    setFormPort('');
+    setFormUsername('');
+    setFormPassword('');
+    setFormDatabase('');
+    setFormServiceName('');
+    setFormWarehouse('');
+    setFormSchema('');
+
+    // Auto-populate default host/port for each type (fields were already reset above)
     if (newType === 'postgresql') {
       setFormPort('5432');
-      if (formHost === '') setFormHost('localhost');
+      setFormHost('localhost');
     } else if (newType === 'mysql') {
       setFormPort('3306');
-      if (formHost === '') setFormHost('localhost');
+      setFormHost('localhost');
     } else if (newType === 'oracle') {
       setFormPort('1521');
-      if (formHost === '') setFormHost('localhost');
+      setFormHost('localhost');
     } else if (newType === 'mssql' || newType === 'azure_synapse') {
       setFormPort('1433');
-      if (formHost === '') setFormHost('localhost');
+      setFormHost('localhost');
     } else if (newType === 'sftp') {
       setFormPort('22');
-      if (formHost === '') setFormHost('localhost');
-    } else if (newType === 'sqlite' || newType === 'dbt' || newType === 'bigquery' || newType === 'file') {
-      setFormPort('');
-      setFormHost('');
-      if (newType === 'file') setFormDatabase('test_files');
+      setFormHost('localhost');
+    } else if (newType === 'sqlite' || newType === 'dbt' || newType === 'bigquery') {
+      // host/port already cleared above
+    } else if (newType === 'file') {
+      setFormDatabase('test_files');
     } else if (newType === 'api') {
-      setFormPort('');
-      if (formHost === '' || formHost === 'localhost') setFormHost('https://jsonplaceholder.typicode.com');
-      if (formDatabase === '') setFormDatabase('users');
+      setFormHost('https://jsonplaceholder.typicode.com');
+      setFormDatabase('users');
     } else if (newType === 'databricks') {
       setFormPort('443');
-      if (formHost === '' || formHost === 'localhost') setFormHost('');
-      if (formUsername === '') setFormUsername('token');
-    } else {
-      setFormPort('');
+      setFormUsername('token');
     }
+    // snowflake: host/port left empty for user to fill in account identifier
   };
 
   const handleCreateConnectionSubmit = async (e: React.FormEvent) => {
@@ -1011,17 +1033,17 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
             <Database size={24} className="text-slate-400 dark:text-slate-500" />
           </div>
           <h3 className="text-base font-semibold text-slate-800 dark:text-slate-200">
-            {searchTerm ? 'No results found' : 'No connections registered yet'}
+            {searchTerm ? 'No results found' : 'No connections configured'}
           </h3>
-          <p className="text-sm text-slate-505 dark:text-slate-400 mt-1.5 max-w-sm">
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5 max-w-sm">
             {searchTerm
               ? `No connections match "${searchTerm}". Try a different search term.`
-              : 'Register your first database connection or local storage folder to start running reconciliations.'}
+              : 'Add your first data source to start building pipelines.'}
           </p>
           {!searchTerm && canModify && (
             <button onClick={handleOpenCreateModal} className="btn-primary mt-5 flex items-center gap-2">
               <Plus size={14} />
-              Add First Connection
+              Add Connection
             </button>
           )}
         </div>
@@ -1136,6 +1158,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                               <button
                                 type="button"
                                 onClick={() => togglePasswordVisibility(conn.id)}
+                                title={showPass ? "Hide password" : "Show password"}
                                 className="text-xs text-blue-600 hover:text-blue-700 font-semibold transition-colors"
                               >
                                 {showPass ? 'Hide' : 'Reveal'}
@@ -2487,6 +2510,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
         title={confirmDialog.title}
         message={confirmDialog.message}
         confirmText={confirmDialog.confirmText}
+        variant={confirmDialog.variant}
         onConfirm={confirmDialog.onConfirm}
         onCancel={() => setConfirmDialog(p => ({ ...p, isOpen: false }))}
       />

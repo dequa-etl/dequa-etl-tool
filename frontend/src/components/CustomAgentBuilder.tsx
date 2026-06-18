@@ -21,6 +21,7 @@ export const CustomAgentBuilder: React.FC = () => {
   const [modelName, setModelName] = useState('gemini-1.5-flash');
   const [apiKey, setApiKey] = useState('');
   const [showApiKey, setShowApiKey] = useState(false);
+  const [apiKeyTestStatus, setApiKeyTestStatus] = useState<'idle' | 'testing' | 'valid' | 'invalid'>('idle');
   const [customApiUrl, setCustomApiUrl] = useState('');
   const [customHeadersRaw, setCustomHeadersRaw] = useState('');  // JSON string editable by user
   const [customHeadersError, setCustomHeadersError] = useState('');
@@ -74,6 +75,7 @@ export const CustomAgentBuilder: React.FC = () => {
     setModelName('gemini-1.5-flash');
     setApiKey('');
     setShowApiKey(false);
+    setApiKeyTestStatus('idle');
     setCustomApiUrl('');
     setCustomHeadersRaw('');
     setCustomHeadersError('');
@@ -93,6 +95,7 @@ export const CustomAgentBuilder: React.FC = () => {
     setModelName(agent.model_name || '');
     setApiKey(''); // never pre-fill the key; leave blank = no change on save
     setShowApiKey(false);
+    setApiKeyTestStatus('idle');
     setCustomApiUrl(agent.custom_api_url || '');
     setCustomHeadersRaw(agent.custom_headers ? JSON.stringify(agent.custom_headers, null, 2) : '');
     setCustomHeadersError('');
@@ -108,6 +111,39 @@ export const CustomAgentBuilder: React.FC = () => {
     else if (provider === 'openai') setModelName('gpt-4o');
     else if (provider === 'custom') setModelName('');
     else setModelName('mistral');
+  };
+
+  const handleTestApiKey = async () => {
+    if (!apiKey.trim()) return;
+    setApiKeyTestStatus('testing');
+    // Format check first
+    if (llmProvider === 'openai' && !apiKey.startsWith('sk-')) {
+      setApiKeyTestStatus('invalid');
+      return;
+    }
+    if (llmProvider === 'gemini' && !/^[A-Za-z0-9_-]{20,}$/.test(apiKey)) {
+      setApiKeyTestStatus('invalid');
+      return;
+    }
+    // For providers with a testable endpoint, do a lightweight call
+    try {
+      if (llmProvider === 'openai') {
+        const res = await fetch('https://api.openai.com/v1/models', {
+          headers: { Authorization: `Bearer ${apiKey}` },
+        });
+        setApiKeyTestStatus(res.ok ? 'valid' : 'invalid');
+      } else if (llmProvider === 'gemini') {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`
+        );
+        setApiKeyTestStatus(res.ok ? 'valid' : 'invalid');
+      } else {
+        // Ollama / custom: just do a format length check
+        setApiKeyTestStatus(apiKey.trim().length >= 8 ? 'valid' : 'invalid');
+      }
+    } catch {
+      setApiKeyTestStatus('invalid');
+    }
   };
 
   const handleFormSubmit = async (e: React.FormEvent) => {
@@ -253,7 +289,14 @@ export const CustomAgentBuilder: React.FC = () => {
   ];
 
   const [deployingTemplateIdx, setDeployingTemplateIdx] = useState<number | null>(null);
-  const [deployedTemplates, setDeployedTemplates] = useState<number[]>([]);
+  const [deployedTemplates, setDeployedTemplates] = useState<Set<number>>(() => {
+    try {
+      const stored = localStorage.getItem('aegis_deployed_agents');
+      return new Set<number>(JSON.parse(stored || '[]'));
+    } catch {
+      return new Set<number>();
+    }
+  });
 
   // Per-template provider override — keyed by template index
   const PROVIDER_OPTIONS = [
@@ -399,7 +442,12 @@ export const CustomAgentBuilder: React.FC = () => {
         model_name: model || null,
         is_active: true,
       });
-      setDeployedTemplates(prev => [...prev, idx]);
+      setDeployedTemplates(prev => {
+        const next = new Set(prev);
+        next.add(idx);
+        localStorage.setItem('aegis_deployed_agents', JSON.stringify([...next]));
+        return next;
+      });
       setSuccess(`"${tpl.name}" agent deployed successfully!`);
       loadAgents();
     } catch (err: any) {
@@ -566,7 +614,7 @@ export const CustomAgentBuilder: React.FC = () => {
         {templatesOpen && <div className="border-t border-slate-200 dark:border-slate-800 p-5 grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {AEGIS_TEMPLATES.map((tpl, idx) => {
             const isDeploying = deployingTemplateIdx === idx;
-            const isDeployed = deployedTemplates.includes(idx);
+            const isDeployed = deployedTemplates.has(idx);
             const iconCls = templateColorMap[tpl.color] || templateColorMap.blue;
             const badgeCls = badgeColorMap[tpl.color] || badgeColorMap.blue;
             return (
@@ -610,7 +658,7 @@ export const CustomAgentBuilder: React.FC = () => {
                           }`}
                         >
                           {opt.label}
-                          {opt.free === true && <span className="ml-0.5 opacity-75">✦</span>}
+                          {opt.free === true && <span className="ml-1 px-1.5 py-0.5 text-[9px] font-bold bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 rounded">Free</span>}
                         </button>
                       );
                     })}
@@ -721,17 +769,34 @@ export const CustomAgentBuilder: React.FC = () => {
         </div>
       ) : filteredAgents.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-16 flex flex-col items-center justify-center text-center shadow-sm">
-          <div className="h-12 w-12 rounded-full bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 flex items-center justify-center mb-4">
-            <Cpu size={20} className="text-slate-400" />
-          </div>
-          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-            {searchTerm ? 'No results found' : 'No Custom Agents'}
-          </h3>
-          <p className="text-xs text-slate-500 max-w-sm mt-1 leading-relaxed">
-            {searchTerm
-              ? `No custom agents match "${searchTerm}". Try a different query.`
-              : 'You haven\'t defined any custom AI personas yet. Get started by clicking "New Custom Agent" above.'}
-          </p>
+          {searchTerm ? (
+            <>
+              <div className="h-12 w-12 rounded-full bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 flex items-center justify-center mb-4">
+                <Search size={20} className="text-slate-400" />
+              </div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">No results found</h3>
+              <p className="text-xs text-slate-500 max-w-sm mt-1 leading-relaxed">
+                No custom agents match &quot;{searchTerm}&quot;. Try a different query.
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-indigo-50 to-violet-50 dark:from-indigo-950/40 dark:to-violet-950/40 border border-indigo-100 dark:border-indigo-900/40 flex items-center justify-center mb-5 shadow-sm">
+                <Sparkles size={24} className="text-indigo-500" />
+              </div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">No custom agents yet</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mt-1.5 leading-relaxed">
+                Build your first AI agent to automate validation insights.
+              </p>
+              <button
+                onClick={handleOpenCreateModal}
+                className="mt-5 btn-primary flex items-center gap-2 py-2"
+              >
+                <Plus size={14} />
+                Create Agent
+              </button>
+            </>
+          )}
         </div>
       ) : viewMode === 'table' ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
@@ -1217,7 +1282,20 @@ export const CustomAgentBuilder: React.FC = () => {
                       rows={3}
                       placeholder={'{\n  "Authorization": "Bearer sk-...",\n  "x-custom-header": "value"\n}'}
                       value={customHeadersRaw}
-                      onChange={e => { setCustomHeadersRaw(e.target.value); setCustomHeadersError(''); }}
+                      onChange={e => {
+                        const val = e.target.value;
+                        setCustomHeadersRaw(val);
+                        if (val.trim()) {
+                          try {
+                            JSON.parse(val);
+                            setCustomHeadersError('');
+                          } catch {
+                            setCustomHeadersError('Invalid JSON');
+                          }
+                        } else {
+                          setCustomHeadersError('');
+                        }
+                      }}
                       className={`w-full bg-white dark:bg-slate-900 border ${customHeadersError ? 'border-red-400' : 'border-slate-200 dark:border-slate-800'} focus:border-violet-400 focus:ring-1 focus:ring-violet-100 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-300 focus:outline-none transition-all font-mono resize-none`}
                     />
                     {customHeadersError
@@ -1236,32 +1314,59 @@ export const CustomAgentBuilder: React.FC = () => {
                   {llmProvider === 'ollama' && <span className="text-slate-300 dark:text-slate-600 font-normal normal-case ml-1">(not needed for local Ollama)</span>}
                   {llmProvider === 'custom' && <span className="text-slate-300 dark:text-slate-600 font-normal normal-case ml-1">(optional — sent as Authorization: Bearer)</span>}
                 </label>
-                <div className="relative">
-                  <input
-                    type={showApiKey ? 'text' : 'password'}
-                    placeholder={
-                      isEditingId !== null ? 'Leave blank to keep existing key'
-                      : llmProvider === 'custom' ? 'Paste your API key or Bearer token'
-                      : `Paste your ${llmProvider === 'openai' ? 'OpenAI' : llmProvider === 'gemini' ? 'Gemini' : 'provider'} API key`
-                    }
-                    value={apiKey}
-                    onChange={e => setApiKey(e.target.value)}
-                    autoComplete="new-password"
-                    className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl pl-3 pr-10 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all font-mono"
-                  />
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <input
+                      type={showApiKey ? 'text' : 'password'}
+                      placeholder={
+                        isEditingId !== null ? 'Leave blank to keep existing key'
+                        : llmProvider === 'custom' ? 'Paste your API key or Bearer token'
+                        : `Paste your ${llmProvider === 'openai' ? 'OpenAI' : llmProvider === 'gemini' ? 'Gemini' : 'provider'} API key`
+                      }
+                      value={apiKey}
+                      onChange={e => { setApiKey(e.target.value); setApiKeyTestStatus('idle'); }}
+                      autoComplete="new-password"
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl pl-3 pr-10 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey(v => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      tabIndex={-1}
+                    >
+                      {showApiKey ? <EyeOff size={13} /> : <Eye size={13} />}
+                    </button>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setShowApiKey(v => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                    tabIndex={-1}
+                    onClick={handleTestApiKey}
+                    disabled={!apiKey.trim() || apiKeyTestStatus === 'testing'}
+                    className="shrink-0 flex items-center gap-1 px-3 py-2 rounded-xl border text-[11px] font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-indigo-400 hover:text-indigo-600"
                   >
-                    {showApiKey ? <EyeOff size={13} /> : <Eye size={13} />}
+                    {apiKeyTestStatus === 'testing' ? (
+                      <Loader2 size={11} className="animate-spin" />
+                    ) : (
+                      <ShieldCheck size={11} />
+                    )}
+                    Test
                   </button>
                 </div>
-                <p className="text-[10px] text-slate-400 leading-relaxed">
-                  Stored securely on the server. The key is never returned to the browser after saving.
-                  {isEditingId !== null && ' Leave blank to keep the current key unchanged.'}
-                </p>
+                {apiKeyTestStatus === 'valid' && (
+                  <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                    <Check size={11} /> Valid — key accepted
+                  </p>
+                )}
+                {apiKeyTestStatus === 'invalid' && (
+                  <p className="text-[11px] font-semibold text-red-500 flex items-center gap-1">
+                    <X size={11} /> Invalid — key rejected or wrong format
+                  </p>
+                )}
+                {apiKeyTestStatus === 'idle' && (
+                  <p className="text-[10px] text-slate-400 leading-relaxed">
+                    Stored securely on the server. The key is never returned to the browser after saving.
+                    {isEditingId !== null && ' Leave blank to keep the current key unchanged.'}
+                  </p>
+                )}
               </div>
 
               {/* Status Switch */}

@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
 import { GitBranch, Search, CheckCircle, XCircle, Clock, Database, ArrowRight, X, Layers, ZoomIn, ZoomOut, Maximize2, Download, AlertTriangle, LayoutGrid, List, Play, Loader2, ChevronLeft, ChevronRight, ChevronDown, Check, ArrowUpDown } from 'lucide-react';
 import { apiService } from '../services/api';
+import { toast } from '../utils/toast';
 
 interface Connection {
   id: number;
@@ -517,19 +519,19 @@ export const DataLineage: React.FC = () => {
   const tenantId = currentUser?.tenant_id ?? 1;
   const [lineageData, setLineageData] = useState<LineageNode[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [search, setSearch] = usePersistedState<string>('dl_search', '');
+  const [filterStatus, setFilterStatus] = usePersistedState<string>('dl_filter_status', 'all');
   const [currentPage, setCurrentPage] = useState(1);
-  const [viewMode, setViewMode] = useState<'card' | 'table'>('table');
-  const [lineagesPerPage, setLineagesPerPage] = useState(10);
+  const [viewMode, setViewMode] = usePersistedState<'card' | 'table'>('dl_view_mode', 'table');
+  const [lineagesPerPage, setLineagesPerPage] = usePersistedState<number>('dl_per_page', 10);
   const [selectedNode, setSelectedNode] = useState<LineageNode | null>(null);
   const [selectedConn, setSelectedConn] = useState<Connection | null>(null);
   const [viewport, setViewport] = useState({ zoom: 1, pan: { x: 0, y: 0 }, tick: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [tracedColumn, setTracedColumn] = useState<string | null>(null);
   const [runningPipelineId, setRunningPipelineId] = useState<number | null>(null);
-  const [sortField, setSortField] = useState<string>('pipelineName');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [sortField, setSortField] = usePersistedState<string>('dl_sort_field', 'pipelineName');
+  const [sortDirection, setSortDirection] = usePersistedState<'asc' | 'desc'>('dl_sort_dir', 'asc');
   const [showFieldLineage, setShowFieldLineage] = useState(false);
 
   const getColumnMappings = (node: LineageNode) => {
@@ -770,6 +772,7 @@ export const DataLineage: React.FC = () => {
     a.href = URL.createObjectURL(blob);
     a.download = `aegis_lineage_${new Date().toISOString().split('T')[0]}.svg`;
     a.click();
+    toast.success('Lineage exported', 'SVG file downloaded successfully.');
   }, []);
 
   const filtered = lineageData.filter(n => {
@@ -850,16 +853,16 @@ export const DataLineage: React.FC = () => {
             </div>
 
             {/* Status filter */}
-            <div className="flex gap-0.5 p-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               {['all', 'passed', 'failed', 'no_runs'].map(f => (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setFilterStatus(f)}
-                  className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
+                  className={`px-3 py-1 rounded-full text-xs font-semibold border transition-all ${
                     filterStatus === f
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-900'
+                      ? 'bg-blue-100 text-blue-700 border-blue-300 shadow-sm'
+                      : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200'
                   }`}
                 >
                   {statusFilterLabels[f]}
@@ -882,14 +885,15 @@ export const DataLineage: React.FC = () => {
                   <option key={col} value={col} className="dark:bg-slate-950">{col}</option>
                 ))}
               </select>
-              {tracedColumn && (
+              {tracedColumn !== null && (
                 <button
                   type="button"
                   onClick={() => setTracedColumn(null)}
-                  className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 transition-colors"
+                  className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 transition-colors text-[10px] font-semibold shrink-0"
                   title="Clear trace"
                 >
                   <X size={11} />
+                  Clear Trace
                 </button>
               )}
             </div>
@@ -1073,6 +1077,12 @@ export const DataLineage: React.FC = () => {
               </div>
             </div>
           </div>
+        </div>
+      ) : lineageData.length === 0 ? (
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col items-center py-16 text-center">
+          <GitBranch size={40} className="text-slate-300 mb-3" />
+          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 mb-1">No lineage data</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500">Run a pipeline to see data flow relationships here.</p>
         </div>
       ) : filtered.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col items-center py-16 text-center">

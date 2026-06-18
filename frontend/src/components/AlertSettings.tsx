@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, Plus, Trash2, Loader2, Play, AlertTriangle, Check, ShieldCheck, ToggleLeft, ToggleRight, CheckCircle, Eye, EyeOff, Inbox, Edit3, RefreshCw, Code2, ArrowLeft, ArrowRight, LayoutGrid, List, Copy, Search, ChevronLeft, ChevronRight, ChevronDown, X, Database, ShieldAlert, Key, Activity, Terminal, Upload, FileText, Maximize2, Minimize2, ArrowUpDown, Sparkles, Layers } from 'lucide-react';
 import { apiService, phase11Service } from '../services/api';
+import { ConfirmModal } from './ConfirmModal';
 
 interface NotificationChannel {
   id: number;
@@ -60,6 +61,13 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [editingChannel, setEditingChannel] = useState<NotificationChannel | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  // Bulk delete confirm modal
+  const [bulkDeleteModalOpen, setBulkDeleteModalOpen] = useState(false);
+
+  // Undo delete toast
+  const [undoToast, setUndoToast] = useState<{ channel: NotificationChannel; label: string } | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleCopy = (id: number, text: string) => {
     navigator.clipboard.writeText(text);
@@ -319,7 +327,16 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
       setChannels(prev => prev.map(c =>
         c.id === channelId ? { ...c, last_ping_at: testTime, last_ping_status: 'error' } : c
       ));
-      setError(e.message || "Test alert delivery failed.");
+      const rawMsg: string = e.message || '';
+      let friendlyError: string;
+      if (/401|unauthorized/i.test(rawMsg)) {
+        friendlyError = '401 Unauthorized — check webhook token';
+      } else if (/timeout|timed out|ECONNABORTED|ETIMEDOUT/i.test(rawMsg)) {
+        friendlyError = 'Connection timeout — verify the webhook URL is reachable';
+      } else {
+        friendlyError = rawMsg || 'Test alert delivery failed.';
+      }
+      setError(friendlyError);
     } finally {
       setActionLoadingId(null);
     }
@@ -341,22 +358,46 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
     }
   };
 
-  const handleDeleteChannel = async () => {
+  const handleDeleteChannel = () => {
     if (deletingId === null || isViewer) return;
-    setLoading(true);
-    setError('');
-    setSuccessMsg('');
-    try {
-      await apiService.deleteNotificationChannel(deletingId);
-      setChannels(prev => prev.filter(c => c.id !== deletingId));
-      setSelectedIds(prev => prev.filter(id => id !== deletingId));
-      setSuccessMsg("Notification channel deleted successfully.");
-      setDeletingId(null);
-    } catch (e: any) {
-      setError(e.message || "Failed to delete channel.");
-    } finally {
-      setLoading(false);
+    const channel = channels.find(c => c.id === deletingId);
+    if (!channel) return;
+
+    // Optimistically remove from list and show undo toast
+    setChannels(prev => prev.filter(c => c.id !== deletingId));
+    setSelectedIds(prev => prev.filter(id => id !== deletingId));
+    setDeletingId(null);
+
+    // Cancel any existing undo timer
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
     }
+
+    setUndoToast({ channel, label: channel.name });
+
+    undoTimerRef.current = setTimeout(async () => {
+      setUndoToast(null);
+      undoTimerRef.current = null;
+      try {
+        await apiService.deleteNotificationChannel(channel.id);
+      } catch (e: any) {
+        // Restore on failure
+        setChannels(prev => [...prev, channel]);
+        setError(e.message || "Failed to delete channel.");
+      }
+    }, 5000);
+  };
+
+  const handleUndoDelete = () => {
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    if (undoToast) {
+      setChannels(prev => [...prev, undoToast.channel]);
+    }
+    setUndoToast(null);
   };
 
   const handleBulkDeleteChannels = async () => {
@@ -369,7 +410,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
       setChannels(prev => prev.filter(c => !selectedIds.includes(c.id)));
       setSuccessMsg(`Successfully deleted ${selectedIds.length} alert channels.`);
       setSelectedIds([]);
-      setDeletingId(null);
+      setBulkDeleteModalOpen(false);
     } catch (e: any) {
       setError(e.message || "Failed to delete selected channels.");
     } finally {
@@ -867,6 +908,9 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                   </div>
                 </div>
                 <p className="text-xs text-slate-400 mt-1">Limits dispatch count to prevent high-volume alert fatigue during pipeline failures. Leave blank to disable limit.</p>
+                <p className="text-xs text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40 rounded-lg px-3 py-2 leading-relaxed">
+                  e.g. Max 10 per hour: when 50 alerts fire, deliver 10 in first hour and queue the rest.
+                </p>
               </div>
 
               {/* Delivery Configuration */}
@@ -1104,8 +1148,8 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
         document.body
       )}
 
-      {/* Modal: Delete Confirmation */}
-      {deletingId !== null && createPortal(
+      {/* Modal: Single-channel Delete Confirmation (kept for direct delete clicks) */}
+      {deletingId !== null && deletingId !== -1 && createPortal(
         <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 p-6 max-w-md w-full rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl space-y-4">
             <div className="flex items-center gap-3 text-red-600">
@@ -1126,12 +1170,12 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
               </button>
               <button
                 type="button"
-                onClick={deletingId === -1 ? handleBulkDeleteChannels : handleDeleteChannel}
+                onClick={handleDeleteChannel}
                 className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition-all flex items-center gap-1.5"
                 disabled={loading}
               >
                 {loading ? <Loader2 size={12} className="animate-spin" /> : null}
-                {deletingId === -1 ? 'Disconnect all permanently' : 'Disconnect permanently'}
+                Disconnect permanently
               </button>
             </div>
           </div>
@@ -1139,13 +1183,32 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
         document.body
       )}
 
+      {/* Bulk Delete Confirm Modal */}
+      {(() => {
+        const selectedChannels = channels.filter(c => selectedIds.includes(c.id));
+        const displayNames = selectedChannels.slice(0, 3).map(c => c.name);
+        const extra = selectedChannels.length - displayNames.length;
+        const nameList = displayNames.join(', ') + (extra > 0 ? ` +${extra} more` : '');
+        return (
+          <ConfirmModal
+            isOpen={bulkDeleteModalOpen}
+            title="Delete notification channels?"
+            message={`You are about to permanently delete: ${nameList}. This cannot be undone.`}
+            confirmText="Delete All"
+            variant="danger"
+            onConfirm={handleBulkDeleteChannels}
+            onCancel={() => setBulkDeleteModalOpen(false)}
+          />
+        );
+      })()}
+
       {/* Action Toolbar */}
       {!isViewer && (
         <div className="flex justify-end gap-2">
           {selectedIds.length > 0 && (
             <button
               type="button"
-              onClick={() => setDeletingId(-1)}
+              onClick={() => setBulkDeleteModalOpen(true)}
               className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all shadow-sm"
             >
               <Trash2 size={14} />
@@ -1164,7 +1227,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
       )}
 
       {/* Premium Floating Bottom-Right Toast Card Stack */}
-      {(error || successMsg) && createPortal(
+      {(error || successMsg || undoToast) && createPortal(
         <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
           {error && (
             <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-100 dark:border-red-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
@@ -1193,12 +1256,29 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                 <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Action Complete</span>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{successMsg}</p>
               </div>
-              <button 
-                onClick={() => setSuccessMsg('')} 
+              <button
+                onClick={() => setSuccessMsg('')}
                 className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
                 title="Dismiss"
               >
                 <X size={14} />
+              </button>
+            </div>
+          )}
+          {undoToast && (
+            <div className="pointer-events-auto flex items-center gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-amber-100 dark:border-amber-900/40 shadow-[0_8px_30px_rgb(0,0,0,0.12)] animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+              <div className="h-8 w-8 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-100 dark:border-amber-900/40 flex items-center justify-center shrink-0">
+                <Trash2 size={15} className="text-amber-600 dark:text-amber-400" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-0.5">Channel Deleted</span>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold truncate">{undoToast.label}</p>
+              </div>
+              <button
+                onClick={handleUndoDelete}
+                className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 text-xs font-bold transition-all"
+              >
+                Undo
               </button>
             </div>
           )}
@@ -1438,6 +1518,31 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                         </tr>
                       );
                     })}
+                    {channels.length === 0 && (
+                      <tr>
+                        <td colSpan={isViewer ? 5 : 6} className="px-5 py-16 text-center">
+                          <div className="flex flex-col items-center gap-3">
+                            <div className="h-14 w-14 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center">
+                              <Bell size={24} className="text-slate-400 dark:text-slate-500" />
+                            </div>
+                            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">No notification channels</p>
+                            <p className="text-xs text-slate-400 dark:text-slate-500 max-w-xs leading-relaxed">
+                              Add a Slack, Teams, or email channel to get alerted when validations fail.
+                            </p>
+                            {!isViewer && (
+                              <button
+                                type="button"
+                                onClick={() => { resetModal(); setIsModalOpen(true); }}
+                                className="mt-1 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all shadow-sm"
+                              >
+                                <Plus size={14} />
+                                Add Channel
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1651,10 +1756,24 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
               ))}
 
               {channels.length === 0 && (
-                <div className="col-span-full flex flex-col items-center py-12 text-center bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                  <Bell size={36} className="text-slate-300 dark:text-slate-600 mb-3" />
-                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">No alerting integrations connected yet</p>
-                  <p className="text-xs text-slate-400 dark:text-slate-550 mt-1">Register a webhook to start receiving pipeline notifications.</p>
+                <div className="col-span-full flex flex-col items-center py-16 text-center bg-white dark:bg-slate-900 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 shadow-sm">
+                  <div className="h-16 w-16 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center mb-4">
+                    <Bell size={28} className="text-slate-400 dark:text-slate-500" />
+                  </div>
+                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">No notification channels</p>
+                  <p className="text-xs text-slate-400 dark:text-slate-500 mt-1.5 max-w-xs leading-relaxed">
+                    Add a Slack, Teams, or email channel to get alerted when validations fail.
+                  </p>
+                  {!isViewer && (
+                    <button
+                      type="button"
+                      onClick={() => { resetModal(); setIsModalOpen(true); }}
+                      className="mt-5 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all shadow-sm"
+                    >
+                      <Plus size={14} />
+                      Add Channel
+                    </button>
+                  )}
                 </div>
               )}
             </div>

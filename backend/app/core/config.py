@@ -1,11 +1,35 @@
 import os
+import sys
+import secrets
 from pydantic_settings import BaseSettings
+
+# ---------------------------------------------------------------------------
+# Known insecure default keys — the app will refuse to start in production
+# if SECRET_KEY matches any of these.
+# ---------------------------------------------------------------------------
+_INSECURE_DEFAULT_KEYS = {
+    "super-secret-key-for-jwt",
+    "dev-secret-key-change-in-prod-abc123xyz",
+    "changeme",
+    "secret",
+}
 
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = os.getenv("PROJECT_NAME", "ETL AI Agent SaaS")
     API_V1_STR: str = os.getenv("API_V1_STR", "/api/v1")
+
+    # Environment: "development" | "staging" | "production"
+    ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
+
     SECRET_KEY: str = os.getenv("SECRET_KEY", os.getenv("JWT_SECRET_KEY", "super-secret-key-for-jwt"))
+
+    # When True, seed demo users (admin@aegis.com, etc.) on startup.
+    # MUST be False in production.
+    SEED_DEV_DATA: bool = os.getenv("SEED_DEV_DATA", "true").lower() in ("true", "1", "yes")
+
+    # Comma-separated list of allowed CORS origins. If empty, defaults to localhost only.
+    ALLOWED_ORIGINS: str = os.getenv("ALLOWED_ORIGINS", "")
 
     # Token lifetimes
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", str(60 * 24)))
@@ -61,3 +85,22 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+# ---------------------------------------------------------------------------
+# Production safety: refuse to start with insecure default keys.
+# ---------------------------------------------------------------------------
+if settings.ENVIRONMENT in ("production", "staging"):
+    if settings.SECRET_KEY in _INSECURE_DEFAULT_KEYS:
+        print(
+            "\n" + "=" * 72 + "\n"
+            "  FATAL: SECRET_KEY is set to a known insecure default value.\n"
+            "  You MUST set a strong, unique SECRET_KEY in production.\n"
+            "  Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(64))\"\n"
+            + "=" * 72 + "\n"
+        )
+        sys.exit(1)
+    if settings.SEED_DEV_DATA:
+        print(
+            "\n⚠️  WARNING: SEED_DEV_DATA=true in production/staging. "
+            "Demo accounts will be created. Set SEED_DEV_DATA=false.\n"
+        )

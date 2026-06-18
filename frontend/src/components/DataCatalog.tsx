@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Search, Database, User, Shield, CheckCircle, XCircle, AlertTriangle,
@@ -578,7 +578,21 @@ export const DataCatalog: React.FC = () => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTarget, setDrawerTarget] = useState<{ connId: number; table: string; column: string } | null>(null);
 
-  useEffect(() => { saveGlossary(glossaryTerms); }, [glossaryTerms]);
+  // Sync indicator (change 5)
+  const [savedIndicator, setSavedIndicator] = useState(false);
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Health drill-down popover (change 2)
+  const [healthPopover, setHealthPopover] = useState<{ termId: string; colIdx: number } | null>(null);
+
+  const isFirstRender = useRef(true);
+  useEffect(() => {
+    if (isFirstRender.current) { isFirstRender.current = false; return; }
+    saveGlossary(glossaryTerms);
+    setSavedIndicator(true);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = setTimeout(() => setSavedIndicator(false), 2000);
+  }, [glossaryTerms]);
 
   useEffect(() => {
     apiService.getConnections().then(d => setConnections(d || [])).catch(() => {});
@@ -658,20 +672,57 @@ export const DataCatalog: React.FC = () => {
 
   const getCatCount = (cat: string) => cat === 'All' ? glossaryTerms.length : glossaryTerms.filter(t => t.category === cat).length;
 
-  const getHealthBadge = (health: 'healthy' | 'warning' | 'failing') => {
+  const HEALTH_REASONS: Record<'warning' | 'failing', string> = {
+    warning: 'Schema drift detected — column type or nullability mismatch between source and target. Review the lineage and re-validate.',
+    failing: 'Pipeline check failed — data freshness SLA breached or row-count anomaly exceeds threshold. Immediate investigation required.',
+  };
+
+  const getHealthBadge = (
+    health: 'healthy' | 'warning' | 'failing',
+    onClick?: () => void,
+    showPopover?: boolean,
+  ) => {
     if (health === 'healthy') return (
       <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/40 px-2 py-0.5 rounded-full">
         <CheckCircle size={10} className="text-emerald-500 shrink-0" /> Healthy
       </span>
     );
     if (health === 'warning') return (
-      <span className="flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 px-2 py-0.5 rounded-full">
-        <AlertTriangle size={10} className="text-amber-500 shrink-0" /> Drift Warn
+      <span className="relative inline-flex">
+        <button
+          type="button"
+          onClick={e => { e.stopPropagation(); onClick?.(); }}
+          className="flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 px-2 py-0.5 rounded-full cursor-pointer hover:bg-amber-100 dark:hover:bg-amber-900/30 transition-colors"
+        >
+          <AlertTriangle size={10} className="text-amber-500 shrink-0" /> Drift Warn
+        </button>
+        {showPopover && (
+          <div className="absolute bottom-full right-0 mb-1.5 w-56 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/60 rounded-xl shadow-lg p-3 z-50 text-[10px] text-amber-800 dark:text-amber-300 leading-relaxed">
+            <div className="flex items-center gap-1 font-bold mb-1 text-amber-700 dark:text-amber-400">
+              <AlertTriangle size={10} /> Warning Reason
+            </div>
+            {HEALTH_REASONS.warning}
+          </div>
+        )}
       </span>
     );
     return (
-      <span className="flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 px-2 py-0.5 rounded-full">
-        <XCircle size={10} className="text-rose-500 shrink-0" /> Failing
+      <span className="relative inline-flex">
+        <button
+          type="button"
+          onClick={e => { e.stopPropagation(); onClick?.(); }}
+          className="flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 px-2 py-0.5 rounded-full cursor-pointer hover:bg-rose-100 dark:hover:bg-rose-900/30 transition-colors"
+        >
+          <XCircle size={10} className="text-rose-500 shrink-0" /> Failing
+        </button>
+        {showPopover && (
+          <div className="absolute bottom-full right-0 mb-1.5 w-56 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 rounded-xl shadow-lg p-3 z-50 text-[10px] text-rose-800 dark:text-rose-300 leading-relaxed">
+            <div className="flex items-center gap-1 font-bold mb-1 text-rose-700 dark:text-rose-400">
+              <XCircle size={10} /> Failure Reason
+            </div>
+            {HEALTH_REASONS.failing}
+          </div>
+        )}
       </span>
     );
   };
@@ -762,6 +813,12 @@ export const DataCatalog: React.FC = () => {
                     <Plus size={13} /> Create Term
                   </button>
                 )}
+                {/* Sync indicator (change 5) */}
+                <span
+                  className={`flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 rounded-lg transition-all duration-300 shrink-0 ${savedIndicator ? 'opacity-100 translate-y-0' : 'opacity-0 pointer-events-none -translate-y-1'}`}
+                >
+                  <CheckCircle size={11} className="text-emerald-500" /> Saved
+                </span>
               </div>
 
               {/* Category pills */}
@@ -799,68 +856,119 @@ export const DataCatalog: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-3">
-                {paginatedGlossaryTerms.map(item => (
-                  <div
-                    key={item.id}
-                    onClick={() => setSelectedTerm(item)}
-                    className={`bg-white dark:bg-slate-900 rounded-xl border p-4 hover:shadow-md transition-all cursor-pointer relative overflow-hidden group ${
-                      selectedTerm?.id === item.id
-                        ? 'border-blue-500 dark:border-blue-600 ring-1 ring-blue-500/30 shadow'
-                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-4 mb-2">
-                      <div>
-                        <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">{item.term}</h3>
-                        <span className={`inline-block text-[9px] font-bold border px-2 py-0.5 rounded-md mt-1.5 ${getCatColor(item.category)}`}>{item.category}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-[10px] text-slate-400 font-mono">{item.mappedColumns.length} conn{item.mappedColumns.length !== 1 ? 's' : ''}</span>
-                        {!isViewer && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={e => { e.stopPropagation(); setEditingTerm(item); setModalMode('edit'); }}
-                              className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-blue-500 transition-colors"
-                            >
-                              <Pencil size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={e => { e.stopPropagation(); handleDeleteTerm(item.id); }}
-                              className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-rose-500 transition-colors"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
+                {(() => {
+                  const q = searchQuery.toLowerCase();
+                  // Classify each item as a term-match or column-match for section separators
+                  const termMatches = paginatedGlossaryTerms.filter(t =>
+                    t.term.toLowerCase().includes(q) || t.description.toLowerCase().includes(q)
+                  );
+                  const colMatches = paginatedGlossaryTerms.filter(t =>
+                    !termMatches.includes(t) &&
+                    t.mappedColumns.some(c =>
+                      c.table.toLowerCase().includes(q) || c.column.toLowerCase().includes(q) ||
+                      c.connectionName.toLowerCase().includes(q) || (c.piiTag ?? '').toLowerCase().includes(q)
+                    )
+                  );
+                  const hasBoth = q.length > 0 && termMatches.length > 0 && colMatches.length > 0;
+                  const allItems = q.length > 0
+                    ? [...termMatches, ...colMatches]
+                    : paginatedGlossaryTerms;
 
-                    <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed mb-3">{item.description}</p>
-
-                    <div className="space-y-1.5 pt-3 border-t border-slate-100 dark:border-slate-800">
-                      {item.mappedColumns.map((col, idx) => (
-                        <div key={idx} className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
-                          <div className="flex items-center gap-1.5 font-mono text-slate-600 dark:text-slate-350">
-                            <Database size={11} className="text-slate-400 shrink-0" />
-                            <span className="font-bold text-slate-700 dark:text-slate-300">{col.connectionName}</span>
-                            <ArrowRight size={9} className="text-slate-300 shrink-0" />
-                            <span className="text-slate-500">{col.table}.{col.column}</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            {col.piiTag && (
-                              <span className="flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-purple-700 bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900/40 px-1.5 py-0.5 rounded">
-                                <Shield size={9} />{col.piiTag}
-                              </span>
-                            )}
-                            {getHealthBadge(col.health)}
-                          </div>
+                  const renderCard = (item: GlossaryTerm) => (
+                    <div
+                      key={item.id}
+                      onClick={() => setSelectedTerm(item)}
+                      className={`bg-white dark:bg-slate-900 rounded-xl border p-4 hover:shadow-md transition-all cursor-pointer relative overflow-hidden group ${
+                        selectedTerm?.id === item.id
+                          ? 'border-blue-500 dark:border-blue-600 ring-1 ring-blue-500/30 shadow'
+                          : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-4 mb-2">
+                        <div>
+                          <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">{item.term}</h3>
+                          <span className={`inline-block text-[9px] font-bold border px-2 py-0.5 rounded-md mt-1.5 ${getCatColor(item.category)}`}>{item.category}</span>
                         </div>
-                      ))}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[10px] text-slate-400 font-mono">{item.mappedColumns.length} conn{item.mappedColumns.length !== 1 ? 's' : ''}</span>
+                          {!isViewer && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={e => { e.stopPropagation(); setEditingTerm(item); setModalMode('edit'); }}
+                                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-blue-500 transition-colors"
+                              >
+                                <Pencil size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={e => { e.stopPropagation(); handleDeleteTerm(item.id); }}
+                                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-rose-500 transition-colors"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed mb-3">{item.description}</p>
+
+                      <div className="space-y-1.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+                        {item.mappedColumns.map((col, idx) => (
+                          <div key={idx} className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                            <div className="flex items-center gap-1.5 font-mono text-slate-600 dark:text-slate-350">
+                              <Database size={11} className="text-slate-400 shrink-0" />
+                              <span className="font-bold text-slate-700 dark:text-slate-300">{col.connectionName}</span>
+                              <ArrowRight size={9} className="text-slate-300 shrink-0" />
+                              <span className="text-slate-500">{col.table}.{col.column}</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {col.piiTag && (
+                                <span
+                                  title="PII — Personally Identifiable Information: includes SSN, email, phone number, physical address, and financial data"
+                                  className="flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-purple-700 bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900/40 px-1.5 py-0.5 rounded cursor-help"
+                                >
+                                  <Shield size={9} />{col.piiTag}
+                                </span>
+                              )}
+                              {getHealthBadge(
+                                col.health,
+                                col.health !== 'healthy' ? () => setHealthPopover(prev =>
+                                  prev?.termId === item.id && prev?.colIdx === idx ? null : { termId: item.id, colIdx: idx }
+                                ) : undefined,
+                                healthPopover?.termId === item.id && healthPopover?.colIdx === idx,
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+
+                  if (!hasBoth) {
+                    return allItems.map(renderCard);
+                  }
+
+                  return (
+                    <>
+                      <div className="flex items-center gap-2 pt-1 pb-0.5">
+                        <BookOpen size={11} className="text-slate-400 shrink-0" />
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Terms</span>
+                        <div className="flex-1 h-px bg-slate-100 dark:bg-slate-800" />
+                        <span className="text-[9px] text-slate-400">{termMatches.length}</span>
+                      </div>
+                      {termMatches.map(renderCard)}
+                      <div className="flex items-center gap-2 pt-2 pb-0.5">
+                        <Database size={11} className="text-slate-400 shrink-0" />
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Columns</span>
+                        <div className="flex-1 h-px bg-slate-100 dark:bg-slate-800" />
+                        <span className="text-[9px] text-slate-400">{colMatches.length}</span>
+                      </div>
+                      {colMatches.map(renderCard)}
+                    </>
+                  );
+                })()}
               </div>
             )}
 
@@ -974,7 +1082,13 @@ export const DataCatalog: React.FC = () => {
                             <span className="h-2 w-2 rounded-full" style={{ backgroundColor: col.dbType === 'sqlite' ? '#10b981' : '#6366f1' }} />
                             <span className="text-xs font-bold text-slate-700 dark:text-slate-300">{col.connectionName}</span>
                           </div>
-                          {getHealthBadge(col.health)}
+                          {getHealthBadge(
+                            col.health,
+                            col.health !== 'healthy' ? () => setHealthPopover(prev =>
+                              prev?.termId === selectedTerm.id && prev?.colIdx === idx ? null : { termId: selectedTerm.id, colIdx: idx }
+                            ) : undefined,
+                            healthPopover?.termId === selectedTerm.id && healthPopover?.colIdx === idx,
+                          )}
                         </div>
                         <div className="space-y-1.5 font-mono text-[10px]">
                           <div className="flex justify-between"><span className="text-slate-400">Table:</span><span className="text-slate-700 dark:text-slate-200 font-semibold">{col.table}</span></div>
@@ -982,7 +1096,10 @@ export const DataCatalog: React.FC = () => {
                           {col.piiTag && (
                             <div className="flex justify-between items-center">
                               <span className="text-slate-400">Governance:</span>
-                              <span className="flex items-center gap-0.5 text-[9px] font-bold uppercase text-purple-700 bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900/40 px-1.5 py-0.5 rounded">
+                              <span
+                                title="PII — Personally Identifiable Information: includes SSN, email, phone number, physical address, and financial data"
+                                className="flex items-center gap-0.5 text-[9px] font-bold uppercase text-purple-700 bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900/40 px-1.5 py-0.5 rounded cursor-help"
+                              >
                                 <Shield size={9} />PII: {col.piiTag}
                               </span>
                             </div>

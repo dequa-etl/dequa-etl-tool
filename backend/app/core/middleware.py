@@ -27,6 +27,46 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
             request_id_var.reset(token)
 
 
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """
+    Injects security response headers on every outbound response.
+    - Content-Security-Policy: Mitigates XSS by restricting script sources.
+    - X-Frame-Options: Prevents clickjacking.
+    - X-Content-Type-Options: Prevents MIME-sniffing.
+    - Referrer-Policy: Limits referrer info sent to external sites.
+    - Strict-Transport-Security: Enforces HTTPS (production/staging only).
+    - Permissions-Policy: Restricts browser feature access.
+    """
+
+    def __init__(self, app, environment: str = "development"):
+        super().__init__(app)
+        self._environment = environment
+
+    async def dispatch(self, request: Request, call_next):
+        response: Response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = (
+            "camera=(), microphone=(), geolocation=(), payment=()"
+        )
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com; "
+            "img-src 'self' data: blob:; "
+            "connect-src 'self' ws: wss: https:; "
+            "frame-ancestors 'none';"
+        )
+        # Only add HSTS in production/staging (behind TLS termination)
+        if self._environment in ("production", "staging"):
+            response.headers["Strict-Transport-Security"] = (
+                "max-age=31536000; includeSubDomains; preload"
+            )
+        return response
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """
     Sliding-window per-IP rate limiter applied globally.

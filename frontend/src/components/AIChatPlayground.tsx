@@ -22,6 +22,25 @@ const PROVIDER_MODEL_HINTS: Record<string, string> = {
   groq: 'Llama 3 70B', mistral: 'Large', custom: 'Endpoint',
 };
 
+// Approximate cost rates per 1K tokens
+const PROVIDER_COST_RATES: Record<string, { input: number; output: number }> = {
+  gemini:  { input: 0.000075, output: 0.000075 },
+  openai:  { input: 0.005,    output: 0.015    },
+  groq:    { input: 0.0001,   output: 0.0001   },
+  mistral: { input: 0.002,    output: 0.006    },
+  ollama:  { input: 0,        output: 0        },
+  custom:  { input: 0,        output: 0        },
+};
+
+function estimateCost(promptTokens: number, completionTokens: number, providerKey: string): string {
+  const rates = PROVIDER_COST_RATES[providerKey] ?? { input: 0, output: 0 };
+  const cost = (promptTokens / 1000) * rates.input + (completionTokens / 1000) * rates.output;
+  if (cost === 0) return '';
+  if (cost < 0.0001) return `≈ $${cost.toFixed(6)}`;
+  if (cost < 0.01)   return `≈ $${cost.toFixed(4)}`;
+  return `≈ $${cost.toFixed(3)}`;
+}
+
 function getConfiguredProviders(): { key: string; label: string; model: string }[] {
   try {
     const raw = localStorage.getItem('aegis_llm_provider_configs');
@@ -102,10 +121,15 @@ function HeaderSelect({
         type="button"
         onClick={toggle}
         disabled={disabled}
-        className="flex items-center gap-1.5 pl-2.5 pr-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 font-semibold hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none disabled:opacity-50 transition-all shadow-sm max-w-[160px] shrink-0"
+        className="flex items-center gap-1.5 pl-2.5 pr-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 font-semibold hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none disabled:opacity-50 transition-all shadow-sm max-w-[200px] shrink-0"
       >
         <Icon size={12} className="text-slate-400 shrink-0" />
-        <span className="truncate flex-1 min-w-0 text-left">{selected?.label ?? value}</span>
+        <span className="truncate flex-1 min-w-0 text-left">
+          {selected?.label ?? value}
+          {selected?.sublabel && (
+            <span className="text-slate-400 font-normal"> · {selected.sublabel}</span>
+          )}
+        </span>
         <ChevronDown size={10} className={`shrink-0 text-slate-400 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && dropRect && createPortal(
@@ -1044,7 +1068,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   });
 
   const [copied, setCopied] = useState<number | null>(null);
-  const [showTemplates, setShowTemplates] = useState(false);
+  const [chatCopied, setChatCopied] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -2305,6 +2329,18 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     setTimeout(() => setCopied(null), 2000);
   };
 
+  const handleCopyChatHistory = () => {
+    const md = messages.map(msg => {
+      const role = msg.sender === 'user' ? '**You**' : '**Aegis AI**';
+      return `${role}\n\n${msg.text}`;
+    }).join('\n\n---\n\n');
+    navigator.clipboard.writeText(md).then(() => {
+      setChatCopied(true);
+      setSuccess('Chat copied to clipboard');
+      setTimeout(() => setChatCopied(false), 2000);
+    });
+  };
+
   const handleDownload = (code: string, name = 'validation_reconciliation.py') => {
     const element = document.createElement('a');
     const file = new Blob([code], { type: 'text/plain' });
@@ -3347,6 +3383,16 @@ if __name__ == "__main__":
           <span className="hidden sm:inline">{liveContextEnabled ? 'Live Context' : 'Live Context'}</span>
         </button>
 
+        {/* Copy Chat History */}
+        <button
+          type="button"
+          onClick={handleCopyChatHistory}
+          className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-blue-600 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-blue-50 dark:hover:bg-blue-950/20 hover:border-blue-200 rounded-lg transition-colors shrink-0"
+          title="Copy chat history as markdown"
+        >
+          {chatCopied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+        </button>
+
         {/* Clear chat */}
         <button
           type="button"
@@ -3581,6 +3627,14 @@ if __name__ == "__main__":
                     {msg.token_usage.model.toUpperCase()}
                     <span className="text-slate-400 mx-0.5">·</span>
                     {msg.token_usage.total_tokens.toLocaleString()} tokens
+                    {estimateCost(msg.token_usage.prompt_tokens, msg.token_usage.completion_tokens, msg.token_usage.provider) && (
+                      <span className="text-slate-400 mx-0.5">·</span>
+                    )}
+                    {estimateCost(msg.token_usage.prompt_tokens, msg.token_usage.completion_tokens, msg.token_usage.provider) && (
+                      <span className="text-slate-400 font-normal">
+                        {estimateCost(msg.token_usage.prompt_tokens, msg.token_usage.completion_tokens, msg.token_usage.provider)}
+                      </span>
+                    )}
                   </span>
                 </div>
               )}
@@ -3599,6 +3653,14 @@ if __name__ == "__main__":
                         {msg.token_usage.model.toUpperCase()}
                         <span className="text-slate-400 mx-0.5">·</span>
                         {msg.token_usage.total_tokens.toLocaleString()} tokens
+                        {estimateCost(msg.token_usage.prompt_tokens, msg.token_usage.completion_tokens, msg.token_usage.provider) && (
+                          <span className="text-slate-400 mx-0.5">·</span>
+                        )}
+                        {estimateCost(msg.token_usage.prompt_tokens, msg.token_usage.completion_tokens, msg.token_usage.provider) && (
+                          <span className="text-slate-400 font-normal">
+                            {estimateCost(msg.token_usage.prompt_tokens, msg.token_usage.completion_tokens, msg.token_usage.provider)}
+                          </span>
+                        )}
                       </span>
                     </div>
                   )}
@@ -3660,46 +3722,26 @@ if __name__ == "__main__":
 
       {/* Input area */}
       <div className="border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
-        {/* Template picker */}
+        {/* Template quick-select chips */}
         {!isViewer && (
-          <div className="px-4 pt-3 relative">
-            <button
-              type="button"
-              onClick={() => setShowTemplates((v) => !v)}
-              className="flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 transition-colors"
-            >
-              <BookOpen size={12} />
-              Templates
-              <ChevronDown
-                size={11}
-                className={`transition-transform duration-200 ${showTemplates ? 'rotate-180' : ''}`}
-              />
-            </button>
-
-            {showTemplates && (
-              <div className="absolute bottom-full left-4 mb-2 z-30 w-80 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
-                <div className="px-3 py-2 border-b border-slate-100 bg-slate-50">
-                  <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
-                    Pre-Built Prompt Templates
-                  </span>
-                </div>
-                <div className="p-1.5 space-y-0.5 max-h-72 overflow-y-auto">
-                  {PROMPT_TEMPLATES.map((t, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => { setInput(t.prompt); setShowTemplates(false); }}
-                      className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-slate-50 transition-colors"
-                    >
-                      <span className="block text-xs font-semibold text-blue-600">{t.label}</span>
-                      <span className="block text-[10px] text-slate-400 line-clamp-1 mt-0.5">
-                        {t.prompt.slice(0, 72)}…
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+          <div className="px-3 pt-2.5 pb-0">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+              <span className="shrink-0 flex items-center gap-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wide mr-0.5">
+                <BookOpen size={10} />
+                Templates
+              </span>
+              {PROMPT_TEMPLATES.map((t, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setInput(t.prompt)}
+                  title={t.prompt}
+                  className="shrink-0 px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-all whitespace-nowrap shadow-sm"
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 

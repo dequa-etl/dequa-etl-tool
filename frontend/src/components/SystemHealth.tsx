@@ -234,6 +234,7 @@ export const SystemHealth: React.FC = () => {
   });
   const [draftThresholds, setDraftThresholds] = useState<Thresholds>(thresholds);
   const [logFilter, setLogFilter] = useState<'all' | 'WARN' | 'ERROR'>('all');
+  const [refreshInterval, setRefreshInterval] = useState(8000);
   const logRef = useRef<HTMLDivElement>(null);
 
   // #104 Weekly Digest
@@ -350,7 +351,7 @@ export const SystemHealth: React.FC = () => {
     // Skip refreshes while the browser tab is hidden; catch up on return
     const interval = setInterval(() => {
       if (!document.hidden) fetchAll();
-    }, 8000);
+    }, refreshInterval);
     const handleVisibility = () => {
       if (!document.hidden) fetchAll();
     };
@@ -359,7 +360,7 @@ export const SystemHealth: React.FC = () => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [fetchAll, autoRefresh]);
+  }, [fetchAll, autoRefresh, refreshInterval]);
 
   // ── Derived values ────────────────────────────────────────────────────────
   const overallHealthy = health?.overall_status === 'healthy';
@@ -447,6 +448,7 @@ export const SystemHealth: React.FC = () => {
           </div>
           <button
             type="button"
+            title="Send a browser push notification to verify you receive alerts when services are down"
             onClick={() => {
               if ('Notification' in window) {
                 if (Notification.permission === 'granted') {
@@ -501,6 +503,17 @@ export const SystemHealth: React.FC = () => {
           >
             {autoRefresh ? 'Live Polling' : 'Polling Paused'}
           </button>
+          <select
+            value={refreshInterval}
+            onChange={e => setRefreshInterval(Number(e.target.value))}
+            title="Auto-refresh interval"
+            className="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 text-xs font-medium shadow-sm focus:outline-none focus:border-blue-400 transition-colors"
+          >
+            <option value={5000}>5s</option>
+            <option value={10000}>10s</option>
+            <option value={30000}>30s</option>
+            <option value={60000}>60s</option>
+          </select>
           <button
             type="button"
             onClick={fetchAll}
@@ -585,6 +598,9 @@ export const SystemHealth: React.FC = () => {
                           values={latencyHistory[svc.key] ?? []}
                           color={STATUS_HEX[svc.status] ?? '#64748b'}
                         />
+                        <p className="text-[10px] text-slate-400 text-center">
+                          Last {(latencyHistory[svc.key] ?? []).length} readings
+                        </p>
                       </div>
                       <div className="text-right">
                         <p className="text-[9px] text-slate-400 uppercase tracking-wide">Latency</p>
@@ -835,18 +851,22 @@ export const SystemHealth: React.FC = () => {
             {rightPanelTab === 'logs' && (
               <div className="flex flex-col space-y-2">
                 <div className="flex gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200 shrink-0">
-                  {(['all', 'WARN', 'ERROR'] as const).map(f => (
+                  {([
+                    { key: 'all' as const, label: 'All', count: backendLogs.length },
+                    { key: 'WARN' as const, label: 'Warnings', count: backendLogs.filter(l => l.level === 'WARN').length },
+                    { key: 'ERROR' as const, label: 'Errors', count: backendLogs.filter(l => l.level === 'ERROR').length },
+                  ]).map(f => (
                     <button
-                      key={f}
+                      key={f.key}
                       type="button"
-                      onClick={() => setLogFilter(f)}
+                      onClick={() => setLogFilter(f.key)}
                       className={`flex-1 py-1 rounded-md text-[10px] font-semibold transition-colors ${
-                        logFilter === f
+                        logFilter === f.key
                           ? 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-700'
                           : 'text-slate-500 hover:text-slate-700'
                       }`}
                     >
-                      {f === 'all' ? 'All Logs' : f}
+                      {f.label} ({f.count})
                     </button>
                   ))}
                 </div>
@@ -1098,58 +1118,89 @@ export const SystemHealth: React.FC = () => {
             {/* Threshold settings panel */}
             <div className="p-5 space-y-3">
               {([
-                { key: 'cpu', label: 'CPU Usage (%)',    warnKey: 'cpuWarn',     critKey: 'cpuCrit' },
-                { key: 'mem', label: 'Memory Usage (%)', warnKey: 'memWarn',     critKey: 'memCrit' },
-                { key: 'dsk', label: 'Disk Usage (%)',   warnKey: 'diskWarn',    critKey: 'diskCrit' },
-                { key: 'lat', label: 'Avg Latency (ms)', warnKey: 'latencyWarn', critKey: 'latencyCrit' },
-              ] as const).map(row => (
-                <div
-                  key={row.key}
-                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5"
-                >
-                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-3">{row.label}</p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label
-                        htmlFor={`thr-warn-${row.key}`}
-                        className="block text-[10px] font-semibold text-amber-600 uppercase mb-1"
-                      >
-                        Warning
-                      </label>
-                      <input
-                        id={`thr-warn-${row.key}`}
-                        type="number"
-                        title={`${row.label} warning threshold`}
-                        placeholder="e.g. 60"
-                        value={draftThresholds[row.warnKey]}
-                        onChange={e =>
-                          setDraftThresholds(prev => ({ ...prev, [row.warnKey]: Number(e.target.value) }))
-                        }
-                        className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-800 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-200 transition-colors"
-                      />
+                { key: 'cpu', label: 'CPU Usage (%)',    warnKey: 'cpuWarn',     critKey: 'cpuCrit',     currentVal: cpuPct,  unit: '%',  maxVal: 100 },
+                { key: 'mem', label: 'Memory Usage (%)', warnKey: 'memWarn',     critKey: 'memCrit',     currentVal: memPct,  unit: '%',  maxVal: 100 },
+                { key: 'dsk', label: 'Disk Usage (%)',   warnKey: 'diskWarn',    critKey: 'diskCrit',    currentVal: diskPct, unit: '%',  maxVal: 100 },
+                { key: 'lat', label: 'Avg Latency (ms)', warnKey: 'latencyWarn', critKey: 'latencyCrit', currentVal: Math.round(avgLatency), unit: 'ms', maxVal: Math.max(draftThresholds.latencyCrit * 1.5, 600) },
+              ] as const).map(row => {
+                const isAboveCrit = row.currentVal >= draftThresholds[row.critKey];
+                const isAboveWarn = row.currentVal >= draftThresholds[row.warnKey];
+                const currentBarColor = isAboveCrit ? 'bg-red-500' : isAboveWarn ? 'bg-amber-500' : 'bg-green-500';
+                const currentTextColor = isAboveCrit ? 'text-red-600' : isAboveWarn ? 'text-amber-600' : 'text-green-600';
+                const barWidth = Math.min((row.currentVal / row.maxVal) * 100, 100);
+                return (
+                  <div
+                    key={row.key}
+                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5"
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">{row.label}</p>
+                      <span className={`text-[10px] font-semibold ${currentTextColor}`}>
+                        currently {row.currentVal}{row.unit}
+                      </span>
                     </div>
-                    <div>
-                      <label
-                        htmlFor={`thr-crit-${row.key}`}
-                        className="block text-[10px] font-semibold text-red-600 uppercase mb-1"
-                      >
-                        Critical
-                      </label>
-                      <input
-                        id={`thr-crit-${row.key}`}
-                        type="number"
-                        title={`${row.label} critical threshold`}
-                        placeholder="e.g. 80"
-                        value={draftThresholds[row.critKey]}
-                        onChange={e =>
-                          setDraftThresholds(prev => ({ ...prev, [row.critKey]: Number(e.target.value) }))
-                        }
-                        className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-800 focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-200 transition-colors"
-                      />
+                    {/* Mini current-value bar */}
+                    <div className="mb-3">
+                      <div className="bg-slate-100 rounded-full h-1.5 overflow-hidden relative">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${currentBarColor}`}
+                          style={{ width: `${barWidth}%` }}
+                        />
+                        {/* warn marker */}
+                        <div
+                          className="absolute top-0 h-full w-px bg-amber-400 opacity-70"
+                          style={{ left: `${Math.min((draftThresholds[row.warnKey] / row.maxVal) * 100, 100)}%` }}
+                        />
+                        {/* crit marker */}
+                        <div
+                          className="absolute top-0 h-full w-px bg-red-500 opacity-70"
+                          style={{ left: `${Math.min((draftThresholds[row.critKey] / row.maxVal) * 100, 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label
+                          htmlFor={`thr-warn-${row.key}`}
+                          className="block text-[10px] font-semibold text-amber-600 uppercase mb-1"
+                        >
+                          Warning
+                        </label>
+                        <input
+                          id={`thr-warn-${row.key}`}
+                          type="number"
+                          title={`${row.label} warning threshold`}
+                          placeholder="e.g. 60"
+                          value={draftThresholds[row.warnKey]}
+                          onChange={e =>
+                            setDraftThresholds(prev => ({ ...prev, [row.warnKey]: Number(e.target.value) }))
+                          }
+                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-800 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-200 transition-colors"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor={`thr-crit-${row.key}`}
+                          className="block text-[10px] font-semibold text-red-600 uppercase mb-1"
+                        >
+                          Critical
+                        </label>
+                        <input
+                          id={`thr-crit-${row.key}`}
+                          type="number"
+                          title={`${row.label} critical threshold`}
+                          placeholder="e.g. 80"
+                          value={draftThresholds[row.critKey]}
+                          onChange={e =>
+                            setDraftThresholds(prev => ({ ...prev, [row.critKey]: Number(e.target.value) }))
+                          }
+                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-800 focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-200 transition-colors"
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Modal footer */}

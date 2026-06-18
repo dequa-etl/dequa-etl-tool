@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
 import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, ChevronUp, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info, MoreHorizontal, Bell, FileText, GitCompare, SlidersHorizontal, Undo, Redo, ZoomIn, ZoomOut, Maximize, Sparkles, CheckCircle2, Save, BarChart3, ToggleLeft, ToggleRight, CalendarDays, Hash, Type, User } from 'lucide-react';
 import { apiService } from '../services/api';
@@ -553,7 +554,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [quickScheduleSaving, setQuickScheduleSaving] = useState(false);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [selectedPipelineName, setSelectedPipelineName] = useState<string>('');
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = usePersistedState<string>('pw_search', '');
 
   // Next Gen Features states
   const [groupByFolder, setGroupByFolder] = useState(() => localStorage.getItem('aegis_group_by_folder') === 'true');
@@ -637,9 +638,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     setTimeout(() => setCopiedText(false), 2050);
   };
   const [currentPage, setCurrentPage] = useState(1);
-  const [pipelinesPerPage, setPipelinesPerPage] = useState(10);
-  const [sortField, setSortField] = useState<string>('name');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [pipelinesPerPage, setPipelinesPerPage] = usePersistedState<number>('pw_per_page', 10);
+  const [sortField, setSortField] = usePersistedState<string>('pw_sort_field', 'name');
+  const [sortDirection, setSortDirection] = usePersistedState<'asc' | 'desc'>('pw_sort_dir', 'asc');
 
   const handleSort = (field: string) => {
     if (sortField === field) {

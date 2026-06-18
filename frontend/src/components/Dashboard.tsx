@@ -4,10 +4,11 @@ import {
   RefreshCw, Play, Download, TrendingUp, TrendingDown,
   BarChart3, Database, ChevronLeft, ChevronRight,
   Eye, Zap, Search, SlidersHorizontal, ArrowUpDown, ChevronDown,
-  Bell, Clock, Droplets, ShieldAlert
+  Bell, Clock, Droplets, ShieldAlert, Loader2, LayoutGrid
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { deepLink } from '../utils/deepLink';
+import { toast } from '../utils/toast';
 import { ConfirmModal } from './ConfirmModal';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
 import { Responsive, WidthProvider } from 'react-grid-layout';
@@ -290,6 +291,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   const [priorityFilter, setPriorityFilter] = useState('all');
   const jobsPerPage = 5;
   const [incidents, setIncidents] = useState<any[]>([]);
+
+  const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null);
 
   const [isGridMode, setIsGridMode] = useState<boolean>(() => {
     return localStorage.getItem('aegis_dashboard_grid_mode') === 'true';
@@ -589,23 +592,33 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   const accuracyData = trendData.map(d => d.avgMatchRate);
 
   /* ── CSV export ── */
-  const handleExport = () => {
-    const rows = [
-      ['Job ID', 'Pipeline', 'Status', 'Source Rows', 'Destination Rows', 'Match %', 'Started At', 'Duration'],
-      ...sortedJobs.map(j => {
-        const m = getJobMetrics(j);
-        return [j.id, getPipelineName(j.pipeline_id), j.status, m.sourceRows, m.targetRows, m.matchPct + '%', fmtDate(j.started_at), fmtDuration(j.started_at, j.completed_at)];
-      })
-    ];
-    const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: `executions_${new Date().toISOString().split('T')[0]}.csv` });
-    a.click();
+  const handleExport = async () => {
+    setExporting('csv');
+    try {
+      const rows = [
+        ['Job ID', 'Pipeline', 'Status', 'Source Rows', 'Destination Rows', 'Match %', 'Started At', 'Duration'],
+        ...sortedJobs.map(j => {
+          const m = getJobMetrics(j);
+          return [j.id, getPipelineName(j.pipeline_id), j.status, m.sourceRows, m.targetRows, m.matchPct + '%', fmtDate(j.started_at), fmtDuration(j.started_at, j.completed_at)];
+        })
+      ];
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: `executions_${new Date().toISOString().split('T')[0]}.csv` });
+      a.click();
+    } catch (err: any) {
+      toast.error('Export failed', err?.message || 'Could not export CSV.');
+    } finally {
+      setExporting(null);
+    }
   };
 
-  const handleExportPDF = () => {
+  const handleExportPDF = async () => {
+    setExporting('pdf');
+    try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to export the PDF report.');
+      toast.error('Export failed', 'Please allow popups to export the PDF report.');
+      setExporting(null);
       return;
     }
 
@@ -1022,6 +1035,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
     printWindow.document.write(htmlContent);
     printWindow.document.close();
+    } catch (err: any) {
+      toast.error('Export failed', err?.message || 'Could not export PDF report.');
+    } finally {
+      setExporting(null);
+    }
   };
 
   /* ── Stacked Bar Chart — pass (bottom) + fail (top) in one bar per day ── */
@@ -3229,7 +3247,23 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           </div>
         </div>
 
-        {filteredJobs.length === 0 ? (
+        {jobs.length === 0 && pipelines.length === 0 ? (
+          <div className="flex flex-col items-center py-20 text-center bg-slate-50/50 rounded-2xl border border-dashed border-slate-200 dark:bg-slate-800/20 dark:border-slate-700 p-8">
+            <div className="h-14 w-14 rounded-2xl bg-blue-50 dark:bg-blue-950/30 flex items-center justify-center mb-4 shadow-sm">
+              <BarChart3 size={26} className="text-blue-500 dark:text-blue-400" />
+            </div>
+            <p className="text-base font-bold text-slate-800 dark:text-slate-100">No pipelines yet</p>
+            <p className="text-sm text-slate-400 dark:text-slate-500 mt-1.5 mb-5 max-w-xs leading-relaxed">
+              Create your first pipeline to start monitoring your data quality.
+            </p>
+            <button
+              onClick={onCreatePipelineClick}
+              className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl px-5 py-2.5 text-sm font-semibold flex items-center gap-2 transition-all shadow-sm"
+            >
+              <Plus size={15} /> Create Pipeline
+            </button>
+          </div>
+        ) : filteredJobs.length === 0 ? (
           <div className="flex flex-col items-center py-16 text-center bg-slate-50/50 rounded-2xl border border-dashed border-slate-200 p-8">
             <div className="h-10 w-10 rounded-full bg-slate-100 flex items-center justify-center mb-3">
               <Layers size={18} className="text-slate-400" />
@@ -3776,11 +3810,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           </button>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={handleExport} className="btn-secondary text-xs py-2">
-            <Download size={14} /> Export CSV
+          <button onClick={handleExport} disabled={exporting !== null} className="btn-secondary text-xs py-2 disabled:opacity-60">
+            {exporting === 'csv' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+            {exporting === 'csv' ? 'Exporting...' : 'Export CSV'}
           </button>
-          <button onClick={handleExportPDF} className="btn-secondary text-xs py-2">
-            <Download size={14} /> Export PDF
+          <button onClick={handleExportPDF} disabled={exporting !== null} className="btn-secondary text-xs py-2 disabled:opacity-60">
+            {exporting === 'pdf' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+            {exporting === 'pdf' ? 'Exporting...' : 'Export PDF'}
           </button>
           <button onClick={onViewHistoryClick} className="btn-secondary text-xs py-2">
             <FileCheck size={14} /> View History
@@ -3796,6 +3832,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             <SlidersHorizontal size={14} />
             {isGridMode ? 'Lock Layout' : 'Customize Layout'}
           </button>
+          {isGridMode && (
+            <button
+              onClick={() => {
+                localStorage.removeItem('aegis_dashboard_layouts');
+                setLayouts(defaultLayouts);
+              }}
+              className="btn-secondary text-xs py-2 flex items-center gap-1.5"
+              title="Reset grid layout to defaults"
+            >
+              <LayoutGrid size={14} />
+              Reset Layout
+            </button>
+          )}
           <button
             onClick={handleRunAll}
             disabled={isViewer || runningAll || pipelines.length === 0}

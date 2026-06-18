@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
-import { ShieldCheck, UserPlus, Trash2, Loader2, Search, X, Check, Edit3, Mail, Copy, Globe, Monitor, Key, AlertTriangle, Calendar, Activity, LayoutGrid, List, Users, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, TrendingUp, TrendingDown } from 'lucide-react';
+import { ShieldCheck, UserPlus, Trash2, Loader2, Search, X, Check, Edit3, Mail, Copy, Globe, Monitor, Key, AlertTriangle, Calendar, Activity, LayoutGrid, List, Users, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, HelpCircle } from 'lucide-react';
 import { apiService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 
@@ -63,12 +64,13 @@ export const UserManagement: React.FC = () => {
   const [actionLoading, setActionLoading] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = usePersistedState<string>('um_search', '');
   const [currentPage, setCurrentPage] = useState(1);
-  const [viewMode, setViewMode] = useState<'card' | 'table'>('table');
-  const [roleFilter, setRoleFilter] = useState<string>('all');
-  const [sortField, setSortField] = useState<string>('email');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [viewMode, setViewMode] = usePersistedState<'card' | 'table'>('um_view_mode', 'table');
+  const [roleFilter, setRoleFilter] = usePersistedState<string>('um_role_filter', 'all');
+  const [sortField, setSortField] = usePersistedState<string>('um_sort_field', 'email');
+  const [sortDirection, setSortDirection] = usePersistedState<'asc' | 'desc'>('um_sort_dir', 'asc');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
   const currentUser = apiService.getCurrentUser();
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
@@ -80,9 +82,10 @@ export const UserManagement: React.FC = () => {
   const [newRole, setNewRole] = useState('viewer');
 
   // Enterprise Tab, Provision Modes & Session States
-  const [activeTab, setActiveTab] = useState<'users' | 'sessions'>('users');
+  const [activeTab, setActiveTab] = usePersistedState<'users' | 'sessions'>('um_active_tab', 'users');
   const [provisionMode, setProvisionMode] = useState<'direct' | 'invite'>('direct');
   const [generatedInvite, setGeneratedInvite] = useState<{ email: string; role: string; url: string } | null>(null);
+  const [revokeAllLoading, setRevokeAllLoading] = useState(false);
   const [activeSessions, setActiveSessions] = useState<any[]>([
     { id: '1', email: 'super@aegis.com', device: 'Chrome v124 on Windows 11', ip: '192.168.1.45', location: 'San Francisco, CA', activeSince: '2 hours ago', isCurrent: true },
     { id: '2', email: 'admin@aegis.com', device: 'Safari Mobile on Apple iPhone (iOS 17)', ip: '24.120.89.12', location: 'Austin, TX', activeSince: '5 hours ago', isCurrent: false },
@@ -267,6 +270,32 @@ export const UserManagement: React.FC = () => {
     });
   };
 
+  const handleRevokeAllSessions = () => {
+    const nonCurrentSessions = activeSessions.filter(s => !s.isCurrent);
+    if (nonCurrentSessions.length === 0) return;
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Revoke All Sessions',
+      message: `Are you sure you want to terminate all ${nonCurrentSessions.length} remote session(s)? This will force logout all other users immediately.`,
+      confirmText: 'Yes, Revoke All',
+      cancelText: 'Cancel',
+      variant: 'warning',
+      onConfirm: () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setRevokeAllLoading(true);
+        const revokePromises = nonCurrentSessions.map(
+          s => new Promise<void>(resolve => setTimeout(resolve, 800))
+        );
+        Promise.all(revokePromises).then(() => {
+          setActiveSessions(prev => prev.filter(s => s.isCurrent));
+          setRevokeAllLoading(false);
+          setSuccess(`All ${nonCurrentSessions.length} remote session(s) have been revoked.`);
+          setTimeout(() => setSuccess(''), 3000);
+        });
+      }
+    });
+  };
+
   const handleCreateUserSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newEmail) return;
@@ -356,11 +385,18 @@ export const UserManagement: React.FC = () => {
     }
   };
 
+  const roleCounts = users.reduce((acc, u) => ({ ...acc, [u.role]: (acc[u.role] || 0) + 1 }), {} as Record<string, number>);
+
   const filteredUsers = users.filter(u => {
     const matchesSearch = u.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
       u.role.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesRole = roleFilter === 'all' || u.role === roleFilter;
-    return matchesSearch && matchesRole;
+    const matchesStatus =
+      statusFilter === 'all' ||
+      (statusFilter === 'active' && u.is_active && u.status !== 'invited') ||
+      (statusFilter === 'invited' && u.status === 'invited') ||
+      (statusFilter === 'admin' && (u.role === 'superadmin' || u.role === 'tenant_admin'));
+    return matchesSearch && matchesRole && matchesStatus;
   });
 
   const sortedUsers = [...filteredUsers].sort((a, b) => {
@@ -381,9 +417,10 @@ export const UserManagement: React.FC = () => {
   const paginatedUsers = sortedUsers.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   const handleCopyLink = (url: string) => {
-    navigator.clipboard.writeText(url);
-    setSuccess("Invitation setup link successfully copied to clipboard!");
-    setTimeout(() => setSuccess(''), 3000);
+    navigator.clipboard.writeText(url).then(() => {
+      setSuccess("Invite link copied!");
+      setTimeout(() => setSuccess(''), 3000);
+    });
   };
 
   return (
@@ -402,7 +439,8 @@ export const UserManagement: React.FC = () => {
             iconBg: 'bg-blue-50/50 border border-blue-100',
             iconColor: 'text-blue-600',
             glow: 'icon-glow-blue',
-            trend: { dir: 'up' as const, text: `${users.filter(u => u.is_active).length} enabled` }
+            trend: { dir: 'up' as const, text: `${users.filter(u => u.is_active).length} enabled` },
+            filterKey: 'all' as string
           },
           {
             label: 'Active Users',
@@ -413,7 +451,8 @@ export const UserManagement: React.FC = () => {
             iconBg: 'bg-green-50/50 border border-green-150',
             iconColor: 'text-green-600',
             glow: 'icon-glow-green',
-            trend: { dir: 'up' as const, text: 'Active now' }
+            trend: { dir: 'up' as const, text: 'Active now' },
+            filterKey: 'active' as string
           },
           {
             label: 'Pending Invites',
@@ -424,7 +463,8 @@ export const UserManagement: React.FC = () => {
             iconBg: 'bg-orange-50/50 border border-orange-100',
             iconColor: 'text-orange-500',
             glow: 'icon-glow-amber',
-            trend: { dir: 'neutral' as const, text: `${users.filter(u => u.status === 'invited').length} pending` }
+            trend: { dir: 'neutral' as const, text: `${users.filter(u => u.status === 'invited').length} pending` },
+            filterKey: 'invited' as string
           },
           {
             label: 'Administrators',
@@ -435,12 +475,18 @@ export const UserManagement: React.FC = () => {
             iconBg: 'bg-purple-50/50 border border-purple-100',
             iconColor: 'text-purple-600',
             glow: 'icon-glow-purple',
-            trend: { dir: 'up' as const, text: 'Full access' }
+            trend: { dir: 'up' as const, text: 'Full access' },
+            filterKey: 'admin' as string
           },
-        ].map(({ label, value, sub, accent, icon: Icon, iconBg, iconColor, glow, trend }) => (
+        ].map(({ label, value, sub, accent, icon: Icon, iconBg, iconColor, glow, trend, filterKey }) => (
           <div
             key={label}
-            className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-l-4 ${accent} rounded-2xl p-4 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-300`}
+            onClick={() => {
+              setStatusFilter(prev => prev === filterKey ? 'all' : filterKey);
+              setActiveTab('users');
+              setCurrentPage(1);
+            }}
+            className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-l-4 ${accent} rounded-2xl p-4 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-300 cursor-pointer ${statusFilter === filterKey ? 'ring-2 ring-blue-400' : 'hover:ring-2 hover:ring-slate-200'}`}
           >
             <div className="flex items-start justify-between">
               <div>
@@ -563,17 +609,17 @@ export const UserManagement: React.FC = () => {
               </div>
 
               {/* Role Filter */}
-              <div className="relative w-full sm:w-40 shrink-0">
+              <div className="relative w-full sm:w-44 shrink-0">
                 <select
                   value={roleFilter}
-                  onChange={e => setRoleFilter(e.target.value)}
+                  onChange={e => { setRoleFilter(e.target.value); setCurrentPage(1); }}
                   className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg pl-3 pr-8 py-2 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 transition-all appearance-none cursor-pointer font-medium"
                 >
-                  <option value="all">All Roles</option>
-                  <option value="superadmin">Super Admin</option>
-                  <option value="tenant_admin">Tenant Admin</option>
-                  <option value="data_engineer">Data Engineer</option>
-                  <option value="viewer">Viewer</option>
+                  <option value="all">All Roles ({users.length})</option>
+                  <option value="superadmin">Superadmin ({roleCounts['superadmin'] || 0})</option>
+                  <option value="tenant_admin">Tenant Admin ({roleCounts['tenant_admin'] || 0})</option>
+                  <option value="data_engineer">Data Engineer ({roleCounts['data_engineer'] || 0})</option>
+                  <option value="viewer">Viewer ({roleCounts['viewer'] || 0})</option>
                 </select>
                 <ChevronDown size={11} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               </div>
@@ -670,7 +716,15 @@ export const UserManagement: React.FC = () => {
                     </div>
 
                     <div className="text-[10px] text-slate-400">
-                      Last login: {user.last_login_at ? new Date(user.last_login_at).toLocaleDateString() : 'Never'}
+                      {user.last_login_at ? (
+                        <>Last login: {new Date(user.last_login_at).toLocaleDateString()}</>
+                      ) : user.status === 'invited' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+                          Awaiting first login
+                        </span>
+                      ) : (
+                        <>Last login: —</>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -787,12 +841,20 @@ export const UserManagement: React.FC = () => {
                                     Joined {new Date(user.created_at).toLocaleDateString()}
                                   </span>
                                 )}
-                                <span className="text-[10px] text-slate-400 flex items-center gap-1">
-                                  <Calendar size={10} />
-                                  {user.last_login_at
-                                    ? new Date(user.last_login_at).toLocaleDateString()
-                                    : 'Never'}
-                                </span>
+                                {user.last_login_at ? (
+                                  <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                                    <Calendar size={10} />
+                                    {new Date(user.last_login_at).toLocaleDateString()}
+                                  </span>
+                                ) : user.status === 'invited' ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-semibold">
+                                    Awaiting first login
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                                    <Calendar size={10} /> —
+                                  </span>
+                                )}
                                 {user.last_action && (
                                   <span className="text-[10px] text-slate-400 flex items-center gap-1 max-w-48 truncate" title={user.last_action}>
                                     <Activity size={10} /> {user.last_action}
@@ -930,9 +992,22 @@ export const UserManagement: React.FC = () => {
                 <p className="text-xs text-slate-500 mt-0.5">Audit logged-in devices, IPs and locations</p>
               </div>
             </div>
-            <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-900/50">
-              {activeSessions.length} Online
-            </span>
+            <div className="flex items-center gap-2">
+              {activeSessions.filter(s => !s.isCurrent).length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleRevokeAllSessions}
+                  disabled={revokeAllLoading}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500 hover:bg-red-600 text-white text-xs font-semibold transition-colors disabled:opacity-50"
+                >
+                  {revokeAllLoading ? <Loader2 size={11} className="animate-spin" /> : <X size={11} />}
+                  Revoke All
+                </button>
+              )}
+              <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-900/50">
+                {activeSessions.length} Online
+              </span>
+            </div>
           </div>
 
 
@@ -1173,7 +1248,14 @@ export const UserManagement: React.FC = () => {
                                 <div key={i} className={`h-1 flex-1 rounded-full transition-all ${i <= s.score ? barColor : 'bg-slate-200'}`} />
                               ))}
                             </div>
-                            <p className={`text-xs font-semibold ${txtColor}`}>{s.label}</p>
+                            <div className="flex items-center gap-1">
+                              <p className={`text-xs font-semibold ${txtColor}`}>{s.label}</p>
+                              <HelpCircle
+                                size={12}
+                                className="text-slate-400 shrink-0 cursor-help"
+                                title="Min 8 characters · 1 uppercase · 1 number · 1 special character (!@#$%^&*)"
+                              />
+                            </div>
                           </div>
                         );
                       })()}
