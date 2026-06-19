@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
-import { GitBranch, Search, CheckCircle, XCircle, Clock, Database, ArrowRight, X, Layers, ZoomIn, ZoomOut, Maximize2, Download, AlertTriangle, LayoutGrid, List, Play, Loader2, ChevronLeft, ChevronRight, ChevronDown, Check, ArrowUpDown } from 'lucide-react';
+import { GitBranch, Search, CheckCircle, XCircle, Clock, Database, ArrowRight, X, Layers, ZoomIn, ZoomOut, Maximize2, Download, AlertTriangle, LayoutGrid, List, Play, Loader2, ChevronLeft, ChevronRight, ChevronDown, Check, ArrowUpDown, Shield } from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
 
@@ -533,6 +533,26 @@ export const DataLineage: React.FC = () => {
   const [sortField, setSortField] = usePersistedState<string>('dl_sort_field', 'pipelineName');
   const [sortDirection, setSortDirection] = usePersistedState<'asc' | 'desc'>('dl_sort_dir', 'asc');
   const [showFieldLineage, setShowFieldLineage] = useState(false);
+
+  const getDownstreamCount = useCallback((node: LineageNode) => {
+    const visited = new Set<number>();
+    const queue = [node.pipeline.id];
+    visited.add(node.pipeline.id);
+
+    let index = 0;
+    while (index < queue.length) {
+      const currentId = queue[index++];
+      lineageData.forEach(n => {
+        const isChild = n.pipeline.parent_pipeline_id === currentId || 
+                        (n.pipeline.source_table && n.pipeline.source_table === lineageData.find(x => x.pipeline.id === currentId)?.pipeline.target_table);
+        if (isChild && !visited.has(n.pipeline.id)) {
+          visited.add(n.pipeline.id);
+          queue.push(n.pipeline.id);
+        }
+      });
+    }
+    return visited.size - 1;
+  }, [lineageData]);
 
   const getColumnMappings = (node: LineageNode) => {
     const list: { source: string; target: string; health: 'passed' | 'failed' | 'warning' }[] = [];
@@ -1299,6 +1319,15 @@ export const DataLineage: React.FC = () => {
                             {new Date(node.lastJob.started_at).toLocaleDateString()}
                           </div>
                         )}
+                        {(() => {
+                          const dsCount = getDownstreamCount(node);
+                          return dsCount > 0 ? (
+                            <div className="mt-1.5 flex items-center justify-center gap-1 text-[8px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400 border border-blue-150/40 px-1.5 py-0.5 rounded-md w-fit mx-auto select-none">
+                              <Shield size={8} className="shrink-0 text-blue-600 dark:text-blue-400" />
+                              <span>Protected: {dsCount}</span>
+                            </div>
+                          ) : null;
+                        })()}
                         
                         {showFieldLineage && (
                           <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1 text-left">
@@ -1452,7 +1481,18 @@ export const DataLineage: React.FC = () => {
                           onClick={() => { setViewMode('card'); setSelectedNode(node); }}
                         >
                           <td className="px-4 py-3.5 text-slate-700">
-                            <span className="font-semibold text-slate-800 text-sm">{node.pipeline.name}</span>
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-slate-800 text-sm">{node.pipeline.name}</span>
+                              {(() => {
+                                const dsCount = getDownstreamCount(node);
+                                return dsCount > 0 ? (
+                                  <span className="inline-flex items-center gap-1 text-[8px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400 border border-blue-150/40 px-1.5 py-0.5 rounded-md select-none">
+                                    <Shield size={8} className="shrink-0 text-blue-600 dark:text-blue-400" />
+                                    <span>{dsCount}</span>
+                                  </span>
+                                ) : null;
+                              })()}
+                            </div>
                           </td>
                           <td className="px-4 py-3.5 text-slate-700 text-sm">{node.sourceConnection?.name ?? '—'}</td>
                           <td className="px-4 py-3.5">

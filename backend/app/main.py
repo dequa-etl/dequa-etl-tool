@@ -106,6 +106,10 @@ try:
                 ("license_max_users", "INTEGER DEFAULT 5"),
                 ("license_customer_name", "VARCHAR"),
             ]),
+            ("incidents", [
+                ("ai_suggested_severity", "VARCHAR"),
+                ("is_archived", "BOOLEAN DEFAULT FALSE"),
+            ]),
         ]
         for table, cols in _patches:
             for col_name, col_type in cols:

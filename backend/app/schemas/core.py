@@ -440,6 +440,7 @@ class IncidentBase(BaseModel):
     assigned_to: Optional[str] = None
     jira_ticket_id: Optional[str] = None
     servicenow_ticket_id: Optional[str] = None
+    ai_suggested_severity: Optional[str] = None
 
 class IncidentCreate(IncidentBase):
     tenant_id: int
@@ -450,6 +451,7 @@ class IncidentUpdate(BaseModel):
     assigned_to: Optional[str] = None
     jira_ticket_id: Optional[str] = None
     servicenow_ticket_id: Optional[str] = None
+    ai_suggested_severity: Optional[str] = None
 
 class IncidentResponse(IncidentBase):
     id: int

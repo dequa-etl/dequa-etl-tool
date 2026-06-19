@@ -3,9 +3,9 @@ import {
   FlaskConical, Wand2, MessageSquareCode, GitCompareArrows, FileCode2,
   ShieldCheck, Clock3, Loader2, Play, Check, Copy, Download, Sparkles,
   AlertTriangle, Database, Table2, RefreshCw, FileWarning, BarChart3, Code2,
-  CheckCircle2, XCircle, Gauge, Zap,
+  CheckCircle2, XCircle, Gauge, Zap, Trash2, ArrowUpDown, Search, ShieldAlert
 } from 'lucide-react';
-import { apiService, phase11Service } from '../services/api';
+import { apiService, phase11Service, observabilityIntelligenceService } from '../services/api';
 import { toast } from '../utils/toast';
 
 /* ═══ Phase 10 + 11 — AI-Powered Data Testing ════════════════════════════════
@@ -13,7 +13,7 @@ import { toast } from '../utils/toast';
    Generators · Mismatch Advisor · Freshness Forecast
    Phase 11 additions: Coverage Score (P11-5) · SQL Optimizer (P11-6) */
 
-type Tool = 'profile' | 'nl' | 'drift' | 'generate' | 'mismatch' | 'freshness' | 'coverage' | 'sql';
+type Tool = 'profile' | 'nl' | 'drift' | 'generate' | 'mismatch' | 'freshness' | 'coverage' | 'sql' | 'rules';
 
 const TOOLS: { key: Tool; label: string; icon: React.ElementType; blurb: string; badge?: string }[] = [
   { key: 'profile', label: 'Profiler & Rules', icon: FlaskConical, blurb: 'Profile a table and let AI propose validation rules' },
@@ -24,6 +24,7 @@ const TOOLS: { key: Tool; label: string; icon: React.ElementType; blurb: string;
   { key: 'freshness', label: 'Freshness Forecast', icon: Clock3, blurb: 'Predict SLA breaches before they fire' },
   { key: 'coverage', label: 'Coverage Score', icon: Gauge, blurb: 'Score validation coverage across 6 check categories', badge: 'New' },
   { key: 'sql', label: 'SQL Advisor', icon: Code2, blurb: 'Detect performance anti-patterns and suggest rewrites', badge: 'New' },
+  { key: 'rules', label: 'Rule Effectiveness', icon: BarChart3, blurb: 'Analyze validation run rates and clean up unused or brittle rules', badge: 'New' },
 ];
 
 const VERDICT_STYLES: Record<string, string> = {
@@ -45,18 +46,25 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
 
   const [connections, setConnections] = useState<any[]>([]);
   const [pipelines, setPipelines] = useState<any[]>([]);
+  const [ruleEffData, setRuleEffData] = useState<any>(null);
+  const [ruleEffLoading, setRuleEffLoading] = useState<boolean>(true);
 
   useEffect(() => {
     (async () => {
       try {
-        const [conns, pipes] = await Promise.all([
+        setRuleEffLoading(true);
+        const [conns, pipes, eff] = await Promise.all([
           apiService.getConnections(tenantId),
           apiService.getPipelines(tenantId),
+          observabilityIntelligenceService.getRuleEffectiveness().catch(() => null)
         ]);
         setConnections(Array.isArray(conns) ? conns : (conns as any)?.items ?? []);
         setPipelines(Array.isArray(pipes) ? pipes : (pipes as any)?.items ?? []);
+        setRuleEffData(eff);
       } catch (e) {
-        console.error('Failed to load connections/pipelines', e);
+        console.error('Failed to load data testing context', e);
+      } finally {
+        setRuleEffLoading(false);
       }
     })();
   }, [tenantId]);
@@ -77,6 +85,12 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
               <p className="text-xs text-slate-500 dark:text-slate-400">{activeTool.blurb}</p>
             </div>
           </div>
+          {ruleEffData?.acceptance_rate !== undefined && (
+            <div className="flex items-center gap-2 bg-blue-50/50 dark:bg-blue-950/20 px-3 py-1 rounded-lg border border-blue-100 dark:border-blue-900/40">
+              <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider pl-2">AI Rule Acceptance Rate</span>
+              <span className="text-xs font-black text-blue-600 dark:text-blue-400 pr-2">{ruleEffData.acceptance_rate.toFixed(1)}%</span>
+            </div>
+          )}
         </div>
         {/* Tab strip */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
@@ -93,7 +107,7 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
                     : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600'
                 }`}
               >
-                <Icon size={13} className={active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'} />
+                <Icon size={13} className={active ? 'text-blue-600 dark:text-blue-450' : 'text-slate-400'} />
                 {t.label}
                 {t.badge && (
                   <span className="text-[8px] font-bold bg-emerald-500 text-white px-1 py-0.5 rounded uppercase leading-none">
@@ -114,6 +128,7 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
       {tool === 'freshness' && <FreshnessTool tenantId={tenantId} />}
       {tool === 'coverage' && <CoverageTool pipelines={pipelines} />}
       {tool === 'sql' && <SqlAdvisorTool />}
+      {tool === 'rules' && <RuleEffectivenessTool ruleEffData={ruleEffData} ruleEffLoading={ruleEffLoading} setRuleEffData={setRuleEffData} tenantId={tenantId} />}
     </div>
   );
 };
@@ -1031,6 +1046,246 @@ const SqlAdvisorTool: React.FC = () => {
           )}
         </div>
       )}
+    </Card>
+  );
+};
+
+const RuleEffectivenessTool: React.FC<{
+  ruleEffData: any;
+  ruleEffLoading: boolean;
+  setRuleEffData: React.Dispatch<React.SetStateAction<any>>;
+  tenantId: number;
+}> = ({ ruleEffData, ruleEffLoading, setRuleEffData, tenantId }) => {
+  const [archiving, setArchiving] = useState<boolean>(false);
+  const [search, setSearch] = useState<string>('');
+  const [sortBy, setSortBy] = useState<'runs' | 'failures' | 'rate'>('runs');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+
+  const rulesList = ruleEffData?.rules || [];
+  const flakyList = ruleEffData?.flaky_pipelines || [];
+
+  const deadRules = rulesList.filter((r: any) => r.is_dead);
+
+  const handleArchiveAll = async () => {
+    if (deadRules.length === 0) return;
+    try {
+      setArchiving(true);
+      const pipeId = deadRules[0].pipeline_id;
+      const columns = deadRules.map((r: any) => r.column);
+      const ruleTypes = deadRules.map((r: any) => r.rule_type);
+      
+      const res = await observabilityIntelligenceService.archiveDeadRules(pipeId, columns, ruleTypes);
+      toast.success('Clean Up Successful', `Archived ${res.archived_count || deadRules.length} dead rules`);
+      
+      setRuleEffData((prev: any) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          rules: prev.rules.map((r: any) => r.is_dead ? { ...r, classification: 'archived' } : r)
+        };
+      });
+    } catch (e: any) {
+      toast.error('Cleanup Failed', e?.message || 'Failed to archive rules');
+    } finally {
+      setArchiving(false);
+    }
+  };
+
+  const handleArchiveSingle = async (rule: any) => {
+    try {
+      setArchiving(true);
+      await observabilityIntelligenceService.archiveDeadRules(rule.pipeline_id, [rule.column], [rule.rule_type]);
+      toast.success('Rule Archived', `Rule on ${rule.column} (${rule.rule_type}) has been archived`);
+      setRuleEffData((prev: any) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          rules: prev.rules.map((r: any) => (r.pipeline_id === rule.pipeline_id && r.column === rule.column && r.rule_type === rule.rule_type) ? { ...r, classification: 'archived' } : r)
+        };
+      });
+    } catch (e: any) {
+      toast.error('Archiving Failed', e?.message || 'Failed to archive rule');
+    } finally {
+      setArchiving(false);
+    }
+  };
+
+  const processedRules = useMemo(() => {
+    let result = [...rulesList].filter((r: any) => r.classification !== 'archived');
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      result = result.filter(r => 
+        r.pipeline_name.toLowerCase().includes(q) ||
+        r.column.toLowerCase().includes(q) ||
+        r.rule_type.toLowerCase().includes(q)
+      );
+    }
+
+    result.sort((a, b) => {
+      let valA = 0;
+      let valB = 0;
+      if (sortBy === 'runs') {
+        valA = a.total_runs;
+        valB = b.total_runs;
+      } else if (sortBy === 'failures') {
+        valA = a.failures_caught;
+        valB = b.failures_caught;
+      } else if (sortBy === 'rate') {
+        valA = a.fire_rate_percent;
+        valB = b.fire_rate_percent;
+      }
+      return sortOrder === 'desc' ? valB - valA : valA - valB;
+    });
+
+    return result;
+  }, [rulesList, search, sortBy, sortOrder]);
+
+  const toggleSort = (field: 'runs' | 'failures' | 'rate') => {
+    if (sortBy === field) {
+      setSortOrder(o => o === 'desc' ? 'asc' : 'desc');
+    } else {
+      setSortBy(field);
+      setSortOrder('desc');
+    }
+  };
+
+  const badgeStyles: Record<string, string> = {
+    effective: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-400 border border-emerald-200/60',
+    brittle: 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400 border border-amber-200/60',
+    idle: 'bg-slate-50 text-slate-655 dark:bg-slate-800 dark:text-slate-400 border border-slate-200/50',
+    dead: 'bg-rose-50 text-rose-700 dark:bg-rose-955/20 dark:text-rose-400 border border-rose-200/60'
+  };
+
+  return (
+    <Card title="Rule Effectiveness &amp; Dead Rule Cleanup Advisor">
+      <div className="space-y-4">
+        {deadRules.length > 0 && (
+          <div className="bg-gradient-to-r from-red-50 to-rose-50 dark:from-red-950/10 dark:to-rose-950/5 border border-red-200/60 dark:border-red-900/40 p-4 rounded-xl flex items-start justify-between gap-4">
+            <div className="flex gap-3">
+              <div className="h-9 w-9 rounded-lg bg-red-100 dark:bg-red-900/35 flex items-center justify-center shrink-0">
+                <ShieldAlert className="text-red-655 dark:text-red-400" size={18} />
+              </div>
+              <div>
+                <h4 className="text-xs font-black text-slate-850 dark:text-slate-100 uppercase tracking-wider">Dead Rule Cleanup Advisor</h4>
+                <p className="text-xs text-slate-500 mt-1">We identified <span className="font-extrabold text-red-650">{deadRules.length} dead rules</span> that have not fired a single failure in their last 30+ runs. Archiving them will streamline pipeline validation and improve execution times.</p>
+              </div>
+            </div>
+            <button
+              disabled={archiving}
+              onClick={handleArchiveAll}
+              className="bg-red-600 hover:bg-red-700 text-white font-bold text-xs px-3 py-1.5 rounded-lg border border-red-700 shrink-0 flex items-center gap-1.5 disabled:opacity-50 transition-colors"
+            >
+              {archiving ? <Loader2 className="animate-spin" size={12} /> : <Trash2 size={12} />}
+              Archive All Dead Rules
+            </button>
+          </div>
+        )}
+
+        {flakyList.length > 0 && (
+          <div className="bg-gradient-to-r from-amber-50 to-orange-50/50 dark:from-amber-950/10 dark:to-orange-950/5 border border-amber-200/60 dark:border-amber-900/40 p-4 rounded-xl flex items-start gap-3">
+            <div className="h-9 w-9 rounded-lg bg-amber-100 dark:bg-amber-900/35 flex items-center justify-center shrink-0">
+              <AlertTriangle className="text-amber-600 dark:text-amber-400" size={18} />
+            </div>
+            <div>
+              <h4 className="text-xs font-black text-slate-850 dark:text-slate-100 uppercase tracking-wider">Flaky Pipelines Alert</h4>
+              <div className="flex flex-col gap-2 mt-1">
+                {flakyList.map((f: any, idx: number) => (
+                  <div key={idx} className="text-xs text-slate-500">
+                    Pipeline <span className="font-bold text-slate-700 dark:text-slate-350">{f.pipeline_name}</span> has oscillated <span className="font-black text-amber-650">{f.transitions} times</span> in the last 10 runs. Status history: 
+                    <span className="inline-flex gap-1 ml-1.5">
+                      {f.status_history.map((s: string, sidx: number) => (
+                        <span key={sidx} className={`px-1 rounded text-[8px] font-extrabold uppercase ${s === 'passed' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20' : 'bg-red-50 text-red-700 dark:bg-red-950/20'}`}>{s}</span>
+                      ))}
+                    </span>
+                    <p className="text-[10px] text-slate-400 mt-0.5">{f.explanation}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-3 pt-2">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-3 top-2.5 text-slate-400 dark:text-slate-500" size={14} />
+            <input
+              type="text"
+              placeholder="Search by pipeline, column, or rule type..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="pl-9 pr-4 py-2 w-full text-xs bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-xl focus:outline-none focus:border-blue-500 dark:text-slate-200"
+            />
+          </div>
+        </div>
+
+        <div className="border border-slate-200/60 dark:border-slate-800/80 rounded-xl overflow-hidden bg-white/50 dark:bg-slate-900/50">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="bg-slate-50 dark:bg-slate-800/40 text-slate-400 dark:text-slate-550 font-bold uppercase tracking-wider text-[9px] border-b border-slate-200/60 dark:border-slate-800/80 select-none">
+                <th className="p-3">Pipeline</th>
+                <th className="p-3">Column</th>
+                <th className="p-3">Rule Type</th>
+                <th className="p-3 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800" onClick={() => toggleSort('runs')}>
+                  <span className="flex items-center gap-1">Runs <ArrowUpDown size={10} /></span>
+                </th>
+                <th className="p-3 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800" onClick={() => toggleSort('failures')}>
+                  <span className="flex items-center gap-1">Failures Caught <ArrowUpDown size={10} /></span>
+                </th>
+                <th className="p-3 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800" onClick={() => toggleSort('rate')}>
+                  <span className="flex items-center gap-1">Fire Rate <ArrowUpDown size={10} /></span>
+                </th>
+                <th className="p-3">Classification</th>
+                <th className="p-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100/60 dark:divide-slate-800/50">
+              {ruleEffLoading ? (
+                <tr>
+                  <td colSpan={8} className="p-8 text-center">
+                    <Loader2 className="animate-spin text-slate-400 inline" size={20} />
+                    <span className="ml-2 text-slate-400">Loading rule effectiveness...</span>
+                  </td>
+                </tr>
+              ) : processedRules.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-8 text-center text-slate-400 dark:text-slate-500">
+                    No rules found matching search criteria
+                  </td>
+                </tr>
+              ) : (
+                processedRules.map((rule: any, idx: number) => (
+                  <tr key={idx} className="hover:bg-slate-50/40 dark:hover:bg-slate-850/20 font-medium">
+                    <td className="p-3 font-semibold text-slate-700 dark:text-slate-350">{rule.pipeline_name}</td>
+                    <td className="p-3 font-mono text-[11px] text-blue-600 dark:text-blue-400">{rule.column}</td>
+                    <td className="p-3 font-mono text-[11px] text-slate-500">{rule.rule_type}</td>
+                    <td className="p-3">{rule.total_runs}</td>
+                    <td className="p-3">{rule.failures_caught}</td>
+                    <td className="p-3 font-bold">{rule.fire_rate_percent.toFixed(1)}%</td>
+                    <td className="p-3">
+                      <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${badgeStyles[rule.classification] || 'bg-slate-100'}`}>
+                        {rule.classification}
+                      </span>
+                    </td>
+                    <td className="p-3 text-right">
+                      {rule.classification === 'dead' || rule.classification === 'idle' ? (
+                        <button
+                          disabled={archiving}
+                          onClick={() => handleArchiveSingle(rule)}
+                          className="text-[10px] font-bold text-red-655 hover:underline disabled:opacity-40"
+                        >
+                          Archive
+                        </button>
+                      ) : (
+                        <span className="text-[10px] text-slate-300 dark:text-slate-600 font-bold font-sans">Active</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </Card>
   );
 };

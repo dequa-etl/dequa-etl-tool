@@ -3450,3 +3450,121 @@ export const phase11Service = {
     return res.json();
   },
 };
+
+export const observabilityIntelligenceService = {
+  getDashboardMetrics: async () => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 600));
+      return {
+        status: 'success',
+        dqs: {
+          composite: 93.5,
+          dimensions: { completeness: 95.0, uniqueness: 98.0, consistency: 100.0, validity: 94.0, timeliness: 85.0, accuracy: 89.0 },
+          pipeline_scores: [
+            { pipeline_id: 1, pipeline_name: 'Sales Ingestion', composite: 95.2, dimensions: { completeness: 98, uniqueness: 100, consistency: 100, validity: 96, timeliness: 100, accuracy: 94 } },
+            { pipeline_id: 2, pipeline_name: 'Reporting Mart', composite: 88.4, dimensions: { completeness: 92, uniqueness: 96, consistency: 100, validity: 92, timeliness: 50, accuracy: 82 } }
+          ]
+        },
+        sre: {
+          mttd_minutes: 4.2,
+          mttr_hours: 2.8,
+          alert_fatigue_score: 14.5,
+          sla_compliance_rate: 85.7,
+          sla_details: [
+            { pipeline_id: 1, pipeline_name: 'Sales Ingestion', status: 'on_schedule', compliance_rate: 100, expected_interval: '24h' },
+            { pipeline_id: 2, pipeline_name: 'Reporting Mart', status: 'at_risk', compliance_rate: 100, expected_interval: '12h' }
+          ]
+        },
+        business_impact: {
+          issues_prevented_count: 28,
+          cost_saved_dollars: 4200,
+          protected_systems_count: 3,
+          protected_systems: ['Gold Warehouse', 'Reporting Mart', 'Finance Dashboard'],
+          compliance_coverage_percent: 75.0
+        },
+        ai_performance: {
+          acceptance_rate: 82.5,
+          triage_accuracy: 87.5,
+          grade_distribution: { A: 2, B: 3, C: 1, D: 0 }
+        },
+        predictions: {
+          row_count_z_scores: [
+            { pipeline_id: 1, pipeline_name: 'Sales Ingestion', z_score: 0.45, current_count: 5200, historical_mean: 5100 },
+            { pipeline_id: 2, pipeline_name: 'Reporting Mart', z_score: 3.42, current_count: 9800, historical_mean: 5200 }
+          ],
+          schema_change_velocity: 2,
+          dqs_history_14d: [91.2, 92.4, 91.8, 93.1, 92.7, 93.5, 94.0, 93.8, 94.2, 93.9, 94.5, 94.8, 95.1, 95.0],
+          dqs_forecast_7d: [95.2, 95.4, 95.6, 95.7, 95.9, 96.1, 96.3],
+          forecast_trend: 'up'
+        }
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/observability-intelligence/dashboard`, { headers: getAuthHeaders() });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed to fetch dashboard metrics'); }
+    return res.json();
+  },
+
+  getPipelineObservability: async (pipelineId: number) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 400));
+      return {
+        status: 'success',
+        dqs: {
+          pipeline_id: pipelineId,
+          pipeline_name: 'Sample Pipeline',
+          composite: 92.5,
+          dimensions: { completeness: 95.0, uniqueness: 98.0, consistency: 100.0, validity: 94.0, timeliness: 85.0, accuracy: 89.0 }
+        },
+        row_count_z_score: 0.45
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/observability-intelligence/pipelines/${pipelineId}`, { headers: getAuthHeaders() });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed to fetch pipeline metrics'); }
+    return res.json();
+  },
+
+  getRuleEffectiveness: async () => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 500));
+      return {
+        status: 'success',
+        rules: [
+          { pipeline_id: 1, pipeline_name: 'Sales Ingestion', column: 'amount', rule_type: 'min_value', total_runs: 30, failures_caught: 2, fire_rate_percent: 6.7, classification: 'effective', recommendation: 'Rule is working as expected, capturing anomalies occasionally.', is_dead: false },
+          { pipeline_id: 1, pipeline_name: 'Sales Ingestion', column: 'email', rule_type: 'regex', total_runs: 30, failures_caught: 0, fire_rate_percent: 0.0, classification: 'idle', recommendation: 'Rule has not fired in recent runs. Consider reviewing or archiving if redundant.', is_dead: true },
+          { pipeline_id: 2, pipeline_name: 'Reporting Mart', column: 'id', rule_type: 'unique', total_runs: 24, failures_caught: 18, fire_rate_percent: 75.0, classification: 'brittle', recommendation: 'Rule fires in >50% of runs. Consider adjusting thresholds to prevent alert fatigue.', is_dead: false }
+        ],
+        flaky_pipelines: [
+          { pipeline_id: 2, pipeline_name: 'Reporting Mart', transitions: 4, status_history: ['passed', 'failed', 'passed', 'failed', 'passed'], explanation: 'Pipeline oscillated 4 times in its last 10 runs, suggesting brittle thresholds.' }
+        ],
+        acceptance_rate: 82.5
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/observability-intelligence/rules`, { headers: getAuthHeaders() });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed to fetch rule effectiveness'); }
+    return res.json();
+  },
+
+  archiveDeadRules: async (pipelineId: number, columns: string[], ruleTypes: string[]) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 400));
+      return { status: 'success', archived_count: columns.length, total_rules: 5 };
+    }
+    const res = await fetch(`${BASE_API_URL}/observability-intelligence/rules/archive-dead`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ pipeline_id: pipelineId, columns, rule_types: ruleTypes }),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed to archive dead rules'); }
+    return res.json();
+  },
+
+  getComplianceMetrics: async () => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 300));
+      return { status: 'success', compliance_coverage_percent: 75.0 };
+    }
+    const res = await fetch(`${BASE_API_URL}/observability-intelligence/compliance`, { headers: getAuthHeaders() });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed to fetch compliance'); }
+    return res.json();
+  }
+};

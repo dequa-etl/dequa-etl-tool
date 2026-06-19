@@ -5,11 +5,9 @@ import {
   Layers, ArrowRight, HelpCircle, BookOpen, Activity, Eye, RefreshCw,
   Plus, Pencil, Trash2, X, DollarSign, Users, Box, GitBranch, ChevronDown, ChevronLeft, ChevronRight
 } from 'lucide-react';
-import { apiService } from '../services/api';
+import { apiService, observabilityIntelligenceService } from '../services/api';
 import { toast } from '../utils/toast';
 import { SchemaLineageVisualizer } from './SchemaLineageVisualizer';
-import { ColumnProfileDrawer } from './ColumnProfileDrawer';
-import { GlossaryTermModal } from './GlossaryTermModal';
 import { TableObservabilityPanel } from './TableObservabilityPanel';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -568,6 +566,7 @@ export const DataCatalog: React.FC = () => {
   const [loadingSchema, setLoadingSchema] = useState(false);
   const [loadingTables, setLoadingTables] = useState(false);
   const [colSearch, setColSearch] = useState('');
+  const [complianceCoverage, setComplianceCoverage] = useState<number | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [glossaryPage, setGlossaryPage] = useState(1);
@@ -596,6 +595,13 @@ export const DataCatalog: React.FC = () => {
 
   useEffect(() => {
     apiService.getConnections().then(d => setConnections(d || [])).catch(() => {});
+    observabilityIntelligenceService.getComplianceMetrics()
+      .then(d => {
+        if (d?.compliance_coverage_percent !== undefined) {
+          setComplianceCoverage(d.compliance_coverage_percent);
+        }
+      })
+      .catch(err => console.error("Failed to load compliance coverage", err));
   }, []);
 
   useEffect(() => {
@@ -769,22 +775,40 @@ export const DataCatalog: React.FC = () => {
         ))}
       </div>
 
-      {/* Tab switcher */}
-      <div className="flex gap-1.5 p-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl w-fit">
-        {(['glossary', 'explorer'] as const).map(tab => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => setActiveSubTab(tab)}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
-              activeSubTab === tab
-                ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm font-bold border border-slate-200 dark:border-slate-800'
-                : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent'
-            }`}
-          >
-            {tab === 'glossary' ? <><BookOpen size={13} />Business Glossary</> : <><Database size={13} />Schema & PII Introspector</>}
-          </button>
-        ))}
+      {/* Tab switcher & Compliance Gauge */}
+      <div className="flex justify-between items-center flex-wrap gap-4">
+        <div className="flex gap-1.5 p-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl w-fit">
+          {(['glossary', 'explorer'] as const).map(tab => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveSubTab(tab)}
+              className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
+                activeSubTab === tab
+                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm font-bold border border-slate-200 dark:border-slate-800'
+                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent'
+              }`}
+            >
+              {tab === 'glossary' ? <><BookOpen size={13} />Business Glossary</> : <><Database size={13} />Schema & PII Introspector</>}
+            </button>
+          ))}
+        </div>
+
+        {complianceCoverage !== null && (
+          <div className="flex items-center gap-3 bg-white/60 dark:bg-slate-900/60 backdrop-blur-md px-4 py-2 rounded-xl border border-slate-200/60 dark:border-slate-700/50 shadow-sm">
+            <div className="relative h-9 w-9 flex items-center justify-center">
+              <svg viewBox="0 0 36 36" className="w-full h-full">
+                <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#e2e8f0" strokeWidth="3" className="dark:stroke-slate-800" />
+                <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#a855f7" strokeWidth="3" strokeDasharray={`${complianceCoverage}, 100`} />
+              </svg>
+              <div className="absolute text-[8px] font-black text-slate-750 dark:text-slate-200">{complianceCoverage.toFixed(0)}%</div>
+            </div>
+            <div>
+              <span className="block text-[8px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest leading-none">PII Compliance Coverage</span>
+              <span className="text-[10px] text-slate-550 dark:text-slate-450 font-semibold mt-1 block">Fields covered by active rules</span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ── Glossary Tab ── */}

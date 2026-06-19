@@ -42,7 +42,8 @@ def create_incident(
         assigned_to=incident_in.assigned_to,
         jira_ticket_id=incident_in.jira_ticket_id,
         servicenow_ticket_id=incident_in.servicenow_ticket_id,
-        tenant_id=current_user.tenant_id
+        tenant_id=current_user.tenant_id,
+        ai_suggested_severity=incident_in.ai_suggested_severity or incident_in.severity or "critical"
     )
     # E14: Trigger simulated external ticketing systems sync
     if not db_incident.jira_ticket_id:
@@ -91,6 +92,8 @@ def update_incident(
         db_incident.jira_ticket_id = incident_in.jira_ticket_id
     if incident_in.servicenow_ticket_id is not None:
         db_incident.servicenow_ticket_id = incident_in.servicenow_ticket_id
+    if getattr(incident_in, "ai_suggested_severity", None) is not None:
+        db_incident.ai_suggested_severity = incident_in.ai_suggested_severity
 
     db.commit()
     db.refresh(db_incident)

@@ -8,8 +8,7 @@ import {
   User, Check, ChevronRight, X, Sparkles, Loader2, ShieldCheck,
   CheckSquare, Square, Users, CheckCheck, Archive, ArchiveRestore,
 } from 'lucide-react';
-import { apiService } from '../services/api';
-import { phase11Service } from '../services/api';
+import { apiService, phase11Service, observabilityIntelligenceService } from '../services/api';
 import { deepLink } from '../utils/deepLink';
 import { toast } from '../utils/toast';
 
@@ -47,6 +46,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
   const [triageResult, setTriageResult] = useState<any>(null);
   const [triaging, setTriaging] = useState(false);
   const [filterUnassigned, setFilterUnassigned] = useState(false);
+  const [triageAccuracy, setTriageAccuracy] = useState<number | null>(null);
 
   // Bulk selection state
   const [selectedIncidentIds, setSelectedIncidentIds] = useState<Set<number>>(new Set());
@@ -68,7 +68,19 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
     }
   };
 
-  useEffect(() => { fetchIncidents(); }, [environment]);
+  useEffect(() => {
+    fetchIncidents();
+    (async () => {
+      try {
+        const metrics = await observabilityIntelligenceService.getDashboardMetrics();
+        if (metrics?.ai_performance?.triage_accuracy !== undefined) {
+          setTriageAccuracy(metrics.ai_performance.triage_accuracy);
+        }
+      } catch (e) {
+        console.error("Failed to load triage accuracy in IncidentBoard", e);
+      }
+    })();
+  }, [environment]);
 
   useEffect(() => { setTriageResult(null); }, [selectedIncident?.id]);
 
@@ -329,7 +341,14 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
               <ShieldAlert size={18} className="text-white" />
             </div>
             <div>
-              <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">Incident Triage Board</h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">Incident Triage Board</h1>
+                {triageAccuracy !== null && (
+                  <span className="bg-purple-50 dark:bg-purple-950/20 text-purple-700 dark:text-purple-400 border border-purple-200 dark:border-purple-800 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider">
+                    AI Accuracy: {triageAccuracy.toFixed(1)}%
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Drag cards between columns or click to investigate · AI-assisted triage available</p>
             </div>
           </div>

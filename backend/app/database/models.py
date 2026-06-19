@@ -440,6 +440,7 @@ class Incident(TenantAwareBase):
     is_archived = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    ai_suggested_severity = Column(String, nullable=True)
 
     tenant = relationship("Tenant")
     pipeline = relationship("Pipeline")
