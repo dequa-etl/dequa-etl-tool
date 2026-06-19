@@ -8,7 +8,7 @@ import {
   User, Check, ChevronRight, X, Sparkles, Loader2, ShieldCheck,
   CheckSquare, Square, Users, CheckCheck, Archive, ArchiveRestore,
 } from 'lucide-react';
-import { apiService, phase11Service, observabilityIntelligenceService } from '../services/api';
+import { apiService, phase11Service, observabilityIntelligenceService, apiOrigin } from '../services/api';
 import { deepLink } from '../utils/deepLink';
 import { toast } from '../utils/toast';
 
@@ -226,7 +226,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
         // Simulated: just keep it removed, optionally add to archivedIncidents local state
         setArchivedIncidents(prev => [{ ...inc, archived: true }, ...prev]);
       } else {
-        await fetch(`${(import.meta.env.VITE_API_URL ?? 'http://localhost:8000')}/api/v1/incidents/${inc.id}/archive`, {
+        await fetch(`${apiOrigin}/api/v1/incidents/${inc.id}/archive`, {
           method: 'PATCH',
           headers: (() => {
             const token = localStorage.getItem('aegis_token');
@@ -251,7 +251,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
       } else {
         const token = localStorage.getItem('aegis_token');
         const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-        const res = await fetch(`${(import.meta.env.VITE_API_URL ?? 'http://localhost:8000')}/api/v1/incidents?archived=true`, { headers });
+        const res = await fetch(`${apiOrigin}/api/v1/incidents?archived=true`, { headers });
         if (!res.ok) throw new Error(`Failed to fetch archived incidents: ${res.status}`);
         setArchivedIncidents(await res.json());
       }
@@ -267,7 +267,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
       if (!apiService.isSimulatedMode()) {
         const token = localStorage.getItem('aegis_token');
         const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-        const res = await fetch(`${(import.meta.env.VITE_API_URL ?? 'http://localhost:8000')}/api/v1/incidents/${inc.id}/unarchive`, {
+        const res = await fetch(`${apiOrigin}/api/v1/incidents/${inc.id}/unarchive`, {
           method: 'PATCH',
           headers,
         });

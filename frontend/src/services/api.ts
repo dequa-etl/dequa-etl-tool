@@ -1,4 +1,10 @@
-const _apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000') as string;
+export const apiOrigin = (
+  import.meta.env.VITE_API_URL || 
+  (['5173', '5174'].includes(window.location.port) 
+    ? 'http://localhost:8000' 
+    : `${window.location.protocol}//${window.location.host}`)
+) as string;
+const _apiOrigin = apiOrigin;
 const BASE_API_URL = `${_apiOrigin}/api/v1`;
 const BASE_WS_URL = `${_apiOrigin.replace(/^http/, 'ws')}/api/v1`;
 

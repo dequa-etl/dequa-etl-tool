@@ -9,7 +9,7 @@ import {
 import { Login } from './components/Login';
 import { SetupWizard } from './components/SetupWizard';
 import AegisLogo from './components/AegisLogo';
-import { apiService, EnvironmentConfig } from './services/api';
+import { apiService, EnvironmentConfig, apiOrigin } from './services/api';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ToastContainer } from './components/ToastContainer';
 import { toast } from './utils/toast';
@@ -283,9 +283,7 @@ const App: React.FC = () => {
 
   // First-boot setup check — runs once before auth
   useEffect(() => {
-    const base = (import.meta as any).env?.VITE_API_URL
-      ? `${(import.meta as any).env.VITE_API_URL}/api/v1`
-      : 'http://localhost:8000/api/v1';
+    const base = `${apiOrigin}/api/v1`;
     fetch(`${base}/setup/status`)
       .then(r => r.json())
       .then(data => { setNeedsSetup(data.needs_setup === true); setSetupChecked(true); })
@@ -341,9 +339,7 @@ const App: React.FC = () => {
     window.history.replaceState({}, '', window.location.pathname);
     localStorage.setItem('aegis_token', oauthToken);
 
-    const base = (import.meta as any).env?.VITE_API_URL
-      ? ((import.meta as any).env.VITE_API_URL as string).replace(/\/$/, '')
-      : `${window.location.protocol}//${window.location.hostname}:8000/api/v1`;
+    const base = `${apiOrigin}/api/v1`;
 
     fetch(`${base}/users/me`, { headers: { Authorization: `Bearer ${oauthToken}` } })
       .then(r => { if (!r.ok) throw new Error('profile fetch failed'); return r.json(); })

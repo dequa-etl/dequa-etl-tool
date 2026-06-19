@@ -7,7 +7,7 @@ import {
   Bell, Clock, Droplets, ShieldAlert, Loader2, LayoutGrid,
   Target, DollarSign, Flame, Shield
 } from 'lucide-react';
-import { apiService, observabilityIntelligenceService } from '../services/api';
+import { apiService, observabilityIntelligenceService, apiOrigin } from '../services/api';
 import { deepLink } from '../utils/deepLink';
 import { toast } from '../utils/toast';
 import { ConfirmModal } from './ConfirmModal';
@@ -376,7 +376,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
   // Subscribe to WebSocket live job status updates
   useEffect(() => {
-    const apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000') as string;
     const wsUrl = `${apiOrigin.replace(/^http/, 'ws')}/api/v1/pipelines/ws/jobs`;
     let socket: WebSocket | null = null;
     let reconnectTimeout: any = null;

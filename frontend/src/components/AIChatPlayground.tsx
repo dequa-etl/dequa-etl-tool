@@ -6,7 +6,7 @@ import {
   BookOpen, ChevronDown, X, Bot, Zap, PanelLeftOpen, FolderPlus,
   Maximize2, Minimize2, RefreshCw, Edit3,
 } from 'lucide-react';
-import { apiService } from '../services/api';
+import { apiService, apiOrigin } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 
 // ---------------------------------------------------------------------------
@@ -2653,7 +2653,6 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
     setStreamingLogs((prev) => [...prev, '🔌 Resolving WebSocket link for live agent logs...']);
 
-    const apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000') as string;
     const wsUrl = `${apiOrigin.replace(/^http/, 'ws')}/api/v1/ai/ws/generate-pyspark-test`;
     const MAX_RETRIES = 3;
     let attempt = 0;

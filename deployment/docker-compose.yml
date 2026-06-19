@@ -1,0 +1,133 @@
+version: '3.8'
+
+networks:
+  aegis-net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
+
+services:
+
+  # ── 1. PostgreSQL Database ─────────────────────────────────────────────────
+  postgres:
+    image: postgres:15-alpine
+    container_name: aegis-postgres
+    restart: unless-stopped
+    networks:
+      - aegis-net
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-etl_saas_db}
+      TZ: Asia/Kolkata
+      PGTZ: Asia/Kolkata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres_user} -d ${POSTGRES_DB:-etl_saas_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+
+  # ── 2. Redis Cache Store ───────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: aegis-redis
+    restart: unless-stopped
+    networks:
+      - aegis-net
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
+  # ── 3. FastAPI Backend (Unified Service) ───────────────────────────────────
+  fastapi-backend:
+    image: mohanrajvelu/aegis-etl-tool:v1.1.0
+    container_name: aegis-backend
+    restart: unless-stopped
+    networks:
+      - aegis-net
+    ports:
+      - "3000:8000"
+      - "8000:8000"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres_user:postgres_pass@postgres:5432/etl_saas_db}
+      RUNNING_IN_DOCKER: "true"
+      PROJECT_NAME: ${PROJECT_NAME:-Aegis ETL AI Platform}
+      API_V1_STR: ${API_V1_STR:-/api/v1}
+      SECRET_KEY: ${SECRET_KEY}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      REDIS_URL: redis://aegis-redis:6379/0
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      BACKEND_URL: ${BACKEND_URL:-http://localhost:3000}
+
+      # LLM Provider settings (Gemini is enabled by default)
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GEMINI_MODEL_NAME: ${GEMINI_MODEL_NAME:-gemini-1.5-flash}
+
+      # SMTP Email settings
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-alerts@aegis-etl.io}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+
+      # Session & Security lifetimes
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
+      REMEMBER_ME_EXPIRE_DAYS: ${REMEMBER_ME_EXPIRE_DAYS:-30}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-30}
+      PASSWORD_RESET_EXPIRE_MINUTES: ${PASSWORD_RESET_EXPIRE_MINUTES:-30}
+      TWO_FA_PENDING_EXPIRE_MINUTES: ${TWO_FA_PENDING_EXPIRE_MINUTES:-5}
+
+      # Account Lockout settings
+      ACCOUNT_LOCKOUT_THRESHOLD: ${ACCOUNT_LOCKOUT_THRESHOLD:-5}
+      ACCOUNT_LOCKOUT_DURATION_MINUTES: ${ACCOUNT_LOCKOUT_DURATION_MINUTES:-30}
+
+      # Reconciliation engine config
+      FULL_RECON_ENGINE: ${FULL_RECON_ENGINE:-duckdb}
+      SPARK_ROW_THRESHOLD: ${SPARK_ROW_THRESHOLD:-10000000}
+      FULL_RECON_CHUNK: ${FULL_RECON_CHUNK:-100000}
+      SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-4g}
+      HOME: /app
+      
+      # License configuration secret
+      LICENSE_SECRET: ${LICENSE_SECRET:-7_zj5dHi9EDc87CgFATqfLeLiB7ekQ1mMv9nPR0SoTD9cpVD-kQw7O8J1_l_vVed}
+      LICENSE_CONTACT_EMAIL: ${LICENSE_CONTACT_EMAIL:-velmohan33@gmail.com}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1G

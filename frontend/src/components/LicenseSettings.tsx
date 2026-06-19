@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Key, ShieldCheck, AlertTriangle, CheckCircle, Loader2 } from 'lucide-react';
+import { apiOrigin } from '../services/api';
 
-const _apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000') as string;
+const _apiOrigin = apiOrigin;
 const BASE_API_URL = `${_apiOrigin}/api/v1`;
 
 function getAuthHeaders(headers: Record<string, string> = {}): Record<string, string> {

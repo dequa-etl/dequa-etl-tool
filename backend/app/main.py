@@ -463,3 +463,43 @@ def debug_db():
 def force_seed_endpoint():
     # Disabled: this endpoint wiped all data. Use the seed_db() path on fresh deploys only.
     return {"status": "disabled", "message": "Force-seed endpoint is disabled to prevent accidental data loss."}
+
+
+# ---------------------------------------------------------------------------
+# Serve static frontend files in production
+# ---------------------------------------------------------------------------
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+import os
+
+# Dynamic resolution of frontend dist directory (supports local dev and container paths)
+_DIST_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist"))
+if not os.path.exists(_DIST_DIR):
+    _DIST_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "frontend", "dist"))
+if not os.path.exists(_DIST_DIR):
+    _DIST_DIR = "/app/frontend/dist"
+
+if os.path.exists(_DIST_DIR):
+    # Serve static assets (js, css, images) directly
+    assets_dir = os.path.join(_DIST_DIR, "assets")
+    if os.path.exists(assets_dir):
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    # Catch-all route to serve index.html for React SPA client-side routing
+    @app.get("/{path_name:path}")
+    def serve_frontend(path_name: str):
+        # Prevent intercepting API routes, healthcheck, docs, etc.
+        api_prefix = settings.API_V1_STR.lstrip("/")
+        if (path_name.startswith(api_prefix) or 
+            path_name.startswith("health") or 
+            path_name.startswith("docs") or 
+            path_name.startswith("openapi.json") or 
+            path_name.startswith("debug-db") or 
+            path_name.startswith("force-seed")):
+            from fastapi import HTTPException
+            raise HTTPException(status_code=404, detail="Not Found")
+
+        file_path = os.path.join(_DIST_DIR, path_name)
+        if os.path.exists(file_path) and os.path.isfile(file_path):
+            return FileResponse(file_path)
+        return FileResponse(os.path.join(_DIST_DIR, "index.html"))

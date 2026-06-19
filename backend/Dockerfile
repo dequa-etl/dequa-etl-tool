@@ -1,10 +1,19 @@
 # =============================================================================
-# Aegis ETL SaaS — Backend Dockerfile (Multi-Stage Production Build)
-# Stage 1 (builder): Compiles Python wheels
-# Stage 2 (production): Lean runtime with gunicorn + uvicorn workers
+# Aegis ETL SaaS — Unified Dockerfile (Multi-Stage Production Build)
+# Stage 0: Node Builder to compile frontend assets
+# Stage 1: Python Builder to compile Python wheels
+# Stage 2: Unified Production Runtime (FastAPI + React Static Assets)
 # =============================================================================
 
-# ── Stage 1: Builder ──────────────────────────────────────────────────────────
+# ── Stage 0: Frontend Builder ──────────────────────────────────────────────────
+FROM node:20-alpine AS frontend-builder
+WORKDIR /app
+COPY ./frontend/package*.json ./
+RUN npm ci
+COPY ./frontend/ ./
+RUN npm run build
+
+# ── Stage 1: Python Builder ──────────────────────────────────────────────────
 FROM python:3.11-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -20,7 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Pre-compile all wheels into /wheels for the production stage
-COPY requirements.txt .
+COPY ./backend/requirements.txt .
 RUN pip install --upgrade pip && \
     pip wheel --no-cache-dir --wheel-dir=/wheels -r requirements.txt && \
     pip wheel --no-cache-dir --wheel-dir=/wheels psycopg2-binary gunicorn
@@ -30,7 +39,7 @@ FROM python:3.11-slim AS production
 
 LABEL maintainer="Aegis ETL Team" \
       version="1.0.0" \
-      description="Aegis ETL SaaS FastAPI Backend"
+      description="Aegis ETL SaaS Unified FastAPI & React Service"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -51,12 +60,15 @@ RUN pip install --upgrade pip && \
     pip install --no-cache-dir --no-index --find-links=/wheels /wheels/* && \
     rm -rf /wheels
 
-# Copy application source code
-COPY ./app /app/app
+# Copy backend application source code
+COPY ./backend/app /app/app
 
 # Copy Alembic migrations and config
-COPY ./alembic /app/alembic
-COPY ./alembic.ini /app/alembic.ini
+COPY ./backend/alembic /app/alembic
+COPY ./backend/alembic.ini /app/alembic.ini
+
+# Copy production frontend assets from the node builder stage
+COPY --from=frontend-builder /app/dist /app/frontend/dist
 
 # Create non-root user for security
 RUN addgroup --system aegis && \

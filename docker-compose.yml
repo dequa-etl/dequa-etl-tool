@@ -12,8 +12,6 @@ networks:
 volumes:
   postgres_data:
     driver: local
-  ollama_data:
-    driver: local
 
 services:
 
@@ -53,65 +51,18 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # ── 2. Ollama AI Inference Engine ──────────────────────────────────────────
-  ollama:
-    image: ollama/ollama:latest
-    container_name: aegis-ollama
-    restart: unless-stopped
-    networks:
-      - aegis-net
-    ports:
-      - "11434:11434"
-    environment:
-      OLLAMA_HOST: ${OLLAMA_HOST:-0.0.0.0}
-      OLLAMA_MODEL_NAME: ${OLLAMA_MODEL_NAME:-mistral}
-      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
-    volumes:
-      - ollama_data:/root/.ollama
-    entrypoint: >
-      sh -c "
-        ollama serve &
-        sleep 5
-        if [ \"$${LLM_PROVIDER}\" = \"ollama\" ]; then
-          if ollama list | grep -q \"$${OLLAMA_MODEL_NAME:-mistral}\"; then
-            echo \"Model $${OLLAMA_MODEL_NAME:-mistral} is already downloaded. Skipping pull.\"
-          else
-            echo \"Model $${OLLAMA_MODEL_NAME:-mistral} not found. Pulling model...\"
-            ollama pull $${OLLAMA_MODEL_NAME:-mistral}
-          fi
-        else
-          echo \"Active LLM Provider is $${LLM_PROVIDER}. Skipping local model pull to save resources.\"
-        fi
-        wait
-      "
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 15s
-      timeout: 10s
-      retries: 3
-      start_period: 20s
-    deploy:
-      resources:
-        limits:
-          cpus: '4.0'
-          memory: 8G
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
   # ── 3. FastAPI Backend ─────────────────────────────────────────────────────
   fastapi-backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
       target: production
     container_name: aegis-backend
     restart: unless-stopped
     networks:
       - aegis-net
     ports:
+      - "3000:8000"
       - "8000:8000"
     environment:
       DATABASE_URL: ${DATABASE_URL}
@@ -164,8 +115,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      ollama:
-        condition: service_started
       redis:
         condition: service_started
     healthcheck:
@@ -184,37 +133,6 @@ services:
       options:
         max-size: "20m"
         max-file: "5"
-
-  # ── 4. React Frontend (Nginx SPA) ─────────────────────────────────────────
-  react-frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: aegis-frontend
-    restart: unless-stopped
-    networks:
-      - aegis-net
-    ports:
-      - "3000:80"
-    depends_on:
-      fastapi-backend:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:80/ || exit 1"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-    deploy:
-      resources:
-        limits:
-          cpus: '0.5'
-          memory: 128M
-    logging:
-      driver: json-file
-      options:
-        max-size: "5m"
-        max-file: "3"
 
   # ── 5. Redis Cache Store ───────────────────────────────────────────────────
   redis:

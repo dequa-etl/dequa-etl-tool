@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { Shield, Eye, EyeOff, CheckCircle, ChevronRight, ChevronLeft } from 'lucide-react';
+import { apiOrigin } from '../services/api';
 
-const BASE_API_URL = (import.meta as any).env?.VITE_API_URL
-  ? `${(import.meta as any).env.VITE_API_URL}/api/v1`
-  : 'http://localhost:8000/api/v1';
+const BASE_API_URL = `${apiOrigin}/api/v1`;
 
 export const SetupWizard: React.FC = () => {
   const [step, setStep] = useState(1);

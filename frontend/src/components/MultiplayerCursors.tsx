@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { apiOrigin } from '../services/api';
 
 interface CursorData {
   id: string;
@@ -17,7 +18,7 @@ export const MultiplayerCursors: React.FC<{ currentUser: any }> = ({ currentUser
   const myColor = useRef<string>(`hsl(${Math.floor(Math.random() * 360)}, 70%, 50%)`);
 
   useEffect(() => {
-    const apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000') as string;
+
     const wsUrl = `${apiOrigin.replace(/^http/, 'ws')}/api/v1/pipelines/ws/jobs`; // Reusing jobs websocket for simplicity or a new one
     
     // In a real implementation we'd have a dedicated presence WebSocket endpoint, 

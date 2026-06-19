@@ -7,7 +7,7 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
-import { apiService } from '../services/api';
+import { apiService, apiOrigin } from '../services/api';
 import { deepLink } from '../utils/deepLink';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
 import { toast } from '../utils/toast';
@@ -221,7 +221,6 @@ export const ValidationHistory: React.FC<Props> = ({
 
   // Subscribe to WebSocket live job status updates in ValidationHistory
   useEffect(() => {
-    const apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000') as string;
     const wsUrl = `${apiOrigin.replace(/^http/, 'ws')}/api/v1/pipelines/ws/jobs`;
     let socket: WebSocket | null = null;
     let reconnectTimeout: any = null;
