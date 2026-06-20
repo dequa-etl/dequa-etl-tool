@@ -17,6 +17,7 @@ on:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    environment: Ageis-Environments
     
     steps:
       - name: Check out code
