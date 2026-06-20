@@ -22,7 +22,7 @@
 
 param (
     [Parameter(Mandatory=$false)]
-    [string]$DockerRepo = "username/aegis-etl",
+    [string]$DockerRepo = "mohanrajvelu/aegis-etl",
 
     [Parameter(Mandatory=$false)]
     [string]$Tag = "",

@@ -5,7 +5,7 @@
 set -e
 
 # Initialize default parameters
-DOCKER_REPO="username/aegis-etl"
+DOCKER_REPO="mohanrajvelu/aegis-etl"
 TAG=""
 COMMIT_MESSAGE=""
 DRY_RUN=false
