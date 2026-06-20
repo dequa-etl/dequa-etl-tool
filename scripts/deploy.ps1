@@ -191,15 +191,17 @@ if (-not $NoDocker) {
     )
 
     foreach ($Build in $Builds) {
-        $ImageName = "$DockerRepo-$($Build.RepoSuffix)"
+        $ImageName = $DockerRepo
+        $VersionTag = "$($Build.RepoSuffix)-$Tag"
+        $LatestTag = "$($Build.RepoSuffix)-latest"
         Write-Info "Configuring build for: $($Build.Name)"
-        Write-Info "  → Image Name: $ImageName"
+        Write-Info "  → Image: ${ImageName} (Tags: ${VersionTag}, ${LatestTag})"
         
         $buildCmd = "docker build"
         if ($Build.Target) {
             $buildCmd += " --target $($Build.Target)"
         }
-        $buildCmd += " -t ${ImageName}:$Tag -t ${ImageName}:latest -f $($Build.DockerFile) $($Build.Context)"
+        $buildCmd += " -t ${ImageName}:${VersionTag} -t ${ImageName}:${LatestTag} -f $($Build.DockerFile) $($Build.Context)"
 
         # Run Build
         if ($DryRun) {
@@ -211,7 +213,7 @@ if (-not $NoDocker) {
             if ($Build.Target) {
                 $buildArgs += "--target", $Build.Target
             }
-            $buildArgs += "-t", "${ImageName}:$Tag", "-t", "${ImageName}:latest", "-f", $Build.DockerFile, $Build.Context
+            $buildArgs += "-t", "${ImageName}:${VersionTag}", "-t", "${ImageName}:${LatestTag}", "-f", $Build.DockerFile, $Build.Context
             
             & docker build @buildArgs
             Write-Success "Built $($Build.Name) successfully."
@@ -219,13 +221,13 @@ if (-not $NoDocker) {
 
         # Run Push
         if ($DryRun) {
-            Write-Info "[DRY-RUN] Would push: docker push ${ImageName}:$Tag"
-            Write-Info "[DRY-RUN] Would push: docker push ${ImageName}:latest"
+            Write-Info "[DRY-RUN] Would push: docker push ${ImageName}:${VersionTag}"
+            Write-Info "[DRY-RUN] Would push: docker push ${ImageName}:${LatestTag}"
         } else {
             Write-Info "Pushing tags to Docker Hub..."
-            docker push "${ImageName}:$Tag"
-            docker push "${ImageName}:latest"
-            Write-Success "Pushed ${ImageName} successfully."
+            docker push "${ImageName}:${VersionTag}"
+            docker push "${ImageName}:${LatestTag}"
+            Write-Success "Pushed ${ImageName}:${VersionTag} successfully."
         }
     }
 }

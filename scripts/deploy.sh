@@ -165,39 +165,41 @@ if [ "$NO_DOCKER" = false ]; then
 
   for build in "${BUILDS[@]}"; do
     IFS=":" read -r name context dockerfile target repo_suffix <<< "$build"
-    IMAGE_NAME="$DOCKER_REPO-$repo_suffix"
+    IMAGE_NAME="$DOCKER_REPO"
+    VERSION_TAG="${repo_suffix}-${TAG}"
+    LATEST_TAG="${repo_suffix}-latest"
     
     log_info "Configuring build for: $name"
-    log_info "  → Image Name: $IMAGE_NAME"
+    log_info "  → Image: $IMAGE_NAME (Tags: $VERSION_TAG, $LATEST_TAG)"
 
     # Build command assembly
     BUILD_CMD="docker build"
     if [ -n "$target" ]; then
       BUILD_CMD="$BUILD_CMD --target $target"
     fi
-    BUILD_CMD="$BUILD_CMD -t ${IMAGE_NAME}:$TAG -t ${IMAGE_NAME}:latest -f $dockerfile $context"
+    BUILD_CMD="$BUILD_CMD -t ${IMAGE_NAME}:${VERSION_TAG} -t ${IMAGE_NAME}:${LATEST_TAG} -f $dockerfile $context"
 
     if [ "$DRY_RUN" = true ]; then
       log_info "[DRY-RUN] Would build: $BUILD_CMD"
     else
       log_info "Building $name..."
       if [ -n "$target" ]; then
-        docker build --target "$target" -t "${IMAGE_NAME}:$TAG" -t "${IMAGE_NAME}:latest" -f "$dockerfile" "$context"
+        docker build --target "$target" -t "${IMAGE_NAME}:${VERSION_TAG}" -t "${IMAGE_NAME}:${LATEST_TAG}" -f "$dockerfile" "$context"
       else
-        docker build -t "${IMAGE_NAME}:$TAG" -t "${IMAGE_NAME}:latest" -f "$dockerfile" "$context"
+        docker build -t "${IMAGE_NAME}:${VERSION_TAG}" -t "${IMAGE_NAME}:${LATEST_TAG}" -f "$dockerfile" "$context"
       fi
       log_success "Built $name successfully."
     fi
 
     # Push commands
     if [ "$DRY_RUN" = true ]; then
-      log_info "[DRY-RUN] Would push: docker push ${IMAGE_NAME}:$TAG"
-      log_info "[DRY-RUN] Would push: docker push ${IMAGE_NAME}:latest"
+      log_info "[DRY-RUN] Would push: docker push ${IMAGE_NAME}:${VERSION_TAG}"
+      log_info "[DRY-RUN] Would push: docker push ${IMAGE_NAME}:${LATEST_TAG}"
     else
       log_info "Pushing tags to Docker Hub..."
-      docker push "${IMAGE_NAME}:$TAG"
-      docker push "${IMAGE_NAME}:latest"
-      log_success "Pushed ${IMAGE_NAME} successfully."
+      docker push "${IMAGE_NAME}:${VERSION_TAG}"
+      docker push "${IMAGE_NAME}:${LATEST_TAG}"
+      log_success "Pushed ${IMAGE_NAME}:${VERSION_TAG} successfully."
     fi
   done
 fi
