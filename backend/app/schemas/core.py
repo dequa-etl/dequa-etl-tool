@@ -578,3 +578,34 @@ class TableRowCountLogResponse(TableRowCountLogBase):
     
     class Config:
         from_attributes = True
+
+
+# --- LLM Provider Config Schemas ---
+class LLMProviderConfigBase(BaseModel):
+    provider_key: str
+    enabled: bool = False
+    api_key: Optional[str] = None
+    model: Optional[str] = None
+    custom_url: Optional[str] = None
+    is_default: bool = False
+
+class LLMProviderConfigCreate(LLMProviderConfigBase):
+    pass
+
+class LLMProviderConfigUpdate(BaseModel):
+    enabled: Optional[bool] = None
+    api_key: Optional[str] = None
+    model: Optional[str] = None
+    custom_url: Optional[str] = None
+    is_default: Optional[bool] = None
+
+class LLMProviderConfigResponse(BaseModel):
+    provider_key: str
+    enabled: bool
+    model: Optional[str] = None
+    custom_url: Optional[str] = None
+    is_default: bool
+    has_api_key: bool = False
+
+    class Config:
+        from_attributes = True

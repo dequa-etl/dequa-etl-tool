@@ -364,6 +364,111 @@ let mockAcknowledgedAnomalies: any[] = [];
 // Helper to determine if we should fallback to simulation
 let isSimulated = false;
 
+// ---------------------------------------------------------------------------
+// Simulated AI response helpers (used when API is offline / isSimulated=true)
+// ---------------------------------------------------------------------------
+
+function getSimulatedChatResponse(query: string, context: any, provider = 'ollama') {
+  const q = (query || '').toLowerCase();
+  const srcTable = context?.sourceTable || context?.source_table || 'your source table';
+  const tgtTable = context?.targetTable || context?.target_table || 'your target table';
+  const srcConn = context?.sourceConnectionName || 'Source Connection';
+  const tgtConn = context?.targetConnectionName || 'Target Connection';
+  const srcCols: string[] = Array.isArray(context?.sourceColumns) ? context.sourceColumns : [];
+  const tgtCols: string[] = Array.isArray(context?.targetColumns) ? context.targetColumns : [];
+  const mappings: any[] = Array.isArray(context?.mappings) ? context.mappings : [];
+
+  let text = '';
+
+  if (/who are you|your name|what are you|about you|introduce yourself/.test(q)) {
+    text = `I am **Aegis AI Assistant**, your intelligent data operations companion inside the Aegis ETL SaaS platform.\n\nI can help you:\n- **Understand** your data connections, schemas, and pipelines\n- **Generate** PySpark reconciliation scripts\n- **Diagnose** pipeline failures and data anomalies\n- **Validate** data quality between source and target systems\n\nJust ask me anything about your ETL workflows!`;
+  } else if (/hello|hi |hey |greet|good morning|good afternoon/.test(q)) {
+    text = `Hello! I'm Aegis AI Assistant, ready to help you with your ETL data operations.\n\nCurrently monitoring:\n- **Source:** ${srcConn} → \`${srcTable}\`\n- **Target:** ${tgtConn} → \`${tgtTable}\`\n\nWhat can I help you with today?`;
+  } else if (/etl|what is an etl|explain etl|etl pipeline/.test(q)) {
+    text = `An **ETL pipeline** (Extract, Transform, Load) is a data integration process that:\n\n1. **Extracts** raw data from source systems (databases, APIs, files)\n2. **Transforms** the data (cleaning, validation, aggregation, enrichment)\n3. **Loads** the result into a target destination (data warehouse, analytics layer)\n\nIn Aegis, you configure pipelines to reconcile data between your **${srcConn}** (source) and **${tgtConn}** (target), automatically detecting row count discrepancies, schema drift, and value mismatches.`;
+  } else if (/schema|column|table|data|active|mapping|connection/.test(q)) {
+    const mappingsStr = mappings.length > 0
+      ? mappings.map((m: any) => `- \`${m.source}\` ${m.isKey ? '🔑 (Join Key)' : '➡️'} \`${m.target || m.source}\``).join('\n')
+      : '- No active column mappings defined yet.';
+    text = `Based on your current workspace configuration:\n\n` +
+      `### 📥 Source Endpoint: \`${srcConn}\`\n` +
+      `* **Table:** \`${srcTable}\`\n` +
+      `* **Columns:** ${srcCols.length > 0 ? srcCols.map((c: string) => `\`${c}\``).join(', ') : 'None loaded'}\n\n` +
+      `### 📤 Target Endpoint: \`${tgtConn}\`\n` +
+      `* **Table:** \`${tgtTable}\`\n` +
+      `* **Columns:** ${tgtCols.length > 0 ? tgtCols.map((c: string) => `\`${c}\``).join(', ') : 'None loaded'}\n\n` +
+      `### 🔀 Active Mappings:\n${mappingsStr}`;
+  } else {
+    text = `I'm here to help you with your ETL data operations.\n\nCurrently configured:\n- **Source:** \`${srcTable}\` on ${srcConn}\n- **Target:** \`${tgtTable}\` on ${tgtConn}\n\nFeel free to ask about your schemas, tables, pipeline status, or ask me to generate a reconciliation script!`;
+  }
+
+  const prompt_tokens = Math.ceil((query || '').length / 3.8);
+  const completion_tokens = Math.ceil(text.length / 3.8);
+  return {
+    status: 'success',
+    text,
+    token_usage: {
+      prompt_tokens,
+      completion_tokens,
+      total_tokens: prompt_tokens + completion_tokens,
+      estimated_cost: 0,
+      provider: provider || 'ollama',
+      model: 'mistral (simulated)'
+    }
+  };
+}
+
+function getSimulatedValidationResponse(payload: {
+  source_table: string;
+  target_table: string;
+  key_columns: string[];
+  compare_columns: any[];
+  provider?: string;
+}) {
+  const pk = payload.key_columns?.[0] || 'id';
+  const compareCols = payload.compare_columns || [];
+  const provider = payload.provider || 'ollama';
+
+  const reportLines = [
+    '### AI Data Validation Report (Simulated Mode)',
+    '',
+    '> **Note:** This report was generated in simulated mode. Connect to the backend for live AI analysis.',
+    '',
+    '#### Summary Metrics',
+    `- **Source Table:** \`${payload.source_table}\``,
+    `- **Target Table:** \`${payload.target_table}\``,
+    `- **Join Key:** \`${pk}\``,
+    `- **Compare Columns:** ${compareCols.length > 0 ? compareCols.map((c: any) => `\`${typeof c === 'string' ? c : `${c.source} -> ${c.target}`}\``).join(', ') : 'None'}`,
+    '',
+    '### Sample Reconciliation Table',
+    '',
+    '| Match Key | Attribute | Source Value | Target Value | Status |',
+    '|---|---|---|---|---|',
+    '| `1001` | Row Existence | Present | Present | ✅ Match |',
+    '| `1002` | Row Existence | Present | Present | ✅ Match |',
+    '| `1003` | Row Existence | Present | (Missing) | ❌ Orphan in Source |',
+    '',
+    '#### Findings & Recommendations',
+    '- ⚠️ 1 source record has no matching target record. Inspect downstream load filters.',
+    '- ✅ All other sampled rows reconciled successfully.',
+  ];
+  const text = reportLines.join('\n');
+  const prompt_tokens = 120;
+  const completion_tokens = Math.ceil(text.length / 3.8);
+  return {
+    status: 'success',
+    text,
+    token_usage: {
+      prompt_tokens,
+      completion_tokens,
+      total_tokens: prompt_tokens + completion_tokens,
+      estimated_cost: 0,
+      provider,
+      model: 'mistral (simulated)'
+    }
+  };
+}
+
 async function checkApiConnection(): Promise<boolean> {
   try {
     const rootUrl = BASE_API_URL.replace('/api/v1', '');
@@ -1358,6 +1463,28 @@ export const apiService = {
     return filtered;
   },
 
+  suggestPipelineName: async (params: {
+    source_table: string;
+    target_table: string;
+    source_conn_name?: string;
+    target_conn_name?: string;
+    source_db_type?: string;
+    target_db_type?: string;
+    key_columns?: string[];
+    compare_columns?: string[];
+  }): Promise<{ name: string; description: string; source: 'ai' | 'fallback' }> => {
+    if (isSimulated) {
+      return { name: '', description: '', source: 'fallback' };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai/suggest-pipeline-name`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(params),
+    });
+    if (!res.ok) throw new Error(`suggest-pipeline-name failed: ${res.status}`);
+    return res.json();
+  },
+
   suggestMapping: async (sourceCols: string[], targetCols: string[], provider?: string) => {
     if (isSimulated) {
       const keyTerms = ['id', 'pk', 'key', 'uuid', 'uid', 'code'];
@@ -2272,20 +2399,16 @@ export const apiService = {
       await new Promise(resolve => setTimeout(resolve, 800));
       return getSimulatedChatResponse(query, context, provider);
     }
-    try {
-      const res = await fetch(`${BASE_API_URL}/ai/chat`, {
-        method: "POST",
-        headers: getAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ query, context, provider, custom_agent_id: customAgentId })
-      });
-      if (!res.ok) {
-        throw new Error(`Chat HTTP error: ${res.status}`);
-      }
-      return res.json();
-    } catch (e) {
-      console.warn("FastAPI chat endpoint error, falling back to client simulated chat response", e);
-      return getSimulatedChatResponse(query, context, provider);
+    const res = await fetch(`${BASE_API_URL}/ai/chat`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ query, context, provider, custom_agent_id: customAgentId })
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.detail || `Chat request failed (HTTP ${res.status})`);
     }
+    return res.json();
   },
 
   validateData: async (payload: {
@@ -2302,20 +2425,112 @@ export const apiService = {
       await new Promise(resolve => setTimeout(resolve, 1500));
       return getSimulatedValidationResponse(payload);
     }
-    try {
-      const res = await fetch(`${BASE_API_URL}/ai/validate-data`, {
-        method: "POST",
-        headers: getAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify(payload)
-      });
-      if (!res.ok) {
-        throw new Error(`Data validation HTTP error: ${res.status}`);
-      }
-      return res.json();
-    } catch (e) {
-      console.warn("FastAPI validate-data endpoint error, falling back to simulated response", e);
-      return getSimulatedValidationResponse(payload);
+    const res = await fetch(`${BASE_API_URL}/ai/validate-data`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.detail || `Data validation request failed (HTTP ${res.status})`);
     }
+    return res.json();
+  },
+
+
+  // ── AI Provider Configurations ─────────────────────────────────────────────
+  getProviderConfigs: async () => {
+    if (isSimulated) {
+      try {
+        const raw = localStorage.getItem('aegis_llm_provider_configs');
+        if (raw) {
+          const stored = JSON.parse(raw);
+          const defaultKey = localStorage.getItem('aegis_llm_default_provider') || 'ollama';
+          return Object.entries(stored).map(([k, v]: [string, any]) => ({
+            provider_key: k,
+            enabled: v.enabled,
+            model: v.model,
+            custom_url: v.customUrl,
+            is_default: k === defaultKey,
+            has_api_key: !!v.apiKey
+          }));
+        }
+      } catch (e) { /* ignore */ }
+      const supported = ["ollama", "gemini", "openai", "groq", "mistral", "custom"];
+      return supported.map(pk => ({
+        provider_key: pk,
+        enabled: pk === "ollama",
+        model: pk === "ollama" ? "mistral" : (pk === "gemini" ? "gemini-2.5-flash" : (pk === "openai" ? "gpt-4o" : (pk === "groq" ? "llama3-70b-8192" : (pk === "mistral" ? "mistral-large-latest" : "")))),
+        custom_url: "",
+        is_default: pk === "ollama",
+        has_api_key: false
+      }));
+    }
+    const res = await fetch(`${BASE_API_URL}/ai/llm-providers`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch AI provider configurations');
+    return res.json();
+  },
+
+  saveProviderConfig: async (providerKey: string, payload: { enabled?: boolean; apiKey?: string; model?: string; customUrl?: string; is_default?: boolean }) => {
+    if (isSimulated) {
+      try {
+        const raw = localStorage.getItem('aegis_llm_provider_configs');
+        const configs = raw ? JSON.parse(raw) : {};
+        configs[providerKey] = {
+          enabled: payload.enabled !== undefined ? payload.enabled : (configs[providerKey]?.enabled || false),
+          apiKey: payload.apiKey !== undefined ? payload.apiKey : (configs[providerKey]?.apiKey || ""),
+          model: payload.model !== undefined ? payload.model : (configs[providerKey]?.model || ""),
+          customUrl: payload.customUrl !== undefined ? payload.customUrl : (configs[providerKey]?.customUrl || ""),
+        };
+        localStorage.setItem('aegis_llm_provider_configs', JSON.stringify(configs));
+        if (payload.is_default) {
+          localStorage.setItem('aegis_llm_default_provider', providerKey);
+        }
+        return {
+          provider_key: providerKey,
+          enabled: configs[providerKey].enabled,
+          model: configs[providerKey].model,
+          custom_url: configs[providerKey].customUrl,
+          is_default: payload.is_default || false,
+          has_api_key: !!configs[providerKey].apiKey
+        };
+      } catch (e) {
+        throw new Error('Simulated update failed');
+      }
+    }
+    const apiPayload = {
+      enabled: payload.enabled,
+      api_key: payload.apiKey,
+      model: payload.model,
+      custom_url: payload.customUrl,
+      is_default: payload.is_default
+    };
+    const res = await fetch(`${BASE_API_URL}/ai/llm-providers/${providerKey}`, {
+      method: 'PUT',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(apiPayload)
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || 'Failed to save AI provider configuration');
+    }
+    return res.json();
+  },
+
+  setDefaultProvider: async (providerKey: string) => {
+    if (isSimulated) {
+      localStorage.setItem('aegis_llm_default_provider', providerKey);
+      return { status: "success", default_provider: providerKey };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai/llm-providers/default/${providerKey}`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || 'Failed to set default AI provider');
+    }
+    return res.json();
   },
 
   // ── Custom Agents ─────────────────────────────────────────────────────────
@@ -2900,7 +3115,7 @@ let mockCustomAgents = [
     goal: "Verify CRM contacts and profiles for consistency across systems.",
     backstory: "You are an audit agent built to verify name spelling, telephone format drift, and invalid email addresses in CRM sync runs.",
     llm_provider: "gemini",
-    model_name: "gemini-1.5-flash",
+    model_name: "gemini-2.5-flash",
     is_active: true,
     tenant_id: 1,
     created_at: new Date().toISOString()
@@ -2918,115 +3133,6 @@ let mockCustomAgents = [
     created_at: new Date().toISOString()
   }
 ];
-
-function getSimulatedValidationResponse(payload: any) {
-  const sourceTable = payload.source_table || "BRONZE_SALES";
-  const targetTable = payload.target_table || "GOLD_SALES_AGG";
-  const key_cols = payload.key_columns || ["id"];
-  const compare_cols = payload.compare_columns || ["amount", "date"];
-  const provider = payload.provider || "ollama";
-
-  const lines = [
-    "### AI Data Validation Report (Simulated Client Fallback)",
-    "This report was generated by the client-side fallback engine in Simulated Mode.",
-    "",
-    "#### Summary Metrics",
-    `- **Source Sample Records:** 4`,
-    `- **Target Sample Records:** 3`,
-    `- **Join Keys:** \`${JSON.stringify(key_cols)}\``,
-    `- **Compare Columns:** \`${JSON.stringify(compare_cols)}\``,
-    "",
-    "### Sample Data Reconciliation Table",
-    "",
-    "| Match Key | Attribute | Source Value | Target Value | Validation Status |",
-    "|---|---|---|---|---|",
-    "| `1` | Row Existence | Present | Present | ✅ Match |",
-    "| `2` | Row Existence | Present | Present | ✅ Match |",
-    "| `3` | `amount` | `300.0` | `250.0` | ❌ Value Mismatch |",
-    "| `4` | Row Existence | Present | (Missing) | ❌ Orphan in Source |",
-    "",
-    "#### Findings & Recommendations",
-    "- ⚠️ Found **1** source record (\`id=4\`) missing from target. Inspect downstream load filters.",
-    "- ⚠️ Found **1** column value mismatch on \`id=3\` (Source amount: \`300.0\` vs Target total_amount: \`250.0\`). Review ETL data transformation formulas."
-  ];
-
-  return {
-    status: "success",
-    text: lines.join("\n"),
-    token_usage: {
-      prompt_tokens: 280,
-      completion_tokens: 310,
-      total_tokens: 590,
-      estimated_cost: provider === 'openai' ? 0.006 : provider === 'gemini' ? 0.00012 : 0.0,
-      provider: provider,
-      model: provider === 'openai' ? 'gpt-4o' : provider === 'gemini' ? 'gemini-1.5-flash' : 'mistral',
-    }
-  };
-}
-
-
-function getSimulatedChatResponse(query: string, context: any, provider: string) {
-  const q = query.toLowerCase();
-  const ctx = context || {};
-  
-  const sourceTable = ctx.sourceTable || "BRONZE_SALES";
-  const targetTable = ctx.targetTable || "GOLD_SALES_AGG";
-  const sourceConn = ctx.sourceConnectionName || "SQLite Bronze Source";
-  const targetConn = ctx.targetConnectionName || "SQLite Gold Target";
-  const sourceCols = ctx.sourceColumns || [];
-  const targetCols = ctx.targetColumns || [];
-  const mappings = ctx.mappings || [];
-  
-  let text = "";
-  
-  if (q.includes("who are you") || q.includes("what is your name") || q.includes("your role") || q.includes("what are you") || q.includes("who you are")) {
-    text = `I am **Aegis AI Assistant**, your dedicated intelligent companion built to assist with ETL validations, automated data reconciliation, schema checks, and data quality debugging within the Aegis ETL framework.
-
-Here's what I can do for you:
-1. 🛠️ **Reconciliation Generation**: Construct robust validation scripts that compare data from source databases with target targets.
-2. 🔀 **Schema Mapping Assistance**: Map column mappings, align keys, and assert data value constraints.
-3. 🔍 **Error Diagnostics**: Deep-dive into failure logs, trace root-causes, and map anomalies.
-4. 📊 **SaaS Navigation Guidance**: Guide you through how to establish data connections, schedule digests, or monitor lineage.`;
-  } else if (q.includes("schema") || q.includes("column") || q.includes("table") || q.includes("data") || q.includes("active") || q.includes("mapping") || q.includes("connection")) {
-    let mappingsStr = "";
-    if (mappings && mappings.length > 0) {
-      mappingsStr = mappings.map((m: any) => `- \`${m.source}\` ${m.isKey ? '🔑 (Join Key)' : '➡️'} \`${m.target || m.source}\``).join("\n");
-    } else {
-      mappingsStr = "No active column mappings defined yet.";
-    }
-    
-    text = `Based on your current configuration in the left panel, here is an overview of the active dataset properties:
-
-### 📥 Source Endpoint: \`${sourceConn}\`
-* **Table:** \`${sourceTable}\`
-* **Columns:** ${sourceCols.length > 0 ? sourceCols.map((c: string) => `\`${c}\``).join(', ') : 'None loaded'}
-
-### 📤 Target Endpoint: \`${targetConn}\`
-* **Table:** \`${targetTable}\`
-* **Columns:** ${targetCols.length > 0 ? targetCols.map((c: string) => `\`${c}\``).join(', ') : 'None loaded'}
-
-### 🔀 Active Mappings:
-${mappingsStr}`;
-  } else {
-    text = `I am here to help you configure your pipelines, generate custom validation scripts, and troubleshoot anomalies.
-
-If you want me to generate a script, simply let me know what you want to reconcile. Otherwise, you can ask me questions about your schemas, tables, system settings, or how to run a verification pipeline.`;
-  }
-  
-  return {
-    status: "success",
-    text: text,
-    token_usage: {
-      prompt_tokens: 120,
-      completion_tokens: 180,
-      total_tokens: 300,
-      estimated_cost: provider === 'openai' ? 0.003 : provider === 'gemini' ? 0.00006 : 0.0,
-      provider: provider,
-      model: provider === 'openai' ? 'gpt-4o' : provider === 'gemini' ? 'gemini-1.5-flash' : 'mistral',
-    }
-  };
-}
-
 
 // ── Phase 10 simulated-mode helper: realistic AT1 table profile ─────────────
 function mockTableProfile(tableName: string, connectionId: number) {

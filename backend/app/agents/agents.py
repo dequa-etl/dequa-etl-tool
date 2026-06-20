@@ -1,35 +1,81 @@
 from crewai import Agent, LLM
 from app.core.config import settings
 
-def get_llm(provider: str = None) -> LLM:
+def get_llm(provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> LLM:
     """
     Returns a configured crewai.LLM object for the chosen provider.
     Thread-safe: no global os.environ mutation.
     """
     llm_provider = provider.lower() if provider else settings.LLM_PROVIDER.lower()
 
+    # Determine overrides. Standard mask/empty key string is treated as None
+    cred_api_key = api_key if (api_key and api_key != "••••••••") else None
+
     if llm_provider == "openai":
+        use_api_key = cred_api_key if cred_api_key else settings.OPENAI_API_KEY
+        use_model = model_name if model_name else settings.OPENAI_MODEL_NAME
         return LLM(
-            model=settings.OPENAI_MODEL_NAME,
-            api_key=settings.OPENAI_API_KEY,
+            model=use_model,
+            api_key=use_api_key,
         )
     elif llm_provider == "gemini":
+        use_api_key = cred_api_key if cred_api_key else settings.GEMINI_API_KEY
+        use_model = model_name if model_name else settings.GEMINI_MODEL_NAME
+        if not use_model.startswith("gemini/"):
+            use_model = f"gemini/{use_model}"
         return LLM(
-            model=f"gemini/{settings.GEMINI_MODEL_NAME}",
-            api_key=settings.GEMINI_API_KEY,
+            model=use_model,
+            api_key=use_api_key,
         )
-    else:
+    elif llm_provider == "groq":
+        use_api_key = cred_api_key if cred_api_key else ""
+        use_model = model_name if model_name else "llama3-70b-8192"
+        if not use_model.startswith("openai/"):
+            use_model = f"openai/{use_model}"
         return LLM(
-            model=f"ollama/{settings.OLLAMA_MODEL_NAME}",
-            api_base=f"{settings.OLLAMA_BASE_URL}/v1",
+            model=use_model,
+            api_base="https://api.groq.com/openai/v1",
+            api_key=use_api_key,
+        )
+    elif llm_provider == "mistral":
+        use_api_key = cred_api_key if cred_api_key else ""
+        use_model = model_name if model_name else "mistral-large-latest"
+        if not use_model.startswith("openai/"):
+            use_model = f"openai/{use_model}"
+        return LLM(
+            model=use_model,
+            api_base="https://api.mistral.ai/v1",
+            api_key=use_api_key,
+        )
+    elif llm_provider == "custom":
+        use_api_key = cred_api_key if cred_api_key else "NA"
+        use_model = model_name if model_name else ""
+        use_url = custom_url if custom_url else ""
+        if "/" not in use_model:
+            use_model = f"openai/{use_model}"
+        return LLM(
+            model=use_model,
+            api_base=use_url,
+            base_url=use_url,
+            api_key=use_api_key,
+        )
+    else: # ollama
+        use_model = model_name if model_name else settings.OLLAMA_MODEL_NAME
+        use_url = custom_url if custom_url else settings.OLLAMA_BASE_URL
+        if not use_model.startswith("ollama/"):
+            use_model = f"ollama/{use_model}"
+        return LLM(
+            model=use_model,
+            api_base=use_url,
+            base_url=use_url,
             api_key="NA",
         )
 
-def create_test_generation_agent(provider: str = None) -> Agent:
+def create_test_generation_agent(provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Agent:
     """
     Agent responsible for generating the PySpark reconciliation code.
     """
-    model = get_llm(provider)
+    model = get_llm(provider, api_key, model_name, custom_url)
     return Agent(
         role="PySpark Test Generation Specialist",
         goal="Generate highly optimized PySpark scripts to reconcile heterogeneous data sources.",
@@ -43,11 +89,11 @@ def create_test_generation_agent(provider: str = None) -> Agent:
         llm=model
     )
 
-def create_root_cause_analyzer_agent(provider: str = None) -> Agent:
+def create_root_cause_analyzer_agent(provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Agent:
     """
     Agent responsible for diagnosing pipeline failures.
     """
-    model = get_llm(provider)
+    model = get_llm(provider, api_key, model_name, custom_url)
     return Agent(
         role="Root Cause Analysis Expert",
         goal="Analyze failed PySpark job logs and data discrepancies to determine why an ETL pipeline broke.",
@@ -61,11 +107,11 @@ def create_root_cause_analyzer_agent(provider: str = None) -> Agent:
     )
 
 
-def create_general_assistant_agent(provider: str = None) -> Agent:
+def create_general_assistant_agent(provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Agent:
     """
     Agent responsible for general conversational queries and guidance.
     """
-    model = get_llm(provider)
+    model = get_llm(provider, api_key, model_name, custom_url)
     return Agent(
         role="Aegis ETL AI Assistant",
         goal="Provide helpful, conversational responses about Aegis ETL validation, data connections, schemas, pipeline status, and answer common questions like 'who are you'.",
@@ -80,11 +126,11 @@ def create_general_assistant_agent(provider: str = None) -> Agent:
     )
 
 
-def create_data_validator_agent(provider: str = None) -> Agent:
+def create_data_validator_agent(provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Agent:
     """
     Agent responsible for analyzing data anomalies and validating data samples.
     """
-    model = get_llm(provider)
+    model = get_llm(provider, api_key, model_name, custom_url)
     return Agent(
         role="AI Data Quality and Validation Specialist",
         goal="Analyze source and target datasets to identify data mismatches, format drift, null values, and anomalies.",
@@ -99,32 +145,69 @@ def create_data_validator_agent(provider: str = None) -> Agent:
     )
 
 
-def build_custom_crewai_agent(custom_agent_model, provider: str = None) -> Agent:
+def build_custom_crewai_agent(custom_agent_model, provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Agent:
     """
     Build a dynamic CrewAI Agent on-the-fly using properties from a custom agent model instance.
     """
     llm_provider = provider or custom_agent_model.llm_provider
+    llm_provider_lower = llm_provider.lower()
     
-    if custom_agent_model.model_name:
-        llm_provider_lower = llm_provider.lower()
+    use_model = custom_agent_model.model_name or model_name
+    use_key = custom_agent_model.api_key if (custom_agent_model.api_key and custom_agent_model.api_key != "••••••••") else api_key
+    use_url = custom_agent_model.custom_api_url or custom_url
+    
+    if use_model:
         if llm_provider_lower == "openai":
             model = LLM(
-                model=custom_agent_model.model_name,
-                api_key=settings.OPENAI_API_KEY,
+                model=use_model,
+                api_key=use_key or settings.OPENAI_API_KEY,
             )
         elif llm_provider_lower == "gemini":
+            if not use_model.startswith("gemini/"):
+                use_model = f"gemini/{use_model}"
             model = LLM(
-                model=f"gemini/{custom_agent_model.model_name}",
-                api_key=settings.GEMINI_API_KEY,
+                model=use_model,
+                api_key=use_key or settings.GEMINI_API_KEY,
             )
-        else:
+        elif llm_provider_lower == "groq":
+            if not use_model.startswith("openai/"):
+                use_model = f"openai/{use_model}"
             model = LLM(
-                model=f"ollama/{custom_agent_model.model_name}",
-                api_base=f"{settings.OLLAMA_BASE_URL}/v1",
+                model=use_model,
+                api_base="https://api.groq.com/openai/v1",
+                base_url="https://api.groq.com/openai/v1",
+                api_key=use_key or "",
+            )
+        elif llm_provider_lower == "mistral":
+            if not use_model.startswith("openai/"):
+                use_model = f"openai/{use_model}"
+            model = LLM(
+                model=use_model,
+                api_base="https://api.mistral.ai/v1",
+                base_url="https://api.mistral.ai/v1",
+                api_key=use_key or "",
+            )
+        elif llm_provider_lower == "custom":
+            if "/" not in use_model:
+                use_model = f"openai/{use_model}"
+            model = LLM(
+                model=use_model,
+                api_base=use_url,
+                base_url=use_url,
+                api_key=use_key or "NA",
+            )
+        else: # ollama
+            if not use_model.startswith("ollama/"):
+                use_model = f"ollama/{use_model}"
+            resolved_url = use_url if use_url else settings.OLLAMA_BASE_URL
+            model = LLM(
+                model=use_model,
+                api_base=resolved_url,
+                base_url=resolved_url,
                 api_key="NA",
             )
     else:
-        model = get_llm(llm_provider)
+        model = get_llm(llm_provider, api_key=use_key, model_name=model_name, custom_url=use_url)
 
     return Agent(
         role=custom_agent_model.role,
@@ -136,12 +219,12 @@ def build_custom_crewai_agent(custom_agent_model, provider: str = None) -> Agent
     )
 
 
-def create_data_test_advisor_agent(provider: str = None) -> Agent:
+def create_data_test_advisor_agent(provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Agent:
     """
     Phase 10 (AT2/AT3): Agent that proposes data quality validation rules —
     either from a statistical table profile or from a natural-language request.
     """
-    model = get_llm(provider)
+    model = get_llm(provider, api_key, model_name, custom_url)
     return Agent(
         role="Data Quality Test Advisor",
         goal="Propose precise, high-signal data validation rules (not_null, unique, min/max, regex, freshness, custom SQL) from table profiles or natural-language requirements.",
@@ -156,11 +239,11 @@ def create_data_test_advisor_agent(provider: str = None) -> Agent:
     )
 
 
-def create_schema_mapper_agent(provider: str = None) -> Agent:
+def create_schema_mapper_agent(provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Agent:
     """
     Agent responsible for analyzing source and target columns to suggest optimal mappings.
     """
-    model = get_llm(provider)
+    model = get_llm(provider, api_key, model_name, custom_url)
     return Agent(
         role="Database Schema Mapping Analyst",
         goal="Identify semantic pairings between source and target table columns to auto-map fields.",

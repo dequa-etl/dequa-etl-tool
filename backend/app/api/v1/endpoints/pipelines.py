@@ -712,6 +712,7 @@ def revoke_acknowledged_anomaly(
 @router.post("/suggest-mapping", response_model=schemas.SuggestMappingResponse)
 def suggest_pipeline_mappings(
     payload: schemas.SuggestMappingRequest,
+    db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user),
 ):
     """
@@ -722,7 +723,9 @@ def suggest_pipeline_mappings(
     suggestions = suggest_column_mappings(
         source_columns=payload.source_columns,
         target_columns=payload.target_columns,
-        provider=payload.provider
+        provider=payload.provider,
+        db=db,
+        tenant_id=current_user.tenant_id
     )
     return {"mappings": suggestions}
 
@@ -755,7 +758,6 @@ class DbtRunRequest(BaseModel):
 @router.post("/run-dbt")
 def run_dbt_project(
     payload: DbtRunRequest,
-    db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user),
 ):
     """
@@ -779,7 +781,8 @@ class WebhookPayload(BaseModel):
 @router.post("/webhook/trigger")
 def webhook_trigger_pipeline(
     payload: WebhookPayload,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_user_flexible)
 ):
     """
     I6: Webhook listener for Monte Carlo / dbt Cloud run completion notifications.
@@ -787,15 +790,18 @@ def webhook_trigger_pipeline(
     """
     pipeline_id = payload.pipeline_id
     pipeline_name = payload.pipeline_name
-    
+
     # Parse dbt Cloud webhook format if nested
     if payload.data and not pipeline_name:
         pipeline_name = payload.data.get("jobName") or payload.data.get("runStatus")
-        
+
     if not pipeline_id and not pipeline_name:
         raise HTTPException(status_code=400, detail="Could not identify pipeline from payload.")
-        
-    query = db.query(models.Pipeline).filter(models.Pipeline.is_deleted == False)
+
+    query = db.query(models.Pipeline).filter(
+        models.Pipeline.tenant_id == current_user.tenant_id,
+        models.Pipeline.is_deleted == False
+    )
     if pipeline_id:
         pipeline = query.filter(models.Pipeline.id == pipeline_id).first()
     else:
@@ -841,17 +847,23 @@ import yaml
 docs_router = APIRouter()
 
 @docs_router.get("/static-site", response_class=HTMLResponse)
-def get_static_site_docs(pipeline_id: int, db: Session = Depends(get_db)):
+def get_static_site_docs(
+    pipeline_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
     """
     E17: Auto-Generated Data Docs endpoint.
     Returns a premium standalone HTML page representation of the pipeline's contract and validation status.
     """
+    import html as _html
     pipeline = db.query(models.Pipeline).filter(
         models.Pipeline.id == pipeline_id,
         models.Pipeline.is_deleted == False
     ).first()
     if not pipeline:
         raise HTTPException(status_code=404, detail="Pipeline not found")
+    deps.require_resource_tenant(pipeline.tenant_id, current_user)
         
     contract_yaml = pipeline.contract_yaml or ""
     constraints = []
@@ -893,12 +905,16 @@ def get_static_site_docs(pipeline_id: int, db: Session = Depends(get_db)):
 
     badge_status = getPipelineStatusBadge(latest_job.status if latest_job else "none")
 
+    safe_table = _html.escape(table)
+    safe_pipeline_name = _html.escape(pipeline.name)
+    safe_db_type = _html.escape(db_type)
+
     html = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Data Contract Report: {table}</title>
+    <title>Data Contract Report: {safe_table}</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap');
         body {{
@@ -1004,14 +1020,14 @@ def get_static_site_docs(pipeline_id: int, db: Session = Depends(get_db)):
                 <h1 class="title">Aegis Data Contract Docs</h1>
                 <p class="subtitle">Declarative testing and specifications</p>
             </div>
-            <span class="badge badge-info font-mono">{db_type}</span>
+            <span class="badge badge-info font-mono">{safe_db_type}</span>
         </div>
 
         <div class="card">
             <h2 class="card-title">Specification Target</h2>
             <table>
-                <tr><th>Pipeline Name</th><td>{pipeline.name}</td></tr>
-                <tr><th>Table Name</th><td class="font-mono">{table}</td></tr>
+                <tr><th>Pipeline Name</th><td>{safe_pipeline_name}</td></tr>
+                <tr><th>Table Name</th><td class="font-mono">{safe_table}</td></tr>
                 <tr><th>Rules Defined</th><td>{len(constraints)} rule(s)</td></tr>
                 <tr><th>Last Run Status</th><td>{badge_status}</td></tr>
             </table>
@@ -1037,9 +1053,9 @@ def get_static_site_docs(pipeline_id: int, db: Session = Depends(get_db)):
             badge_html = getPipelineStatusBadge(res["status"].lower())
             html += f"""
                 <tr>
-                    <td class="font-mono">{res["check"]}</td>
+                    <td class="font-mono">{_html.escape(res["check"])}</td>
                     <td>{badge_html}</td>
-                    <td>{res["message"]}</td>
+                    <td>{_html.escape(res["message"])}</td>
                 </tr>
             """
         html += "</tbody></table>"
@@ -1062,10 +1078,10 @@ def get_static_site_docs(pipeline_id: int, db: Session = Depends(get_db)):
         rules = []
         for k, v in c.items():
             if k != "column":
-                rules.append(f"{k}: {v}")
+                rules.append(_html.escape(f"{k}: {v}"))
         html += f"""
             <tr>
-                <td class="font-mono">{c["column"]}</td>
+                <td class="font-mono">{_html.escape(str(c.get("column", "")))}</td>
                 <td>{" | ".join(f'<span class="font-mono">{r}</span>' for r in rules)}</td>
             </tr>
         """

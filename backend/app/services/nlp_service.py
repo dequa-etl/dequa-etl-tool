@@ -239,6 +239,17 @@ def suggest_pipeline_from_nlp(
     if not llm_provider or llm_provider.lower() == "none" or settings.OPENAI_API_KEY == "NA" and llm_provider.lower() == "openai":
         logger.info("Using local rule-based parsing for NLP Pipeline creation (LLM skipped/unconfigured).")
         return rule_suggestion
+
+    # Fetch provider configurations from database
+    api_key, model_name, custom_url = None, None, None
+    db_cfg = db.query(models.LLMProviderConfig).filter(
+        models.LLMProviderConfig.tenant_id == tenant_id,
+        models.LLMProviderConfig.provider_key == llm_provider.lower()
+    ).first()
+    if db_cfg and db_cfg.enabled:
+        api_key = db_cfg.api_key
+        model_name = db_cfg.model
+        custom_url = db_cfg.custom_url
         
     try:
         logger.info(f"Triggering CrewAI NLP Pipeline Creation (Provider: {llm_provider})...")
@@ -251,7 +262,7 @@ def suggest_pipeline_from_nlp(
                 "db_type": conn.db_type
             })
             
-        model = get_llm(llm_provider)
+        model = get_llm(llm_provider, api_key, model_name, custom_url)
         
         nlp_agent = Agent(
             role="ETL Pipeline Architect",
@@ -386,9 +397,20 @@ def diagnose_root_cause(db: Session, job_id: int, provider: Optional[str] = None
     llm_provider = provider or settings.LLM_PROVIDER
     if not llm_provider or llm_provider.lower() == "none" or settings.OPENAI_API_KEY == "NA" and llm_provider.lower() == "openai":
         return f"### AI Diagnostic Report (Fallback)\n\nAnomalies:\n" + "\n".join(f"- {a}" for a in anomalies) + f"\n\nLineage Context:\n{context_prompt}"
+
+    # Fetch provider configurations from database
+    api_key, model_name, custom_url = None, None, None
+    db_cfg = db.query(models.LLMProviderConfig).filter(
+        models.LLMProviderConfig.tenant_id == tenant_id,
+        models.LLMProviderConfig.provider_key == llm_provider.lower()
+    ).first()
+    if db_cfg and db_cfg.enabled:
+        api_key = db_cfg.api_key
+        model_name = db_cfg.model
+        custom_url = db_cfg.custom_url
         
     try:
-        model = get_llm(llm_provider)
+        model = get_llm(llm_provider, api_key, model_name, custom_url)
         agent = Agent(
             role="ETL Root Cause Analyst",
             goal="Analyze anomalies, lineage pathways, and recent configuration changes to identify the exact cause of ETL validation failure.",

@@ -8,8 +8,8 @@ from .agents import (
     create_data_test_advisor_agent
 )
 
-def task_generate_pyspark_script(source_details: dict, target_details: dict, requirements: str, provider: str = None) -> Task:
-    agent = create_test_generation_agent(provider)
+def task_generate_pyspark_script(source_details: dict, target_details: dict, requirements: str, provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Task:
+    agent = create_test_generation_agent(provider, api_key, model_name, custom_url)
     return Task(
         description=(
             f"Generate a PySpark script to validate data between these two sources.\n\n"
@@ -22,8 +22,8 @@ def task_generate_pyspark_script(source_details: dict, target_details: dict, req
         agent=agent
     )
 
-def task_analyze_failure(error_logs: str, pipeline_context: str, provider: str = None) -> Task:
-    agent = create_root_cause_analyzer_agent(provider)
+def task_analyze_failure(error_logs: str, pipeline_context: str, provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Task:
+    agent = create_root_cause_analyzer_agent(provider, api_key, model_name, custom_url)
     return Task(
         description=(
             f"Analyze the following failed ETL validation run.\n\n"
@@ -44,18 +44,36 @@ def task_analyze_failure(error_logs: str, pipeline_context: str, provider: str =
     )
 
 
-def task_general_assistant(query: str, context_details: dict, provider: str = None, custom_agent = None) -> Task:
-    agent = custom_agent or create_general_assistant_agent(provider)
+def task_general_assistant(query: str, context_details: dict, provider: str = None, custom_agent = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Task:
+    agent = custom_agent or create_general_assistant_agent(provider, api_key, model_name, custom_url)
+
+    # Extract the actual user question from the enriched query (which may contain [LIVE SYSTEM CONTEXT] preamble)
+    import re as _re
+    user_question_match = _re.search(r'User question:\s*(.*)', query, _re.DOTALL)
+    actual_question = user_question_match.group(1).strip() if user_question_match else query.strip()
+
+    # Separate the live context block from the actual question for the prompt
+    context_block = ""
+    if "[LIVE SYSTEM CONTEXT" in query:
+        ctx_match = _re.search(r'(\[LIVE SYSTEM CONTEXT.*?\[END CONTEXT\])', query, _re.DOTALL)
+        if ctx_match:
+            context_block = f"\nLive workspace context (use ONLY if the question asks about their specific pipelines, jobs, or incidents):\n{ctx_match.group(1)}\n"
+
     return Task(
         description=(
-            f"The user has asked a general or conversational question: '{query}'.\n\n"
-            f"Here is the context of their current workspace state (connections, tables, columns, etc.):\n{context_details}\n\n"
-            "Formulate a helpful, friendly, and precise markdown response. "
-            "If they ask about active connections, tables, or columns, summarize the provided context contextually. "
-            "If they ask generic questions (e.g. 'who are you'), introduce yourself as Aegis AI Assistant and explain what you do. "
-            "Do NOT output code blocks of python script unless they explicitly asked you to write code."
+            f"The user has asked: '{actual_question}'\n"
+            f"{context_block}\n"
+            f"Workspace state (connections, tables, columns):\n{context_details}\n\n"
+            "IMPORTANT RULES:\n"
+            "1. Answer the user's ACTUAL QUESTION directly and concisely.\n"
+            "2. For general knowledge questions (e.g. 'What is ETL?', 'Explain X', 'How does Y work?'), "
+            "answer them directly — do NOT recite or dump the live context data in your response.\n"
+            "3. Only reference pipelines, jobs, or incidents from the live context when the user "
+            "explicitly asks about THEIR specific data (e.g. 'show my pipelines', 'what failed?').\n"
+            "4. If they ask 'who are you', introduce yourself as Aegis AI Assistant.\n"
+            "5. Do NOT output Python code blocks unless the user explicitly asks for code."
         ),
-        expected_output="A helpful, conversational markdown-formatted response.",
+        expected_output="A helpful, conversational markdown-formatted response that directly answers the user's question.",
         agent=agent
     )
 
@@ -66,9 +84,12 @@ def task_validate_data_samples(
     key_cols: list,
     compare_cols: list,
     provider: str = None,
-    custom_agent = None
+    custom_agent = None,
+    api_key: str = None,
+    model_name: str = None,
+    custom_url: str = None
 ) -> Task:
-    agent = custom_agent or create_data_validator_agent(provider)
+    agent = custom_agent or create_data_validator_agent(provider, api_key, model_name, custom_url)
     return Task(
         description=(
             f"Analyze and reconcile the following two datasets side-by-side to identify anomalies, value discrepancies, nulls, duplicates, or formatting issues.\n\n"
@@ -88,11 +109,11 @@ def task_validate_data_samples(
     )
 
 
-def task_suggest_column_mappings(source_columns: list, target_columns: list, provider: str = None) -> Task:
+def task_suggest_column_mappings(source_columns: list, target_columns: list, provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Task:
     """
     Task to analyze source and target columns and output a paired JSON mapping array.
     """
-    agent = create_schema_mapper_agent(provider)
+    agent = create_schema_mapper_agent(provider, api_key, model_name, custom_url)
     return Task(
         description=(
             f"Analyze the following lists of Source Columns and Target Columns.\n\n"
@@ -117,11 +138,11 @@ def task_suggest_column_mappings(source_columns: list, target_columns: list, pro
     )
 
 
-def task_suggest_validation_rules(profile_json: str, provider: str = None) -> Task:
+def task_suggest_validation_rules(profile_json: str, provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Task:
     """
     Phase 10 (AT2): Task to propose validation rules from a table profile.
     """
-    agent = create_data_test_advisor_agent(provider)
+    agent = create_data_test_advisor_agent(provider, api_key, model_name, custom_url)
     return Task(
         description=(
             f"You are given a statistical profile of a database table as JSON:\n\n{profile_json}\n\n"
@@ -147,11 +168,11 @@ def task_suggest_validation_rules(profile_json: str, provider: str = None) -> Ta
     )
 
 
-def task_compile_nl_rule(requirement: str, columns: list, table_name: str, provider: str = None) -> Task:
+def task_compile_nl_rule(requirement: str, columns: list, table_name: str, provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Task:
     """
     Phase 10 (AT3): Task to compile a natural-language requirement into one validation rule.
     """
-    agent = create_data_test_advisor_agent(provider)
+    agent = create_data_test_advisor_agent(provider, api_key, model_name, custom_url)
     return Task(
         description=(
             f"Convert this plain-English data quality requirement into exactly ONE machine-readable "

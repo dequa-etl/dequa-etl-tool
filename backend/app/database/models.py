@@ -40,6 +40,7 @@ class Tenant(Base):
     notification_channels = relationship("NotificationChannel", back_populates="tenant", cascade="all, delete-orphan")
     alert_feeds = relationship("AlertFeed", back_populates="tenant", cascade="all, delete-orphan")
     format_profiles = relationship("FormatProfile", back_populates="tenant", cascade="all, delete-orphan")
+    llm_provider_configs = relationship("LLMProviderConfig", back_populates="tenant", cascade="all, delete-orphan")
 
 
 class TenantAwareBase(Base):
@@ -120,6 +121,24 @@ class EncryptedJSON(TypeDecorator):
                 value_copy["password"] = decrypt_credential(value_copy["password"])
             return value_copy
         return value
+
+class EncryptedString(TypeDecorator):
+    """
+    TypeDecorator that automatically encrypts sensitive API keys/credentials
+    before saving, and decrypts on load.
+    """
+    impl = String
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        return encrypt_credential(str(value))
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return decrypt_credential(value)
 
 class DataConnection(TenantAwareBase):
     """
@@ -253,7 +272,7 @@ class NotificationChannel(TenantAwareBase):
     smtp_host = Column(String, nullable=True)
     smtp_port = Column(Integer, nullable=True)
     smtp_username = Column(String, nullable=True)
-    smtp_password = Column(String, nullable=True)
+    smtp_password = Column(EncryptedString, nullable=True)
     smtp_use_tls = Column(Boolean, nullable=True)
     notify_on_severities = Column(JSON, nullable=True)   # e.g. ["error","warning","info"] — null = all
     pipeline_filter = Column(JSON, nullable=True)         # e.g. [1,2] — null = all
@@ -337,7 +356,7 @@ class CustomAgent(TenantAwareBase):
     backstory = Column(Text, nullable=False)
     llm_provider = Column(String, default="gemini", nullable=False) # gemini, openai, ollama, custom
     model_name = Column(String, nullable=True) # e.g. gemini-1.5-flash
-    api_key = Column(String, nullable=True)  # provider API key — never returned in responses
+    api_key = Column(EncryptedString, nullable=True)  # provider API key — never returned in responses
     custom_api_url = Column(String, nullable=True)   # endpoint URL when llm_provider == 'custom'
     custom_headers = Column(JSON, nullable=True)     # optional request headers {key: value}
     is_active = Column(Boolean, default=True, nullable=False)
@@ -505,3 +524,19 @@ class TableRowCountLog(TenantAwareBase):
     measured_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
     
     connection = relationship("DataConnection")
+
+
+class LLMProviderConfig(TenantAwareBase):
+    """
+    Stores tenant LLM provider credentials and configurations.
+    """
+    __tablename__ = "llm_provider_configs"
+    id = Column(Integer, primary_key=True, index=True)
+    provider_key = Column(String, nullable=False, index=True) # e.g. openai, gemini, ollama, groq, mistral, custom
+    enabled = Column(Boolean, default=False, nullable=False)
+    api_key = Column(EncryptedString, nullable=True)
+    model = Column(String, nullable=True)
+    custom_url = Column(String, nullable=True)
+    is_default = Column(Boolean, default=False, nullable=False)
+
+    tenant = relationship("Tenant", back_populates="llm_provider_configs")

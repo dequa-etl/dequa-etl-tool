@@ -1,5 +1,5 @@
 from datetime import datetime
-from fastapi import Depends, HTTPException, Security, status, Request
+from fastapi import Depends, HTTPException, Security, status
 from fastapi.security import OAuth2PasswordBearer, APIKeyHeader
 from jose import jwt, JWTError
 from pydantic import ValidationError
@@ -19,17 +19,9 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 # ---------------------------------------------------------------------------
 
 def get_current_user(
-    request: Request,
     db: Session = Depends(get_db),
     token: str = Depends(oauth2_scheme),
 ) -> models.User:
-    internal_key = request.headers.get("X-API-Key") or request.headers.get("X-Aegis-Internal-Key")
-    if internal_key and internal_key == settings.SECRET_KEY:
-        # Internal system call: bypass token validation and return the first active admin/user
-        user = db.query(models.User).filter(models.User.is_active == True).first()
-        if user:
-            return user
-        raise HTTPException(status_code=404, detail="No active system user found")
     if not token:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Could not validate credentials")
     try:

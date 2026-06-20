@@ -26,7 +26,7 @@ function getConfiguredProviders() {
     }
   } catch { /* ignore */ }
   return [
-    { key: 'gemini', label: 'Gemini', model: 'gemini-1.5-flash' },
+    { key: 'gemini', label: 'Gemini', model: 'gemini-2.5-flash' },
     { key: 'ollama', label: 'Ollama', model: 'mistral' },
   ];
 }
@@ -43,7 +43,7 @@ export const FloatingChatWidget: React.FC<{ onNavigateToStudio?: () => void }> =
   const [messages, setMessages] = useState<Message[]>([WELCOME]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [configuredProviders] = useState(() => getConfiguredProviders());
+  const [configuredProviders, setConfiguredProviders] = useState(() => getConfiguredProviders());
   const [provider, setProvider] = useState(
     () => localStorage.getItem('aegis_llm_default_provider') || getConfiguredProviders()[0]?.key || 'gemini'
   );
@@ -57,6 +57,37 @@ export const FloatingChatWidget: React.FC<{ onNavigateToStudio?: () => void }> =
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+
+  // Load AI provider configurations and default provider from database on mount
+  useEffect(() => {
+    const loadProviders = async () => {
+      try {
+        const backendConfigs = await apiService.getProviderConfigs();
+        const active = backendConfigs
+          .filter((c: any) => c.enabled)
+          .map((c: any) => {
+            const labels: Record<string, string> = {
+              ollama: 'Ollama', gemini: 'Gemini', openai: 'OpenAI',
+              groq: 'Groq', mistral: 'Mistral', custom: 'Custom',
+            };
+            return {
+              key: c.provider_key,
+              label: labels[c.provider_key] || c.provider_key,
+              model: c.model || '',
+            };
+          });
+        setConfiguredProviders(active);
+
+        const defaultCfg = backendConfigs.find((c: any) => c.is_default);
+        if (defaultCfg) {
+          setProvider(defaultCfg.provider_key);
+        }
+      } catch (err) {
+        console.error('Failed to load AI providers for Floating Chat Widget:', err);
+      }
+    };
+    loadProviders();
+  }, []);
 
   // Watch for PipelineWizard node panels (they set data-right-panel on <body>)
   useEffect(() => {

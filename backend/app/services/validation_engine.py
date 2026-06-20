@@ -466,14 +466,20 @@ class _DuckDBFileEngine:
     def _build(self):
         import duckdb, os
         conn = duckdb.connect(":memory:")
-        # Try to load Excel extension (optional — fails silently on older DuckDB)
-        try:
-            conn.execute("INSTALL excel; LOAD excel;")
-        except Exception:
-            pass
         if not os.path.exists(self._folder):
             raise Exception(f"File connection folder '{self._folder}' does not exist.")
-        for fname in os.listdir(self._folder):
+        files = os.listdir(self._folder)
+        # Only load Excel extension when there are actually Excel files in the folder
+        has_excel = any(
+            f.rsplit(".", 1)[-1].lower() in ("xlsx", "xls")
+            for f in files if "." in f
+        )
+        if has_excel:
+            try:
+                conn.execute("INSTALL excel; LOAD excel;")
+            except Exception:
+                pass
+        for fname in files:
             fpath = os.path.abspath(os.path.join(self._folder, fname)).replace("\\", "/")
             ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
             try:
@@ -1176,6 +1182,17 @@ def execute_validation_job(job_id: int, db: Session):
     def log(msg: str):
         print(f"[Job {job_id}] {msg}")
         logs.append(msg)
+        try:
+            from app.core.websocket import manager
+            manager.broadcast({
+                "type": "job_log",
+                "job_id": job_id,
+                "tenant_id": job.tenant_id,
+                "msg": msg,
+                "ts": datetime.utcnow().isoformat() + "Z",
+            })
+        except Exception:
+            pass
 
     def add_result(**kwargs):
         db.add(models.ValidationResult(job_id=job_id, tenant_id=tenant_id, **kwargs))
@@ -1747,30 +1764,45 @@ def execute_validation_job(job_id: int, db: Session):
                                 s_sum = src_sums.get(sc)
                                 t_sum = tgt_sums.get(tc)
 
-                                mismatches = []
+                                def _vals_equal(a, b):
+                                    if a is None and b is None:
+                                        return True
+                                    if a is None or b is None:
+                                        return False
+                                    try:
+                                        return round(float(a), 4) == round(float(b), 4)
+                                    except (ValueError, TypeError):
+                                        return str(a).strip() == str(b).strip()
+
+                                mismatches = []  # each entry: (label, src_val, tgt_val)
                                 if int(s_cnt or 0) != int(t_cnt or 0):
-                                    mismatches.append(f"count={s_cnt} vs {t_cnt}")
+                                    mismatches.append(("count", s_cnt, t_cnt))
                                 if int(s_dist or 0) != int(t_dist or 0):
-                                    mismatches.append(f"distinct={s_dist} vs {t_dist}")
+                                    mismatches.append(("distinct", s_dist, t_dist))
                                 if s_sum is not None and t_sum is not None:
-                                    if round(s_sum, 4) != round(t_sum, 4):
-                                        mismatches.append(f"sum={s_sum} vs {t_sum}")
-                                if str(s_min) != str(t_min):
-                                    mismatches.append(f"min={s_min} vs {t_min}")
-                                if str(s_max) != str(t_max):
-                                    mismatches.append(f"max={s_max} vs {t_max}")
+                                    if not _vals_equal(s_sum, t_sum):
+                                        mismatches.append(("sum", s_sum, t_sum))
+                                if not _vals_equal(s_min, t_min):
+                                    mismatches.append(("min", s_min, t_min))
+                                if not _vals_equal(s_max, t_max):
+                                    mismatches.append(("max", s_max, t_max))
 
                                 is_anomaly = bool(mismatches)
                                 if is_anomaly:
-                                    anomalies.append(f"Aggregate mismatch on {sc}→{tc}: {'; '.join(mismatches)}")
+                                    mismatch_desc = "; ".join(f"{lbl}={sv} vs {tv}" for lbl, sv, tv in mismatches)
+                                    anomalies.append(f"Aggregate mismatch on {sc}→{tc}: {mismatch_desc}")
                                     total_failed_rows += abs(int(s_cnt or 0) - int(t_cnt or 0))
-                                    for m in mismatches:
-                                        log(f"  {sc}→{tc}: {m}")
+                                    for lbl, sv, tv in mismatches:
+                                        log(f"  {sc}→{tc}: {lbl}={sv} vs {tv}")
                                     if len(mismatch_samples) < 10:
+                                        # Show only the components that actually differ so the user
+                                        # can immediately see what's wrong (not generic cnt/dist stats)
+                                        src_display = " | ".join(f"{lbl}={sv}" for lbl, sv, _ in mismatches)
+                                        tgt_display = " | ".join(f"{lbl}={tv}" for lbl, _, tv in mismatches)
                                         mismatch_samples.append({
                                             "key": f"{sc}→{tc}", "column": sc,
-                                            "source_value": f"cnt={s_cnt} dist={s_dist}" + (f" sum={s_sum}" if s_sum is not None else ""),
-                                            "target_value": f"cnt={t_cnt} dist={t_dist}" + (f" sum={t_sum}" if t_sum is not None else ""),
+                                            "source_value": src_display,
+                                            "target_value": tgt_display,
                                             "type": "Aggregate Mismatch",
                                         })
 
@@ -1957,10 +1989,13 @@ def execute_validation_job(job_id: int, db: Session):
                             try:
                                 import duckdb as _ddb, os as _os
                                 shared = _ddb.connect(":memory:")
-                                try:
-                                    shared.execute("INSTALL excel; LOAD excel;")
-                                except Exception:
-                                    pass
+                                _src_ext = src_table.rsplit(".", 1)[-1].lower() if "." in src_table else ""
+                                _tgt_ext = tgt_table.rsplit(".", 1)[-1].lower() if "." in tgt_table else ""
+                                if _src_ext in ("xlsx", "xls") or _tgt_ext in ("xlsx", "xls"):
+                                    try:
+                                        shared.execute("INSTALL excel; LOAD excel;")
+                                    except Exception:
+                                        pass
 
                                 def _fpath(conn, tname):
                                     folder = conn.connection_details.get("folder_path") or conn.connection_details.get("database") or "test_files"
@@ -2088,6 +2123,170 @@ def execute_validation_job(job_id: int, db: Session):
                                     checksum_mode=getattr(pipeline, "checksum_mode", False),
                                 )
                             total_failed_rows += failed
+
+                    elif validation_mode == "full_row_diff" and not key_cols:
+                        # Full Row Diff without key columns — use EXCEPT set comparison.
+                        # File sources: DuckDB reads files natively (fast, ~4 s for 10 M rows).
+                        # DB sources: stream both tables into DuckDB then EXCEPT.
+                        update_progress(90, "Running keyless full row EXCEPT comparison")
+                        log("Full Row Diff (keyless): comparing all rows via EXCEPT set operations...")
+                        try:
+                            import duckdb as _ddb, os as _os
+                            duck = _ddb.connect(":memory:")
+
+                            common_cols = [c for c in src_cols if c in tgt_cols]
+                            if not common_cols:
+                                log("No common columns found between source and target — skipping keyless diff.")
+                            else:
+                                col_sel = ", ".join(f'"{c}"' for c in common_cols)
+
+                                if src_type == "file" and tgt_type == "file":
+                                    # Fast native-file path — no row transfer at all
+                                    def _fp(conn, tname):
+                                        folder = conn.connection_details.get("folder_path") or "test_files"
+                                        return _os.path.abspath(_os.path.join(folder, tname)).replace("\\", "/")
+
+                                    def _reader(fpath, fname):
+                                        ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else "csv"
+                                        if ext in ("xlsx", "xls"):
+                                            try:
+                                                duck.execute("INSTALL excel; LOAD excel;")
+                                            except Exception:
+                                                pass
+                                            return f"read_excel('{fpath}')"
+                                        if ext == "json":
+                                            return f"read_json_auto('{fpath}')"
+                                        return f"read_csv_auto('{fpath}', all_varchar=false)"
+
+                                    duck.execute(f"CREATE VIEW src_ex AS SELECT {col_sel} FROM {_reader(_fp(source_conn, src_table), src_table)}")
+                                    duck.execute(f"CREATE VIEW tgt_ex AS SELECT {col_sel} FROM {_reader(_fp(target_conn, tgt_table), tgt_table)}")
+                                elif same_db:
+                                    # Same-DB: push EXCEPT down to the database directly
+                                    try:
+                                        only_src_count = _scalar(src_eng,
+                                            f"SELECT COUNT(1) FROM ({run_db_query_src(f'SELECT {col_sel} FROM {qts(src_table)}')} "
+                                            f"EXCEPT "
+                                            f"{run_db_query_tgt(f'SELECT {col_sel} FROM {qtt(tgt_table)}')})")
+                                        only_tgt_count = _scalar(tgt_eng,
+                                            f"SELECT COUNT(1) FROM ({run_db_query_tgt(f'SELECT {col_sel} FROM {qtt(tgt_table)}')} "
+                                            f"EXCEPT "
+                                            f"{run_db_query_src(f'SELECT {col_sel} FROM {qts(src_table)}')})")
+                                        if only_src_count > 0:
+                                            anomalies.append(f"Full Row Diff: {only_src_count:,} source rows have no matching row in target.")
+                                            total_failed_rows += only_src_count
+                                            add_result(metric_name="missing_in_target_row_count",
+                                                       source_value=str(only_src_count), target_value="0", is_anomaly=True)
+                                        else:
+                                            add_result(metric_name="missing_in_target_row_count",
+                                                       source_value="0", target_value="0", is_anomaly=False)
+                                        if only_tgt_count > 0:
+                                            anomalies.append(f"Full Row Diff: {only_tgt_count:,} target rows have no matching row in source.")
+                                            total_failed_rows += only_tgt_count
+                                            add_result(metric_name="orphan_in_target_row_count",
+                                                       source_value="0", target_value=str(only_tgt_count), is_anomaly=True)
+                                        else:
+                                            add_result(metric_name="orphan_in_target_row_count",
+                                                       source_value="0", target_value="0", is_anomaly=False)
+                                        log(f"Same-DB keyless diff: {only_src_count:,} missing in target, {only_tgt_count:,} extra in target.")
+                                    except Exception as _same_db_err:
+                                        log(f"Same-DB EXCEPT push-down failed (DB may not support EXCEPT): {_same_db_err}. "
+                                            "Add key columns to enable row-level diff for this connection type.")
+                                    duck = None  # skip the file-based EXCEPT below
+                                else:
+                                    # Cross-DB: stream both tables into DuckDB then EXCEPT
+                                    log("Cross-DB keyless diff: streaming tables into DuckDB for EXCEPT comparison...")
+                                    for view_name, eng, tbl, ttype, cols in [
+                                        ("src_ex", src_eng, src_table, src_type, src_cols),
+                                        ("tgt_ex", tgt_eng, tgt_table, tgt_type, tgt_cols),
+                                    ]:
+                                        qfn = (lambda c: _q(c, ttype))
+                                        qtfn = (lambda t: _qt(t, ttype))
+                                        col_types = ", ".join(f'"{c}" VARCHAR' for c in common_cols)
+                                        duck.execute(f"CREATE TABLE {view_name} ({col_types})")
+                                        offset = 0
+                                        col_list = ", ".join(qfn(c) for c in common_cols)
+                                        while True:
+                                            _check_cancel(job_id)
+                                            chunk = _fetchmany(eng,
+                                                f"SELECT {col_list} FROM {qtfn(tbl)} LIMIT {_FULL_RECON_CHUNK} OFFSET {offset}",
+                                                n=_FULL_RECON_CHUNK)
+                                            if not chunk:
+                                                break
+                                            duck.executemany(
+                                                f"INSERT INTO {view_name} VALUES ({','.join(['?'] * len(common_cols))})",
+                                                [[str(v) if v is not None else None for v in row] for row in chunk]
+                                            )
+                                            offset += len(chunk)
+                                            if len(chunk) < _FULL_RECON_CHUNK:
+                                                break
+                                        log(f"  Streamed {offset:,} rows into DuckDB ({view_name})")
+
+                                if duck is not None:
+                                    _check_cancel(job_id)
+                                    only_in_src = int(duck.execute(
+                                        "SELECT COUNT(1) FROM (SELECT * FROM src_ex EXCEPT SELECT * FROM tgt_ex)"
+                                    ).fetchone()[0] or 0)
+                                    only_in_tgt = int(duck.execute(
+                                        "SELECT COUNT(1) FROM (SELECT * FROM tgt_ex EXCEPT SELECT * FROM src_ex)"
+                                    ).fetchone()[0] or 0)
+
+                                    log(f"Keyless row diff result: {only_in_src:,} rows only in source, {only_in_tgt:,} rows only in target.")
+
+                                    if only_in_src > 0:
+                                        anomalies.append(f"Full Row Diff: {only_in_src:,} source rows have no matching row in target.")
+                                        total_failed_rows += only_in_src
+                                        add_result(metric_name="missing_in_target_row_count",
+                                                   source_value=str(only_in_src), target_value="0", is_anomaly=True)
+                                        try:
+                                            samp = duck.execute(
+                                                f"SELECT * FROM src_ex EXCEPT SELECT * FROM tgt_ex LIMIT {_MAX_MISMATCH_SAMPLES}"
+                                            ).fetchall()
+                                            for row in samp[:5]:
+                                                if len(mismatch_samples) < _MAX_MISMATCH_SAMPLES:
+                                                    mismatch_samples.append({
+                                                        "key": str(row[0]) if row else "?",
+                                                        "column": "All Columns",
+                                                        "source_value": str(list(row)),
+                                                        "target_value": "No matching row",
+                                                        "type": "Missing In Target",
+                                                    })
+                                        except Exception:
+                                            pass
+                                    else:
+                                        add_result(metric_name="missing_in_target_row_count",
+                                                   source_value="0", target_value="0", is_anomaly=False)
+
+                                    if only_in_tgt > 0:
+                                        anomalies.append(f"Full Row Diff: {only_in_tgt:,} target rows have no matching row in source.")
+                                        total_failed_rows += only_in_tgt
+                                        add_result(metric_name="orphan_in_target_row_count",
+                                                   source_value="0", target_value=str(only_in_tgt), is_anomaly=True)
+                                        try:
+                                            samp = duck.execute(
+                                                f"SELECT * FROM tgt_ex EXCEPT SELECT * FROM src_ex LIMIT {_MAX_MISMATCH_SAMPLES}"
+                                            ).fetchall()
+                                            for row in samp[:5]:
+                                                if len(mismatch_samples) < _MAX_MISMATCH_SAMPLES:
+                                                    mismatch_samples.append({
+                                                        "key": str(row[0]) if row else "?",
+                                                        "column": "All Columns",
+                                                        "source_value": "No matching row",
+                                                        "target_value": str(list(row)),
+                                                        "type": "Orphan In Target",
+                                                    })
+                                        except Exception:
+                                            pass
+                                    else:
+                                        add_result(metric_name="orphan_in_target_row_count",
+                                                   source_value="0", target_value="0", is_anomaly=False)
+
+                                    if only_in_src == 0 and only_in_tgt == 0:
+                                        log("Full Row Diff (keyless): All rows match perfectly.")
+                                        add_result(metric_name="value_mismatch_row_count",
+                                                   source_value="0", target_value="0", is_anomaly=False)
+
+                        except Exception as _keyless_err:
+                            log(f"Full Row Diff (keyless) failed: {_keyless_err}")
 
                 _check_cancel(job_id)
 
@@ -2293,16 +2492,38 @@ def execute_validation_job(job_id: int, db: Session):
                         else:
                             continue
 
+                        def _is_numeric(v) -> bool:
+                            try:
+                                float(str(v))
+                                return True
+                            except (ValueError, TypeError):
+                                return False
+
                         # Profile Source
                         if sc and sc in src_cols:
                             try:
                                 s_min = _scalar_raw(src_eng, run_db_query_src(f"SELECT MIN({qs(sc)}) FROM {qts(src_table)}"))
                                 s_max = _scalar_raw(src_eng, run_db_query_src(f"SELECT MAX({qs(sc)}) FROM {qts(src_table)}"))
                                 s_dst = _scalar(src_eng, run_db_query_src(f"SELECT COUNT(DISTINCT {qs(sc)}) FROM {qts(src_table)}"))
-                                
+
                                 add_result(metric_name=f"source_col_{sc}_min", source_value=str(s_min), target_value="N/A", is_anomaly=False)
                                 add_result(metric_name=f"source_col_{sc}_max", source_value=str(s_max), target_value="N/A", is_anomaly=False)
                                 add_result(metric_name=f"source_col_{sc}_distinct", source_value=str(s_dst), target_value="N/A", is_anomaly=False)
+
+                                if _is_numeric(s_min):
+                                    try:
+                                        s_sum = _scalar_raw(src_eng, run_db_query_src(f"SELECT SUM({qs(sc)}) FROM {qts(src_table)}"))
+                                        if s_sum is not None:
+                                            add_result(metric_name=f"source_col_{sc}_sum", source_value=str(s_sum), target_value="N/A", is_anomaly=False)
+                                    except Exception:
+                                        pass
+                                else:
+                                    try:
+                                        s_avg_len = _scalar_raw(src_eng, run_db_query_src(f"SELECT AVG(LENGTH(CAST({qs(sc)} AS VARCHAR))) FROM {qts(src_table)}"))
+                                        if s_avg_len is not None:
+                                            add_result(metric_name=f"source_col_{sc}_avg_len", source_value=f"{float(s_avg_len):.1f}", target_value="N/A", is_anomaly=False)
+                                    except Exception:
+                                        pass
                             except Exception as e:
                                 log(f"  Failed profiling source column '{sc}': {e}")
 
@@ -2312,10 +2533,25 @@ def execute_validation_job(job_id: int, db: Session):
                                 t_min = _scalar_raw(tgt_eng, run_db_query_tgt(f"SELECT MIN({qt(tc)}) FROM {qtt(tgt_table)}"))
                                 t_max = _scalar_raw(tgt_eng, run_db_query_tgt(f"SELECT MAX({qt(tc)}) FROM {qtt(tgt_table)}"))
                                 t_dst = _scalar(tgt_eng, run_db_query_tgt(f"SELECT COUNT(DISTINCT {qt(tc)}) FROM {qtt(tgt_table)}"))
-                                
+
                                 add_result(metric_name=f"target_col_{tc}_min", source_value="N/A", target_value=str(t_min), is_anomaly=False)
                                 add_result(metric_name=f"target_col_{tc}_max", source_value="N/A", target_value=str(t_max), is_anomaly=False)
                                 add_result(metric_name=f"target_col_{tc}_distinct", source_value="N/A", target_value=str(t_dst), is_anomaly=False)
+
+                                if _is_numeric(t_min):
+                                    try:
+                                        t_sum = _scalar_raw(tgt_eng, run_db_query_tgt(f"SELECT SUM({qt(tc)}) FROM {qtt(tgt_table)}"))
+                                        if t_sum is not None:
+                                            add_result(metric_name=f"target_col_{tc}_sum", source_value="N/A", target_value=str(t_sum), is_anomaly=False)
+                                    except Exception:
+                                        pass
+                                else:
+                                    try:
+                                        t_avg_len = _scalar_raw(tgt_eng, run_db_query_tgt(f"SELECT AVG(LENGTH(CAST({qt(tc)} AS VARCHAR))) FROM {qtt(tgt_table)}"))
+                                        if t_avg_len is not None:
+                                            add_result(metric_name=f"target_col_{tc}_avg_len", source_value="N/A", target_value=f"{float(t_avg_len):.1f}", is_anomaly=False)
+                                    except Exception:
+                                        pass
                             except Exception as e:
                                 log(f"  Failed profiling target column '{tc}': {e}")
 
@@ -2452,8 +2688,20 @@ def execute_validation_job(job_id: int, db: Session):
             )
             ai_analysis = None
             try:
+                import concurrent.futures as _cf
                 crew = ETLAgentCrew()
-                ai_analysis = crew.analyze_root_cause(error_logs=error_logs, pipeline_context=pipeline_context)
+                with _cf.ThreadPoolExecutor(max_workers=1) as _pool:
+                    _future = _pool.submit(crew.analyze_root_cause,
+                                           error_logs=error_logs,
+                                           pipeline_context=pipeline_context)
+                    try:
+                        ai_analysis = str(_future.result(timeout=90))
+                    except _cf.TimeoutError:
+                        log("AI Root Cause Analysis timed out (90s). Using fallback diagnostic.")
+                        ai_analysis = _build_fallback_analysis(anomalies, logs, pipeline)
+                    except Exception as ai_err:
+                        log(f"CrewAI execution failed: {ai_err}. Generating fallback diagnostic.")
+                        ai_analysis = _build_fallback_analysis(anomalies, logs, pipeline)
             except Exception as ai_err:
                 log(f"CrewAI execution failed: {ai_err}. Generating fallback diagnostic.")
                 ai_analysis = _build_fallback_analysis(anomalies, logs, pipeline)

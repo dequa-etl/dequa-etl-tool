@@ -152,6 +152,9 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
 
   componentDidCatch(error: any, errorInfo: any) {
     console.error("Wizard ErrorBoundary caught crash: ", error, errorInfo);
+    // Clear persisted wizard state so a page refresh doesn't re-crash on the same step
+    localStorage.removeItem('aegis_wizard_mode');
+    localStorage.removeItem('aegis_wizard_pipeline_id');
   }
 
   render() {
@@ -881,6 +884,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [sourceColumnsTyped, setSourceColumnsTyped] = useState<{name: string; data_type: string}[]>([]);
   const [targetColumnsTyped, setTargetColumnsTyped] = useState<{name: string; data_type: string}[]>([]);
   const [manualTableInput, setManualTableInput] = useState(false);
+  const [isAutoGenerating, setIsAutoGenerating] = useState(false);
 
   const [loadingSchemas, setLoadingSchemas] = useState(false);
   const [loadingColumns, setLoadingColumns] = useState(false);
@@ -979,6 +983,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [advRuleTarget, setAdvRuleTarget] = useState<'Both' | 'Source' | 'Target'>('Both');
 
   const inferColumnType = (colName: string): 'numeric' | 'date' | 'text' => {
+    if (!colName) return 'text';
     const name = colName.toLowerCase();
     if (name.includes('date') || name.includes('time') || name.includes('timestamp') || name.endsWith('_at') || name.endsWith('_dt')) {
       return 'date';
@@ -1241,6 +1246,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   };
 
   const getAutoMapFields = (colsSrc: string[], colsTgt: string[]) => {
+    const safeCols = (arr: string[]) => (Array.isArray(arr) ? arr : []).filter((c): c is string => typeof c === 'string' && c.length > 0);
+    colsSrc = safeCols(colsSrc);
+    colsTgt = safeCols(colsTgt);
     const joinKeyTerms = ['id', 'pk', 'key', 'uuid', 'uid', 'code'];
     let selectedKeys: string[] = [];
     for (const key of joinKeyTerms) {
@@ -1548,8 +1556,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     srcConnName?: string,
     tgtConnName?: string
   ): { name: string; description: string } => {
-    const stripSchema = (t: string) =>
-      t.split('.').pop()?.replace(/\.(csv|json|xlsx|xls)$/i, '') || t;
+    const stripSchema = (t: string) => {
+      const noExt = t.replace(/\.(csv|json|xlsx|xls)$/i, '');
+      return noExt.split('.').pop() || noExt;
+    };
     const toTitle = (s: string) =>
       s.replace(/[_-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
 
@@ -1609,11 +1619,40 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     return { name, description };
   };
 
-  const handleAutogenerateNameDesc = () => {
+  const handleAutogenerateNameDesc = async () => {
     const srcTable = formData.source_table || 'Source Table';
     const tgtTable = formData.target_table || 'Target Table';
     const srcConn = connections.find(c => c.id === parseInt(formData.source_conn_id));
     const tgtConn = connections.find(c => c.id === parseInt(formData.target_conn_id));
+
+    const keyColumns = formData.key_column_input
+      ? formData.key_column_input.split(',').map(s => s.trim()).filter(Boolean)
+      : [];
+    const compareColumns = formData.compare_column_input
+      ? formData.compare_column_input.split(',').map(s => s.trim()).filter(Boolean)
+      : sourceColumns.slice(0, 8);
+
+    setIsAutoGenerating(true);
+    try {
+      const result = await apiService.suggestPipelineName({
+        source_table: srcTable,
+        target_table: tgtTable,
+        source_conn_name: srcConn?.name,
+        target_conn_name: tgtConn?.name,
+        source_db_type: srcConn?.db_type,
+        target_db_type: tgtConn?.db_type,
+        key_columns: keyColumns,
+        compare_columns: compareColumns,
+      });
+      if (result.source === 'ai' && result.name) {
+        setFormData(prev => ({ ...prev, name: result.name, description: result.description }));
+        return;
+      }
+    } catch {
+      // fall through to local generation
+    } finally {
+      setIsAutoGenerating(false);
+    }
 
     const { name, description } = buildBusinessName(srcTable, tgtTable, srcConn?.name, tgtConn?.name);
     setFormData(prev => ({ ...prev, name, description }));
@@ -1898,7 +1937,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         confirmText: 'Discard Changes',
         cancelText: 'Keep Editing',
         variant: 'danger',
-        onConfirm: () => { setMode('list'); closeNode(); setError(''); }
+        onConfirm: () => {
+          setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+          setMode('list'); closeNode(); setError('');
+        }
       });
       return;
     }
@@ -3901,6 +3943,36 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   </button>
                 ))}
               </div>
+
+              {/* ── VALIDATION MODE QUICK-SELECT STRIP ── */}
+              <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/60 mt-3">
+                <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider shrink-0">Validation Mode:</span>
+                {([
+                  { value: 'full',           label: 'Full Validation',   icon: '🔍', activeColor: 'bg-blue-500 text-white border-blue-500' },
+                  { value: 'row_count_only', label: 'Row Count Only',    icon: '🔢', activeColor: 'bg-teal-500 text-white border-teal-500' },
+                  { value: 'aggregate_only', label: 'Aggregate Compare', icon: '📊', activeColor: 'bg-indigo-500 text-white border-indigo-500' },
+                  { value: 'full_row_diff',  label: 'Full Row Diff',     icon: '⚖️', activeColor: 'bg-violet-500 text-white border-violet-500' },
+                  { value: 'schema_only',    label: 'Schema Only',       icon: '🏗️', activeColor: 'bg-amber-500 text-white border-amber-500' },
+                ] as const).map(opt => {
+                  const isActive = validationMode === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setValidationMode(opt.value)}
+                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all duration-150 ${
+                        isActive
+                          ? opt.activeColor + ' shadow-sm'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:border-slate-400 dark:hover:border-slate-500'
+                      }`}
+                    >
+                      <span>{opt.icon}</span>
+                      <span>{opt.label}</span>
+                      {isActive && <span className="h-1.5 w-1.5 rounded-full bg-white/80 animate-pulse ml-0.5" />}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <form onSubmit={(e) => e.preventDefault()} className="space-y-6 w-full">
@@ -5095,10 +5167,21 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         <button
                           type="button"
                           onClick={handleAutogenerateNameDesc}
-                          className="bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/20 dark:hover:bg-blue-900/30 text-blue-750 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm active:scale-95 duration-75"
-                          title="Discover and generate a smart Title and Description using selected tables"
+                          disabled={isAutoGenerating}
+                          className="bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/20 dark:hover:bg-blue-900/30 text-blue-750 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm active:scale-95 duration-75 disabled:opacity-60 disabled:cursor-not-allowed"
+                          title="Generate a meaningful name and description using AI based on your selected tables"
                         >
-                          ✨ Auto-Generate Name & Desc
+                          {isAutoGenerating ? (
+                            <>
+                              <svg className="animate-spin h-3 w-3 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                              </svg>
+                              Generating…
+                            </>
+                          ) : (
+                            <>✨ Auto-Generate Name & Desc</>
+                          )}
                         </button>
                       )}
                     </div>
@@ -5592,7 +5675,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   {loadingColumns && (
                     <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-sm font-medium">
                       <Loader2 size={14} className="animate-spin shrink-0" />
-                      <span>Loading column metadata from <span className="font-mono">{selectedSourceSchema}.{formData.source_table}</span>...</span>
+                      <span>Loading column metadata from <span className="font-mono">{isConnectionFile(formData.source_conn_id) ? formData.source_table : `${selectedSourceSchema || 'public'}.${formData.source_table}`}</span>...</span>
                     </div>
                   )}
 
@@ -5980,8 +6063,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         {(() => {
                           const srcCols = Array.isArray(sourceColumns) ? sourceColumns : [];
                           const tgtCols = Array.isArray(targetColumns) ? targetColumns : [];
-                          const srcOnly = srcCols.filter(c => !tgtCols.some(t => t.toLowerCase() === c.toLowerCase()));
-                          const tgtOnly = tgtCols.filter(c => !srcCols.some(s => s.toLowerCase() === c.toLowerCase()));
+                          const srcOnly = srcCols.filter(c => c && !tgtCols.some(t => t && t.toLowerCase() === c.toLowerCase()));
+                          const tgtOnly = tgtCols.filter(c => c && !srcCols.some(s => s && s.toLowerCase() === c.toLowerCase()));
                           if (srcOnly.length === 0 && tgtOnly.length === 0) return null;
                           return (
                             <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 border border-amber-200">
@@ -6004,9 +6087,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           <div className="space-y-2">
                             <span className="text-xs text-blue-600 font-semibold block">↑ Source: {formData.source_table}</span>
                             <div className="flex flex-wrap gap-1.5">
-                              {(sourceColumns || []).map(col => {
+                              {(sourceColumns || []).filter(Boolean).map(col => {
                                 const tgtCols = Array.isArray(targetColumns) ? targetColumns : [];
-                                const inBoth = tgtCols.some(c => c.toLowerCase() === col.toLowerCase());
+                                const inBoth = tgtCols.some(c => c && c.toLowerCase() === col.toLowerCase());
                                 const isKey = (mappings || []).some(m => m && m.source === col && m.isKey);
                                 const isComp = (mappings || []).some(m => m && m.source === col && !m.isKey);
                                 return (
@@ -6031,9 +6114,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           <div className="space-y-2">
                             <span className="text-xs text-green-600 font-semibold block">↓ Destination: {formData.target_table}</span>
                             <div className="flex flex-wrap gap-1.5">
-                              {(targetColumns || []).map(col => {
+                              {(targetColumns || []).filter(Boolean).map(col => {
                                 const srcCols = Array.isArray(sourceColumns) ? sourceColumns : [];
-                                const inBoth = srcCols.some(c => c.toLowerCase() === col.toLowerCase());
+                                const inBoth = srcCols.some(c => c && c.toLowerCase() === col.toLowerCase());
                                 const isKey = (mappings || []).some(m => m && m.target === col && m.isKey);
                                 const isComp = (mappings || []).some(m => m && m.target === col && !m.isKey);
                                 const handleTargetChipClick = () => {
@@ -6305,10 +6388,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
                     {(() => {
                       const uniqueColumns = Array.from(new Set([
-                        ...sourceColumns,
-                        ...targetColumns,
+                        ...(Array.isArray(sourceColumns) ? sourceColumns : []),
+                        ...(Array.isArray(targetColumns) ? targetColumns : []),
                         ...(validationRules || []).map(r => r?.column).filter(Boolean)
-                      ]));
+                      ])).filter((c): c is string => typeof c === 'string' && c.length > 0);
 
                       const badgeColors = {
                         numeric: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/30 dark:text-indigo-400 border-indigo-100 dark:border-indigo-900/50',
@@ -6425,9 +6508,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                         <div className="flex flex-wrap items-center gap-1.5">
                                           {otherRules.map((r, idx) => (
                                             <span key={idx} className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-1.5 py-0.5 text-[10px] font-mono text-slate-600 dark:text-slate-350">
-                                              <span className="font-semibold uppercase text-blue-600 dark:text-blue-400">{r.rule.replace('_value', '')}</span>
+                                              <span className="font-semibold uppercase text-blue-600 dark:text-blue-400">{(r.rule || '').replace('_value', '')}</span>
                                               {r.value && <span>({r.value})</span>}
-                                              <span className="text-slate-400 dark:text-slate-500 text-[8px] bg-slate-200 dark:bg-slate-700 px-1 rounded uppercase">{r.target.substring(0, 3)}</span>
+                                              <span className="text-slate-400 dark:text-slate-500 text-[8px] bg-slate-200 dark:bg-slate-700 px-1 rounded uppercase">{(r.target || '').substring(0, 3)}</span>
                                               <button
                                                 type="button"
                                                 onClick={() => setValidationRules(prev => prev.filter(item => item !== r))}

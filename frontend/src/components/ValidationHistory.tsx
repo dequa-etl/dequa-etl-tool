@@ -55,6 +55,7 @@ export const ValidationHistory: React.FC<Props> = ({
 
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [jobLogs, setJobLogs] = useState<Record<number, { msg: string; ts: string }[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   
@@ -237,6 +238,16 @@ export const ValidationHistory: React.FC<Props> = ({
       socket.onmessage = (event) => {
         try {
           const message = JSON.parse(event.data);
+
+          if (message.type === 'job_log' && message.job_id) {
+            if (tenantId && message.tenant_id !== tenantId) return;
+            setJobLogs(prev => ({
+              ...prev,
+              [message.job_id]: [...(prev[message.job_id] || []), { msg: message.msg, ts: message.ts }],
+            }));
+            return;
+          }
+
           if (message.type === 'job_update' && message.job) {
             const updatedJob = message.job;
 
@@ -1529,6 +1540,7 @@ export const ValidationHistory: React.FC<Props> = ({
         pipelineName={selectedPipelineName}
         onClose={() => setSelectedJob(null)}
         onRerun={handleRerun}
+        liveLog={selectedJob ? (jobLogs[selectedJob.id] || []) : []}
       />
     </div>
   );

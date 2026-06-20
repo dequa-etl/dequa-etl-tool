@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter, Power, RotateCcw, Maximize2, Minimize2, EyeOff, Trash2, ShieldCheck, AlertCircle, Sparkles, Lock } from 'lucide-react';
+import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter, Power, RotateCcw, Maximize2, Minimize2, EyeOff, Trash2, ShieldCheck, AlertCircle, Sparkles, Lock, Terminal, ChevronDown, ChevronUp } from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
 
@@ -146,6 +146,7 @@ interface Job {
   progress_percent?: number;
   current_step?: string | null;
   estimated_duration_seconds?: number | null;
+  step_log?: { step: string; timestamp: string }[] | null;
 }
 
 interface DrawerProps {
@@ -153,14 +154,17 @@ interface DrawerProps {
   pipelineName: string;
   onClose: () => void;
   onRerun?: (job: Job) => void;
+  liveLog?: { msg: string; ts: string }[];
 }
 
-export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, onClose, onRerun }) => {
+export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, onClose, onRerun, liveLog = [] }) => {
   const [copied, setCopied] = React.useState(false);
   const [showMetrics, setShowMetrics] = React.useState(true);
   const [isExpanded, setIsExpanded] = React.useState(false);
   const [secondsTick, setSecondsTick] = React.useState(0);
+  const [showLog, setShowLog] = React.useState(true);
   const logEndRef = React.useRef<HTMLDivElement>(null);
+  const logPanelRef = React.useRef<HTMLDivElement>(null);
 
   // W7 states
   const [acknowledgedAnomalies, setAcknowledgedAnomalies] = React.useState<any[]>([]);
@@ -268,6 +272,13 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
     if (!job || (job.status !== 'running' && job.status !== 'pending')) return;
     logEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [job?.step_log?.length, job?.status]);
+
+  // Auto-scroll live log panel to bottom on new lines
+  React.useEffect(() => {
+    if (logPanelRef.current) {
+      logPanelRef.current.scrollTop = logPanelRef.current.scrollHeight;
+    }
+  }, [liveLog.length]);
 
   const getRemainingTimeText = () => {
     if (!job || !job.started_at) return 'Estimating...';
@@ -796,6 +807,63 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
             </div>
           )}
 
+          {/* Live Execution Log panel — visible when running or when logs exist */}
+          {(liveLog.length > 0 || job.status === 'running' || job.status === 'pending') && (
+            <div className="rounded-xl border border-slate-800 dark:border-slate-700 bg-slate-950 overflow-hidden">
+              {/* Panel header */}
+              <button
+                type="button"
+                onClick={() => setShowLog(v => !v)}
+                className="w-full flex items-center justify-between px-4 py-2.5 bg-slate-900 hover:bg-slate-800 transition-colors focus:outline-none"
+              >
+                <div className="flex items-center gap-2">
+                  <Terminal size={13} className="text-emerald-400" />
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                    Execution Log
+                  </span>
+                  {(job.status === 'running' || job.status === 'pending') && (
+                    <span className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-900/50 border border-emerald-700/40 text-emerald-400 text-[9px] font-bold uppercase tracking-wide">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      LIVE
+                    </span>
+                  )}
+                  <span className="text-[10px] text-slate-500 font-mono">{liveLog.length} lines</span>
+                </div>
+                {showLog ? <ChevronUp size={13} className="text-slate-500" /> : <ChevronDown size={13} className="text-slate-500" />}
+              </button>
+
+              {/* Log body */}
+              {showLog && (
+                <div
+                  ref={logPanelRef}
+                  className="h-44 overflow-y-auto px-4 py-3 font-mono text-[11px] leading-relaxed space-y-0.5"
+                >
+                  {liveLog.length === 0 ? (
+                    <div className="flex items-center gap-2 text-slate-600 italic">
+                      <span className="animate-pulse">▋</span>
+                      Waiting for execution to start…
+                    </div>
+                  ) : (
+                    liveLog.map((line, i) => {
+                      const ts = line.ts ? new Date(line.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+                      const isError = /error|fail|exception/i.test(line.msg);
+                      const isWarn  = /warn|skip|missing/i.test(line.msg);
+                      const isGood  = /pass|complet|success|done|finish/i.test(line.msg);
+                      const msgColor = isError ? 'text-rose-400' : isWarn ? 'text-amber-400' : isGood ? 'text-emerald-400' : 'text-slate-300';
+                      return (
+                        <div key={i} className="flex gap-2 min-w-0">
+                          <span className="text-slate-600 shrink-0 select-none">{ts}</span>
+                          <span className="text-slate-600 shrink-0 select-none">▸</span>
+                          <span className={`break-all ${msgColor}`}>{line.msg}</span>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Log end sentinel — used by auto-scroll during live polling */}
           <div ref={logEndRef} />
 
@@ -1051,36 +1119,98 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                   )}
 
                   {/* ── Quality rules ─────────────────────────────────── */}
-                  {ruleMs.length > 0 && (
-                    <div>
-                      <div className="flex items-center gap-2 mb-2">
-                        <ShieldAlert size={12} className="text-slate-400" />
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Column Quality Rules</span>
-                      </div>
-                      <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-                        <table className="w-full text-left border-collapse">
-                          <thead>
-                            <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[9px] uppercase font-bold tracking-wider text-slate-400">
-                              <th className="px-3 py-2">Rule</th>
-                              <th className="px-3 py-2 text-center">Source</th>
-                              <th className="px-3 py-2 text-center">Target</th>
-                              <th className="px-3 py-2 text-center">Result</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                            {ruleMs.map((m, i) => (
-                              <tr key={i} className={`text-xs ${m.is_anomaly ? 'bg-red-50/60 dark:bg-red-950/10' : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'} transition-colors`}>
-                                <td className="px-3 py-2.5 font-medium text-slate-700 dark:text-slate-300 capitalize">{metricLabel(m.metric_name)}</td>
-                                <td className="px-3 py-2.5 text-center font-mono text-slate-500 dark:text-slate-400">{m.source_value || '—'}</td>
-                                <td className="px-3 py-2.5 text-center font-mono text-slate-500 dark:text-slate-400">{m.target_value || '—'}</td>
-                                <td className="px-3 py-2.5 text-center"><StatusBadge ok={!m.is_anomaly} /></td>
+                  {ruleMs.length > 0 && (() => {
+                    // Split: column-profile metrics vs actual validation rules
+                    const profileMs = ruleMs.filter(m => /^(source|target)_col_/.test(m.metric_name));
+                    const actualRuleMs = ruleMs.filter(m => !/^(source|target)_col_/.test(m.metric_name));
+
+                    // Merge source_col_X_stat + target_col_X_stat → single row per stat
+                    type ProfileEntry = { colName: string; stat: string; src?: string; tgt?: string };
+                    const profileMap = new Map<string, ProfileEntry>();
+                    for (const m of profileMs) {
+                      const isSrc = m.metric_name.startsWith('source_col_');
+                      const rest = m.metric_name.replace(/^(source|target)_col_/, '');
+                      const li = rest.lastIndexOf('_');
+                      const colName = li > 0 ? rest.slice(0, li) : rest;
+                      const stat = li > 0 ? rest.slice(li + 1) : 'value';
+                      const key = `${colName}__${stat}`;
+                      const ex = profileMap.get(key) || { colName, stat };
+                      if (isSrc) ex.src = m.source_value;
+                      else ex.tgt = m.target_value;
+                      profileMap.set(key, ex);
+                    }
+
+                    // Group by column name preserving insertion order
+                    const byCol = new Map<string, ProfileEntry[]>();
+                    for (const entry of profileMap.values()) {
+                      const arr = byCol.get(entry.colName) || [];
+                      arr.push(entry);
+                      byCol.set(entry.colName, arr);
+                    }
+
+                    const statLabel: Record<string, string> = { min: 'Min', max: 'Max', distinct: 'Distinct', nulls: 'Nulls', mean: 'Mean', sum: 'Sum', avg_len: 'Avg Len' };
+
+                    return (
+                      <div>
+                        <div className="flex items-center gap-2 mb-2">
+                          <ShieldAlert size={12} className="text-slate-400" />
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Column Quality Rules</span>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                          <table className="w-full text-left border-collapse">
+                            <thead>
+                              <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[9px] uppercase font-bold tracking-wider text-slate-400">
+                                <th className="px-3 py-2">Rule</th>
+                                <th className="px-3 py-2 text-center">Source</th>
+                                <th className="px-3 py-2 text-center">Target</th>
+                                <th className="px-3 py-2 text-center">Result</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                              {/* Actual validation rules (row counts, custom rules, etc.) */}
+                              {actualRuleMs.map((m, i) => (
+                                <tr key={`r-${i}`} className={`text-xs ${m.is_anomaly ? 'bg-red-50/60 dark:bg-red-950/10' : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'} transition-colors`}>
+                                  <td className="px-3 py-2.5 font-medium text-slate-700 dark:text-slate-300 capitalize">{metricLabel(m.metric_name)}</td>
+                                  <td className="px-3 py-2.5 text-center font-mono text-slate-500 dark:text-slate-400">{m.source_value || '—'}</td>
+                                  <td className="px-3 py-2.5 text-center font-mono text-slate-500 dark:text-slate-400">{m.target_value || '—'}</td>
+                                  <td className="px-3 py-2.5 text-center"><StatusBadge ok={!m.is_anomaly} /></td>
+                                </tr>
+                              ))}
+                              {/* Column profile stats — grouped by column, one row per stat */}
+                              {[...byCol.entries()].map(([colName, stats]) =>
+                                stats.map((s, si) => {
+                                  const srcVal = s.src && s.src !== 'N/A' ? s.src : null;
+                                  const tgtVal = s.tgt && s.tgt !== 'N/A' ? s.tgt : null;
+                                  const isFirst = si === 0;
+                                  // Flag mismatch when both sides are present and values differ
+                                  const bothPresent = srcVal !== null && tgtVal !== null;
+                                  const isMismatch = bothPresent && srcVal !== tgtVal;
+                                  // For sum/avg_len treat numeric difference as anomaly
+                                  const isKeyedStat = s.stat === 'sum' || s.stat === 'avg_len';
+                                  const isAnomaly = isKeyedStat && isMismatch;
+                                  return (
+                                    <tr key={`${colName}-${s.stat}`} className={`text-xs transition-colors ${isAnomaly ? 'bg-amber-50/70 dark:bg-amber-950/10' : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'}`}>
+                                      <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">
+                                        {isFirst && (
+                                          <span className="font-semibold text-blue-600 dark:text-blue-400 text-[11px]">{colName}</span>
+                                        )}
+                                        {!isFirst && <span className="text-slate-300 dark:text-slate-600 pl-1 text-[10px]">·</span>}
+                                        <span className="ml-1.5 text-slate-500 dark:text-slate-400 font-normal">{statLabel[s.stat] ?? s.stat}</span>
+                                        {isAnomaly && <span className="ml-1.5 text-[9px] font-bold text-amber-600 dark:text-amber-400 uppercase">drift</span>}
+                                      </td>
+                                      <td className={`px-3 py-2.5 text-center font-mono ${isAnomaly ? 'text-amber-700 dark:text-amber-400 font-semibold' : 'text-slate-600 dark:text-slate-300'}`}>{srcVal ?? <span className="text-slate-300 dark:text-slate-600">—</span>}</td>
+                                      <td className={`px-3 py-2.5 text-center font-mono ${isAnomaly ? 'text-amber-700 dark:text-amber-400 font-semibold' : 'text-slate-600 dark:text-slate-300'}`}>{tgtVal ?? <span className="text-slate-300 dark:text-slate-600">—</span>}</td>
+                                      <td className="px-3 py-2.5 text-center"><StatusBadge ok={!isAnomaly} /></td>
+                                    </tr>
+                                  );
+                                })
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* ── Schema Drift Panel (V3) ───────────────────────── */}
                   {(() => {

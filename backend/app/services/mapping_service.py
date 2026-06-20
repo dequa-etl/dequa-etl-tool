@@ -1,6 +1,7 @@
 import json
 import logging
 from typing import List, Dict, Any, Tuple, Optional
+from sqlalchemy.orm import Session
 from crewai import Crew, Process
 
 from app.core.config import settings
@@ -103,7 +104,13 @@ def find_rule_based_matches(src_cols: List[str], tgt_cols: List[str]) -> List[Di
 
     return suggestions
 
-def suggest_column_mappings(source_columns: List[str], target_columns: List[str], provider: str = None) -> List[Dict[str, Any]]:
+def suggest_column_mappings(
+    source_columns: List[str],
+    target_columns: List[str],
+    provider: str = None,
+    db: Session = None,
+    tenant_id: int = None
+) -> List[Dict[str, Any]]:
     """
     Suggests column mapping pairs between source and target lists.
     Uses rule-based heuristics as the base and tries CrewAI LLM as an upgrade.
@@ -120,9 +127,29 @@ def suggest_column_mappings(source_columns: List[str], target_columns: List[str]
         logger.info("Using local rules for column mapping (LLM skipped/unconfigured).")
         return rule_mappings
 
+    # Fetch provider overrides from DB if database session and tenant ID are supplied
+    api_key, model_name, custom_url = None, None, None
+    if db and tenant_id:
+        from app.database import models
+        db_cfg = db.query(models.LLMProviderConfig).filter(
+            models.LLMProviderConfig.tenant_id == tenant_id,
+            models.LLMProviderConfig.provider_key == llm_provider.lower()
+        ).first()
+        if db_cfg and db_cfg.enabled:
+            api_key = db_cfg.api_key
+            model_name = db_cfg.model
+            custom_url = db_cfg.custom_url
+
     try:
         logger.info(f"Triggering CrewAI column mapping suggestion (Provider: {llm_provider})...")
-        task = task_suggest_column_mappings(source_columns, target_columns, provider=llm_provider)
+        task = task_suggest_column_mappings(
+            source_columns,
+            target_columns,
+            provider=llm_provider,
+            api_key=api_key,
+            model_name=model_name,
+            custom_url=custom_url
+        )
         
         crew = Crew(
             agents=[task.agent],

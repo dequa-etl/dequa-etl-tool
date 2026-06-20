@@ -49,6 +49,57 @@ const TabFallback = () => (
   </div>
 );
 
+class TabErrorBoundary extends React.Component<
+  { children: React.ReactNode; tabKey?: string },
+  { hasError: boolean; error: Error | null }
+> {
+  constructor(props: any) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error: any) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: any, info: any) {
+    console.error('[TabErrorBoundary] Caught crash:', error, info);
+    // Clear wizard-persisted state so a refresh doesn't re-crash
+    localStorage.removeItem('aegis_wizard_mode');
+    localStorage.removeItem('aegis_wizard_pipeline_id');
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex flex-col items-center justify-center py-24 gap-5 text-center px-6">
+          <div className="h-12 w-12 rounded-2xl bg-red-50 border border-red-200 flex items-center justify-center">
+            <AlertTriangle size={22} className="text-red-500" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-slate-800 mb-1">Something went wrong</h3>
+            <p className="text-xs text-slate-500 max-w-xs">
+              A rendering error occurred in this tab. Your data is safe — click below to reload.
+            </p>
+          </div>
+          {this.state.error && (
+            <pre className="text-[10px] text-left font-mono bg-slate-50 border border-slate-200 rounded-lg p-3 max-w-md w-full overflow-x-auto text-red-700 max-h-32 overflow-y-auto">
+              {this.state.error.message}
+            </pre>
+          )}
+          <button
+            onClick={() => window.location.reload()}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition-colors"
+          >
+            Reload
+          </button>
+        </div>
+      );
+    }
+    return <>{this.props.children}</>;
+  }
+}
+
 type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
@@ -965,6 +1016,7 @@ const App: React.FC = () => {
         >
           {activeTab !== 'playground' && (
             <div key={activeTab} className="animate-fade-in h-auto">
+              <TabErrorBoundary tabKey={activeTab}>
               <Suspense fallback={<TabFallback />}>
               {activeTab === 'dashboard' && <Dashboard onCreatePipelineClick={() => setActiveTab('pipelines')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} environment={environment} />}
               {activeTab === 'history' && (
@@ -1000,6 +1052,7 @@ const App: React.FC = () => {
               {activeTab === 'marketplace' && <ValidationMarketplace />}
               {activeTab === 'trends' && <TrendValidation />}
               </Suspense>
+              </TabErrorBoundary>
             </div>
           )}
 

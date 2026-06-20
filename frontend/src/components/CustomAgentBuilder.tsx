@@ -18,7 +18,7 @@ export const CustomAgentBuilder: React.FC = () => {
   const [goal, setGoal] = useState('');
   const [backstory, setBackstory] = useState('');
   const [llmProvider, setLlmProvider] = useState('gemini');
-  const [modelName, setModelName] = useState('gemini-1.5-flash');
+  const [modelName, setModelName] = useState('gemini-2.5-flash');
   const [apiKey, setApiKey] = useState('');
   const [showApiKey, setShowApiKey] = useState(false);
   const [apiKeyTestStatus, setApiKeyTestStatus] = useState<'idle' | 'testing' | 'valid' | 'invalid'>('idle');
@@ -72,7 +72,7 @@ export const CustomAgentBuilder: React.FC = () => {
     setGoal('');
     setBackstory('');
     setLlmProvider('gemini');
-    setModelName('gemini-1.5-flash');
+    setModelName('gemini-2.5-flash');
     setApiKey('');
     setShowApiKey(false);
     setApiKeyTestStatus('idle');
@@ -107,7 +107,7 @@ export const CustomAgentBuilder: React.FC = () => {
 
   const handleProviderChange = (provider: string) => {
     setLlmProvider(provider);
-    if (provider === 'gemini') setModelName('gemini-1.5-flash');
+    if (provider === 'gemini') setModelName('gemini-2.5-flash');
     else if (provider === 'openai') setModelName('gpt-4o');
     else if (provider === 'custom') setModelName('');
     else setModelName('mistral');
@@ -270,7 +270,7 @@ export const CustomAgentBuilder: React.FC = () => {
       role: 'Senior Data Quality Engineer',
       goal: 'Detect anomalies, schema drift, and data quality issues across all pipeline runs and recommend remediation steps.',
       backstory: 'You are a meticulous data engineer with 10 years of experience auditing enterprise data pipelines. You are known for catching subtle issues before they reach production.',
-      provider: 'gemini', model: 'gemini-1.5-flash',
+      provider: 'gemini', model: 'gemini-2.5-flash',
     },
     {
       name: 'Incident Root-Cause Analyst',
@@ -301,7 +301,7 @@ export const CustomAgentBuilder: React.FC = () => {
   // Per-template provider override — keyed by template index
   const PROVIDER_OPTIONS = [
     { key: 'ollama',  label: 'Ollama',   defaultModel: 'mistral',             free: true,  tip: 'Runs locally — no key needed' },
-    { key: 'gemini',  label: 'Gemini',   defaultModel: 'gemini-1.5-flash',    free: false, tip: 'Google AI — free tier available' },
+    { key: 'gemini',  label: 'Gemini',   defaultModel: 'gemini-2.5-flash',    free: false, tip: 'Google AI — free tier available' },
     { key: 'openai',  label: 'OpenAI',   defaultModel: 'gpt-4o',              free: false, tip: 'GPT-4o — best reasoning quality' },
     { key: 'groq',    label: 'Groq',     defaultModel: 'llama3-70b-8192',     free: true,  tip: 'Free tier — Llama 3 70B at high speed' },
     { key: 'mistral', label: 'Mistral',  defaultModel: 'mistral-large-latest', free: false, tip: 'Mistral AI cloud — strong at code/data' },
@@ -354,7 +354,7 @@ export const CustomAgentBuilder: React.FC = () => {
       goal: 'Scan numeric columns for Z-score outliers, volume drops, freshness delays, and trend reversals. Flag anomalies with confidence scores and suggest threshold tuning.',
       backstory: 'You are a data scientist who specialises in time-series monitoring and anomaly detection. You have built alerting systems for financial and healthcare data and understand both statistical significance and business impact. You explain every anomaly with evidence — never just a number.',
       llm_provider: 'gemini',
-      model_name: 'gemini-1.5-flash',
+      model_name: 'gemini-2.5-flash',
       badge: 'Analytics',
       desc: 'Detect Z-score outliers, volume drops, and trend reversals',
     },
@@ -390,7 +390,7 @@ export const CustomAgentBuilder: React.FC = () => {
       goal: 'Analyse PySpark job metrics (duration, shuffle bytes, stage skew) and recommend partitioning strategies, broadcast joins, and caching to cut runtime by at least 30%.',
       backstory: 'You are a Spark performance engineer who has reduced production job times from hours to minutes. You read DAG plans like others read prose. You never recommend a change without measuring its expected impact and providing a rollback path.',
       llm_provider: 'gemini',
-      model_name: 'gemini-1.5-flash',
+      model_name: 'gemini-2.5-flash',
       badge: 'Performance',
       desc: 'Analyse Spark metrics and cut job runtime through tuning',
     },
@@ -463,7 +463,7 @@ export const CustomAgentBuilder: React.FC = () => {
     { label: 'Goal', required: true, desc: 'A single-sentence description of what this agent is trying to achieve. Be specific.' },
     { label: 'Backstory', required: true, desc: 'Paragraph-level context that shapes tone and expertise. The richer this is, the better the outputs.' },
     { label: 'LLM Provider', required: false, desc: 'Which AI backend to use. Gemini and OpenAI require an API key. Ollama runs locally (no key needed).' },
-    { label: 'Model', required: false, desc: 'The specific model variant within the chosen provider (e.g. gpt-4o, gemini-1.5-flash, mistral).' },
+    { label: 'Model', required: false, desc: 'The specific model variant within the chosen provider (e.g. gpt-4o, gemini-2.5-flash, mistral).' },
     { label: 'API Key', required: false, desc: 'Your provider API key. Stored encrypted. Leave blank on edit to keep the existing key.' },
   ];
 
@@ -524,7 +524,7 @@ export const CustomAgentBuilder: React.FC = () => {
                   'Click "New Agent" in the toolbar to open the creation form.',
                   'Fill in Name, Role, Goal, and Backstory — these shape the agent\'s personality and expertise.',
                   'Choose an LLM Provider. For Gemini or OpenAI, paste your API key. For Ollama, make sure the service is running locally — no key needed.',
-                  'Select the model variant that matches your task (e.g. gpt-4o for complex reasoning, gemini-1.5-flash for speed).',
+                  'Select the model variant that matches your task (e.g. gpt-4o for complex reasoning, gemini-2.5-flash for speed).',
                   'Toggle "Active" on to make the agent available to the orchestration engine immediately.',
                   'Click Save. The agent appears in the list and can be used in pipeline runs and AI tools.',
                 ].map((step, i) => (
@@ -570,7 +570,7 @@ export const CustomAgentBuilder: React.FC = () => {
               <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">Provider tips</p>
               <div className="grid md:grid-cols-3 gap-3">
                 {[
-                  { provider: 'Gemini', color: 'bg-blue-50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800', text: 'text-blue-700 dark:text-blue-300', tip: 'Best for speed and cost. Use gemini-1.5-flash for most tasks. Get a free API key at aistudio.google.com.' },
+                  { provider: 'Gemini', color: 'bg-blue-50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800', text: 'text-blue-700 dark:text-blue-300', tip: 'Best for speed and cost. Use gemini-2.5-flash for most tasks. Get a free API key at aistudio.google.com.' },
                   { provider: 'OpenAI', color: 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800', text: 'text-emerald-700 dark:text-emerald-300', tip: 'Best for complex reasoning and code generation. Use gpt-4o for critical tasks. API key required from platform.openai.com.' },
                   { provider: 'Ollama (local)', color: 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800', text: 'text-amber-700 dark:text-amber-300', tip: 'Runs fully offline — no API key or internet needed. Works on 16 GB RAM using quantized models. Recommended: phi3:mini (2.3 GB), llama3.2:3b (2 GB), or mistral:7b-q4 (4.1 GB). Install from ollama.com.' },
                   { provider: 'Custom API', color: 'bg-violet-50 dark:bg-violet-950/20 border-violet-200 dark:border-violet-800', text: 'text-violet-700 dark:text-violet-300', tip: 'Connect any OpenAI-compatible endpoint. Free large models: Groq (Llama 3 70B free), OpenRouter (100+ models), Together AI ($5 credit). Local: LM Studio. Quick-fill buttons auto-fill the URL and model.' },
@@ -1078,7 +1078,7 @@ export const CustomAgentBuilder: React.FC = () => {
                   </label>
                   <input
                     type="text"
-                    placeholder={llmProvider === 'custom' ? 'e.g. gpt-4, claude-3' : 'e.g. gemini-1.5-flash'}
+                    placeholder={llmProvider === 'custom' ? 'e.g. gpt-4, claude-3' : 'e.g. gemini-2.5-flash'}
                     value={modelName}
                     onChange={e => setModelName(e.target.value)}
                     className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all"

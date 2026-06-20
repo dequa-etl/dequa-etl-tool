@@ -6,6 +6,8 @@ import math
 from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.database import models
+from app.schemas import core as schemas
+from app.api import deps
 from app.agents.crew import ETLAgentCrew
 from app.agents.agents import build_custom_crewai_agent
 
@@ -30,9 +32,9 @@ def calculate_token_usage(prompt_text: str, completion_text: str, provider: str 
         cost = (prompt_tokens * 0.000005) + (completion_tokens * 0.000015)
         model = "gpt-4o"
     elif provider_lower == "gemini":
-        # Rates for gemini-1.5-flash: $0.075/1M input, $0.30/1M output
+        # Rates for gemini-2.5-flash
         cost = (prompt_tokens * 0.000000075) + (completion_tokens * 0.0000003)
-        model = "gemini-1.5-flash"
+        model = "gemini-2.5-flash"
     else:
         # Ollama local models are free
         cost = 0.0
@@ -58,7 +60,11 @@ class TestGenerationRequest(BaseModel):
     provider: Optional[str] = "ollama"
 
 @router.post("/generate-pyspark-test")
-def generate_pyspark_test(req: TestGenerationRequest, db: Session = Depends(get_db)):
+def generate_pyspark_test(
+    req: TestGenerationRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
     """
     Triggers the Test Generation Agent. 
     It now fetches the connection details from the DB based on IDs 
@@ -68,11 +74,13 @@ def generate_pyspark_test(req: TestGenerationRequest, db: Session = Depends(get_
     source_conn = db.query(models.DataConnection).filter(models.DataConnection.id == req.source_connection_id).first()
     if not source_conn:
         raise HTTPException(status_code=404, detail="Source Connection not found")
+    deps.require_resource_tenant(source_conn.tenant_id, current_user)
 
     # 2. Fetch Target Connection details
     target_conn = db.query(models.DataConnection).filter(models.DataConnection.id == req.target_connection_id).first()
     if not target_conn:
         raise HTTPException(status_code=404, detail="Target Connection not found")
+    deps.require_resource_tenant(target_conn.tenant_id, current_user)
 
     # 3. Enrich the context for the AI
     source_context = {
@@ -87,13 +95,28 @@ def generate_pyspark_test(req: TestGenerationRequest, db: Session = Depends(get_
         "columns": req.target_columns
     }
 
+    # Fetch provider override configurations from database
+    api_key, model_name, custom_url = None, None, None
+    if req.provider:
+        db_cfg = db.query(models.LLMProviderConfig).filter(
+            models.LLMProviderConfig.tenant_id == source_conn.tenant_id,
+            models.LLMProviderConfig.provider_key == req.provider.lower()
+        ).first()
+        if db_cfg and db_cfg.enabled:
+            api_key = db_cfg.api_key
+            model_name = db_cfg.model
+            custom_url = db_cfg.custom_url
+
     try:
         # 4. Kickoff the AI Crew
         script = crew_engine.generate_test_script(
             source_details=source_context,
             target_details=target_context,
             requirements=req.business_requirements,
-            provider=req.provider
+            provider=req.provider,
+            api_key=api_key,
+            model_name=model_name,
+            custom_url=custom_url
         )
         prompt_full = f"{source_context}\n{target_context}\n{req.business_requirements}"
         usage = calculate_token_usage(prompt_full, script, req.provider)
@@ -106,16 +129,42 @@ def generate_pyspark_test(req: TestGenerationRequest, db: Session = Depends(get_
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.websocket("/ws/generate-pyspark-test")
-async def websocket_generate_test(websocket: WebSocket):
+async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = None):
     """
     WebSocket endpoint for real-time streaming of AI Agent logs to the React frontend.
     Fetches connection details, runs CrewAI test generation, and falls back to a highly customized
     database-aware script synthesizer if Ollama is offline.
+    Requires a valid JWT passed as ?token=<jwt> query parameter.
     """
     from datetime import datetime
     from app.database.session import SessionLocal
-    
+    from jose import jwt as _jwt, JWTError as _JWTError
+    from app.core.config import settings as _settings
+
     await websocket.accept()
+
+    # Authenticate before processing any payload
+    current_user = None
+    if token:
+        try:
+            _db_auth = SessionLocal()
+            try:
+                _payload = _jwt.decode(token, _settings.SECRET_KEY, algorithms=["HS256"])
+                if _payload.get("type") == "access":
+                    current_user = _db_auth.query(models.User).filter(
+                        models.User.id == _payload.get("sub"),
+                        models.User.is_active == True
+                    ).first()
+            finally:
+                _db_auth.close()
+        except Exception:
+            pass
+
+    if not current_user:
+        await websocket.send_text("❌ Authentication required. Please log in again.")
+        await websocket.close(code=4001)
+        return
+
     try:
         # Wait for the client to send the context payload
         data = await websocket.receive_json()
@@ -182,6 +231,21 @@ async def websocket_generate_test(websocket: WebSocket):
             "columns": target_cols
         }
         
+        # Fetch provider credentials from database using authenticated user's tenant
+        api_key, model_name, custom_url = None, None, None
+        _db_llm = SessionLocal()
+        try:
+            db_cfg = _db_llm.query(models.LLMProviderConfig).filter(
+                models.LLMProviderConfig.tenant_id == current_user.tenant_id,
+                models.LLMProviderConfig.provider_key == provider_choice.lower()
+            ).first()
+            if db_cfg and db_cfg.enabled:
+                api_key = db_cfg.api_key
+                model_name = db_cfg.model
+                custom_url = db_cfg.custom_url
+        finally:
+            _db_llm.close()
+
         script = None
         try:
             await websocket.send_text(f"🤖 Invoking CrewAI Agent topology ({provider_choice} engine)...")
@@ -195,7 +259,10 @@ async def websocket_generate_test(websocket: WebSocket):
                 source_context,
                 target_context,
                 data.get("business_requirements", ""),
-                provider_choice
+                provider_choice,
+                api_key,
+                model_name,
+                custom_url
             )
             await websocket.send_text("✅ CrewAI script kickoff completed successfully!")
             
@@ -482,8 +549,8 @@ def get_fallback_chat_response(query: str, context: Optional[dict] = None) -> st
         else:
             return "✅ **No failed jobs or open incidents** were found in the last 24 hours based on your live system context."
 
-    # RAG-aware: pipeline listing
-    if rag and any(k in user_q for k in ["pipeline", "how many pipeline", "list pipeline", "show pipeline"]):
+    # RAG-aware: pipeline listing — only for explicit requests about the user's own pipelines
+    if rag and any(k in user_q for k in ["my pipeline", "list pipeline", "show pipeline", "how many pipeline", "active pipeline", "all pipeline"]):
         pipelines = rag.get("pipelines", [])
         if pipelines:
             lines = ["Here are your **active pipelines** from live context:\n"]
@@ -491,7 +558,8 @@ def get_fallback_chat_response(query: str, context: Optional[dict] = None) -> st
                 lines.append(f"- {p}")
             return "\n".join(lines)
 
-    if any(k in user_q for k in ["schema", "column", "table", "data", "active", "mapping", "connection"]):
+    # Only show workspace config when explicitly asking about their own connections/tables/mappings
+    if any(k in user_q for k in ["my schema", "my column", "my table", "my mapping", "my connection", "show connection", "active connection", "show mapping", "show table", "show schema"]):
         mappings_str = ""
         if mappings:
             mappings_str = "\n".join(f"- `{m.get('source')}` {'🔑 (Join Key)' if m.get('isKey') else '➡️'} `{m.get('target') or m.get('source')}`" for m in mappings)
@@ -510,33 +578,68 @@ def get_fallback_chat_response(query: str, context: Optional[dict] = None) -> st
             f"{mappings_str}"
         )
 
+    # General ETL/data knowledge questions — answer directly
+    if any(k in user_q for k in ["what is etl", "explain etl", "what is a pipeline", "explain pipeline", "what does etl", "etl stand"]):
+        return (
+            "An **ETL pipeline** (Extract, Transform, Load) is a data integration process that:\n\n"
+            "1. **Extracts** raw data from source systems (databases, APIs, files)\n"
+            "2. **Transforms** the data (cleaning, validation, aggregation, enrichment)\n"
+            "3. **Loads** the result into a target system (data warehouse, analytics layer)\n\n"
+            "In Aegis, you configure pipelines to reconcile data between a source and target connection, "
+            "automatically detecting row count mismatches, schema drift, and value discrepancies."
+        )
+
     return (
         "I am here to help you configure your pipelines, generate custom validation scripts, and troubleshoot anomalies.\n\n"
         "If you want me to generate a script, simply let me know what you want to reconcile. Otherwise, you can "
-        "ask me questions about your schemas, tables, system settings, or how to run a verification pipeline."
+        "ask me questions about your schemas, tables, pipeline status, or data quality."
     )
 
 
 @router.post("/chat")
-def chat_with_assistant(req: ChatRequest, db: Session = Depends(get_db)):
+def chat_with_assistant(
+    req: ChatRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
     """
     HTTP POST endpoint for conversational chat interactions with Aegis AI Assistant.
     """
+    tenant_id = current_user.tenant_id
+    provider_key = req.provider.lower() if req.provider else "ollama"
+
+    # Fetch provider configurations from database
+    api_key, model_name, custom_url = None, None, None
+    db_cfg = db.query(models.LLMProviderConfig).filter(
+        models.LLMProviderConfig.tenant_id == tenant_id,
+        models.LLMProviderConfig.provider_key == provider_key
+    ).first()
+    if db_cfg and db_cfg.enabled:
+        api_key = db_cfg.api_key
+        model_name = db_cfg.model
+        custom_url = db_cfg.custom_url
+
     custom_agent = None
     if req.custom_agent_id is not None:
-        custom_agent_db = db.query(models.CustomAgent).filter(models.CustomAgent.id == req.custom_agent_id).first()
+        custom_agent_db = db.query(models.CustomAgent).filter(
+            models.CustomAgent.id == req.custom_agent_id,
+            models.CustomAgent.tenant_id == tenant_id
+        ).first()
         if custom_agent_db:
-            custom_agent = build_custom_crewai_agent(custom_agent_db, req.provider)
+            custom_agent = build_custom_crewai_agent(custom_agent_db, provider_key, api_key=api_key, model_name=model_name, custom_url=custom_url)
 
     try:
         response_text = crew_engine.answer_general_query(
             query=req.query,
             context_details=req.context or {},
-            provider=req.provider,
-            custom_agent=custom_agent
+            provider=provider_key,
+            custom_agent=custom_agent,
+            api_key=api_key,
+            model_name=model_name,
+            custom_url=custom_url
         )
         prompt_full = f"{req.context}\n{req.query}"
-        usage = calculate_token_usage(prompt_full, response_text, req.provider)
+        usage = calculate_token_usage(prompt_full, response_text, provider_key)
         return {
             "status": "success",
             "text": response_text,
@@ -689,7 +792,11 @@ def get_fallback_validation_report(source_sample: list, target_sample: list, key
 
 
 @router.post("/validate-data")
-def validate_data_samples_endpoint(req: DataValidationRequest, db: Session = Depends(get_db)):
+def validate_data_samples_endpoint(
+    req: DataValidationRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
     """
     Queries a sample of data from source and target tables, runs the AI Data Validation Agent
     to compare them semantically, and returns a detailed markdown comparison audit report.
@@ -698,6 +805,9 @@ def validate_data_samples_endpoint(req: DataValidationRequest, db: Session = Dep
     target_conn = db.query(models.DataConnection).filter(models.DataConnection.id == req.target_connection_id).first()
     if not source_conn or not target_conn:
         raise HTTPException(status_code=404, detail="Source or Target Connection not found")
+
+    deps.require_resource_tenant(source_conn.tenant_id, current_user)
+    deps.require_resource_tenant(target_conn.tenant_id, current_user)
 
     source_cols = list(dict.fromkeys(req.key_columns + [
         c if isinstance(c, str) else c.get("source" if "source" in (c or {}) else "target", "")
@@ -713,11 +823,28 @@ def validate_data_samples_endpoint(req: DataValidationRequest, db: Session = Dep
     source_sample = fetch_data_sample(source_conn, req.source_table, source_cols, limit=15)
     target_sample = fetch_data_sample(target_conn, req.target_table, target_cols, limit=15)
 
+    tenant_id = current_user.tenant_id
+    provider_key = req.provider.lower() if req.provider else "ollama"
+
+    # Fetch provider configurations from database
+    api_key, model_name, custom_url = None, None, None
+    db_cfg = db.query(models.LLMProviderConfig).filter(
+        models.LLMProviderConfig.tenant_id == tenant_id,
+        models.LLMProviderConfig.provider_key == provider_key
+    ).first()
+    if db_cfg and db_cfg.enabled:
+        api_key = db_cfg.api_key
+        model_name = db_cfg.model
+        custom_url = db_cfg.custom_url
+
     custom_agent = None
     if req.custom_agent_id is not None:
-        custom_agent_db = db.query(models.CustomAgent).filter(models.CustomAgent.id == req.custom_agent_id).first()
+        custom_agent_db = db.query(models.CustomAgent).filter(
+            models.CustomAgent.id == req.custom_agent_id,
+            models.CustomAgent.tenant_id == tenant_id
+        ).first()
         if custom_agent_db:
-            custom_agent = build_custom_crewai_agent(custom_agent_db, req.provider)
+            custom_agent = build_custom_crewai_agent(custom_agent_db, provider_key, api_key=api_key, model_name=model_name, custom_url=custom_url)
 
     try:
         report = crew_engine.validate_data(
@@ -725,14 +852,17 @@ def validate_data_samples_endpoint(req: DataValidationRequest, db: Session = Dep
             target_sample=target_sample,
             key_cols=req.key_columns,
             compare_cols=req.compare_columns,
-            provider=req.provider,
-            custom_agent=custom_agent
+            provider=provider_key,
+            custom_agent=custom_agent,
+            api_key=api_key,
+            model_name=model_name,
+            custom_url=custom_url
         )
         if not report or "CrewAI execution failed" in report:
             report = get_fallback_validation_report(source_sample, target_sample, req.key_columns, req.compare_columns)
 
         prompt_full = f"Source Sample: {source_sample}\nTarget Sample: {target_sample}\nKeys: {req.key_columns}"
-        usage = calculate_token_usage(prompt_full, report, req.provider)
+        usage = calculate_token_usage(prompt_full, report, provider_key)
         
         return {
             "status": "success",
@@ -756,13 +886,18 @@ class AutoDocumentRequest(BaseModel):
     provider: Optional[str] = "ollama"
 
 @router.post("/auto-document")
-def generate_auto_documentation(req: AutoDocumentRequest, db: Session = Depends(get_db)):
+def generate_auto_documentation(
+    req: AutoDocumentRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
     """
     E2: Generates AI-based Data Dictionary definitions for a given table and columns.
     """
     connection = db.query(models.DataConnection).filter(models.DataConnection.id == req.connection_id).first()
     if not connection:
         raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(connection.tenant_id, current_user)
 
     tenant_id = connection.tenant_id
     results = []
@@ -813,7 +948,11 @@ class DiagnosisRequest(BaseModel):
     provider: Optional[str] = "ollama"
 
 @router.post("/diagnose")
-def trigger_ai_diagnosis(req: DiagnosisRequest, db: Session = Depends(get_db)):
+def trigger_ai_diagnosis(
+    req: DiagnosisRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
     """
     E19: Triggers automated root cause analysis for a failed validation job.
     """
@@ -821,6 +960,7 @@ def trigger_ai_diagnosis(req: DiagnosisRequest, db: Session = Depends(get_db)):
     job = db.query(models.ValidationJob).filter(models.ValidationJob.id == req.job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Validation Job not found")
+    deps.require_resource_tenant(job.tenant_id, current_user)
         
     try:
         analysis = diagnose_root_cause(db, req.job_id, req.provider)
@@ -841,16 +981,22 @@ def trigger_ai_diagnosis(req: DiagnosisRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/context")
-def get_rag_context(db: Session = Depends(get_db)):
+def get_rag_context(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
     """
     RAG context endpoint: returns a structured summary of the current system state —
     pipelines, recent failed jobs, open incidents, active validation rules, and alerts —
     so the AI chat can answer data-aware questions without hallucinating.
     """
     from datetime import datetime, timedelta
+    tenant_id = current_user.tenant_id
 
     # --- Pipelines (last 20) ---
-    pipelines = db.query(models.Pipeline).order_by(models.Pipeline.id.desc()).limit(20).all()
+    pipelines = db.query(models.Pipeline).filter(
+        models.Pipeline.tenant_id == tenant_id
+    ).order_by(models.Pipeline.id.desc()).limit(20).all()
     pipeline_summaries = [
         {
             "id": p.id,
@@ -867,6 +1013,7 @@ def get_rag_context(db: Session = Depends(get_db)):
     # --- Recent validation jobs (last 10, newest first) ---
     recent_jobs = (
         db.query(models.ValidationJob)
+        .filter(models.ValidationJob.tenant_id == tenant_id)
         .order_by(models.ValidationJob.id.desc())
         .limit(10)
         .all()
@@ -889,6 +1036,7 @@ def get_rag_context(db: Session = Depends(get_db)):
     failed_jobs = (
         db.query(models.ValidationJob)
         .filter(
+            models.ValidationJob.tenant_id == tenant_id,
             models.ValidationJob.status == "failed",
             models.ValidationJob.started_at >= cutoff,
         )
@@ -910,7 +1058,10 @@ def get_rag_context(db: Session = Depends(get_db)):
     try:
         open_incidents = (
             db.query(models.Incident)
-            .filter(models.Incident.status.in_(["open", "investigating"]))
+            .filter(
+                models.Incident.tenant_id == tenant_id,
+                models.Incident.status.in_(["open", "investigating"])
+            )
             .order_by(models.Incident.id.desc())
             .limit(10)
             .all()
@@ -933,6 +1084,7 @@ def get_rag_context(db: Session = Depends(get_db)):
     try:
         recent_alerts = (
             db.query(models.AlertFeed)
+            .filter(models.AlertFeed.tenant_id == tenant_id)
             .order_by(models.AlertFeed.id.desc())
             .limit(10)
             .all()
@@ -952,7 +1104,9 @@ def get_rag_context(db: Session = Depends(get_db)):
         alert_summaries = []
 
     # --- Data connections ---
-    connections = db.query(models.DataConnection).limit(20).all()
+    connections = db.query(models.DataConnection).filter(
+        models.DataConnection.tenant_id == tenant_id
+    ).limit(20).all()
     connection_summaries = [
         {"id": c.id, "name": c.name, "db_type": c.db_type}
         for c in connections
@@ -974,4 +1128,229 @@ def get_rag_context(db: Session = Depends(get_db)):
             "open_incidents": len(incident_summaries),
         },
     }
+
+
+# ── AI Provider Settings Endpoints ───────────────────────────────────────────
+
+@router.get("/llm-providers", response_model=List[schemas.LLMProviderConfigResponse])
+def get_llm_providers(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
+    tenant_id = current_user.tenant_id
+    configs = db.query(models.LLMProviderConfig).filter(
+        models.LLMProviderConfig.tenant_id == tenant_id
+    ).all()
+    
+    config_map = {c.provider_key: c for c in configs}
+    response_list = []
+    
+    supported = ["ollama", "gemini", "openai", "groq", "mistral", "custom"]
+    for pk in supported:
+        if pk in config_map:
+            c = config_map[pk]
+            response_list.append(schemas.LLMProviderConfigResponse(
+                provider_key=c.provider_key,
+                enabled=c.enabled,
+                model=c.model or "",
+                custom_url=c.custom_url or "",
+                is_default=c.is_default,
+                has_api_key=bool(c.api_key)
+            ))
+        else:
+            response_list.append(schemas.LLMProviderConfigResponse(
+                provider_key=pk,
+                enabled=(pk == "ollama"),
+                model="mistral" if pk == "ollama" else ("gemini-2.5-flash" if pk == "gemini" else ("gpt-4o" if pk == "openai" else ("llama3-70b-8192" if pk == "groq" else ("mistral-large-latest" if pk == "mistral" else "")))),
+                custom_url="",
+                is_default=(pk == "ollama"),
+                has_api_key=False
+            ))
+            
+    return response_list
+
+
+@router.put("/llm-providers/{provider_key}", response_model=schemas.LLMProviderConfigResponse)
+def update_llm_provider(
+    provider_key: str,
+    payload: schemas.LLMProviderConfigUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
+    tenant_id = current_user.tenant_id
+    provider_key = provider_key.lower().strip()
+    
+    config = db.query(models.LLMProviderConfig).filter(
+        models.LLMProviderConfig.tenant_id == tenant_id,
+        models.LLMProviderConfig.provider_key == provider_key
+    ).first()
+    
+    if not config:
+        config = models.LLMProviderConfig(
+            tenant_id=tenant_id,
+            provider_key=provider_key,
+            enabled=False,
+            is_default=False
+        )
+        db.add(config)
+        
+    if payload.enabled is not None:
+        config.enabled = payload.enabled
+    if payload.model is not None:
+        config.model = payload.model
+    if payload.custom_url is not None:
+        config.custom_url = payload.custom_url
+    if payload.api_key is not None:
+        if payload.api_key == "••••••••":
+            pass
+        elif payload.api_key == "":
+            config.api_key = None
+        else:
+            config.api_key = payload.api_key
+            
+    if payload.is_default is not None:
+        config.is_default = payload.is_default
+        if config.is_default:
+            db.query(models.LLMProviderConfig).filter(
+                models.LLMProviderConfig.tenant_id == tenant_id,
+                models.LLMProviderConfig.provider_key != provider_key
+            ).update({"is_default": False})
+            
+    db.commit()
+    db.refresh(config)
+    
+    return schemas.LLMProviderConfigResponse(
+        provider_key=config.provider_key,
+        enabled=config.enabled,
+        model=config.model or "",
+        custom_url=config.custom_url or "",
+        is_default=config.is_default,
+        has_api_key=bool(config.api_key)
+    )
+
+
+@router.post("/llm-providers/default/{provider_key}")
+def set_default_llm_provider(
+    provider_key: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
+    tenant_id = current_user.tenant_id
+    provider_key = provider_key.lower().strip()
+    
+    config = db.query(models.LLMProviderConfig).filter(
+        models.LLMProviderConfig.tenant_id == tenant_id,
+        models.LLMProviderConfig.provider_key == provider_key
+    ).first()
+    
+    if not config:
+        config = models.LLMProviderConfig(
+            tenant_id=tenant_id,
+            provider_key=provider_key,
+            enabled=True,
+            is_default=True
+        )
+        db.add(config)
+    else:
+        config.is_default = True
+        config.enabled = True
+        
+    db.query(models.LLMProviderConfig).filter(
+        models.LLMProviderConfig.tenant_id == tenant_id,
+        models.LLMProviderConfig.provider_key != provider_key
+    ).update({"is_default": False})
+    
+    db.commit()
+    return {"status": "success", "default_provider": provider_key}
+
+
+class SuggestPipelineNameRequest(BaseModel):
+    source_table: str
+    target_table: str
+    source_conn_name: Optional[str] = None
+    target_conn_name: Optional[str] = None
+    source_db_type: Optional[str] = None
+    target_db_type: Optional[str] = None
+    key_columns: Optional[List[str]] = []
+    compare_columns: Optional[List[str]] = []
+
+
+@router.post("/suggest-pipeline-name")
+def suggest_pipeline_name(
+    req: SuggestPipelineNameRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """Generate a meaningful pipeline name and description using the active LLM provider."""
+    import concurrent.futures
+    import json
+    import re
+
+    from app.agents.agents import get_llm
+
+    # Build a focused prompt
+    src_label = f"{req.source_conn_name} → {req.source_table}" if req.source_conn_name else req.source_table
+    tgt_label = f"{req.target_conn_name} → {req.target_table}" if req.target_conn_name else req.target_table
+    keys_str = ", ".join(req.key_columns) if req.key_columns else "auto-detected"
+    cols_str = ", ".join(str(c) for c in req.compare_columns) if req.compare_columns else "all columns"
+
+    prompt = f"""You are a data engineering naming assistant. Generate a professional pipeline name and description.
+
+Source: {src_label}  ({req.source_db_type or 'database'})
+Target: {tgt_label}  ({req.target_db_type or 'database'})
+Key columns: {keys_str}
+Columns compared: {cols_str}
+
+Rules:
+- Name: 4-8 words, title-case, mentions the data domain (e.g. "Sales Orders Cross-System Parity Audit")
+- Description: 1-2 sentences, specific to the tables above, explains what is validated
+- Do NOT use generic phrases like "Data Pipeline" or "ETL Process"
+- Output ONLY valid JSON with keys "name" and "description", nothing else
+
+JSON:"""
+
+    try:
+        # Load active LLM provider for this tenant
+        db_cfg = db.query(models.LLMProviderConfig).filter(
+            models.LLMProviderConfig.tenant_id == current_user.tenant_id,
+            models.LLMProviderConfig.is_default == True,
+            models.LLMProviderConfig.enabled == True,
+        ).first()
+
+        provider = "ollama"
+        api_key = None
+        model_name = None
+        custom_url = None
+
+        if db_cfg:
+            provider = db_cfg.provider_key
+            api_key = db_cfg.api_key
+            model_name = db_cfg.model
+            custom_url = db_cfg.custom_url
+
+        llm = get_llm(provider=provider, api_key=api_key, model_name=model_name, custom_url=custom_url)
+
+        def _call():
+            return llm.call([{"role": "user", "content": prompt}])
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(_call)
+            raw = future.result(timeout=15)
+
+        text = str(raw).strip()
+        # Extract JSON block from response
+        match = re.search(r'\{[^{}]*"name"[^{}]*"description"[^{}]*\}', text, re.DOTALL)
+        if not match:
+            match = re.search(r'\{.*?\}', text, re.DOTALL)
+        if match:
+            data = json.loads(match.group())
+            name = (data.get("name") or "").strip()
+            description = (data.get("description") or "").strip()
+            if name and description:
+                return {"name": name, "description": description, "source": "ai"}
+
+    except Exception:
+        pass
+
+    return {"name": "", "description": "", "source": "fallback"}
 

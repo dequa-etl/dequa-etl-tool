@@ -1014,7 +1014,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
   // --- Provider / sessions ---
   const [provider, setProvider] = useState(() => getSavedDefaultProvider());
-  const [configuredProviders] = useState(() => getConfiguredProviders());
+  const [configuredProviders, setConfiguredProviders] = useState(() => getConfiguredProviders());
   const [activeAgent, setActiveAgent] = useState<string>('pyspark_generator');
   const [customAgents, setCustomAgents] = useState<any[]>([]);
   const [liveContextEnabled, setLiveContextEnabled] = useState<boolean>(
@@ -1979,6 +1979,31 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     loadCustomAgents();
   }, []);
 
+  // Load AI provider configurations and default provider from database on mount
+  useEffect(() => {
+    const loadProviders = async () => {
+      try {
+        const backendConfigs = await apiService.getProviderConfigs();
+        const active = backendConfigs
+          .filter((c: any) => c.enabled)
+          .map((c: any) => ({
+            key: c.provider_key,
+            label: PROVIDER_LABELS[c.provider_key] || c.provider_key,
+            model: c.model || PROVIDER_MODEL_HINTS[c.provider_key] || '',
+          }));
+        setConfiguredProviders(active);
+
+        const defaultCfg = backendConfigs.find((c: any) => c.is_default);
+        if (defaultCfg) {
+          setProvider(defaultCfg.provider_key);
+        }
+      } catch (err) {
+        console.error('Failed to load AI providers for Chat Playground:', err);
+      }
+    };
+    loadProviders();
+  }, []);
+
   // ---------------------------------------------------------------------------
   // Column mapping sync
   // ---------------------------------------------------------------------------
@@ -2653,7 +2678,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
     setStreamingLogs((prev) => [...prev, '🔌 Resolving WebSocket link for live agent logs...']);
 
-    const wsUrl = `${apiOrigin.replace(/^http/, 'ws')}/api/v1/ai/ws/generate-pyspark-test`;
+    const wsToken = localStorage.getItem('aegis_token') || '';
+    const wsUrl = `${apiOrigin.replace(/^http/, 'ws')}/api/v1/ai/ws/generate-pyspark-test?token=${encodeURIComponent(wsToken)}`;
     const MAX_RETRIES = 3;
     let attempt = 0;
 
@@ -2799,7 +2825,7 @@ if __name__ == "__main__":
       estimated_cost:
         provider === 'openai' ? 0.0082 : provider === 'gemini' ? 0.00018 : 0.0,
       provider: provider,
-      model: provider === 'openai' ? 'gpt-4o' : provider === 'gemini' ? 'gemini-1.5-flash' : 'mistral',
+      model: provider === 'openai' ? 'gpt-4o' : provider === 'gemini' ? 'gemini-2.5-flash' : 'mistral',
     };
 
     const preview = buildPipelinePreview(userText, mockScript);
