@@ -634,7 +634,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                 const isPassed = job.status === 'passed';
                 const isRunning = job.status === 'running' || job.status === 'pending';
                 const isInterrupted = job.status === 'failed' && !!job.ai_root_cause_analysis?.includes('interrupted');
-                const hasAnomalies = job.status === 'failed' && !isInterrupted && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly);
+                const hasAnomalies = job.status === 'mismatch' || (job.status === 'failed' && !isInterrupted && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly));
                 const dotCls = isPassed
                   ? 'bg-brand-emerald glow-emerald'
                   : isRunning
@@ -706,7 +706,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                 const isPassed = job.status === 'passed';
                 const isRunning = job.status === 'running' || job.status === 'pending';
                 const isInterrupted = job.status === 'failed' && !!job.ai_root_cause_analysis?.includes('interrupted');
-                const hasAnomalies = job.status === 'failed' && !isInterrupted && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly);
+                const hasAnomalies = job.status === 'mismatch' || (job.status === 'failed' && !isInterrupted && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly));
                 const iconBoxCls = isPassed
                   ? 'bg-emerald-50 icon-glow-green'
                   : isRunning
@@ -1440,7 +1440,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
           )}
 
           {/* Manual AI Root Cause Diagnosis Trigger */}
-          {job.status === 'failed' && (
+          {(job.status === 'failed' || job.status === 'mismatch') && (
             <div className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 space-y-4 font-sans">
               <div className="flex items-center justify-between">
                 <div>

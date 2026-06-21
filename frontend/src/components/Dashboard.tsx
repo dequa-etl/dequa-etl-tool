@@ -170,7 +170,7 @@ const StatusBadge: React.FC<{ job: Job }> = ({ job }) => {
   const { status, results, progress_percent, current_step, estimated_duration_seconds, started_at, step_log } = job;
   const isPassed = status === 'passed';
   const anomalyCount = results?.filter(r => r.is_anomaly).length || 0;
-  const hasAnomalies = status === 'failed' && anomalyCount > 0;
+  const hasAnomalies = status === 'mismatch' || (status === 'failed' && anomalyCount > 0);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [showRunInfo, setShowRunInfo] = useState(false);
 

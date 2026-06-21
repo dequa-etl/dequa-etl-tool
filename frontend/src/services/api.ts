@@ -2744,13 +2744,15 @@ export const apiService = {
       const idx = mockIncidents.findIndex(inc => inc.id === id);
       if (idx !== -1) {
         const inc = mockIncidents[idx];
-        if (inc.status === "resolved" || inc.status === "false_positive") {
-          // No change
-        } else {
-          inc.status = "resolved";
-          inc.description += `\n[System Sync - ${new Date().toISOString()}] Automatically marked resolved because Jira ticket ${inc.jira_ticket_id} was closed by assignee.`;
-        }
-        mockIncidents[idx] = { ...inc, updated_at: new Date().toISOString() };
+        // Simulated sync: refresh ticket metadata only — status is not changed automatically
+        // (in production, status updates only if the external ticket is actually closed)
+        const synced = {
+          ...inc,
+          jira_ticket_id: inc.jira_ticket_id || `AEGIS-${100 + idx}`,
+          servicenow_ticket_id: inc.servicenow_ticket_id || `INC${1000 + idx}`,
+          updated_at: new Date().toISOString(),
+        };
+        mockIncidents[idx] = synced as any;
         return mockIncidents[idx];
       }
       throw new Error("Incident not found");
@@ -2760,6 +2762,95 @@ export const apiService = {
       headers: getAuthHeaders()
     });
     if (!res.ok) { handleAuthError(res); throw new Error(`Failed to sync incident: ${res.status}`); }
+    return res.json();
+  },
+
+  archiveIncident: async (id: number) => {
+    if (isSimulated) {
+      const idx = mockIncidents.findIndex((inc: any) => inc.id === id);
+      if (idx !== -1) mockIncidents[idx] = { ...mockIncidents[idx], is_archived: true, updated_at: new Date().toISOString() } as any;
+      return mockIncidents[idx] ?? null;
+    }
+    const res = await fetch(`${BASE_API_URL}/incidents/${id}/archive`, {
+      method: 'PATCH',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to archive incident: ${res.status}`); }
+    return res.json();
+  },
+
+  unarchiveIncident: async (id: number) => {
+    if (isSimulated) {
+      const idx = mockIncidents.findIndex((inc: any) => inc.id === id);
+      if (idx !== -1) mockIncidents[idx] = { ...mockIncidents[idx], is_archived: false, updated_at: new Date().toISOString() } as any;
+      return mockIncidents[idx] ?? null;
+    }
+    const res = await fetch(`${BASE_API_URL}/incidents/${id}/unarchive`, {
+      method: 'PATCH',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to unarchive incident: ${res.status}`); }
+    return res.json();
+  },
+
+  getArchivedIncidents: async () => {
+    if (isSimulated) {
+      return mockIncidents.filter((inc: any) => inc.is_archived === true);
+    }
+    const res = await fetch(`${BASE_API_URL}/incidents/?archived=true`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch archived incidents: ${res.status}`); }
+    return res.json();
+  },
+
+  deleteIncident: async (id: number) => {
+    if (isSimulated) {
+      const idx = mockIncidents.findIndex((inc: any) => inc.id === id);
+      if (idx !== -1) mockIncidents.splice(idx, 1);
+      return;
+    }
+    const res = await fetch(`${BASE_API_URL}/incidents/${id}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) { handleAuthError(res); throw new Error(`Failed to delete incident: ${res.status}`); }
+  },
+
+  commentMention: async (incidentId: number, commentText: string, mentionedEmails: string[], commenter: string) => {
+    if (isSimulated) {
+      console.log(`[Simulated] Mention notification: ${mentionedEmails.join(', ')} in INC-${incidentId}`);
+      return { status: 'success', notified: mentionedEmails };
+    }
+    const res = await fetch(`${BASE_API_URL}/incidents/${incidentId}/comment-mention`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ comment_text: commentText, mentioned_emails: mentionedEmails, commenter }),
+    });
+    if (!res.ok) {
+      handleAuthError(res);
+      let detail = `Failed to send mention notifications: ${res.status}`;
+      try { const e = await res.json(); detail = e.detail || detail; } catch {}
+      throw new Error(detail);
+    }
+    return res.json();
+  },
+
+  deduplicateAlerts: async () => {
+    if (isSimulated) {
+      return { merged: 0, groups: 0, message: 'Deduplication complete (simulated)' };
+    }
+    const res = await fetch(`${BASE_API_URL}/incidents/deduplicate-alerts`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: '{}',
+    });
+    if (!res.ok) {
+      handleAuthError(res);
+      let detail = `Failed to deduplicate alerts: ${res.status}`;
+      try { const e = await res.json(); detail = e.detail || detail; } catch {}
+      throw new Error(detail);
+    }
     return res.json();
   },
 

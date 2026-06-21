@@ -996,9 +996,9 @@ export const ValidationHistory: React.FC<Props> = ({
               const isPassed = job.status === 'passed';
               const isRunning = job.status === 'running' || job.status === 'pending';
               const isInterrupted = job.status === 'failed' && !!job.ai_root_cause_analysis?.includes('interrupted');
-              const hasAnomalies = job.status === 'failed' && !isInterrupted && anomalyCount > 0;
+              const hasAnomalies = job.status === 'mismatch' || (job.status === 'failed' && !isInterrupted && anomalyCount > 0);
               const statusColor = isPassed ? 'emerald' : isRunning ? 'blue' : isInterrupted ? 'orange' : hasAnomalies ? 'amber' : 'red';
-              const statusLabel = isPassed ? 'Passed' : isRunning ? 'Running' : isInterrupted ? 'Interrupted' : hasAnomalies ? 'Mismatch' : 'Failed';
+              const statusLabel = isPassed ? 'Passed' : isRunning ? 'Running' : isInterrupted ? 'Interrupted' : hasAnomalies ? 'Mismatch' : 'Error';
               
               return (
                 <div
@@ -1304,7 +1304,7 @@ export const ValidationHistory: React.FC<Props> = ({
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
                         {(() => {
-                          const hasAnomalies = job.status === 'failed' && anomalyCount > 0;
+                          const hasAnomalies = job.status === 'mismatch' || (job.status === 'failed' && anomalyCount > 0);
                           const isInterrupted = job.status === 'failed' && !!job.ai_root_cause_analysis?.includes('interrupted');
                           if (isRunning) {
                             return (
@@ -1348,7 +1348,7 @@ export const ValidationHistory: React.FC<Props> = ({
                               ) : (
                                 <AlertTriangle size={9} className={`${hasAnomalies ? 'text-amber-500' : 'text-red-500'} shrink-0 mr-0.5`} />
                               )}
-                              {isPassed ? 'Passed' : hasAnomalies ? 'Mismatch' : 'Failed'}
+                              {isPassed ? 'Passed' : hasAnomalies ? 'Mismatch' : 'Error'}
                             </span>
                           );
                         })()}

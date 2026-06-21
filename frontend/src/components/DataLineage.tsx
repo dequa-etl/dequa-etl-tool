@@ -353,7 +353,7 @@ function ConnectionDetailModal({ conn, onClose, lineageData }: { conn: Connectio
   );
 }
 
-function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runningPipelineId }: {
+function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runningPipelineId, isViewer }: {
   node: LineageNode;
   onClose: () => void;
   onTraceColumn: (col: string) => void;

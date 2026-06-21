@@ -126,16 +126,10 @@ def sync_external_issue(
     if not db_incident:
         raise HTTPException(status_code=404, detail="Incident not found.")
 
-    # Two-way sync simulation:
-    # If the Aegis incident is marked as 'resolved', we sync it to Jira/ServiceNow (Closed)
-    # Otherwise, if the tickets exist, we simulate that Jira marked it 'resolved', so we close the Aegis incident!
-    if db_incident.status in ["resolved", "false_positive"]:
-        # Mock pushing resolution to Jira/ServiceNow
-        pass
-    else:
-        # Simulate Jira/ServiceNow closing the ticket, pulling the resolution back to Aegis
-        db_incident.status = "resolved"
-        db_incident.description += f"\n[System Sync - {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')}] Automatically marked resolved because Jira ticket {db_incident.jira_ticket_id} was closed by assignee."
+    # Two-way sync: refresh external ticket metadata and record sync timestamp.
+    # Status is NOT changed automatically — manual triage actions or a real
+    # Jira/ServiceNow webhook integration should drive status transitions.
+    db_incident.updated_at = datetime.utcnow()
 
     db.commit()
     db.refresh(db_incident)
@@ -199,6 +193,93 @@ def unarchive_incident(
     return db_incident
 
 
+# ── Incident Comment Mention Notification ──────────────────────────────────
+
+class CommentMentionRequest(BaseModel):
+    comment_text: str
+    mentioned_emails: List[str]
+    commenter: str = "Unknown"
+
+
+@router.post("/{incident_id}/comment-mention", status_code=200)
+def comment_mention_endpoint(
+    incident_id: int,
+    req: CommentMentionRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """Send email notifications to users @mentioned in an incident comment."""
+    db_incident = db.query(models.Incident).filter(
+        models.Incident.id == incident_id,
+        models.Incident.tenant_id == current_user.tenant_id,
+    ).first()
+    if not db_incident:
+        raise HTTPException(status_code=404, detail="Incident not found.")
+
+    notified: list[str] = []
+    for email in req.mentioned_emails:
+        try:
+            from app.services.alert_service import _validate_smtp, _build_smtp_override, _send_smtp_email
+            tenant_id = db_incident.tenant_id
+            pipeline_name = db_incident.pipeline.name if db_incident.pipeline else "N/A"
+
+            email_channel = db.query(models.NotificationChannel).filter(
+                models.NotificationChannel.tenant_id == tenant_id,
+                models.NotificationChannel.channel_type == "email",
+                models.NotificationChannel.is_active == True,
+            ).first()
+
+            smtp_override = None
+            if email_channel:
+                smtp_override = _build_smtp_override(db, email_channel)
+            else:
+                tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+                if tenant and tenant.branding_config:
+                    smtp = tenant.branding_config.get("smtp_settings", {})
+                    if smtp.get("smtp_host"):
+                        smtp_override = smtp
+
+            if _validate_smtp(smtp_override):
+                print(f"[Incidents] Skipping mention email to {email}: SMTP not configured")
+                continue
+
+            subject = f"[Aegis] You were mentioned in INC-{db_incident.id}: {db_incident.title}"
+            body = f"""<html><body style="font-family:sans-serif;color:#1e293b">
+<p>Hi,</p>
+<p><strong>{req.commenter}</strong> mentioned you in a comment on incident
+<strong>INC-{db_incident.id}</strong> — <em>{db_incident.title}</em>.</p>
+<blockquote style="border-left:3px solid #3b82f6;padding-left:12px;color:#475569;margin:12px 0">
+  {req.comment_text}
+</blockquote>
+<p>Pipeline: <strong>{pipeline_name}</strong> &middot; Severity: <strong>{db_incident.severity.upper()}</strong></p>
+<p style="color:#94a3b8;font-size:12px">Aegis ETL &middot; Incident Triage Board</p>
+</body></html>"""
+
+            _send_smtp_email(
+                to_addresses=[email],
+                subject=subject,
+                html_body=body,
+                smtp_override=smtp_override,
+            )
+            notified.append(email)
+
+            db.add(models.AlertFeed(
+                tenant_id=tenant_id,
+                pipeline_name=pipeline_name,
+                job_id=db_incident.job_id,
+                severity=db_incident.severity,
+                status=db_incident.status,
+                channel_type="email",
+                message=f"@mention notification sent to {email} for INC-{db_incident.id}",
+                is_read=False,
+            ))
+            db.commit()
+        except Exception as exc:
+            print(f"[Incidents] Failed to send mention notification to {email}: {exc}")
+
+    return {"status": "success", "notified": notified}
+
+
 # ── P11-1: Incident Auto-Triage ────────────────────────────────────────────
 
 class TriageRequest(BaseModel):
@@ -240,26 +321,54 @@ def triage_incident_endpoint(
 # ── P11-3: Alert Deduplication ─────────────────────────────────────────────
 
 class AlertDeduplicateRequest(BaseModel):
-    alert_items: List[dict]
+    alert_items: Optional[List[dict]] = None
     window_minutes: int = 60
-    min_group_size: int = 3
+    min_group_size: int = 2
     provider: str = "ollama"
 
 
 @router.post("/deduplicate-alerts")
 def deduplicate_alerts_endpoint(
     req: AlertDeduplicateRequest,
+    db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user),
 ):
-    """P11-3: Group related alerts by root cause to reduce alert noise."""
+    """P11-3: Group related alerts by root cause to reduce alert noise.
+    When alert_items is omitted the endpoint auto-fetches open incidents for the tenant."""
     from app.services.alert_dedup_service import deduplicate_alerts
+
+    alert_items = req.alert_items
+    if not alert_items:
+        open_incidents = (
+            db.query(models.Incident)
+            .filter(
+                models.Incident.tenant_id == current_user.tenant_id,
+                models.Incident.is_archived == False,
+                models.Incident.status.in_(["open", "investigating"]),
+            )
+            .order_by(models.Incident.created_at.desc())
+            .limit(200)
+            .all()
+        )
+        alert_items = [
+            {
+                "pipeline_id": inc.pipeline_id,
+                "pipeline_name": inc.title,
+                "error_text": inc.description or "",
+                "fired_at": inc.created_at.isoformat() if inc.created_at else datetime.utcnow().isoformat(),
+            }
+            for inc in open_incidents
+        ]
+
     result = deduplicate_alerts(
-        alert_items=req.alert_items,
+        alert_items=alert_items,
         window_minutes=req.window_minutes,
         min_group_size=req.min_group_size,
         provider=req.provider,
     )
-    return {"status": "success", **result}
+    group_count = len(result.get("groups", []))
+    merged_count = max(0, result.get("total_alerts", 0) - group_count)
+    return {"status": "success", "merged": merged_count, "groups": group_count, **result}
 
 
 from fastapi import APIRouter as FastAPIRouter

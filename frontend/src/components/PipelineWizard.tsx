@@ -905,6 +905,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   
   const [testRunProgress, setTestRunProgress] = useState<'idle' | 'running' | 'success' | 'failed'>('idle');
   const [testRunningNode, setTestRunningNode] = useState<string | null>(null);
+  const [testRunCompletedAt, setTestRunCompletedAt] = useState<Date | null>(null);
+  const [testRunDuration, setTestRunDuration] = useState<number | null>(null);
   const [showAssertionsInfo, setShowAssertionsInfo] = useState(false);
   const [positions, setPositions] = useState<{ [key: string]: { x: number, y: number, visible: boolean } }>({});
   
@@ -2255,6 +2257,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       if (actionType === 'test') {
         toast.info('Starting test run (dry run)...');
         setTestRunProgress('running');
+        setTestRunCompletedAt(null);
+        const startedAt = Date.now();
         let sequence = ['schedule', 'source', 'target', 'mapping', 'format', 'schema', 'ai_diagnostics', 'notify'];
         if (validationMode === 'row_count_only') {
           sequence = ['schedule', 'source', 'target', 'ai_diagnostics', 'notify'];
@@ -2267,9 +2271,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         }
         setTestRunningNode(null);
         setTestRunProgress('success');
-        toast.success('Test run completed successfully! Configuration is valid.');
-        
-        setTimeout(() => setTestRunProgress('idle'), 3000);
+        setTestRunCompletedAt(new Date());
+        setTestRunDuration(Math.round((Date.now() - startedAt) / 1000));
+        // Auto-open the bottom panel to the summary tab so the user sees the result
+        setShowBottomPanel(true);
+        setActiveBottomTab('summary');
+        toast.success('Test run completed — see Pipeline Summary below.');
         return; // Exit early so we don't save
       }
 
@@ -2946,18 +2953,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         {(() => {
-                          const hasAnomalies = lastJob && Array.isArray(lastJob.results) && lastJob.results.some((r: any) => r.is_anomaly);
+                          const hasAnomalies = lastJob && (lastJob.status === 'mismatch' || (Array.isArray(lastJob.results) && lastJob.results.some((r: any) => r.is_anomaly)));
                           const badgeCls = isPipeRunning
                             ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse'
                             : lastJob?.status === 'passed'
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/50'
                               : lastJob?.status === 'cancelled'
                                 ? 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
-                                : lastJob?.status === 'failed'
-                                  ? hasAnomalies
-                                    ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
-                                    : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
-                                  : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
+                                : (lastJob?.status === 'mismatch' || hasAnomalies)
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50'
+                                  : lastJob?.status === 'failed'
+                                    ? 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
+                                    : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
 
                           const displayStatus = isPipeRunning
                             ? 'Running'
@@ -2966,9 +2973,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                 ? 'Passed'
                                 : lastJob.status === 'cancelled'
                                   ? 'Cancelled'
-                                  : hasAnomalies
+                                  : (lastJob.status === 'mismatch' || hasAnomalies)
                                     ? 'Mismatch'
-                                    : 'Failed'
+                                    : lastJob.status === 'failed'
+                                      ? 'Error'
+                                      : 'Idle'
                               : 'Idle';
 
                           return (
@@ -3295,7 +3304,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   {/* Status Badge */}
                   <td className="px-4 py-3.5">
                     {(() => {
-                      const hasAnomalies = lastJob && Array.isArray(lastJob.results) && lastJob.results.some((r: any) => r.is_anomaly);
+                      const hasAnomalies = lastJob && (lastJob.status === 'mismatch' || (Array.isArray(lastJob.results) && lastJob.results.some((r: any) => r.is_anomaly)));
                       if (isPipeRunning) {
                         return (
                           <div className="flex flex-col gap-1.5 min-w-[120px] font-sans">
@@ -3333,17 +3342,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           </span>
                         );
                       }
+                      if (lastJob?.status === 'mismatch' || (lastJob?.status === 'failed' && hasAnomalies)) {
+                        return (
+                          <span className="bg-amber-50 text-amber-700 border border-amber-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
+                            <AlertTriangle size={10} className="text-amber-500 shrink-0" /> Mismatch
+                          </span>
+                        );
+                      }
                       if (lastJob?.status === 'failed') {
-                        if (hasAnomalies) {
-                          return (
-                            <span className="bg-amber-50 text-amber-700 border border-amber-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
-                              <AlertTriangle size={10} className="text-amber-500 shrink-0" /> Mismatch
-                            </span>
-                          );
-                        }
                         return (
                           <span className="bg-red-50 text-red-700 border border-red-100 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit">
-                            <AlertTriangle size={10} className="text-red-500 shrink-0" /> Failed
+                            <AlertTriangle size={10} className="text-red-500 shrink-0" /> Error
                           </span>
                         );
                       }
@@ -3877,12 +3886,30 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                 </div>
 
                 {/* Pipeline name & description inline editor wrapper */}
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2.5 flex-wrap justify-end">
                   {savedFormDataRef.current !== null && JSON.stringify(formData) !== JSON.stringify(savedFormDataRef.current) && (
                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40 animate-pulse">
                       Unsaved changes
                     </span>
                   )}
+                  {/* Validation mode indicator — click to jump to Validation Strategy node */}
+                  <button
+                    type="button"
+                    onClick={() => openNode('schema')}
+                    title="Click to change validation strategy"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/60 dark:bg-indigo-950/20 hover:bg-indigo-100/60 dark:hover:bg-indigo-950/40 transition-all cursor-pointer shadow-sm group"
+                  >
+                    <span className="text-sm leading-none">
+                      {({ full: '🔍', row_count_only: '🔢', aggregate_only: '📊', full_row_diff: '⚖️', schema_only: '🏗️' } as Record<string, string>)[validationMode] ?? '🔍'}
+                    </span>
+                    <div className="text-[10px] leading-tight">
+                      <span className="font-normal text-slate-400 dark:text-slate-500">Mode: </span>
+                      <span className="font-bold text-indigo-700 dark:text-indigo-300">
+                        {({ full: 'Full Validation', row_count_only: 'Row Count Only', aggregate_only: 'Aggregate Compare', full_row_diff: 'Full Row Diff', schema_only: 'Schema Only' } as Record<string, string>)[validationMode] ?? validationMode}
+                      </span>
+                    </div>
+                    <SlidersHorizontal size={11} className="text-indigo-400 dark:text-indigo-500 group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors ml-0.5" />
+                  </button>
                   <div
                     onClick={() => openNode('settings')}
                     className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-blue-500 dark:hover:border-blue-500 transition-all cursor-pointer shadow-sm group"
@@ -3899,14 +3926,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({
               {/* Node completion chips — the canvas below is the main navigation */}
               <div className="flex flex-wrap items-center gap-2.5 mt-4">
                 {([
-                  { key: 'schedule', label: 'Schedule', done: formData.is_scheduled, required: false },
-                  { key: 'source', label: 'Source DB', done: !!(formData.source_conn_id && formData.source_conn_id !== 'direct_upload' && formData.source_table), required: true },
-                  { key: 'target', label: 'Destination DB', done: !!(formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && formData.target_table), required: true },
-                  { key: 'mapping', label: 'Column Mapping', done: mappings.some(m => m.isKey), required: true },
-                  { key: 'format', label: 'Quality Rules', done: Object.keys(formatConfig.columns || {}).length > 0, required: false },
-                  { key: 'schema', label: 'Validation Strategy', done: validationMode !== 'full', required: false },
-                  { key: 'ai_diagnostics', label: 'AI Diagnostics', done: aiDiagnosticsEnabled, required: false },
-                  { key: 'notify', label: 'Notifications', done: formData.alert_threshold_percent > 0, required: false },
+                  { key: 'schedule', label: 'Schedule', done: formData.is_scheduled, required: false, tag: null },
+                  { key: 'source', label: 'Source DB', done: !!(formData.source_conn_id && formData.source_conn_id !== 'direct_upload' && formData.source_table), required: true, tag: null },
+                  { key: 'target', label: 'Destination DB', done: !!(formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && formData.target_table), required: true, tag: null },
+                  { key: 'mapping', label: 'Column Mapping', done: mappings.some(m => m.isKey), required: true, tag: null },
+                  { key: 'format', label: 'Quality Rules', done: Object.keys(formatConfig.columns || {}).length > 0, required: false, tag: null },
+                  { key: 'schema', label: 'Validation Strategy', done: true, required: false, tag: ({ full: 'Full', row_count_only: 'Row Count', aggregate_only: 'Aggregates', full_row_diff: 'Row Diff', schema_only: 'Schema' } as Record<string,string>)[validationMode] ?? null },
+                  { key: 'ai_diagnostics', label: 'AI Diagnostics', done: aiDiagnosticsEnabled, required: false, tag: null },
+                  { key: 'notify', label: 'Notifications', done: formData.alert_threshold_percent > 0, required: false, tag: null },
                 ] as const).filter(btn => {
                   if (validationMode === 'row_count_only') {
                     return !['mapping', 'format', 'schema'].includes(btn.key);
@@ -3915,7 +3942,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     return !['mapping', 'format'].includes(btn.key);
                   }
                   return true;
-                }).map(({ key, label, done, required }, idx) => (
+                }).map(({ key, label, done, required, tag }, idx) => (
                   <button
                     key={key}
                     type="button"
@@ -3931,7 +3958,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400'
                     }`}
                   >
-                    <span className={`h-[18px] w-[18px] rounded-lg flex items-center justify-center text-[10px] font-extrabold ${
+                    <span className={`h-[18px] w-[18px] rounded-lg flex items-center justify-center text-[10px] font-extrabold shrink-0 ${
                       done
                         ? 'bg-emerald-500 text-white'
                         : activeNode === key
@@ -3943,6 +3970,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       {done ? <Check size={11} /> : idx + 1}
                     </span>
                     <span>{label}</span>
+                    {tag && (
+                      <span className="ml-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-semibold bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/50 leading-none">
+                        {tag}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -4603,44 +4635,80 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           </div>
 
                           {/* Last test run */}
-                          <div className="bg-slate-50 dark:bg-slate-950/20 border border-slate-100 dark:border-slate-800/80 rounded-xl p-4 flex flex-col justify-between">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Last Test Run</span>
-                              {lastJob ? (
-                                <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded ${
-                                  lastJob.status === 'success'
-                                    ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
-                                    : lastJob.status === 'running'
-                                      ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20 animate-pulse'
-                                      : 'bg-rose-500/10 text-rose-500 border border-rose-500/20'
-                                }`}>
-                                  {lastJob.status}
-                                </span>
-                              ) : (
-                                <span className="text-[9px] font-extrabold text-slate-400 uppercase">None</span>
-                              )}
-                            </div>
-                            <div className="mt-2 space-y-1">
-                              <div className="flex justify-between text-xs">
-                                <span className="text-slate-400">Started:</span>
-                                <span className="text-slate-700 dark:text-slate-300 font-medium font-mono">
-                                  {lastJob ? new Date(lastJob.started_at).toLocaleTimeString() : 'Never'}
-                                </span>
+                          {(() => {
+                            // Prefer the most recent backend job; fall back to local dry-run result
+                            const isLocalRun = !lastJob && testRunProgress !== 'idle';
+                            const statusLabel = lastJob ? lastJob.status
+                              : testRunProgress === 'running' ? 'running'
+                              : testRunProgress === 'success' ? 'success'
+                              : testRunProgress === 'failed' ? 'failed'
+                              : null;
+                            const neverRan = !lastJob && !testRunCompletedAt && testRunProgress === 'idle';
+                            return (
+                              <div className={`border rounded-xl p-4 flex flex-col justify-between transition-all ${
+                                testRunProgress === 'running'
+                                  ? 'bg-blue-50/60 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800/60'
+                                  : testRunProgress === 'success' && isLocalRun
+                                    ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/60'
+                                    : 'bg-slate-50 dark:bg-slate-950/20 border-slate-100 dark:border-slate-800/80'
+                              }`}>
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Last Test Run</span>
+                                    {isLocalRun && <span className="text-[8px] font-bold uppercase px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400">dry run</span>}
+                                  </div>
+                                  {statusLabel ? (
+                                    <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded ${
+                                      statusLabel === 'success'
+                                        ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
+                                        : statusLabel === 'running'
+                                          ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20 animate-pulse'
+                                          : 'bg-rose-500/10 text-rose-500 border border-rose-500/20'
+                                    }`}>{statusLabel}</span>
+                                  ) : (
+                                    <span className="text-[9px] font-extrabold text-slate-400 uppercase">None</span>
+                                  )}
+                                </div>
+                                <div className="mt-2 space-y-1">
+                                  <div className="flex justify-between text-xs">
+                                    <span className="text-slate-400">Started:</span>
+                                    <span className="text-slate-700 dark:text-slate-300 font-medium font-mono">
+                                      {lastJob ? new Date(lastJob.started_at).toLocaleTimeString()
+                                        : testRunCompletedAt ? testRunCompletedAt.toLocaleTimeString()
+                                        : neverRan ? 'Never' : '—'}
+                                    </span>
+                                  </div>
+                                  <div className="flex justify-between text-xs">
+                                    <span className="text-slate-400">Duration:</span>
+                                    <span className="text-slate-700 dark:text-slate-300 font-medium">
+                                      {lastJob?.completed_at
+                                        ? `${Math.round((new Date(lastJob.completed_at).getTime() - new Date(lastJob.started_at).getTime()) / 1000)}s`
+                                        : lastJob?.status === 'running' ? 'Running…'
+                                        : testRunDuration !== null ? `${testRunDuration}s`
+                                        : testRunProgress === 'running' ? 'Running…'
+                                        : '—'}
+                                    </span>
+                                  </div>
+                                  <div className="flex justify-between text-xs">
+                                    <span className="text-slate-400">Mode:</span>
+                                    <span className="text-slate-700 dark:text-slate-300 font-medium capitalize">
+                                      {lastJob ? 'Full run' : isLocalRun ? validationMode.replace(/_/g, ' ') : '—'}
+                                    </span>
+                                  </div>
+                                </div>
+                                {testRunProgress === 'success' && isLocalRun && (
+                                  <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-2 font-medium">
+                                    ✓ All nodes validated — configuration is ready to save.
+                                  </p>
+                                )}
+                                {testRunProgress === 'running' && (
+                                  <p className="text-[10px] text-blue-500 mt-2 font-medium animate-pulse">
+                                    Validating pipeline nodes…
+                                  </p>
+                                )}
                               </div>
-                              <div className="flex justify-between text-xs">
-                                <span className="text-slate-400">Duration:</span>
-                                <span className="text-slate-700 dark:text-slate-300 font-medium">
-                                  {lastJob?.completed_at
-                                    ? `${Math.round((new Date(lastJob.completed_at).getTime() - new Date(lastJob.started_at).getTime()) / 1000)}s`
-                                    : lastJob?.status === 'running' ? 'Running...' : '-'}
-                                </span>
-                              </div>
-                              <div className="flex justify-between text-xs">
-                                <span className="text-slate-400">Records Check:</span>
-                                <span className="text-slate-700 dark:text-slate-300 font-medium">10,248 rows</span>
-                              </div>
-                            </div>
-                          </div>
+                            );
+                          })()}
 
                           {/* Data Quality score */}
                           <div className="bg-slate-50 dark:bg-slate-950/20 border border-slate-100 dark:border-slate-800/80 rounded-xl p-4 flex flex-col justify-between">
@@ -7433,8 +7501,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                               : null;
                             const isPassed = job.status === 'passed';
                             const isRunning = job.status === 'running' || job.status === 'pending';
-                            const hasAnomalies = job.status === 'failed' && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly);
                             const anomalyCount = Array.isArray(job.results) ? job.results.filter((r: any) => r.is_anomaly).length : 0;
+                            const hasAnomalies = job.status === 'mismatch' || (job.status === 'failed' && Array.isArray(job.results) && job.results.some((r: any) => r.is_anomaly));
                             const labelCls = isRunning
                               ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50'
                               : isPassed
@@ -7462,7 +7530,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                   <td className="px-3 py-3">
                                     <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${labelCls} ${isRunning ? 'animate-pulse' : ''}`}>
                                       {isRunning && <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0 animate-ping" />}
-                                      {isRunning ? 'Running' : isPassed ? 'Passed' : hasAnomalies ? 'Mismatch' : job.status}
+                                      {isRunning ? 'Running' : isPassed ? 'Passed' : hasAnomalies ? 'Mismatch' : job.status === 'failed' ? 'Error' : job.status}
                                     </span>
                                   </td>
                                   <td className="px-3 py-3 text-slate-500 font-mono text-xs">{new Date(job.started_at).toLocaleString()}</td>

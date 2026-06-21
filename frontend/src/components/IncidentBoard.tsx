@@ -1,16 +1,20 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import {
   AlertTriangle, Clock, CheckCircle2, UserPlus, RefreshCw,
-  ExternalLink, ShieldAlert, Search, MessageSquare, AlertOctagon,
-  User, Check, ChevronRight, X, Sparkles, Loader2, ShieldCheck,
+  ExternalLink, ShieldAlert, Search, AlertOctagon,
+  X, Sparkles, Loader2, ShieldCheck,
   CheckSquare, Square, Users, CheckCheck, Archive, ArchiveRestore,
+  Plus, Timer, MessageCircle, Trash2, GitMerge, Send, Activity,
+  ChevronDown, ChevronUp, User,
 } from 'lucide-react';
-import { apiService, phase11Service, observabilityIntelligenceService, apiOrigin } from '../services/api';
+import { apiService, phase11Service, observabilityIntelligenceService } from '../services/api';
 import { deepLink } from '../utils/deepLink';
 import { toast } from '../utils/toast';
+
+// ── Types ──────────────────────────────────────────────────────────────────────
 
 interface Incident {
   id: number;
@@ -23,38 +27,139 @@ interface Incident {
   assigned_to?: string;
   jira_ticket_id?: string;
   servicenow_ticket_id?: string;
+  is_archived?: boolean;
   created_at: string;
   updated_at: string;
+}
+
+interface ActivityEntry {
+  type: 'status_change' | 'assignment' | 'triage' | 'comment';
+  from?: string;
+  to?: string;
+  by: string;
+  at: string;
+  text?: string;
+}
+
+interface TriageResult {
+  severity: string;
+  confidence_score: number;
+  predicted_impact: string;
+  suggested_owner: string;
+  engine: string;
+  evidence?: string[];
+}
+
+interface NewIncidentForm {
+  pipeline_id: string;
+  title: string;
+  description: string;
+  severity: 'critical' | 'warning' | 'info';
 }
 
 interface IncidentBoardProps {
   environment: string;
 }
 
+// ── SLA helpers ────────────────────────────────────────────────────────────────
+
+const SLA_HOURS: Record<string, number> = { critical: 1, warning: 4, info: 24 };
+
+function getSLAInfo(incident: Incident) {
+  if (incident.status === 'resolved' || incident.status === 'false_positive') return null;
+  const ageMs = Date.now() - new Date(incident.created_at).getTime();
+  const ageH = ageMs / 3600000;
+  const targetH = SLA_HOURS[incident.severity] ?? 24;
+  const remainH = targetH - ageH;
+  if (remainH <= 0) return { label: 'SLA Breached', color: 'red' as const, breached: true };
+  const fmt = remainH < 1 ? `${Math.ceil(remainH * 60)}m` : `${Math.ceil(remainH)}h`;
+  const color = remainH / targetH < 0.25 ? 'amber' as const : 'emerald' as const;
+  return { label: `${fmt} left`, color, breached: false };
+}
+
+function fmtRelative(iso: string) {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const m = Math.floor(diffMs / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+// ── Main Component ─────────────────────────────────────────────────────────────
+
 export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => {
   const currentUser = apiService.getCurrentUser();
   const isViewer = currentUser?.role === 'viewer';
+  const isAdmin = currentUser?.role === 'admin';
+
+  // Core
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = usePersistedState<string>('ib_search', '');
   const [selectedSeverity, setSelectedSeverity] = usePersistedState<string>('ib_severity', 'all');
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
+  const [filterUnassigned, setFilterUnassigned] = useState(false);
+
+  // Update state
+  const [isUpdating, setIsUpdating] = useState(false);
   const [syncingId, setSyncingId] = useState<number | null>(null);
   const [assigneeEmail, setAssigneeEmail] = useState('');
   const [assigneeEmailError, setAssigneeEmailError] = useState('');
-  const [isUpdating, setIsUpdating] = useState(false);
-  const [triageResult, setTriageResult] = useState<any>(null);
+
+  // AI Triage
+  const [triageResult, setTriageResult] = useState<TriageResult | null>(null);
   const [triaging, setTriaging] = useState(false);
-  const [filterUnassigned, setFilterUnassigned] = useState(false);
   const [triageAccuracy, setTriageAccuracy] = useState<number | null>(null);
 
-  // Bulk selection state
+  // Bulk selection
   const [selectedIncidentIds, setSelectedIncidentIds] = useState<Set<number>>(new Set());
+  const [showBulkAssign, setShowBulkAssign] = useState(false);
+  const [bulkAssignEmail, setBulkAssignEmail] = useState('');
+  const [bulkAssigning, setBulkAssigning] = useState(false);
 
-  // Archive state
+  // Archive
   const [showArchive, setShowArchive] = useState(false);
-  const [archivedIncidents, setArchivedIncidents] = useState<any[]>([]);
+  const [archivedIncidents, setArchivedIncidents] = useState<Incident[]>([]);
   const [archiveLoading, setArchiveLoading] = useState(false);
+  const [archiveSearch, setArchiveSearch] = useState('');
+
+  // New Incident modal
+  const [showNewIncident, setShowNewIncident] = useState(false);
+  const [creatingIncident, setCreatingIncident] = useState(false);
+  const [newIncidentForm, setNewIncidentForm] = useState<NewIncidentForm>({
+    pipeline_id: '', title: '', description: '', severity: 'critical',
+  });
+
+  // Activity log (session-side tracking — no DB column needed)
+  const [activityLog, setActivityLog] = useState<Record<number, ActivityEntry[]>>({});
+  const [showActivity, setShowActivity] = useState(true);
+
+  // Comments (session-side)
+  const [sessionComments, setSessionComments] = useState<Record<number, ActivityEntry[]>>({});
+  const [commentInput, setCommentInput] = useState('');
+  const [mentionQuery, setMentionQuery] = useState('');
+  const [mentionDropdown, setMentionDropdown] = useState(false);
+  const [mentionStart, setMentionStart] = useState(-1);
+  const [allUsers, setAllUsers] = useState<{ id: number; email: string }[]>([]);
+  const [sendingMention, setSendingMention] = useState(false);
+  const commentInputRef = React.useRef<HTMLTextAreaElement>(null);
+
+  // Deduplication
+  const [dedupLoading, setDedupLoading] = useState(false);
+  const [dedupResult, setDedupResult] = useState<{ merged: number; groups: number } | null>(null);
+
+  // Delete confirm (active incidents)
+  const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // Archive multi-select + delete
+  const [selectedArchivedIds, setSelectedArchivedIds] = useState<Set<number>>(new Set());
+  const [archiveDeleteConfirm, setArchiveDeleteConfirm] = useState<number | null>(null);
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
+
+  // ── Data fetching ──────────────────────────────────────────────────────────
 
   const fetchIncidents = async () => {
     try {
@@ -62,9 +167,21 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
       const data = await apiService.getIncidents();
       setIncidents(data);
     } catch (err: any) {
-      toast.error('Failed to load incidents', err.message || 'Error occurred while fetching incidents');
+      toast.error('Failed to load incidents', err.message || 'Error fetching incidents');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchArchivedIncidents = async () => {
+    setArchiveLoading(true);
+    try {
+      const data = await (apiService as any).getArchivedIncidents();
+      setArchivedIncidents(data);
+    } catch (err: any) {
+      toast.error('Failed to load archive', err.message);
+    } finally {
+      setArchiveLoading(false);
     }
   };
 
@@ -76,94 +193,112 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
         if (metrics?.ai_performance?.triage_accuracy !== undefined) {
           setTriageAccuracy(metrics.ai_performance.triage_accuracy);
         }
-      } catch (e) {
-        console.error("Failed to load triage accuracy in IncidentBoard", e);
-      }
+      } catch { /* non-critical */ }
+    })();
+    (async () => {
+      try {
+        const users = await apiService.getUsers();
+        setAllUsers(users.map((u: any) => ({ id: u.id, email: u.email })));
+      } catch { /* non-critical */ }
     })();
   }, [environment]);
 
   useEffect(() => { setTriageResult(null); }, [selectedIncident?.id]);
+  useEffect(() => {
+    if (showArchive) fetchArchivedIncidents();
+    else { setSelectedArchivedIds(new Set()); setShowBulkDeleteConfirm(false); setArchiveDeleteConfirm(null); }
+  }, [showArchive]);
+
+  // ── Activity tracking ──────────────────────────────────────────────────────
+
+  const addActivity = useCallback((incidentId: number, entry: ActivityEntry) => {
+    setActivityLog(prev => ({
+      ...prev,
+      [incidentId]: [...(prev[incidentId] || []), entry],
+    }));
+  }, []);
+
+  // ── Status change ──────────────────────────────────────────────────────────
 
   const handleStatusChange = async (incident: Incident, newStatus: Incident['status']) => {
     try {
       setIsUpdating(true);
-      
-      // Optimistic update for drag and drop to feel snappy
       setIncidents(prev => prev.map(inc => inc.id === incident.id ? { ...inc, status: newStatus } : inc));
-      
       const updated = await apiService.updateIncident(incident.id, { status: newStatus });
       setIncidents(prev => prev.map(inc => inc.id === incident.id ? updated : inc));
-      if (selectedIncident?.id === incident.id) {
-        setSelectedIncident(updated);
-      }
-      toast.success('Incident Status Updated', `Status changed to ${newStatus}`);
+      if (selectedIncident?.id === incident.id) setSelectedIncident(updated);
+      addActivity(incident.id, {
+        type: 'status_change', from: incident.status, to: newStatus,
+        by: currentUser?.email || 'You', at: new Date().toISOString(),
+      });
+      toast.success('Status Updated', `Changed to ${newStatus.replace('_', ' ')}`);
     } catch (err: any) {
-      // Revert optimistic update
       fetchIncidents();
-      toast.error('Failed to update incident', err.message);
+      toast.error('Failed to update', err.message);
     } finally {
       setIsUpdating(false);
     }
   };
+
+  // ── Drag & drop ────────────────────────────────────────────────────────────
 
   const onDragEnd = async (result: DropResult) => {
     const { destination, source, draggableId } = result;
     if (!destination) return;
     if (destination.droppableId === source.droppableId && destination.index === source.index) return;
-
     const newStatus = destination.droppableId as Incident['status'];
     const incidentId = parseInt(draggableId, 10);
     const incident = incidents.find(inc => inc.id === incidentId);
-    if (!incident || incident.status === newStatus || (incident.status === 'false_positive' && newStatus === 'resolved')) return;
-
-    // Optimistic update
-    const previousIncidents = incidents;
+    if (!incident || incident.status === newStatus) return;
+    const previousIncidents = [...incidents];
     setIncidents(prev => prev.map(inc => inc.id === incidentId ? { ...inc, status: newStatus } : inc));
-
     try {
       const updated = await apiService.updateIncident(incidentId, { status: newStatus });
       setIncidents(prev => prev.map(inc => inc.id === incidentId ? updated : inc));
       if (selectedIncident?.id === incidentId) setSelectedIncident(updated);
-      toast.success('Incident Status Updated', `Status changed to ${newStatus}`);
+      addActivity(incidentId, {
+        type: 'status_change', from: incident.status, to: newStatus,
+        by: currentUser?.email || 'You', at: new Date().toISOString(),
+      });
+      toast.success('Status Updated', `Moved to ${newStatus.replace('_', ' ')}`);
     } catch (err: any) {
-      // Revert optimistic update
       setIncidents(previousIncidents);
-      toast.error('Failed to update incident', err.message);
+      toast.error('Failed to update', err.message);
     }
   };
 
+  // ── Assignee ───────────────────────────────────────────────────────────────
+
   const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-  const validateAssigneeEmail = (value: string) => {
-    if (!value) {
-      setAssigneeEmailError('');
-      return true;
-    }
-    if (!EMAIL_REGEX.test(value)) {
-      setAssigneeEmailError('Please enter a valid email address');
-      return false;
-    }
-    setAssigneeEmailError('');
-    return true;
+  const validateEmail = (val: string) => {
+    if (!val) { setAssigneeEmailError(''); return true; }
+    if (!EMAIL_REGEX.test(val)) { setAssigneeEmailError('Enter a valid email'); return false; }
+    setAssigneeEmailError(''); return true;
   };
 
   const handleAssigneeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedIncident) return;
-    const emailToSubmit = assigneeEmail || selectedIncident.assigned_to || '';
-    if (!validateAssigneeEmail(emailToSubmit)) return;
+    if (!validateEmail(assigneeEmail)) return;
     try {
       setIsUpdating(true);
       const updated = await apiService.updateIncident(selectedIncident.id, { assigned_to: assigneeEmail });
       setIncidents(prev => prev.map(inc => inc.id === selectedIncident.id ? updated : inc));
       setSelectedIncident(updated);
-      toast.success('Assignee Updated', `Incident assigned to ${assigneeEmail}`);
+      addActivity(selectedIncident.id, {
+        type: 'assignment', from: selectedIncident.assigned_to || 'Unassigned', to: assigneeEmail,
+        by: currentUser?.email || 'You', at: new Date().toISOString(),
+      });
+      toast.success('Assignee Updated', `Assigned to ${assigneeEmail}`);
     } catch (err: any) {
-      toast.error('Failed to update assignee', err.message);
+      toast.error('Failed to assign', err.message);
     } finally {
       setIsUpdating(false);
     }
   };
+
+  // ── AI Triage ──────────────────────────────────────────────────────────────
 
   const handleRunTriage = async (incident: Incident) => {
     try {
@@ -175,12 +310,15 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
         error_text: incident.description,
       });
       setTriageResult(res.triage);
-      // Auto-apply suggested severity if user hasn't set one
       if (res.triage.severity && res.triage.severity !== incident.severity) {
         await apiService.updateIncident(incident.id, { severity: res.triage.severity });
         setIncidents(prev => prev.map(inc => inc.id === incident.id ? { ...inc, severity: res.triage.severity } : inc));
         setSelectedIncident(prev => prev ? { ...prev, severity: res.triage.severity } : prev);
       }
+      addActivity(incident.id, {
+        type: 'triage', by: 'AI Engine', at: new Date().toISOString(),
+        text: `Severity: ${res.triage.severity} · Confidence: ${Math.round((res.triage.confidence_score || 0) * 100)}%`,
+      });
       toast.success('AI Triage Complete', `Severity: ${res.triage.severity} · Confidence: ${Math.round(res.triage.confidence_score * 100)}%`);
     } catch (err: any) {
       toast.error('Triage failed', err.message);
@@ -189,21 +327,23 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
     }
   };
 
+  // ── Sync ticket ────────────────────────────────────────────────────────────
+
   const handleSyncTicket = async (incidentId: number) => {
     try {
       setSyncingId(incidentId);
       const updated = await apiService.syncIncident(incidentId);
       setIncidents(prev => prev.map(inc => inc.id === incidentId ? updated : inc));
-      if (selectedIncident?.id === incidentId) {
-        setSelectedIncident(updated);
-      }
-      toast.success('Ticket Synced', 'Successfully synced status with external systems');
+      if (selectedIncident?.id === incidentId) setSelectedIncident(updated);
+      toast.success('Ticket Synced', 'Status synced with external systems');
     } catch (err: any) {
-      toast.error('Sync Failed', err.message || 'Failed to sync with external trackers');
+      toast.error('Sync Failed', err.message);
     } finally {
       setSyncingId(null);
     }
   };
+
+  // ── Bulk operations ────────────────────────────────────────────────────────
 
   const handleBulkResolve = async () => {
     const ids = Array.from(selectedIncidentIds);
@@ -218,124 +358,329 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
     }
   };
 
+  const handleBulkArchive = async () => {
+    const ids = Array.from(selectedIncidentIds);
+    try {
+      await Promise.all(ids.map(id => (apiService as any).archiveIncident(id)));
+      const archived = incidents.filter(i => selectedIncidentIds.has(i.id)).map(i => ({ ...i, is_archived: true }));
+      setIncidents(prev => prev.filter(i => !selectedIncidentIds.has(i.id)));
+      setArchivedIncidents(prev => [...archived, ...prev]);
+      setSelectedIncidentIds(new Set());
+      toast.success('Bulk Archive', `${ids.length} incident${ids.length !== 1 ? 's' : ''} archived`);
+    } catch (err: any) {
+      fetchIncidents();
+      toast.error('Bulk Archive Failed', err.message);
+    }
+  };
+
+  const toggleSelectColumn = (colItems: Incident[]) => {
+    const colIds = colItems.map(i => i.id);
+    const allSelected = colIds.every(id => selectedIncidentIds.has(id));
+    setSelectedIncidentIds(prev => {
+      const next = new Set(prev);
+      if (allSelected) colIds.forEach(id => next.delete(id));
+      else colIds.forEach(id => next.add(id));
+      return next;
+    });
+  };
+
+  const handleBulkAssign = async () => {
+    if (!bulkAssignEmail || !EMAIL_REGEX.test(bulkAssignEmail)) {
+      toast.error('Invalid email', 'Enter a valid email address'); return;
+    }
+    const ids = Array.from(selectedIncidentIds);
+    try {
+      setBulkAssigning(true);
+      await Promise.all(ids.map(id => apiService.updateIncident(id, { assigned_to: bulkAssignEmail })));
+      setIncidents(prev => prev.map(inc => selectedIncidentIds.has(inc.id) ? { ...inc, assigned_to: bulkAssignEmail } : inc));
+      setSelectedIncidentIds(new Set());
+      setShowBulkAssign(false);
+      setBulkAssignEmail('');
+      toast.success('Bulk Assign', `${ids.length} incident${ids.length !== 1 ? 's' : ''} assigned to ${bulkAssignEmail}`);
+    } catch (err: any) {
+      toast.error('Bulk Assign Failed', err.message);
+    } finally {
+      setBulkAssigning(false);
+    }
+  };
+
+  // ── Archive / Unarchive ────────────────────────────────────────────────────
+
   const handleArchiveIncident = async (inc: Incident) => {
-    // Optimistically remove from active list
     setIncidents(prev => prev.filter(i => i.id !== inc.id));
     try {
-      if (apiService.isSimulatedMode()) {
-        // Simulated: just keep it removed, optionally add to archivedIncidents local state
-        setArchivedIncidents(prev => [{ ...inc, archived: true }, ...prev]);
-      } else {
-        await fetch(`${apiOrigin}/api/v1/incidents/${inc.id}/archive`, {
-          method: 'PATCH',
-          headers: (() => {
-            const token = localStorage.getItem('aegis_token');
-            return token ? { Authorization: `Bearer ${token}` } : {};
-          })(),
-        });
-        setArchivedIncidents(prev => [{ ...inc, archived: true }, ...prev]);
-      }
-      toast.success('Incident Archived', `"${inc.title}" moved to archive`);
+      await (apiService as any).archiveIncident(inc.id);
+      setArchivedIncidents(prev => [{ ...inc, is_archived: true }, ...prev]);
+      toast.success('Archived', `"${inc.title}" moved to archive`);
     } catch (err: any) {
-      // Revert: put it back
       fetchIncidents();
       toast.error('Archive Failed', err.message);
     }
   };
 
-  const fetchArchivedIncidents = async () => {
-    setArchiveLoading(true);
+  const handleUnarchiveIncident = async (inc: Incident) => {
     try {
-      if (apiService.isSimulatedMode()) {
-        // In simulated mode archivedIncidents is maintained locally; nothing extra to fetch
-      } else {
-        const token = localStorage.getItem('aegis_token');
-        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-        const res = await fetch(`${apiOrigin}/api/v1/incidents?archived=true`, { headers });
-        if (!res.ok) throw new Error(`Failed to fetch archived incidents: ${res.status}`);
-        setArchivedIncidents(await res.json());
-      }
-    } catch (err: any) {
-      toast.error('Failed to load archive', err.message);
-    } finally {
-      setArchiveLoading(false);
-    }
-  };
-
-  const handleUnarchiveIncident = async (inc: any) => {
-    try {
-      if (!apiService.isSimulatedMode()) {
-        const token = localStorage.getItem('aegis_token');
-        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-        const res = await fetch(`${apiOrigin}/api/v1/incidents/${inc.id}/unarchive`, {
-          method: 'PATCH',
-          headers,
-        });
-        if (!res.ok) throw new Error(`Unarchive failed: ${res.status}`);
-      }
+      await (apiService as any).unarchiveIncident(inc.id);
       setArchivedIncidents(prev => prev.filter(i => i.id !== inc.id));
-      // Add back to active incidents
-      setIncidents(prev => [{ ...inc, archived: false }, ...prev]);
-      toast.success('Incident Unarchived', `"${inc.title}" restored to board`);
+      setIncidents(prev => [{ ...inc, is_archived: false }, ...prev]);
+      toast.success('Unarchived', `"${inc.title}" restored to board`);
     } catch (err: any) {
       toast.error('Unarchive Failed', err.message);
     }
   };
 
-  // Load archived incidents when switching to archive view
-  useEffect(() => {
-    if (showArchive) fetchArchivedIncidents();
-  }, [showArchive]);
+  // ── Create Incident ────────────────────────────────────────────────────────
+
+  const handleCreateIncident = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newIncidentForm.pipeline_id || !newIncidentForm.title || !newIncidentForm.description) {
+      toast.error('Missing fields', 'Please fill in all required fields'); return;
+    }
+    try {
+      setCreatingIncident(true);
+      const created = await apiService.createIncident({
+        pipeline_id: parseInt(newIncidentForm.pipeline_id, 10),
+        title: newIncidentForm.title,
+        description: newIncidentForm.description,
+        severity: newIncidentForm.severity,
+        status: 'open',
+      });
+      setIncidents(prev => [created, ...prev]);
+      setShowNewIncident(false);
+      setNewIncidentForm({ pipeline_id: '', title: '', description: '', severity: 'critical' });
+      toast.success('Incident Created', `INC-${created.id} created`);
+    } catch (err: any) {
+      toast.error('Failed to create', err.message);
+    } finally {
+      setCreatingIncident(false);
+    }
+  };
+
+  // ── Comments ───────────────────────────────────────────────────────────────
+
+  const handleCommentInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    setCommentInput(val);
+
+    const cursor = e.target.selectionStart ?? val.length;
+    const textBefore = val.slice(0, cursor);
+    const atIdx = textBefore.lastIndexOf('@');
+
+    if (atIdx !== -1 && (atIdx === 0 || /\s/.test(textBefore[atIdx - 1]))) {
+      const query = textBefore.slice(atIdx + 1);
+      if (!query.includes(' ')) {
+        setMentionStart(atIdx);
+        setMentionQuery(query);
+        setMentionDropdown(true);
+        return;
+      }
+    }
+    setMentionDropdown(false);
+  };
+
+  const handleMentionSelect = (email: string) => {
+    const before = commentInput.slice(0, mentionStart);
+    const after = commentInput.slice(commentInputRef.current?.selectionStart ?? commentInput.length);
+    const newVal = `${before}@${email} ${after}`;
+    setCommentInput(newVal);
+    setMentionDropdown(false);
+    setMentionQuery('');
+    setTimeout(() => {
+      commentInputRef.current?.focus();
+      const pos = before.length + email.length + 2;
+      commentInputRef.current?.setSelectionRange(pos, pos);
+    }, 0);
+  };
+
+  const filteredMentionUsers = useMemo(() => {
+    if (!mentionQuery) return allUsers.slice(0, 6);
+    const q = mentionQuery.toLowerCase();
+    return allUsers.filter(u => u.email.toLowerCase().includes(q)).slice(0, 6);
+  }, [allUsers, mentionQuery]);
+
+  const handleAddComment = async () => {
+    if (!selectedIncident || !commentInput.trim()) return;
+    const text = commentInput.trim();
+
+    const entry: ActivityEntry = {
+      type: 'comment', by: currentUser?.email || 'You',
+      at: new Date().toISOString(), text,
+    };
+    setSessionComments(prev => ({
+      ...prev,
+      [selectedIncident.id]: [...(prev[selectedIncident.id] || []), entry],
+    }));
+    setCommentInput('');
+    setMentionDropdown(false);
+
+    // Extract @mentions and notify
+    const mentionedEmails = [...text.matchAll(/@([\w.+-]+@[\w.-]+\.[a-zA-Z]{2,})/g)].map(m => m[1]);
+    if (mentionedEmails.length > 0) {
+      try {
+        setSendingMention(true);
+        await (apiService as any).commentMention(
+          selectedIncident.id, text, mentionedEmails, currentUser?.email || 'Someone',
+        );
+        toast.success('Notification sent', `Notified: ${mentionedEmails.join(', ')}`);
+      } catch (err: any) {
+        toast.error('Mention notification failed', err.message);
+      } finally {
+        setSendingMention(false);
+      }
+    }
+  };
+
+  // ── Deduplication ──────────────────────────────────────────────────────────
+
+  const handleDeduplicate = async () => {
+    try {
+      setDedupLoading(true);
+      setDedupResult(null);
+      const res = await (apiService as any).deduplicateAlerts();
+      setDedupResult(res);
+      await fetchIncidents();
+      toast.success('Deduplication Complete', `${res.merged || 0} duplicate incidents merged`);
+    } catch (err: any) {
+      toast.error('Deduplication failed', err.message);
+    } finally {
+      setDedupLoading(false);
+    }
+  };
+
+  // ── Delete Incident ────────────────────────────────────────────────────────
+
+  const handleDeleteIncident = async (incidentId: number) => {
+    try {
+      setDeleting(true);
+      await (apiService as any).deleteIncident(incidentId);
+      setIncidents(prev => prev.filter(i => i.id !== incidentId));
+      setArchivedIncidents(prev => prev.filter(i => i.id !== incidentId));
+      if (selectedIncident?.id === incidentId) setSelectedIncident(null);
+      setDeleteConfirm(null);
+      setArchiveDeleteConfirm(null);
+      toast.success('Deleted', 'Incident permanently removed');
+    } catch (err: any) {
+      toast.error('Delete failed', err.message);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleBulkDeleteArchived = async () => {
+    const ids = Array.from(selectedArchivedIds);
+    try {
+      setDeleting(true);
+      await Promise.all(ids.map(id => (apiService as any).deleteIncident(id)));
+      setArchivedIncidents(prev => prev.filter(i => !selectedArchivedIds.has(i.id)));
+      setSelectedArchivedIds(new Set());
+      setShowBulkDeleteConfirm(false);
+      toast.success('Deleted', `${ids.length} incident${ids.length !== 1 ? 's' : ''} permanently removed`);
+    } catch (err: any) {
+      toast.error('Bulk Delete Failed', err.message);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const toggleArchivedSelection = (id: number) => {
+    setSelectedArchivedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllArchived = () => {
+    if (selectedArchivedIds.size === filteredArchived.length) {
+      setSelectedArchivedIds(new Set());
+    } else {
+      setSelectedArchivedIds(new Set(filteredArchived.map(i => i.id)));
+    }
+  };
+
+  // ── Badge/icon helpers ─────────────────────────────────────────────────────
 
   const getSeverityBadge = (severity: string) => {
-    switch (severity) {
-      case 'critical':
-        return <span className="bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide">Critical</span>;
-      case 'warning':
-        return <span className="bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide">Warning</span>;
-      default:
-        return <span className="bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide">Info</span>;
-    }
+    const map: Record<string, string> = {
+      critical: 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800',
+      warning: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800',
+    };
+    const cls = map[severity] ?? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800';
+    const label = severity === 'critical' ? 'Critical' : severity === 'warning' ? 'Warning' : 'Info';
+    return <span className={`border px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${cls}`}>{label}</span>;
   };
 
   const getSeverityIcon = (severity: string) => {
-    switch (severity) {
-      case 'critical':
-        return <AlertOctagon size={16} className="text-red-500" />;
-      case 'warning':
-        return <AlertTriangle size={16} className="text-amber-500" />;
-      default:
-        return <Clock size={16} className="text-blue-500" />;
-    }
+    if (severity === 'critical') return <AlertOctagon size={16} className="text-red-500" />;
+    if (severity === 'warning') return <AlertTriangle size={16} className="text-amber-500" />;
+    return <Clock size={16} className="text-blue-500" />;
   };
 
-  // Filtering — one pass, recomputed only when inputs change
+  // ── Filtering ──────────────────────────────────────────────────────────────
+
   const { openIncidents, investigatingIncidents, resolvedIncidents } = useMemo(() => {
     const term = searchTerm.toLowerCase();
-    const open: typeof incidents = [], investigating: typeof incidents = [], resolved: typeof incidents = [];
+    const open: Incident[] = [], investigating: Incident[] = [], resolved: Incident[] = [];
     incidents.forEach(inc => {
-      const matchesSearch = inc.title.toLowerCase().includes(term) ||
-                            inc.description.toLowerCase().includes(term) ||
-                            (inc.jira_ticket_id && inc.jira_ticket_id.toLowerCase().includes(term));
-      const matchesSeverity = selectedSeverity === 'all' || inc.severity === selectedSeverity;
-      const matchesUnassigned = !filterUnassigned || !inc.assigned_to;
-      if (!matchesSearch || !matchesSeverity || !matchesUnassigned) return;
+      const matchSearch = inc.title.toLowerCase().includes(term) || inc.description.toLowerCase().includes(term) ||
+        (inc.jira_ticket_id?.toLowerCase().includes(term) ?? false);
+      const matchSeverity = selectedSeverity === 'all' || inc.severity === selectedSeverity;
+      const matchUnassigned = !filterUnassigned || !inc.assigned_to;
+      if (!matchSearch || !matchSeverity || !matchUnassigned) return;
       if (inc.status === 'open') open.push(inc);
       else if (inc.status === 'investigating') investigating.push(inc);
-      else if (inc.status === 'resolved' || inc.status === 'false_positive') resolved.push(inc);
+      else resolved.push(inc);
     });
     return { openIncidents: open, investigatingIncidents: investigating, resolvedIncidents: resolved };
   }, [incidents, searchTerm, selectedSeverity, filterUnassigned]);
 
   const criticalCount = incidents.filter(i => i.severity === 'critical').length;
 
+  const filteredArchived = useMemo(() => {
+    if (!archiveSearch) return archivedIncidents;
+    const term = archiveSearch.toLowerCase();
+    return archivedIncidents.filter(i => i.title.toLowerCase().includes(term) || i.description.toLowerCase().includes(term));
+  }, [archivedIncidents, archiveSearch]);
+
+  useEffect(() => { setSelectedArchivedIds(new Set()); }, [archiveSearch, archivedIncidents]);
+
+  // Merged timeline (activity + comments)
+  const mergedTimeline = useMemo(() => {
+    if (!selectedIncident) return [];
+    return [
+      ...(activityLog[selectedIncident.id] || []),
+      ...(sessionComments[selectedIncident.id] || []),
+    ].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+  }, [selectedIncident, activityLog, sessionComments]);
+
+  // ── SLA badge helper ───────────────────────────────────────────────────────
+
+  const SLABadge = ({ incident, className = '' }: { incident: Incident; className?: string }) => {
+    const sla = getSLAInfo(incident);
+    if (!sla) return null;
+    const colorMap = {
+      red: 'bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800',
+      amber: 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800',
+      emerald: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800',
+    };
+    return (
+      <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-bold ${colorMap[sla.color]} ${className}`}>
+        <Timer size={8} />
+        {sla.label}
+      </span>
+    );
+  };
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+
   return (
     <div className="space-y-5 animate-in fade-in duration-300">
 
-      {/* ── Glassmorphism toolbar ── */}
+      {/* ── Toolbar ── */}
       <div className="bg-white/60 dark:bg-slate-900/60 backdrop-blur-lg rounded-2xl border border-slate-200/60 dark:border-slate-700/50 p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
         <div className="flex items-center justify-between gap-4 flex-wrap">
-          {/* Left: icon + title + subtitle */}
+
+          {/* Left: title */}
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-blue-600 rounded-xl shrink-0">
               <ShieldAlert size={18} className="text-white" />
@@ -345,37 +690,33 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
                 <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">Incident Triage Board</h1>
                 {triageAccuracy !== null && (
                   <span className="bg-purple-50 dark:bg-purple-950/20 text-purple-700 dark:text-purple-400 border border-purple-200 dark:border-purple-800 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider">
-                    AI Accuracy: {triageAccuracy.toFixed(1)}%
+                    AI {triageAccuracy.toFixed(1)}%
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Drag cards between columns or click to investigate · AI-assisted triage available</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Drag cards · click to investigate · AI-assisted triage</p>
             </div>
           </div>
 
-          {/* Right: stats + search + filters */}
+          {/* Right: controls */}
           <div className="flex items-center gap-3 flex-wrap">
+
             {/* Stats strip */}
             <div className="hidden sm:flex items-center gap-4 px-4 py-2 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/60 dark:border-slate-700/50">
-              <div className="text-center">
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{incidents.length}</p>
-                <p className="text-[10px] text-slate-500 uppercase tracking-wider">Total</p>
-              </div>
-              <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
-              <div className="text-center">
-                <p className="text-xs font-bold text-red-600">{openIncidents.length}</p>
-                <p className="text-[10px] text-slate-500 uppercase tracking-wider">Open</p>
-              </div>
-              <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
-              <div className="text-center">
-                <p className="text-xs font-bold text-amber-600">{investigatingIncidents.length}</p>
-                <p className="text-[10px] text-slate-500 uppercase tracking-wider">Active</p>
-              </div>
-              <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
-              <div className="text-center">
-                <p className="text-xs font-bold text-emerald-600">{resolvedIncidents.length}</p>
-                <p className="text-[10px] text-slate-500 uppercase tracking-wider">Resolved</p>
-              </div>
+              {[
+                { label: 'Total', val: incidents.length, cls: 'text-slate-800 dark:text-slate-100' },
+                { label: 'Open', val: openIncidents.length, cls: 'text-red-600' },
+                { label: 'Active', val: investigatingIncidents.length, cls: 'text-amber-600' },
+                { label: 'Resolved', val: resolvedIncidents.length, cls: 'text-emerald-600' },
+              ].map((s, i) => (
+                <React.Fragment key={s.label}>
+                  {i > 0 && <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />}
+                  <div className="text-center">
+                    <p className={`text-xs font-bold ${s.cls}`}>{s.val}</p>
+                    <p className="text-[10px] text-slate-500 uppercase tracking-wider">{s.label}</p>
+                  </div>
+                </React.Fragment>
+              ))}
               {criticalCount > 0 && (
                 <>
                   <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
@@ -394,152 +735,229 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
                 type="text"
                 placeholder="Search incidents…"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-52 pl-9 pr-4 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition-colors"
+                onChange={e => setSearchTerm(e.target.value)}
+                className="w-48 pl-9 pr-4 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition-colors"
               />
             </div>
 
-            {/* Preset filter pills */}
+            {/* Filter pills */}
             <div className="flex items-center gap-1.5">
-              {[
-                { label: 'All', value: 'all' },
-                { label: 'Critical', value: 'critical' },
-                { label: 'High', value: 'warning' },
-                { label: 'Unassigned', value: 'unassigned' },
-              ].map(pill => (
-                <button
-                  key={pill.value}
-                  onClick={() => {
-                    if (pill.value === 'unassigned') {
-                      setSelectedSeverity('all');
-                      setSearchTerm('');
-                      // We use a dedicated filter handled in the useMemo below via filterUnassigned state
-                      setFilterUnassigned(prev => !prev);
-                    } else {
-                      setFilterUnassigned(false);
-                      setSelectedSeverity(pill.value);
-                    }
-                  }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                    pill.value === 'unassigned'
-                      ? filterUnassigned
-                        ? 'bg-slate-700 text-white border-slate-700 dark:bg-slate-200 dark:text-slate-900 dark:border-slate-200'
-                        : 'bg-white dark:bg-slate-950/50 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700/50 hover:border-slate-400'
-                      : selectedSeverity === pill.value && !filterUnassigned
-                        ? pill.value === 'critical'
-                          ? 'bg-red-600 text-white border-red-600'
-                          : pill.value === 'warning'
-                            ? 'bg-amber-500 text-white border-amber-500'
-                            : 'bg-blue-600 text-white border-blue-600'
-                        : 'bg-white dark:bg-slate-950/50 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700/50 hover:border-slate-400'
-                  }`}
-                >
-                  {pill.label}
-                </button>
-              ))}
+              {(['all', 'critical', 'warning'] as const).map(val => {
+                const label = val === 'all' ? 'All' : val === 'critical' ? 'Critical' : 'High';
+                const active = selectedSeverity === val && !filterUnassigned;
+                const activeCls = val === 'critical' ? 'bg-red-600 text-white border-red-600'
+                  : val === 'warning' ? 'bg-amber-500 text-white border-amber-500'
+                  : 'bg-blue-600 text-white border-blue-600';
+                return (
+                  <button key={val}
+                    onClick={() => { setFilterUnassigned(false); setSelectedSeverity(val); }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${active ? activeCls : 'bg-white dark:bg-slate-950/50 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700/50 hover:border-slate-400'}`}
+                  >{label}</button>
+                );
+              })}
+              <button
+                onClick={() => { setSelectedSeverity('all'); setSearchTerm(''); setFilterUnassigned(p => !p); }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${filterUnassigned ? 'bg-slate-700 text-white border-slate-700 dark:bg-slate-200 dark:text-slate-900' : 'bg-white dark:bg-slate-950/50 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700/50 hover:border-slate-400'}`}
+              >Unassigned</button>
             </div>
-
-            {/* Severity filter */}
-            <select
-              value={selectedSeverity}
-              onChange={(e) => { setSelectedSeverity(e.target.value); setFilterUnassigned(false); }}
-              className="px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
-            >
-              <option value="all">All Severities</option>
-              <option value="critical">Critical</option>
-              <option value="warning">Warning</option>
-              <option value="info">Info</option>
-            </select>
 
             {/* Active / Archive toggle */}
             <div className="flex rounded-lg border border-slate-200 dark:border-slate-700/50 overflow-hidden">
-              <button
-                onClick={() => setShowArchive(false)}
+              <button onClick={() => setShowArchive(false)}
                 className={!showArchive ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-3 py-1.5 text-xs font-medium' : 'px-3 py-1.5 text-xs text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors'}
-              >
-                Active
-              </button>
-              <button
-                onClick={() => setShowArchive(true)}
+              >Active</button>
+              <button onClick={() => setShowArchive(true)}
                 className={showArchive ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-3 py-1.5 text-xs font-medium' : 'px-3 py-1.5 text-xs text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors'}
-              >
-                Archive{archivedIncidents.length > 0 ? ` (${archivedIncidents.length})` : ''}
-              </button>
+              >Archive{archivedIncidents.length > 0 ? ` (${archivedIncidents.length})` : ''}</button>
             </div>
 
+            {/* Dedup */}
+            {!isViewer && (
+              <button onClick={handleDeduplicate} disabled={dedupLoading}
+                title="AI deduplication — merge duplicate alerts into single incidents"
+                className="flex items-center gap-1.5 px-3 py-2 bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-purple-400 hover:text-purple-600 dark:hover:text-purple-400 transition-all"
+              >
+                {dedupLoading ? <Loader2 size={13} className="animate-spin" /> : <GitMerge size={13} />}
+                Dedup
+              </button>
+            )}
+
             {/* Refresh */}
-            <button
-              onClick={fetchIncidents}
-              className="p-2 bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl text-slate-500 dark:text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 hover:border-blue-300 transition-all"
-              title="Refresh"
+            <button onClick={fetchIncidents} title="Refresh"
+              className="p-2 bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl text-slate-500 dark:text-slate-400 hover:text-blue-500 hover:border-blue-300 transition-all"
             >
               <RefreshCw size={15} />
             </button>
+
+            {/* New Incident */}
+            {!isViewer && (
+              <button onClick={() => setShowNewIncident(true)}
+                className="flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm"
+              >
+                <Plus size={14} />
+                New Incident
+              </button>
+            )}
           </div>
         </div>
+
+        {/* Dedup result */}
+        {dedupResult && (
+          <div className="mt-3 flex items-center gap-2 px-3 py-2 bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/50 rounded-xl text-xs text-purple-700 dark:text-purple-400">
+            <GitMerge size={12} />
+            Deduplication complete — {dedupResult.merged} incidents merged across {dedupResult.groups} groups
+            <button onClick={() => setDedupResult(null)} className="ml-auto text-purple-400 hover:text-purple-600"><X size={12} /></button>
+          </div>
+        )}
       </div>
 
+      {/* ── Archive View ── */}
       {showArchive ? (
-        /* ── Archive View ── */
         <div className="bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl rounded-2xl border border-slate-200/60 dark:border-slate-700/50 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden animate-in fade-in duration-300">
           <div className="flex items-center gap-3 px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800">
             <Archive size={16} className="text-slate-500 dark:text-slate-400" />
             <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Archived Incidents</h3>
-            <span className="ml-auto px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700/50">
-              {archivedIncidents.length}
-            </span>
+            <div className="ml-auto flex items-center gap-2">
+              <div className="relative">
+                <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Filter archive…"
+                  value={archiveSearch}
+                  onChange={e => setArchiveSearch(e.target.value)}
+                  className="pl-7 pr-3 py-1.5 text-xs bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-lg text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700/50">
+                {filteredArchived.length}
+              </span>
+            </div>
           </div>
+          {/* Bulk delete bar */}
+          {selectedArchivedIds.size > 0 && (
+            <div className="flex items-center gap-3 px-5 py-2.5 bg-red-50 dark:bg-red-950/30 border-b border-red-200 dark:border-red-800/50">
+              <span className="text-xs font-semibold text-red-700 dark:text-red-400">
+                {selectedArchivedIds.size} selected
+              </span>
+              <div className="flex-1" />
+              <button onClick={() => setSelectedArchivedIds(new Set())}
+                className="px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+              >
+                Deselect all
+              </button>
+              {showBulkDeleteConfirm ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-red-600 dark:text-red-400 font-semibold">
+                    Permanently delete {selectedArchivedIds.size} incident{selectedArchivedIds.size !== 1 ? 's' : ''}? Cannot be undone.
+                  </span>
+                  <button onClick={handleBulkDeleteArchived} disabled={deleting}
+                    className="px-3 py-1.5 bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5"
+                  >
+                    {deleting ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
+                    Confirm Delete
+                  </button>
+                  <button onClick={() => setShowBulkDeleteConfirm(false)}
+                    className="px-3 py-1.5 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button onClick={() => setShowBulkDeleteConfirm(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold transition-colors"
+                >
+                  <Trash2 size={11} />Delete Selected
+                </button>
+              )}
+            </div>
+          )}
+
           {archiveLoading ? (
             <div className="flex items-center justify-center h-40">
               <div className="animate-spin rounded-full h-7 w-7 border-t-2 border-b-2 border-blue-500" />
             </div>
-          ) : archivedIncidents.length === 0 ? (
+          ) : filteredArchived.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-40 gap-3">
               <Archive size={28} className="text-slate-300 dark:text-slate-600" />
-              <p className="text-sm text-slate-400 dark:text-slate-500">No archived incidents</p>
+              <p className="text-sm text-slate-400 dark:text-slate-500">{archiveSearch ? 'No matches in archive' : 'No archived incidents'}</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40">
-                    <th className="text-left px-5 py-2.5 font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Severity</th>
-                    <th className="text-left px-5 py-2.5 font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Title</th>
-                    <th className="text-left px-5 py-2.5 font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Pipeline</th>
-                    <th className="text-left px-5 py-2.5 font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Assigned To</th>
-                    <th className="text-right px-5 py-2.5 font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Actions</th>
+                    <th className="px-4 py-2.5 w-10">
+                      <button onClick={toggleSelectAllArchived} className="flex items-center justify-center w-4 h-4 text-slate-400 hover:text-blue-600 transition-colors">
+                        {selectedArchivedIds.size === filteredArchived.length && filteredArchived.length > 0
+                          ? <CheckSquare size={14} className="text-blue-600" />
+                          : <Square size={14} />}
+                      </button>
+                    </th>
+                    {['Severity', 'Title', 'Pipeline', 'Assigned To', 'Created', 'Actions'].map(h => (
+                      <th key={h} className="text-left px-5 py-2.5 font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{h}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {archivedIncidents.map((inc, idx) => (
-                    <tr
-                      key={inc.id}
-                      className={`border-b border-slate-100/70 dark:border-slate-800/60 hover:bg-slate-50/80 dark:hover:bg-slate-800/30 transition-colors ${idx % 2 === 0 ? '' : 'bg-slate-50/30 dark:bg-slate-800/10'}`}
-                    >
-                      <td className="px-5 py-3">{getSeverityBadge(inc.severity)}</td>
-                      <td className="px-5 py-3 font-medium text-slate-800 dark:text-slate-200 max-w-xs truncate">{inc.title}</td>
-                      <td className="px-5 py-3 text-slate-500 dark:text-slate-400">#{inc.pipeline_id}</td>
-                      <td className="px-5 py-3 text-slate-500 dark:text-slate-400">{inc.assigned_to || <span className="italic text-slate-300 dark:text-slate-600">Unassigned</span>}</td>
-                      <td className="px-5 py-3 text-right">
-                        <button
-                          onClick={() => handleUnarchiveIncident(inc)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 rounded-lg font-semibold transition-colors"
-                        >
-                          <ArchiveRestore size={11} />
-                          Unarchive
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredArchived.map((inc, idx) => {
+                    const isChecked = selectedArchivedIds.has(inc.id);
+                    return (
+                      <tr key={inc.id}
+                        className={`border-b border-slate-100/70 dark:border-slate-800/60 hover:bg-slate-50/80 dark:hover:bg-slate-800/30 transition-colors ${isChecked ? 'bg-red-50/40 dark:bg-red-950/10' : idx % 2 !== 0 ? 'bg-slate-50/30 dark:bg-slate-800/10' : ''}`}
+                      >
+                        <td className="px-4 py-3">
+                          <button onClick={() => toggleArchivedSelection(inc.id)} className="flex items-center justify-center w-4 h-4 text-slate-400 hover:text-blue-600 transition-colors">
+                            {isChecked ? <CheckSquare size={14} className="text-blue-600" /> : <Square size={14} />}
+                          </button>
+                        </td>
+                        <td className="px-5 py-3">{getSeverityBadge(inc.severity)}</td>
+                        <td className="px-5 py-3 font-medium text-slate-800 dark:text-slate-200 max-w-xs truncate">{inc.title}</td>
+                        <td className="px-5 py-3 text-slate-500 dark:text-slate-400">#{inc.pipeline_id}</td>
+                        <td className="px-5 py-3 text-slate-500 dark:text-slate-400">{inc.assigned_to || <span className="italic text-slate-300 dark:text-slate-600">Unassigned</span>}</td>
+                        <td className="px-5 py-3 text-slate-400">{new Date(inc.created_at).toLocaleDateString()}</td>
+                        <td className="px-5 py-3">
+                          <div className="flex items-center gap-2">
+                            <button onClick={() => handleUnarchiveIncident(inc)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 rounded-lg font-semibold transition-colors"
+                            >
+                              <ArchiveRestore size={11} />Unarchive
+                            </button>
+                            {archiveDeleteConfirm === inc.id ? (
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] text-red-500 font-semibold whitespace-nowrap">Delete?</span>
+                                <button onClick={() => handleDeleteIncident(inc.id)} disabled={deleting}
+                                  className="px-2 py-1 bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white rounded text-[10px] font-semibold flex items-center gap-1"
+                                >
+                                  {deleting ? <Loader2 size={9} className="animate-spin" /> : null}Yes
+                                </button>
+                                <button onClick={() => setArchiveDeleteConfirm(null)}
+                                  className="px-2 py-1 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded text-[10px] font-semibold"
+                                >No</button>
+                              </div>
+                            ) : (
+                              <button onClick={() => { setArchiveDeleteConfirm(inc.id); setShowBulkDeleteConfirm(false); }}
+                                title="Permanently delete"
+                                className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-slate-400 hover:text-red-500 dark:hover:text-red-400 transition-colors"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
         </div>
+
       ) : loading ? (
         <div className="flex items-center justify-center h-64">
           <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-blue-500" />
         </div>
+
       ) : incidents.length === 0 ? (
         <div className="flex flex-col items-center justify-center h-64 gap-4 animate-in fade-in duration-300">
           <div className="p-4 bg-emerald-50 dark:bg-emerald-950/30 rounded-full">
@@ -547,324 +965,380 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
           </div>
           <div className="text-center space-y-1">
             <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">No incidents</h3>
-            <p className="text-sm text-emerald-600 dark:text-emerald-400 font-medium">All clear! No incidents have been reported.</p>
-            <p className="text-xs text-slate-400 dark:text-slate-500">Your pipelines are running smoothly. Check back later.</p>
+            <p className="text-sm text-emerald-600 dark:text-emerald-400 font-medium">All clear — pipelines are running smoothly.</p>
           </div>
+          {!isViewer && (
+            <button onClick={() => setShowNewIncident(true)}
+              className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition-colors"
+            >
+              <Plus size={14} />Create First Incident
+            </button>
+          )}
         </div>
+
       ) : (
-        /* Kanban Board */
+        /* ── Kanban Board ── */
         <DragDropContext onDragEnd={onDragEnd}>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-
-            {/* ── Column: Open ── */}
-            <Droppable droppableId="open">
-              {(provided, snapshot) => (
-                <div
-                  ref={provided.innerRef}
-                  {...provided.droppableProps}
-                  className={`flex flex-col rounded-2xl border transition-all duration-200 overflow-hidden shadow-[0_8px_30px_rgb(0,0,0,0.04)] ${
-                    snapshot.isDraggingOver
-                      ? 'border-red-400/60 bg-red-50/60 dark:bg-red-950/20 shadow-inner'
-                      : 'bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl border-slate-200/60 dark:border-slate-700/50'
-                  }`}
-                  style={{ height: 'calc(100vh - 230px)' }}
-                >
-                  {/* Column header */}
-                  <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
-                    <div className="flex items-center gap-2.5">
-                      <div className="h-2.5 w-2.5 rounded-full bg-red-500 shadow-sm shadow-red-500/50" />
-                      <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Open</h3>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800/40">
-                      {openIncidents.length}
-                    </span>
-                  </div>
-                  <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[80px]">
-                    {openIncidents.length === 0 && !snapshot.isDraggingOver ? (
-                      <div className="text-center py-10 text-xs text-slate-400 dark:text-slate-600">
-                        <AlertTriangle size={20} className="mx-auto mb-2 opacity-30" />
-                        No open incidents
+            {([
+              {
+                id: 'open', label: 'Open', items: openIncidents,
+                dot: 'bg-red-500', dotShadow: 'shadow-red-500/50',
+                dragCls: 'border-red-400/60 bg-red-50/60 dark:bg-red-950/20',
+                badge: 'bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800/40',
+                emptyIcon: <AlertTriangle size={20} className="mx-auto mb-2 opacity-30" />,
+                emptyText: 'No open incidents',
+                canArchive: false,
+              },
+              {
+                id: 'investigating', label: 'Investigating', items: investigatingIncidents,
+                dot: 'bg-amber-500', dotShadow: 'shadow-amber-500/50',
+                dragCls: 'border-amber-400/60 bg-amber-50/60 dark:bg-amber-950/20',
+                badge: 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800/40',
+                emptyIcon: <Clock size={20} className="mx-auto mb-2 opacity-30" />,
+                emptyText: 'No active investigations',
+                canArchive: false,
+              },
+              {
+                id: 'resolved', label: 'Resolved', items: resolvedIncidents,
+                dot: 'bg-emerald-500', dotShadow: 'shadow-emerald-500/50',
+                dragCls: 'border-emerald-400/60 bg-emerald-50/60 dark:bg-emerald-950/20',
+                badge: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40',
+                emptyIcon: <CheckCircle2 size={20} className="mx-auto mb-2 opacity-30" />,
+                emptyText: 'No resolved incidents',
+                canArchive: true,
+              },
+            ]).map(col => (
+              <Droppable key={col.id} droppableId={col.id}>
+                {(provided, snapshot) => (
+                  <div
+                    ref={provided.innerRef}
+                    {...provided.droppableProps}
+                    className={`flex flex-col rounded-2xl border transition-all duration-200 overflow-hidden shadow-[0_8px_30px_rgb(0,0,0,0.04)] ${
+                      snapshot.isDraggingOver
+                        ? `${col.dragCls} shadow-inner border-dashed`
+                        : 'bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl border-slate-200/60 dark:border-slate-700/50'
+                    }`}
+                    style={{ height: 'calc(100vh - 230px)' }}
+                  >
+                    <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+                      <div className="flex items-center gap-2.5">
+                        <div className={`h-2.5 w-2.5 rounded-full ${col.dot} shadow-sm ${col.dotShadow}`} />
+                        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">{col.label}</h3>
                       </div>
-                    ) : (
-                      openIncidents.map((inc, index) => (
-                        <Draggable key={inc.id} draggableId={inc.id.toString()} index={index} isDragDisabled={isViewer}>
-                          {(provided, snapshot) => (
-                            <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} style={provided.draggableProps.style}>
-                              <IncidentCard incident={inc} onSelect={setSelectedIncident} onSync={handleSyncTicket} syncingId={syncingId} getSeverityIcon={getSeverityIcon} getSeverityBadge={getSeverityBadge} isDragging={snapshot.isDragging} selectedIncidentIds={selectedIncidentIds} onToggleSelect={setSelectedIncidentIds} />
-                            </div>
-                          )}
-                        </Draggable>
-                      ))
-                    )}
-                    {provided.placeholder}
-                  </div>
-                </div>
-              )}
-            </Droppable>
-
-            {/* ── Column: Investigating ── */}
-            <Droppable droppableId="investigating">
-              {(provided, snapshot) => (
-                <div
-                  ref={provided.innerRef}
-                  {...provided.droppableProps}
-                  className={`flex flex-col rounded-2xl border transition-all duration-200 overflow-hidden shadow-[0_8px_30px_rgb(0,0,0,0.04)] ${
-                    snapshot.isDraggingOver
-                      ? 'border-amber-400/60 bg-amber-50/60 dark:bg-amber-950/20 shadow-inner'
-                      : 'bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl border-slate-200/60 dark:border-slate-700/50'
-                  }`}
-                  style={{ height: 'calc(100vh - 230px)' }}
-                >
-                  <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
-                    <div className="flex items-center gap-2.5">
-                      <div className="h-2.5 w-2.5 rounded-full bg-amber-500 shadow-sm shadow-amber-500/50" />
-                      <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Investigating</h3>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40">
-                      {investigatingIncidents.length}
-                    </span>
-                  </div>
-                  <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[80px]">
-                    {investigatingIncidents.length === 0 && !snapshot.isDraggingOver ? (
-                      <div className="text-center py-10 text-xs text-slate-400 dark:text-slate-600">
-                        <Clock size={20} className="mx-auto mb-2 opacity-30" />
-                        No active investigations
+                      <div className="flex items-center gap-2">
+                        {col.items.length > 0 && !isViewer && (
+                          <button
+                            onClick={() => toggleSelectColumn(col.items)}
+                            title={col.items.every(i => selectedIncidentIds.has(i.id)) ? 'Deselect all' : 'Select all in column'}
+                            className="flex items-center justify-center text-slate-300 dark:text-slate-600 hover:text-blue-500 dark:hover:text-blue-400 transition-colors"
+                          >
+                            {col.items.every(i => selectedIncidentIds.has(i.id))
+                              ? <CheckSquare size={14} className="text-blue-500" />
+                              : <Square size={14} />}
+                          </button>
+                        )}
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${col.badge}`}>{col.items.length}</span>
                       </div>
-                    ) : (
-                      investigatingIncidents.map((inc, index) => (
-                        <Draggable key={inc.id} draggableId={inc.id.toString()} index={index} isDragDisabled={isViewer}>
-                          {(provided, snapshot) => (
-                            <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} style={provided.draggableProps.style}>
-                              <IncidentCard incident={inc} onSelect={setSelectedIncident} onSync={handleSyncTicket} syncingId={syncingId} getSeverityIcon={getSeverityIcon} getSeverityBadge={getSeverityBadge} isDragging={snapshot.isDragging} selectedIncidentIds={selectedIncidentIds} onToggleSelect={setSelectedIncidentIds} />
-                            </div>
-                          )}
-                        </Draggable>
-                      ))
-                    )}
-                    {provided.placeholder}
-                  </div>
-                </div>
-              )}
-            </Droppable>
-
-            {/* ── Column: Resolved ── */}
-            <Droppable droppableId="resolved">
-              {(provided, snapshot) => (
-                <div
-                  ref={provided.innerRef}
-                  {...provided.droppableProps}
-                  className={`flex flex-col rounded-2xl border transition-all duration-200 overflow-hidden shadow-[0_8px_30px_rgb(0,0,0,0.04)] ${
-                    snapshot.isDraggingOver
-                      ? 'border-emerald-400/60 bg-emerald-50/60 dark:bg-emerald-950/20 shadow-inner'
-                      : 'bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl border-slate-200/60 dark:border-slate-700/50'
-                  }`}
-                  style={{ height: 'calc(100vh - 230px)' }}
-                >
-                  <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
-                    <div className="flex items-center gap-2.5">
-                      <div className="h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/50" />
-                      <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Resolved</h3>
                     </div>
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40">
-                      {resolvedIncidents.length}
-                    </span>
+                    <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[80px]">
+                      {col.items.length === 0 && !snapshot.isDraggingOver ? (
+                        <div className="text-center py-10 text-xs text-slate-400 dark:text-slate-600">
+                          {col.emptyIcon}{col.emptyText}
+                        </div>
+                      ) : (
+                        col.items.map((inc, index) => (
+                          <Draggable key={inc.id} draggableId={inc.id.toString()} index={index} isDragDisabled={isViewer}>
+                            {(prov, snap) => (
+                              <div ref={prov.innerRef} {...prov.draggableProps} {...prov.dragHandleProps} style={prov.draggableProps.style}>
+                                <IncidentCard
+                                  incident={inc}
+                                  onSelect={setSelectedIncident}
+                                  onSync={handleSyncTicket}
+                                  syncingId={syncingId}
+                                  getSeverityIcon={getSeverityIcon}
+                                  getSeverityBadge={getSeverityBadge}
+                                  isDragging={snap.isDragging}
+                                  selectedIncidentIds={selectedIncidentIds}
+                                  onToggleSelect={setSelectedIncidentIds}
+                                  onArchive={col.canArchive ? handleArchiveIncident : undefined}
+                                  SLABadge={SLABadge}
+                                />
+                              </div>
+                            )}
+                          </Draggable>
+                        ))
+                      )}
+                      {provided.placeholder}
+                    </div>
                   </div>
-                  <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[80px]">
-                    {resolvedIncidents.length === 0 && !snapshot.isDraggingOver ? (
-                      <div className="text-center py-10 text-xs text-slate-400 dark:text-slate-600">
-                        <CheckCircle2 size={20} className="mx-auto mb-2 opacity-30" />
-                        No resolved incidents
-                      </div>
-                    ) : (
-                      resolvedIncidents.map((inc, index) => (
-                        <Draggable key={inc.id} draggableId={inc.id.toString()} index={index} isDragDisabled={isViewer}>
-                          {(provided, snapshot) => (
-                            <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} style={provided.draggableProps.style}>
-                              <IncidentCard incident={inc} onSelect={setSelectedIncident} onSync={handleSyncTicket} syncingId={syncingId} getSeverityIcon={getSeverityIcon} getSeverityBadge={getSeverityBadge} isDragging={snapshot.isDragging} selectedIncidentIds={selectedIncidentIds} onToggleSelect={setSelectedIncidentIds} onArchive={handleArchiveIncident} />
-                            </div>
-                          )}
-                        </Draggable>
-                      ))
-                    )}
-                    {provided.placeholder}
-                  </div>
-                </div>
-              )}
-            </Droppable>
+                )}
+              </Droppable>
+            ))}
           </div>
         </DragDropContext>
       )}
 
       {/* ── Bulk Action Floating Bar ── */}
       {!showArchive && selectedIncidentIds.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 bg-slate-900 dark:bg-slate-800 text-white rounded-2xl shadow-2xl border border-slate-700 animate-in slide-in-from-bottom-4 duration-200">
-          <CheckCheck size={15} className="text-blue-400 shrink-0" />
-          <span className="text-sm font-medium">{selectedIncidentIds.size} selected</span>
-          <div className="w-px h-5 bg-slate-700" />
-          <button
-            onClick={handleBulkResolve}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold transition-colors"
-          >
-            <CheckCircle2 size={13} />
-            Move to Resolved
-          </button>
-          <button
-            onClick={() => setSelectedIncidentIds(new Set())}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg text-xs font-semibold transition-colors"
-          >
-            <X size={13} />
-            Clear
-          </button>
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2">
+          <div className="flex items-center gap-3 px-4 py-2.5 bg-slate-900 dark:bg-slate-800 text-white rounded-2xl shadow-2xl border border-slate-700 animate-in slide-in-from-bottom-4 duration-200">
+            <CheckCheck size={15} className="text-blue-400 shrink-0" />
+            <span className="text-sm font-medium">{selectedIncidentIds.size} selected</span>
+            <div className="w-px h-5 bg-slate-700" />
+            <button onClick={handleBulkResolve}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold transition-colors"
+            >
+              <CheckCircle2 size={13} />Resolve
+            </button>
+            <button onClick={() => setShowBulkAssign(p => !p)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${showBulkAssign ? 'bg-blue-400 text-white' : 'bg-blue-600 hover:bg-blue-500 text-white'}`}
+            >
+              <Users size={13} />Assign
+            </button>
+            <button onClick={handleBulkArchive}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-semibold transition-colors"
+            >
+              <Archive size={13} />Archive
+            </button>
+            <button onClick={() => { setSelectedIncidentIds(new Set()); setShowBulkAssign(false); }}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg text-xs font-semibold transition-colors"
+            >
+              <X size={13} />Clear
+            </button>
+          </div>
+          {showBulkAssign && (
+            <div className="flex items-center gap-2 px-4 py-2.5 bg-slate-900 dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-700 animate-in slide-in-from-bottom-2 duration-150">
+              <User size={13} className="text-slate-400 shrink-0" />
+              <input
+                autoFocus
+                type="email"
+                placeholder="Assignee email…"
+                value={bulkAssignEmail}
+                onChange={e => setBulkAssignEmail(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && handleBulkAssign()}
+                className="bg-slate-800 dark:bg-slate-700 border border-slate-600 text-white text-sm px-3 py-1.5 rounded-lg placeholder-slate-400 focus:outline-none focus:border-blue-500 w-52"
+              />
+              <button onClick={handleBulkAssign} disabled={bulkAssigning}
+                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold disabled:opacity-60 flex items-center gap-1 transition-colors"
+              >
+                {bulkAssigning ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
+                Assign
+              </button>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Incident Detail Drawer / Modal */}
-      {selectedIncident && createPortal(
-        <div className="fixed inset-0 z-[99] bg-black/60 backdrop-blur-sm flex justify-end">
-          <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl w-full max-w-2xl h-full shadow-[auto_auto_80px_rgba(0,0,0,0.15)] p-8 flex flex-col animate-slide-left border-l border-slate-200/50 dark:border-slate-700/50">
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 shrink-0">
-              <div className="flex items-center gap-3">
-                {getSeverityIcon(selectedIncident.severity)}
-                <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Incident Details</h3>
+      {/* ── New Incident Modal ── */}
+      {showNewIncident && createPortal(
+        <div className="fixed inset-0 z-[99] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/60 dark:border-slate-700/50 shadow-2xl w-full max-w-lg animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200/80 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="p-1.5 bg-blue-600 rounded-lg"><ShieldAlert size={14} className="text-white" /></div>
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Create New Incident</h3>
               </div>
-              <button
-                onClick={() => { setSelectedIncident(null); setAssigneeEmail(''); setAssigneeEmailError(''); }}
-                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 transition-colors"
-              >
-                <X size={20} />
+              <button onClick={() => setShowNewIncident(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 transition-colors">
+                <X size={16} />
               </button>
             </div>
+            <form onSubmit={handleCreateIncident} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Pipeline ID <span className="text-red-500">*</span></label>
+                  <input type="number" required placeholder="e.g. 42"
+                    value={newIncidentForm.pipeline_id}
+                    onChange={e => setNewIncidentForm(f => ({ ...f, pipeline_id: e.target.value }))}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition-colors"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Severity</label>
+                  <select value={newIncidentForm.severity}
+                    onChange={e => setNewIncidentForm(f => ({ ...f, severity: e.target.value as NewIncidentForm['severity'] }))}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                  >
+                    <option value="critical">Critical</option>
+                    <option value="warning">Warning</option>
+                    <option value="info">Info</option>
+                  </select>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Title <span className="text-red-500">*</span></label>
+                <input type="text" required placeholder="e.g. Row count mismatch exceeds 5% threshold"
+                  value={newIncidentForm.title}
+                  onChange={e => setNewIncidentForm(f => ({ ...f, title: e.target.value }))}
+                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition-colors"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Description / Diagnostic Log <span className="text-red-500">*</span></label>
+                <textarea required rows={5}
+                  placeholder="Describe what happened — include error messages, affected tables, timestamps, and any relevant context…"
+                  value={newIncidentForm.description}
+                  onChange={e => setNewIncidentForm(f => ({ ...f, description: e.target.value }))}
+                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition-colors resize-none font-mono"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button type="button" onClick={() => setShowNewIncident(false)}
+                  className="px-4 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                >Cancel</button>
+                <button type="submit" disabled={creatingIncident}
+                  className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition-colors disabled:opacity-60"
+                >
+                  {creatingIncident ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                  {creatingIncident ? 'Creating…' : 'Create Incident'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
 
-            {/* Content */}
-            <div className="flex-1 overflow-y-auto space-y-6 py-6 pr-1">
-              {/* Title & Metadata */}
+      {/* ── Incident Detail Drawer ── */}
+      {selectedIncident && createPortal(
+        <div className="fixed inset-0 z-[99] bg-black/60 backdrop-blur-sm flex justify-end">
+          <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl w-full max-w-2xl h-full shadow-[auto_auto_80px_rgba(0,0,0,0.15)] flex flex-col animate-slide-left border-l border-slate-200/50 dark:border-slate-700/50">
+
+            {/* Drawer header */}
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-8 py-4 shrink-0">
+              <div className="flex items-center gap-3">
+                {getSeverityIcon(selectedIncident.severity)}
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Incident Details</h3>
+                  <p className="text-[10px] text-slate-400">INC-{selectedIncident.id} · Created {new Date(selectedIncident.created_at).toLocaleString()}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {/* Admin delete */}
+                {isAdmin && (
+                  deleteConfirm === selectedIncident.id ? (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs text-red-500 font-semibold">Permanently delete?</span>
+                      <button onClick={() => handleDeleteIncident(selectedIncident.id)} disabled={deleting}
+                        className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-xs font-semibold"
+                      >{deleting ? <Loader2 size={10} className="animate-spin inline" /> : 'Delete'}</button>
+                      <button onClick={() => setDeleteConfirm(null)} className="px-2 py-1 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded text-xs font-semibold">Cancel</button>
+                    </div>
+                  ) : (
+                    <button onClick={() => setDeleteConfirm(selectedIncident.id)} title="Delete incident (admin only)"
+                      className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-slate-400 hover:text-red-500 transition-colors"
+                    ><Trash2 size={14} /></button>
+                  )
+                )}
+                <button
+                  onClick={() => { setSelectedIncident(null); setAssigneeEmail(''); setAssigneeEmailError(''); setDeleteConfirm(null); setCommentInput(''); }}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 transition-colors"
+                ><X size={20} /></button>
+              </div>
+            </div>
+
+            {/* Drawer content */}
+            <div className="flex-1 overflow-y-auto space-y-5 p-8 pr-7">
+
+              {/* Title & metadata */}
               <div className="space-y-2">
                 <h4 className="text-base font-bold text-slate-950 dark:text-slate-100">{selectedIncident.title}</h4>
                 <div className="flex flex-wrap items-center gap-2">
                   {getSeverityBadge(selectedIncident.severity)}
-                  <span className="capitalize bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded text-[10px] font-semibold">Status: {selectedIncident.status}</span>
-                  <span className="text-xs text-slate-400">Created: {new Date(selectedIncident.created_at).toLocaleString()}</span>
+                  <span className="capitalize bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded text-[10px] font-semibold">
+                    {selectedIncident.status.replace('_', ' ')}
+                  </span>
+                  <SLABadge incident={selectedIncident} />
                 </div>
-                {/* Cross-links back to the originating run and pipeline (N10) */}
+                {/* Cross-links */}
                 <div className="flex flex-wrap gap-2 pt-1">
                   {selectedIncident.job_id && (
                     <button
-                      onClick={() => deepLink(`tab=history&jobId=${selectedIncident.job_id}`)}
+                      onClick={() => window.open(`${window.location.pathname}#tab=history&jobId=${selectedIncident.job_id}`, '_blank')}
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 rounded-lg text-xs font-semibold transition-colors"
-                    >
-                      <ExternalLink size={12} />
-                      View Run #{selectedIncident.job_id}
-                    </button>
+                    ><ExternalLink size={12} />View Run #{selectedIncident.job_id}</button>
                   )}
                   {selectedIncident.pipeline_id && (
                     <button
-                      onClick={() => deepLink(`tab=pipelines&id=${selectedIncident.pipeline_id}`)}
+                      onClick={() => window.open(`${window.location.pathname}#tab=pipelines&id=${selectedIncident.pipeline_id}`, '_blank')}
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-xs font-semibold transition-colors"
-                    >
-                      <ExternalLink size={12} />
-                      View Pipeline
-                    </button>
+                    ><ExternalLink size={12} />View Pipeline</button>
                   )}
                 </div>
               </div>
 
-              {/* Action Toolbar */}
+              {/* Triage Actions */}
               <div className="bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-200/50 dark:border-slate-800 space-y-4">
                 <h5 className="text-xs font-bold uppercase tracking-wider text-slate-400">Triage Actions</h5>
-                
-                {/* Status Transitions */}
                 <div className="flex flex-wrap gap-2">
                   {selectedIncident.status !== 'open' && (
-                    <button 
-                      onClick={() => handleStatusChange(selectedIncident, 'open')}
-                      disabled={isUpdating}
-                      className="px-3 py-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-red-500 hover:text-white rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 transition-colors"
-                    >
-                      Reopen
-                    </button>
+                    <button onClick={() => handleStatusChange(selectedIncident, 'open')} disabled={isUpdating || isViewer}
+                      className="px-3 py-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-red-500 hover:text-white rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >Reopen</button>
                   )}
                   {selectedIncident.status !== 'investigating' && (
-                    <button 
-                      onClick={() => handleStatusChange(selectedIncident, 'investigating')}
-                      disabled={isUpdating}
-                      className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition-colors"
-                    >
-                      Investigate
-                    </button>
+                    <button onClick={() => handleStatusChange(selectedIncident, 'investigating')} disabled={isUpdating || isViewer}
+                      className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >Investigate</button>
                   )}
                   {selectedIncident.status !== 'resolved' && (
-                    <button 
-                      onClick={() => handleStatusChange(selectedIncident, 'resolved')}
-                      disabled={isUpdating}
-                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition-colors"
-                    >
-                      Mark Resolved
-                    </button>
+                    <button onClick={() => handleStatusChange(selectedIncident, 'resolved')} disabled={isUpdating || isViewer}
+                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >Mark Resolved</button>
                   )}
                   {selectedIncident.status !== 'false_positive' && (
-                    <button 
-                      onClick={() => handleStatusChange(selectedIncident, 'false_positive')}
-                      disabled={isUpdating}
-                      className="px-3 py-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 transition-colors"
-                    >
-                      False Positive
-                    </button>
+                    <button onClick={() => handleStatusChange(selectedIncident, 'false_positive')} disabled={isUpdating || isViewer}
+                      className="px-3 py-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >False Positive</button>
                   )}
+                  {isViewer && <span className="text-xs text-slate-400 dark:text-slate-500 italic self-center">View-only mode</span>}
                 </div>
 
-                {/* External Sync */}
+                {/* External tickets & sync */}
                 <div className="flex items-center justify-between border-t border-slate-200/50 dark:border-slate-800/80 pt-3">
                   <div className="space-y-1">
                     {selectedIncident.jira_ticket_id && (
-                      <p className="text-xs text-slate-500 dark:text-slate-400">Jira Ticket: <span className="font-mono font-bold text-blue-500">{selectedIncident.jira_ticket_id}</span></p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">Jira: <span className="font-mono font-bold text-blue-500">{selectedIncident.jira_ticket_id}</span></p>
                     )}
                     {selectedIncident.servicenow_ticket_id && (
-                      <p className="text-xs text-slate-500 dark:text-slate-400">ServiceNow Ticket: <span className="font-mono font-bold text-amber-500">{selectedIncident.servicenow_ticket_id}</span></p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">ServiceNow: <span className="font-mono font-bold text-amber-500">{selectedIncident.servicenow_ticket_id}</span></p>
+                    )}
+                    {!selectedIncident.jira_ticket_id && !selectedIncident.servicenow_ticket_id && (
+                      <p className="text-xs text-slate-400 italic">No external tickets linked</p>
                     )}
                   </div>
-                  <button
-                    onClick={() => handleSyncTicket(selectedIncident.id)}
-                    disabled={syncingId === selectedIncident.id}
+                  <button onClick={() => handleSyncTicket(selectedIncident.id)} disabled={syncingId === selectedIncident.id}
                     className="flex items-center gap-1.5 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900 border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors"
                   >
-                    {syncingId === selectedIncident.id ? (
-                      <RefreshCw size={12} className="animate-spin" />
-                    ) : (
-                      <RefreshCw size={12} />
-                    )}
+                    <RefreshCw size={12} className={syncingId === selectedIncident.id ? 'animate-spin' : ''} />
                     Sync Tickets
                   </button>
                 </div>
               </div>
 
-              {/* P11-1: AI Auto-Triage Panel */}
+              {/* AI Auto-Triage */}
               <div className="bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-800/40 rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Sparkles size={14} className="text-blue-500" />
                     <h5 className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">AI Auto-Triage</h5>
                   </div>
-                  <button
-                    onClick={() => handleRunTriage(selectedIncident)}
-                    disabled={triaging}
+                  <button onClick={() => handleRunTriage(selectedIncident)} disabled={triaging || isViewer}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-60"
                   >
                     {triaging ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
                     {triaging ? 'Analysing…' : 'Run Triage'}
                   </button>
                 </div>
-
                 {triageResult ? (
                   <div className="space-y-2 text-xs">
                     <div className="flex flex-wrap gap-2">
-                      <span className={`px-2 py-1 rounded font-bold uppercase tracking-wide ${triageResult.severity === 'critical' ? 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-400' : triageResult.severity === 'high' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400' : 'bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-400'}`}>
-                        {triageResult.severity}
-                      </span>
-                      <span
-                        title="AI triage confidence based on pattern matching and historical incident data"
-                        className="px-2 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-600 dark:text-slate-300 cursor-help"
-                      >
+                      <span className={`px-2 py-1 rounded font-bold uppercase tracking-wide ${
+                        triageResult.severity === 'critical' ? 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-400' :
+                        triageResult.severity === 'high' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400' :
+                        'bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-400'
+                      }`}>{triageResult.severity}</span>
+                      <span title="AI confidence score" className="px-2 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-600 dark:text-slate-300 cursor-help">
                         Confidence: {Math.round((triageResult.confidence_score || 0) * 100)}%
                       </span>
                       <span className="px-2 py-1 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 rounded capitalize">
@@ -872,15 +1346,12 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
                       </span>
                     </div>
                     <p className="text-slate-700 dark:text-slate-300 leading-relaxed">{triageResult.predicted_impact}</p>
-                    <p className="text-slate-500 dark:text-slate-400">
-                      <span className="font-semibold">Suggested owner:</span> {triageResult.suggested_owner}
-                    </p>
-                    {triageResult.evidence?.length > 0 && (
+                    <p className="text-slate-500 dark:text-slate-400"><span className="font-semibold">Suggested owner:</span> {triageResult.suggested_owner}</p>
+                    {triageResult.evidence && triageResult.evidence.length > 0 && (
                       <ul className="space-y-1">
-                        {triageResult.evidence.map((e: string, i: number) => (
+                        {triageResult.evidence.map((e, i) => (
                           <li key={i} className="flex items-start gap-1.5 text-slate-500 dark:text-slate-400">
-                            <ShieldCheck size={11} className="mt-0.5 text-blue-400 shrink-0" />
-                            {e}
+                            <ShieldCheck size={11} className="mt-0.5 text-blue-400 shrink-0" />{e}
                           </li>
                         ))}
                       </ul>
@@ -893,58 +1364,199 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
                 )}
               </div>
 
-              {/* Assignee Form */}
+              {/* Assignee */}
               <form onSubmit={handleAssigneeSubmit} className="space-y-2">
-                <label className="text-xs font-bold text-slate-500 dark:text-slate-400 block">Assignee Email</label>
+                <label className="text-xs font-bold text-slate-500 dark:text-slate-400 block uppercase tracking-wider">Assignee</label>
                 <div className="flex gap-2">
                   <div className="flex-1 space-y-1">
                     <input
                       type="text"
-                      placeholder="e.g. engineer@aegis.com"
+                      placeholder="e.g. engineer@company.com"
                       value={assigneeEmail || selectedIncident.assigned_to || ''}
-                      onChange={(e) => {
-                        setAssigneeEmail(e.target.value);
-                        validateAssigneeEmail(e.target.value);
-                      }}
-                      onBlur={(e) => validateAssigneeEmail(e.target.value)}
-                      className={`w-full px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border rounded-xl shadow-inner text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none transition-colors ${
-                        assigneeEmailError
-                          ? 'border-red-500 focus:border-red-500'
-                          : 'border-slate-200 dark:border-slate-700/50 focus:border-blue-500'
+                      onChange={e => { setAssigneeEmail(e.target.value); validateEmail(e.target.value); }}
+                      onBlur={e => validateEmail(e.target.value)}
+                      disabled={isViewer}
+                      className={`w-full px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border rounded-xl shadow-inner text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                        assigneeEmailError ? 'border-red-500' : 'border-slate-200 dark:border-slate-700/50 focus:border-blue-500'
                       }`}
                     />
-                    {assigneeEmailError && (
-                      <p className="text-xs text-red-500">{assigneeEmailError}</p>
-                    )}
+                    {assigneeEmailError && <p className="text-xs text-red-500">{assigneeEmailError}</p>}
                   </div>
-                  <button
-                    type="submit"
-                    disabled={isUpdating || !!assigneeEmailError}
+                  <button type="submit" disabled={isUpdating || !!assigneeEmailError || isViewer}
                     className="self-start px-4 py-2 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <UserPlus size={14} />
-                    Assign
+                    <UserPlus size={14} />Assign
                   </button>
                 </div>
               </form>
 
-              {/* Description & Logs */}
-              <div className="space-y-3">
-                <label className="text-xs font-bold text-slate-500 dark:text-slate-400 block">Incident Diagnostic Log</label>
-                <div className="bg-slate-950 text-slate-300 font-mono text-xs p-4 rounded-xl border border-slate-800 whitespace-pre-wrap break-words leading-relaxed overflow-x-auto">
+              {/* Diagnostic Log */}
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-slate-500 dark:text-slate-400 block uppercase tracking-wider">Diagnostic Log</label>
+                <div className="bg-slate-950 text-slate-300 font-mono text-xs p-4 rounded-xl border border-slate-800 whitespace-pre-wrap break-words leading-relaxed overflow-x-auto max-h-48">
                   {selectedIncident.description}
                 </div>
               </div>
+
+              {/* Activity Timeline */}
+              <div className="space-y-3">
+                <button
+                  onClick={() => setShowActivity(p => !p)}
+                  className="flex items-center justify-between w-full text-left"
+                >
+                  <div className="flex items-center gap-2">
+                    <Activity size={13} className="text-slate-400" />
+                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Activity Timeline</span>
+                    {mergedTimeline.length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500">{mergedTimeline.length}</span>
+                    )}
+                  </div>
+                  {showActivity ? <ChevronUp size={14} className="text-slate-400" /> : <ChevronDown size={14} className="text-slate-400" />}
+                </button>
+                {showActivity && (
+                  mergedTimeline.length === 0 ? (
+                    <div className="text-center py-5 text-xs text-slate-400 dark:text-slate-500">
+                      <Clock size={16} className="mx-auto mb-1.5 opacity-40" />
+                      No activity recorded yet
+                    </div>
+                  ) : (
+                    <div className="relative pl-4 border-l border-slate-200 dark:border-slate-800 space-y-3">
+                      {mergedTimeline.map((entry, i) => (
+                        <div key={i} className="relative">
+                          <div className={`absolute -left-[17px] top-1 w-2 h-2 rounded-full border-2 border-white dark:border-slate-900 ${
+                            entry.type === 'comment' ? 'bg-blue-400' :
+                            entry.type === 'triage' ? 'bg-purple-400' :
+                            entry.type === 'status_change' ? 'bg-emerald-400' :
+                            'bg-amber-400'
+                          }`} />
+                          <div className="pl-2">
+                            <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                              <span className="font-medium text-slate-600 dark:text-slate-300">{entry.by}</span>
+                              <span>·</span>
+                              <span>{fmtRelative(entry.at)}</span>
+                            </div>
+                            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                              {entry.type === 'status_change' && (
+                                <><span className="font-semibold">Status:</span> {entry.from?.replace('_', ' ')} → <span className="font-semibold">{entry.to?.replace('_', ' ')}</span></>
+                              )}
+                              {entry.type === 'assignment' && (
+                                <><span className="font-semibold">Assigned to:</span> {entry.to}</>
+                              )}
+                              {entry.type === 'triage' && (
+                                <><span className="font-semibold">AI Triage</span> — {entry.text}</>
+                              )}
+                              {entry.type === 'comment' && entry.text}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                )}
+              </div>
+
+              {/* Comments */}
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <MessageCircle size={13} className="text-slate-400" />
+                  <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Comments</span>
+                  {(sessionComments[selectedIncident.id] || []).length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500">
+                      {sessionComments[selectedIncident.id].length}
+                    </span>
+                  )}
+                  <span className="ml-auto text-[10px] text-slate-400">Type @ to mention a user</span>
+                </div>
+
+                {/* Comment bubbles */}
+                <div className="space-y-2">
+                  {(sessionComments[selectedIncident.id] || []).map((c, i) => (
+                    <div key={i} className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/50 rounded-xl px-4 py-3 space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                        <div className="w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center shrink-0">
+                          <span className="text-[9px] font-bold text-blue-600 dark:text-blue-400 uppercase">
+                            {c.by.charAt(0)}
+                          </span>
+                        </div>
+                        <span className="font-semibold text-slate-600 dark:text-slate-300">{c.by}</span>
+                        <span>·</span>
+                        <span>{fmtRelative(c.at)}</span>
+                      </div>
+                      <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed pl-6">
+                        {c.text?.split(/(@[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,})/g).map((part, pi) =>
+                          /^@[\w.+-]+@[\w.-]+/.test(part)
+                            ? <span key={pi} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 rounded font-semibold text-[11px]">
+                                <User size={9} />{part}
+                              </span>
+                            : part
+                        )}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Input with @mention dropdown */}
+                <div className="relative">
+                  {/* @mention dropdown */}
+                  {mentionDropdown && filteredMentionUsers.length > 0 && (
+                    <div className="absolute bottom-full left-0 right-0 mb-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-50 overflow-hidden">
+                      <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 flex items-center gap-1.5">
+                        <User size={11} className="text-blue-500" />
+                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Mention a user</span>
+                      </div>
+                      {filteredMentionUsers.map(u => (
+                        <button
+                          key={u.id}
+                          onMouseDown={e => { e.preventDefault(); handleMentionSelect(u.email); }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors text-left"
+                        >
+                          <div className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center shrink-0">
+                            <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase">{u.email.charAt(0)}</span>
+                          </div>
+                          <span className="text-xs font-medium text-slate-700 dark:text-slate-300">{u.email}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex gap-2 items-end">
+                    <textarea
+                      ref={commentInputRef}
+                      rows={2}
+                      placeholder="Add a comment… type @ to mention someone"
+                      value={commentInput}
+                      onChange={handleCommentInputChange}
+                      onKeyDown={e => {
+                        if (e.key === 'Escape') { setMentionDropdown(false); return; }
+                        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleAddComment(); }
+                      }}
+                      onBlur={() => setTimeout(() => setMentionDropdown(false), 150)}
+                      className="flex-1 px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700/50 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition-colors resize-none"
+                    />
+                    <button
+                      onClick={handleAddComment}
+                      disabled={!commentInput.trim() || sendingMention}
+                      className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition-colors disabled:opacity-40 flex items-center gap-1 shrink-0 self-end"
+                    >
+                      {sendingMention ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-1 pl-1">Enter to send · Shift+Enter for new line · @ to mention</p>
+                </div>
+              </div>
+
             </div>
           </div>
         </div>,
         document.body
       )}
+
     </div>
   );
 };
 
-/* Incident Card Sub-Component */
+/* ── Incident Card ──────────────────────────────────────────────────────────── */
+
 interface IncidentCardProps {
   incident: Incident;
   onSelect: (inc: Incident) => void;
@@ -956,34 +1568,37 @@ interface IncidentCardProps {
   selectedIncidentIds?: Set<number>;
   onToggleSelect?: React.Dispatch<React.SetStateAction<Set<number>>>;
   onArchive?: (inc: Incident) => void;
+  SLABadge: React.FC<{ incident: Incident; className?: string }>;
 }
 
 const IncidentCard: React.FC<IncidentCardProps> = ({
-  incident, onSelect, onSync, syncingId, getSeverityIcon, getSeverityBadge, isDragging,
-  selectedIncidentIds, onToggleSelect, onArchive,
+  incident, onSelect, onSync, syncingId, getSeverityIcon, getSeverityBadge,
+  isDragging, selectedIncidentIds, onToggleSelect, onArchive, SLABadge,
 }) => {
   const isSelected = selectedIncidentIds?.has(incident.id) ?? false;
   const anySelected = (selectedIncidentIds?.size ?? 0) > 0;
-  const isResolved = incident.status === 'resolved' || incident.status === 'false_positive';
+  const sla = getSLAInfo(incident);
 
   return (
     <div
       onClick={() => onSelect(incident)}
-      className={`bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl hover:bg-white dark:hover:bg-slate-800 border border-slate-200/60 dark:border-slate-700/50 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] transition-all duration-300 group space-y-3 relative overflow-hidden hover:-translate-y-1 ${
+      className={`bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl hover:bg-white dark:hover:bg-slate-800 border rounded-xl p-4 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] transition-all duration-300 group space-y-2.5 relative overflow-hidden hover:-translate-y-0.5 ${
         isDragging
-          ? 'opacity-90 scale-[1.02] shadow-floating cursor-grabbing z-50 ring-2 ring-blue-500 rotate-1'
+          ? 'opacity-90 scale-[1.02] cursor-grabbing z-50 ring-2 ring-blue-500 rotate-1 border-slate-200/60 dark:border-slate-700/50'
           : isSelected
-            ? 'cursor-grab hover:shadow ring-2 ring-blue-500'
-            : 'cursor-grab hover:shadow'
+            ? 'cursor-grab ring-2 ring-blue-500 border-blue-200 dark:border-blue-800'
+            : 'cursor-grab border-slate-200/60 dark:border-slate-700/50'
       }`}
     >
+      {/* SLA breach pulse bar */}
+      {sla?.breached && <div className="absolute top-0 left-0 right-0 h-0.5 bg-red-500 animate-pulse" />}
+
       {/* Top row */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
-          {/* Checkbox — always visible when any selected, otherwise visible on hover */}
           {onToggleSelect && (
             <button
-              onClick={(e) => {
+              onClick={e => {
                 e.stopPropagation();
                 onToggleSelect(prev => {
                   const n = new Set(prev);
@@ -991,13 +1606,11 @@ const IncidentCard: React.FC<IncidentCardProps> = ({
                   return n;
                 });
               }}
-              className={`shrink-0 transition-opacity ${anySelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
-              title={isSelected ? 'Deselect' : 'Select'}
+              className="shrink-0 transition-colors"
             >
               {isSelected
                 ? <CheckSquare size={15} className="text-blue-500" />
-                : <Square size={15} className="text-slate-400 hover:text-blue-400" />
-              }
+                : <Square size={15} className="text-slate-300 dark:text-slate-600 hover:text-blue-400" />}
             </button>
           )}
           {getSeverityIcon(incident.severity)}
@@ -1005,41 +1618,39 @@ const IncidentCard: React.FC<IncidentCardProps> = ({
         </div>
         <div className="flex items-center gap-1.5">
           {getSeverityBadge(incident.severity)}
-          {/* Archive button — only for Resolved column cards */}
-          {isResolved && onArchive && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onArchive(incident); }}
+          {onArchive && (
+            <button onClick={e => { e.stopPropagation(); onArchive(incident); }}
               className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-amber-500 dark:hover:text-amber-400"
               title="Archive incident"
-            >
-              <Archive size={12} />
-            </button>
+            ><Archive size={12} /></button>
           )}
         </div>
       </div>
 
       {/* Body */}
-      <div className="space-y-1">
+      <div className="space-y-0.5">
         <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 line-clamp-2 leading-snug group-hover:text-blue-500 transition-colors">
           {incident.title}
         </h4>
         <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-          {incident.assigned_to ? `Assigned to: ${incident.assigned_to}` : 'Unassigned'}
+          {incident.assigned_to ? `→ ${incident.assigned_to}` : 'Unassigned'}
         </p>
       </div>
 
-      {/* Foot / External status */}
-      <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800/80 pt-2.5 text-[10px] text-slate-400">
-        <div className="flex gap-2">
+      {/* SLA chip */}
+      <SLABadge incident={incident} />
+
+      {/* Footer */}
+      <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800/80 pt-2 text-[10px] text-slate-400">
+        <div className="flex gap-1.5">
           {incident.jira_ticket_id && (
-            <span className="bg-slate-50 dark:bg-slate-950 px-1.5 py-0.5 rounded font-mono font-bold text-blue-500 dark:text-blue-400 border border-slate-100 dark:border-slate-800">{incident.jira_ticket_id}</span>
+            <span className="bg-slate-50 dark:bg-slate-950 px-1.5 py-0.5 rounded font-mono font-bold text-blue-500 dark:text-blue-400 border border-slate-100 dark:border-slate-800">
+              {incident.jira_ticket_id}
+            </span>
           )}
         </div>
         <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onSync(incident.id);
-          }}
+          onClick={e => { e.stopPropagation(); onSync(incident.id); }}
           disabled={syncingId === incident.id}
           className="text-slate-400 hover:text-blue-500 p-1 rounded transition-colors"
           title="Force status sync"

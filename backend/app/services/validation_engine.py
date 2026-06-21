@@ -2730,8 +2730,8 @@ def execute_validation_job(job_id: int, db: Session):
             ))
             log("AI Root Cause Analysis saved.")
 
-            job.status = "failed"
-            log("ETL Validation finished: FAILED with anomalies.")
+            job.status = "mismatch"
+            log("ETL Validation finished: MISMATCH — data differences detected.")
         else:
             job.status = "passed"
             log("ETL Validation finished: PASSED.")
@@ -2774,7 +2774,7 @@ def execute_validation_job(job_id: int, db: Session):
         with _CANCEL_LOCK:
             late_cancel = job_id in _CANCEL_REQUESTED
             _CANCEL_REQUESTED.discard(job_id)
-        if late_cancel and job.status not in ("cancelled", "failed"):
+        if late_cancel and job.status not in ("cancelled", "failed", "mismatch"):
             job.status = "cancelled"
 
         job.progress_percent = 100

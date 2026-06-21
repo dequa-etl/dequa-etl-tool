@@ -252,39 +252,43 @@ const App: React.FC = () => {
 
   const getVisibleTabs = useCallback((tabs: Tab[]) => {
     return tabs.filter(tb => {
-      if (['management', 'health', 'agents', 'trends'].includes(tb)) return isAdmin;
+      if (['management', 'health', 'agents', 'trends', 'license', 'llm-config'].includes(tb)) return isAdmin;
       if (['connections', 'alerts', 'playground', 'testing'].includes(tb)) return !isViewer;
       return true;
     });
-  }, [isAdmin, isViewer]);
+}, [isAdmin, isViewer]);
 
   const [initialPipelineId, setInitialPipelineId] = useState<number | null>(null);
   const [initialJobId, setInitialJobId] = useState<number | null>(null);
+  const [returnToTab, setReturnToTab] = useState<Tab | null>(null);
 
   // Hash parameters parser for deep-linking
   const parseHashParams = useCallback(() => {
     const hash = window.location.hash;
     if (!hash || !hash.startsWith('#')) return;
-    
+
     const params = new URLSearchParams(hash.substring(1));
     const tab = params.get('tab') as Tab;
     if (tab) {
       setActiveTab(tab);
       localStorage.setItem('aegis_active_tab', tab);
-      
+
       const id = params.get('id');
       if (id) {
         setInitialPipelineId(Number(id));
       } else {
         setInitialPipelineId(null);
       }
-      
+
       const jobId = params.get('jobId');
       if (jobId) {
         setInitialJobId(Number(jobId));
       } else {
         setInitialJobId(null);
       }
+
+      const returnTo = params.get('returnTo') as Tab | null;
+      setReturnToTab(returnTo);
     }
   }, []);
 
@@ -985,6 +989,14 @@ const App: React.FC = () => {
 
         {/* ── Page title bar ── */}
         <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-4 shrink-0">
+          {returnToTab && (
+            <button
+              onClick={() => { setActiveTab(returnToTab); setReturnToTab(null); }}
+              className="flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 mb-2 transition-colors"
+            >
+              <ChevronLeft size={14} />Back to {PAGE_TITLES[returnToTab]?.title ?? returnToTab}
+            </button>
+          )}
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">{page.title}</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{page.subtitle}</p>
           {(() => {
@@ -1036,9 +1048,9 @@ const App: React.FC = () => {
               )}
               {activeTab === 'connections' && !isViewer && <DataConnections currentUser={currentUser} environment={environment} />}
               {activeTab === 'pipelines' && (
-                <PipelineWizard 
-                  currentUser={currentUser} 
-                  onClose={() => setActiveTab('dashboard')} 
+                <PipelineWizard
+                  currentUser={currentUser}
+                  onClose={() => { setActiveTab(returnToTab || 'dashboard'); setReturnToTab(null); }}
                   initialPipelineId={initialPipelineId}
                   onClearInitialPipeline={() => setInitialPipelineId(null)}
                   environment={environment}
@@ -1051,8 +1063,8 @@ const App: React.FC = () => {
               {activeTab === 'catalog' && <DataCatalog />}
               {activeTab === 'docs' && <Documentation currentUser={currentUser} />}
               {activeTab === 'management' && isAdmin && <UserManagement />}
-              {activeTab === 'llm-config' && <LLMProviderSettings currentUser={currentUser} />}
-              {activeTab === 'license' && <LicenseSettings currentUser={currentUser} />}
+              {activeTab === 'llm-config' && isAdmin && <LLMProviderSettings currentUser={currentUser} />}
+              {activeTab === 'license' && isAdmin && <LicenseSettings currentUser={currentUser} />}
               {activeTab === 'agents' && isAdmin && <CustomAgentBuilder />}
               {activeTab === 'incidents' && <IncidentBoard environment={environment} />}
               {activeTab === 'testing' && !isViewer && <AIDataTesting currentUser={currentUser} />}
