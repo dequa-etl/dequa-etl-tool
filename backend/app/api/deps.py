@@ -140,7 +140,7 @@ def require_resource_tenant(resource_tenant_id: int, current_user: models.User) 
 
 # Quota limits per subscription tier
 TIER_QUOTAS = {
-    "free":       {"max_pipelines": 3,  "max_connections": 3,  "max_users": 5,  "max_jobs_per_day": 10},
+    "free":       {"max_pipelines": 3,  "max_connections": 3,  "max_users": 4,  "max_jobs_per_day": 10},
     "starter":    {"max_pipelines": 10, "max_connections": 10, "max_users": 15, "max_jobs_per_day": 50},
     "pro":        {"max_pipelines": 50, "max_connections": 50, "max_users": 50, "max_jobs_per_day": 500},
     "enterprise": {"max_pipelines": -1, "max_connections": -1, "max_users": -1, "max_jobs_per_day": -1},  # unlimited
@@ -234,8 +234,14 @@ def enforce_user_quota(db: Session, tenant_id: int) -> None:
     if not tenant:
         raise HTTPException(status_code=404, detail="Tenant not found")
 
-    quotas = get_tier_quotas(tenant.subscription_tier)
-    max_users = quotas["max_users"]
+    # If the license_max_users is configured, we enforce it.
+    # Otherwise, fall back to subscription tier quota.
+    if tenant.license_max_users is not None:
+        max_users = tenant.license_max_users
+    else:
+        quotas = get_tier_quotas(tenant.subscription_tier)
+        max_users = quotas["max_users"]
+
     if max_users == -1:
         return  # unlimited
 
@@ -247,6 +253,5 @@ def enforce_user_quota(db: Session, tenant_id: int) -> None:
     if current_count >= max_users:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"User limit reached. Your '{tenant.subscription_tier}' plan allows up to {max_users} active users. "
-                   f"Upgrade your subscription to add more.",
+            detail="User limit reached. Please reach out to admin to increase the user limit.",
         )

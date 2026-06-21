@@ -2140,9 +2140,9 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                       <th className="px-5 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100/60 text-xs">
+                  <tbody className="divide-y divide-slate-100/60 dark:divide-slate-800/60 text-xs">
                     {pagedFeeds.map(feed => (
-                      <tr key={feed.id} className="hover:bg-slate-50/50 transition-colors duration-150">
+                      <tr key={feed.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 transition-colors duration-150">
                         <td className="px-5 py-3.5">
                           <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border flex items-center gap-1 w-fit ${feed.severity === 'error'
                               ? 'bg-rose-50 border-rose-100 text-rose-600'
@@ -2154,7 +2154,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                             {feed.severity}
                           </span>
                         </td>
-                        <td className="px-5 py-3.5 font-semibold text-slate-800">
+                        <td className="px-5 py-3.5 font-semibold text-slate-800 dark:text-slate-200">
                           <div className="flex flex-col gap-0.5">
                             <span className="text-sm font-semibold">{feed.pipeline_name || '—'}</span>
                             {feed.job_id && <span className="text-xs font-mono text-slate-400 font-normal">Job #{feed.job_id}</span>}

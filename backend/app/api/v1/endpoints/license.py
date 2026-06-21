@@ -28,7 +28,7 @@ def get_license_status(
             from datetime import timedelta
             tenant.license_expires_at = datetime.now(tz=timezone.utc) + timedelta(days=30)
             tenant.license_tier = tenant.license_tier or 'trial'
-            tenant.license_max_users = tenant.license_max_users or 3
+            tenant.license_max_users = tenant.license_max_users or 4
             db.commit()
             db.refresh(tenant)
         expires_at = tenant.license_expires_at
@@ -37,7 +37,7 @@ def get_license_status(
         return {
             "is_valid": True,
             "tier": tenant.license_tier or "trial",
-            "max_users": tenant.license_max_users or 3,
+            "max_users": tenant.license_max_users or 4,
             "expires_at": expires_at_aware.isoformat(),
             "days_remaining": days_remaining,
             "customer_name": None,
@@ -51,7 +51,7 @@ def get_license_status(
     return {
         "is_valid": result["is_valid"],
         "tier": tenant.license_tier or "trial",
-        "max_users": tenant.license_max_users or 3,
+        "max_users": tenant.license_max_users or 4,
         "expires_at": result["expires_at"].isoformat() if result.get("expires_at") else None,
         "days_remaining": days_remaining,
         "customer_name": tenant.license_customer_name,

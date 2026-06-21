@@ -31,7 +31,7 @@ class Tenant(Base):
     license_key = Column(String, nullable=True)
     license_tier = Column(String, default='trial')
     license_expires_at = Column(DateTime, nullable=True)
-    license_max_users = Column(Integer, default=3)
+    license_max_users = Column(Integer, default=4)
     license_customer_name = Column(String, nullable=True)
 
     users = relationship("User", back_populates="tenant")

@@ -15,33 +15,54 @@ import { ToastContainer } from './components/ToastContainer';
 import { toast } from './utils/toast';
 import { useTranslation } from 'react-i18next';
 
+// Helper to retry dynamic imports (chunk loading) if they fail (e.g. during deployments/rebuilds)
+function retryImport(fn: () => Promise<any>, retriesLeft = 3, interval = 1000): Promise<any> {
+  return new Promise((resolve, reject) => {
+    fn()
+      .then(resolve)
+      .catch((error) => {
+        if (retriesLeft <= 1) {
+          reject(error);
+          return;
+        }
+        setTimeout(() => {
+          retryImport(fn, retriesLeft - 1, interval).then(resolve, reject);
+        }, interval);
+      });
+  });
+}
+
+const lazyWithRetry = (componentImport: () => Promise<any>) => {
+  return lazy(() => retryImport(componentImport, 3, 1000));
+};
+
 // Tab pages are code-split so the initial bundle only ships the app shell —
 // each page's chunk is downloaded the first time the user opens it.
-const Dashboard = lazy(() => import('./components/Dashboard').then(m => ({ default: m.Dashboard })));
-const AIChatPlayground = lazy(() => import('./components/AIChatPlayground').then(m => ({ default: m.AIChatPlayground })));
-const PipelineWizard = lazy(() => import('./components/PipelineWizard').then(m => ({ default: m.PipelineWizard })));
-const UserManagement = lazy(() => import('./components/UserManagement').then(m => ({ default: m.UserManagement })));
-const DataConnections = lazy(() => import('./components/DataConnections').then(m => ({ default: m.DataConnections })));
-const AlertSettings = lazy(() => import('./components/AlertSettings').then(m => ({ default: m.AlertSettings })));
-const SystemHealth = lazy(() => import('./components/SystemHealth').then(m => ({ default: m.SystemHealth })));
-const LicenseSettings = lazy(() => import('./components/LicenseSettings').then(m => ({ default: m.LicenseSettings })));
-const DataLineage = lazy(() => import('./components/DataLineage').then(m => ({ default: m.DataLineage })));
-const GlobalSearch = lazy(() => import('./components/GlobalSearch').then(m => ({ default: m.GlobalSearch })));
-const OnboardingWizard = lazy(() => import('./components/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })));
-const ScheduledReports = lazy(() => import('./components/ScheduledReports').then(m => ({ default: m.ScheduledReports })));
-const ValidationHistory = lazy(() => import('./components/ValidationHistory').then(m => ({ default: m.ValidationHistory })));
-const Documentation = lazy(() => import('./components/Documentation').then(m => ({ default: m.Documentation })));
-const CustomAgentBuilder = lazy(() => import('./components/CustomAgentBuilder').then(m => ({ default: m.CustomAgentBuilder })));
-const MultiplayerCursors = lazy(() => import('./components/MultiplayerCursors').then(m => ({ default: m.MultiplayerCursors })));
-const FloatingChatWidget = lazy(() => import('./components/FloatingChatWidget').then(m => ({ default: m.FloatingChatWidget })));
-const LLMProviderSettings = lazy(() => import('./components/LLMProviderSettings').then(m => ({ default: m.LLMProviderSettings })));
-const ManageEnvironmentsModal = lazy(() => import('./components/ManageEnvironmentsModal').then(m => ({ default: m.ManageEnvironmentsModal })));
-const IncidentBoard = lazy(() => import('./components/IncidentBoard').then(m => ({ default: m.IncidentBoard })));
-const StatusPage = lazy(() => import('./components/StatusPage').then(m => ({ default: m.StatusPage })));
-const DataCatalog = lazy(() => import('./components/DataCatalog').then(m => ({ default: m.DataCatalog })));
-const AIDataTesting = lazy(() => import('./components/AIDataTesting').then(m => ({ default: m.AIDataTesting })));
-const ValidationMarketplace = lazy(() => import('./components/ValidationMarketplace'));
-const TrendValidation = lazy(() => import('./components/TrendValidation'));
+const Dashboard = lazyWithRetry(() => import('./components/Dashboard').then(m => ({ default: m.Dashboard })));
+const AIChatPlayground = lazyWithRetry(() => import('./components/AIChatPlayground').then(m => ({ default: m.AIChatPlayground })));
+const PipelineWizard = lazyWithRetry(() => import('./components/PipelineWizard').then(m => ({ default: m.PipelineWizard })));
+const UserManagement = lazyWithRetry(() => import('./components/UserManagement').then(m => ({ default: m.UserManagement })));
+const DataConnections = lazyWithRetry(() => import('./components/DataConnections').then(m => ({ default: m.DataConnections })));
+const AlertSettings = lazyWithRetry(() => import('./components/AlertSettings').then(m => ({ default: m.AlertSettings })));
+const SystemHealth = lazyWithRetry(() => import('./components/SystemHealth').then(m => ({ default: m.SystemHealth })));
+const LicenseSettings = lazyWithRetry(() => import('./components/LicenseSettings').then(m => ({ default: m.LicenseSettings })));
+const DataLineage = lazyWithRetry(() => import('./components/DataLineage').then(m => ({ default: m.DataLineage })));
+const GlobalSearch = lazyWithRetry(() => import('./components/GlobalSearch').then(m => ({ default: m.GlobalSearch })));
+const OnboardingWizard = lazyWithRetry(() => import('./components/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })));
+const ScheduledReports = lazyWithRetry(() => import('./components/ScheduledReports').then(m => ({ default: m.ScheduledReports })));
+const ValidationHistory = lazyWithRetry(() => import('./components/ValidationHistory').then(m => ({ default: m.ValidationHistory })));
+const Documentation = lazyWithRetry(() => import('./components/Documentation').then(m => ({ default: m.Documentation })));
+const CustomAgentBuilder = lazyWithRetry(() => import('./components/CustomAgentBuilder').then(m => ({ default: m.CustomAgentBuilder })));
+const MultiplayerCursors = lazyWithRetry(() => import('./components/MultiplayerCursors').then(m => ({ default: m.MultiplayerCursors })));
+const FloatingChatWidget = lazyWithRetry(() => import('./components/FloatingChatWidget').then(m => ({ default: m.FloatingChatWidget })));
+const LLMProviderSettings = lazyWithRetry(() => import('./components/LLMProviderSettings').then(m => ({ default: m.LLMProviderSettings })));
+const ManageEnvironmentsModal = lazyWithRetry(() => import('./components/ManageEnvironmentsModal').then(m => ({ default: m.ManageEnvironmentsModal })));
+const IncidentBoard = lazyWithRetry(() => import('./components/IncidentBoard').then(m => ({ default: m.IncidentBoard })));
+const StatusPage = lazyWithRetry(() => import('./components/StatusPage').then(m => ({ default: m.StatusPage })));
+const DataCatalog = lazyWithRetry(() => import('./components/DataCatalog').then(m => ({ default: m.DataCatalog })));
+const AIDataTesting = lazyWithRetry(() => import('./components/AIDataTesting').then(m => ({ default: m.AIDataTesting })));
+const ValidationMarketplace = lazyWithRetry(() => import('./components/ValidationMarketplace'));
+const TrendValidation = lazyWithRetry(() => import('./components/TrendValidation'));
 
 const TabFallback = () => (
   <div className="flex items-center justify-center py-24">
@@ -202,6 +223,9 @@ const App: React.FC = () => {
   const [showEnvMenu, setShowEnvMenu] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('aegis_theme') as 'light' | 'dark') || 'light');
+  const [chatWidgetVisible, setChatWidgetVisible] = useState(() => {
+    return localStorage.getItem('aegis_chat_widget_visible') !== 'false';
+  });
   const [showChangelog, setShowChangelog] = useState(false);
   const [showHelpMenu, setShowHelpMenu] = useState(false);
   const [alerts, setAlerts] = useState<any[]>([]);
@@ -862,34 +886,12 @@ const App: React.FC = () => {
                         onClick={() => { window.open('/docs', '_blank'); setShowHelpMenu(false); }}
                         className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
                       >
-                        <HelpCircle size={15} className="text-blue-500 shrink-0" />
-                        <div>
-                          <p className="font-medium leading-none">Help Center</p>
-                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">FAQs & troubleshooting</p>
-                        </div>
-                      </button>
-                      <button
-                        onClick={() => { window.open('/docs', '_blank'); setShowHelpMenu(false); }}
-                        className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
-                      >
                         <BookOpen size={15} className="text-indigo-500 shrink-0" />
                         <div>
                           <p className="font-medium leading-none">Documentation</p>
-                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Guides & API reference</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Guides, FAQs & reference</p>
                         </div>
                       </button>
-                      <button
-                        onClick={() => { window.open('/docs', '_blank'); setShowHelpMenu(false); }}
-                        className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
-                      >
-                        <Keyboard size={15} className="text-purple-500 shrink-0" />
-                        <div>
-                          <p className="font-medium leading-none">Keyboard Shortcuts</p>
-                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Speed up your workflow</p>
-                        </div>
-                      </button>
-                    </div>
-                    <div className="border-t border-slate-100 dark:border-slate-800 py-1">
                       <button
                         onClick={() => { setShowChangelog(true); setShowHelpMenu(false); }}
                         className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
@@ -916,16 +918,21 @@ const App: React.FC = () => {
               )}
             </div>
 
-            {/* Language toggle */}
+            {/* Assistant toggle */}
             <button
-              onClick={() => {
-                const newLang = i18n.language === 'en' ? 'es' : 'en';
-                i18n.changeLanguage(newLang);
-              }}
-              title="Toggle language"
-              className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors text-xs font-bold uppercase"
+              onClick={() => setChatWidgetVisible(v => {
+                const next = !v;
+                localStorage.setItem('aegis_chat_widget_visible', String(next));
+                if (next) {
+                  toast.success('Assistant Visible', 'The floating chat assistant button is now visible.');
+                }
+                return next;
+              })}
+              title={chatWidgetVisible ? "Hide Chat Assistant" : "Show Chat Assistant"}
+              aria-label={chatWidgetVisible ? "Hide Chat Assistant" : "Show Chat Assistant"}
+              className={`p-2 rounded-lg transition-colors ${chatWidgetVisible ? 'text-indigo-650 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 font-semibold' : 'text-slate-400 hover:text-slate-655 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
             >
-              {i18n.language}
+              <MessageSquare size={16} className={chatWidgetVisible ? "animate-pulse" : ""} />
             </button>
 
             {/* Theme toggle */}
@@ -1207,12 +1214,17 @@ const App: React.FC = () => {
       </Suspense>
 
       {/* Floating AI Chat Widget — visible on every page */}
-      {currentUser && (
+      {currentUser && chatWidgetVisible && (
         <Suspense fallback={null}>
           <FloatingChatWidget
             onNavigateToStudio={() => {
               setActiveTab('playground');
               localStorage.setItem('aegis_active_tab', 'playground');
+            }}
+            onHide={() => {
+              setChatWidgetVisible(false);
+              localStorage.setItem('aegis_chat_widget_visible', 'false');
+              toast.info('Chat assistant hidden', 'You can re-enable the chat assistant from the icon in the top header.');
             }}
           />
         </Suspense>

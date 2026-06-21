@@ -1179,9 +1179,12 @@ def execute_validation_job(job_id: int, db: Session):
     acknowledged_set = {(a.key_value, a.column_name) for a in acknowledged}
     acknowledged_all_keys = {a.key_value for a in acknowledged if a.column_name is None}
 
-    def log(msg: str):
+    def log(msg: str, level: str = "info"):
         print(f"[Job {job_id}] {msg}")
         logs.append(msg)
+        is_warning = level == "warning" or msg.startswith("Warning:")
+        is_engine = level == "engine"
+        emit_level = "warning" if is_warning else ("engine" if is_engine else "info")
         try:
             from app.core.websocket import manager
             manager.broadcast({
@@ -1189,10 +1192,20 @@ def execute_validation_job(job_id: int, db: Session):
                 "job_id": job_id,
                 "tenant_id": job.tenant_id,
                 "msg": msg,
+                "level": emit_level,
                 "ts": datetime.utcnow().isoformat() + "Z",
             })
         except Exception:
             pass
+        if is_warning or is_engine:
+            try:
+                current_log = list(job.step_log or [])
+                entry = {"type": emit_level, "msg": msg, "timestamp": datetime.utcnow().isoformat() + "Z"}
+                job.step_log = current_log + [entry]
+                db.commit()
+                broadcast_job_status(job)
+            except Exception:
+                pass
 
     def add_result(**kwargs):
         db.add(models.ValidationResult(job_id=job_id, tenant_id=tenant_id, **kwargs))
@@ -1394,7 +1407,7 @@ def execute_validation_job(job_id: int, db: Session):
             d_type    = tgt_type    if file_is_src else src_type
             db_label  = "target"    if file_is_src else "source"
 
-            log(f"Mixed API+DB validation — push-down SQL on {db_label}, pandas on API side.")
+            log(f"Mixed API+DB validation — push-down SQL on {db_label}, pandas on API side.", level="engine")
             df_file = load_file_api(f_conn, f_table)
             if is_incremental and watermark_col and watermark_val:
                 if watermark_col in df_file.columns:
@@ -1430,6 +1443,7 @@ def execute_validation_job(job_id: int, db: Session):
         # No SELECT * is EVER issued — only COUNT/SUM/MIN/MAX/JOIN queries.  #
         # ------------------------------------------------------------------ #
         else:
+            log(f"Engine: SQL push-down (src={src_type}, tgt={tgt_type}) — no data loaded into memory.", level="engine")
             with _engine_ctx(source_conn) as src_eng, _engine_ctx(target_conn) as tgt_eng:
                 qs  = lambda col: _q(col,  src_type)   # noqa: E731  quote column (source)
                 qt  = lambda col: _q(col,  tgt_type)   # noqa: E731  quote column (target)
@@ -1735,8 +1749,9 @@ def execute_validation_job(job_id: int, db: Session):
                             src_agg = src_agg_row[0] if src_agg_row else None
                             tgt_agg = tgt_agg_row[0] if tgt_agg_row else None
                         except Exception as e:
-                            log(f"  Batch aggregate query failed: {e}")
+                            log(f"  Batch aggregate query failed (skipping aggregate check for these columns): {e}")
                             src_agg = tgt_agg = None
+                            # Note: comparison block guarded by `if src_agg and tgt_agg` below
 
                         # Batched SUM (fails silently for non-numeric columns)
                         src_sums: dict = {}
@@ -1875,7 +1890,7 @@ def execute_validation_job(job_id: int, db: Session):
                     # Same-DB: orphan detection via LEFT JOIN push-down
                     update_progress(90, "Running row-level comparison & diagnostics")
                     if same_db and key_cols and not getattr(pipeline, "checksum_mode", False):
-                        log("Executing orphan row detection (same-DB LEFT JOIN push-down)...")
+                        log("Executing orphan row detection (same-DB LEFT JOIN push-down)...", level="engine")
                         join_cond = " AND ".join(f"s.{qs(k)} = t.{qt(k)}" for k in key_cols)
                         pk = key_cols[0]
                         try:
@@ -2078,7 +2093,7 @@ def execute_validation_job(job_id: int, db: Session):
                             )
                             if use_spark:
                                 log(f"Cross-DB full reconciliation → PySpark engine "
-                                    f"({max(src_count, tgt_count):,} rows ≥ threshold {_SPARK_ROW_THRESHOLD:,})")
+                                    f"({max(src_count, tgt_count):,} rows ≥ threshold {_SPARK_ROW_THRESHOLD:,})", level="engine")
                                 failed = _spark_full_recon(
                                     source_conn, target_conn,
                                     src_table, tgt_table,
@@ -2091,7 +2106,7 @@ def execute_validation_job(job_id: int, db: Session):
                                     watermark_val=watermark_val,
                                 )
                             elif is_incremental:
-                                log(f"Cross-DB full reconciliation (Incremental) → DuckDB vectorised engine")
+                                log(f"Cross-DB full reconciliation (Incremental) → DuckDB vectorised engine", level="engine")
                                 failed = _duckdb_full_recon(
                                     src_eng, tgt_eng,
                                     src_table, tgt_table,
@@ -2107,7 +2122,7 @@ def execute_validation_job(job_id: int, db: Session):
                                 )
                             else:
                                 log(f"Cross-DB full reconciliation → 3-tier hash engine "
-                                    f"(src={src_type}, tgt={tgt_type}, rows≈{max(src_count, tgt_count):,})")
+                                    f"(src={src_type}, tgt={tgt_type}, rows≈{max(src_count, tgt_count):,})", level="engine")
                                 from app.services.hash_recon import run_tiered_hash_recon
                                 failed = run_tiered_hash_recon(
                                     src_eng, tgt_eng,
@@ -2755,6 +2770,13 @@ def execute_validation_job(job_id: int, db: Session):
         job.ai_root_cause_analysis = f"Execution crashed: {str(job_err)}"
 
     finally:
+        # Guard against race: cancel requested after last checkpoint but before natural completion
+        with _CANCEL_LOCK:
+            late_cancel = job_id in _CANCEL_REQUESTED
+            _CANCEL_REQUESTED.discard(job_id)
+        if late_cancel and job.status not in ("cancelled", "failed"):
+            job.status = "cancelled"
+
         job.progress_percent = 100
         if job.status == "cancelled":
             job.current_step = "Cancelled"

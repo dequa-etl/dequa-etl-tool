@@ -103,7 +103,7 @@ try:
                 ("license_key", "VARCHAR"),
                 ("license_tier", "VARCHAR DEFAULT 'trial'"),
                 ("license_expires_at", "TIMESTAMP"),
-                ("license_max_users", "INTEGER DEFAULT 5"),
+                ("license_max_users", "INTEGER DEFAULT 4"),
                 ("license_customer_name", "VARCHAR"),
             ]),
             ("incidents", [

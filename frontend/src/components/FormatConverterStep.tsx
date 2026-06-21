@@ -45,6 +45,9 @@ export interface ColumnFormatRule {
   custom_expr?: string;
   // F13 — type coercion
   type_coerce?: boolean;
+  // UI override — forces the rule panel to show date/numeric/text sections
+  // regardless of what inferColType() infers from the column name.
+  forced_type?: 'date' | 'numeric' | 'text';
 }
 
 export interface FormatConfig {
@@ -125,7 +128,7 @@ const ColumnRuleRow: React.FC<{
   onClear: () => void;
 }> = ({ col, targetCol, rule, onChange, onClear }) => {
   const [open, setOpen] = useState(false);
-  const colType = inferColType(col);
+  const colType: 'date' | 'numeric' | 'text' = rule.forced_type ?? inferColType(col);
   const hasRules = Object.values(rule).some(v =>
     v !== undefined && v !== '' && v !== false && !(Array.isArray(v) && v.length === 0)
   );
@@ -171,6 +174,22 @@ const ColumnRuleRow: React.FC<{
           )}
         </div>
         <div className="flex items-center gap-2">
+          {/* F0 — type override: show rules for the chosen type regardless of inferred type */}
+          <select
+            className="text-[10px] font-semibold px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-400"
+            value={rule.forced_type ?? ''}
+            title="Override auto-detected column type to show the right rules"
+            onClick={e => e.stopPropagation()}
+            onChange={e => {
+              e.stopPropagation();
+              onChange({ ...rule, forced_type: (e.target.value || undefined) as any });
+            }}
+          >
+            <option value="">Auto-detect ({inferColType(col)})</option>
+            <option value="date">Treat as Date</option>
+            <option value="numeric">Treat as Numeric</option>
+            <option value="text">Treat as Text</option>
+          </select>
           {hasRules && (
             <button
               type="button"
@@ -189,7 +208,7 @@ const ColumnRuleRow: React.FC<{
       {open && (
         <div className="px-4 py-4 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-100 dark:border-slate-800 space-y-4">
           {/* ── DATE RULES ── */}
-          {(colType === 'date' || rule.date_format_src || rule.date_only) && (
+          {(colType === 'date' || rule.date_format_src || rule.date_format_tgt || rule.date_only || rule.tz_source) && (
             <div className="space-y-3">
               <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Calendar size={12} /> Date &amp; Time
@@ -245,7 +264,7 @@ const ColumnRuleRow: React.FC<{
           )}
 
           {/* ── NUMERIC RULES ── */}
-          {(colType === 'numeric' || rule.decimal_separator || rule.currency_strip || rule.numeric_tolerance) && (
+          {(colType === 'numeric' || rule.decimal_separator || rule.currency_strip || rule.numeric_tolerance !== undefined) && (
             <div className="space-y-3">
               <p className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Hash size={12} /> Numeric

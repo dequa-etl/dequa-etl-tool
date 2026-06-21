@@ -67,6 +67,9 @@ def create_user(
     if current_user.role != models.RoleEnum.SUPERADMIN:
         tenant_id = current_user.tenant_id
 
+    # Enforce user limit quota
+    deps.enforce_user_quota(db, tenant_id)
+
     # Check duplicate email
     existing_user = db.query(models.User).filter(models.User.email == user_in.email).first()
     if existing_user:
@@ -128,6 +131,8 @@ def update_user(
             raise HTTPException(status_code=400, detail="Invalid role string.")
 
     if user_in.is_active is not None:
+        if user_in.is_active is True and not db_user.is_active:
+            deps.enforce_user_quota(db, db_user.tenant_id)
         db_user.is_active = user_in.is_active
 
     if user_in.password is not None and user_in.password.strip() != "":

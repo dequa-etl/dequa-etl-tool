@@ -649,7 +649,7 @@ class SchedulerService:
                 logger.info("[Scheduler] No validation results older than 90 days found to archive.")
                 return
                 
-            archive_dir = os.path.join("backend", "archive", "jobs")
+            archive_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "archive", "jobs")
             os.makedirs(archive_dir, exist_ok=True)
             
             logger.info("[Scheduler] Archiving %d old job(s)...", len(old_jobs))

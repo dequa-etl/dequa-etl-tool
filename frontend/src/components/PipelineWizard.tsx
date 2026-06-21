@@ -415,10 +415,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     source: { x: 340, y: 70 },
     target: { x: 340, y: 270 },
     mapping: { x: 630, y: 170 },
-    format: { x: 920, y: 170 },
-    schema: { x: 1210, y: 170 },
-    ai_diagnostics: { x: 1500, y: 170 },
-    notify: { x: 1790, y: 170 },
+    column_rules: { x: 920, y: 170 },
+    format: { x: 1210, y: 170 },
+    schema: { x: 1500, y: 170 },
+    ai_diagnostics: { x: 1790, y: 170 },
+    notify: { x: 2080, y: 170 },
   });
 
   const [draggedNode, setDraggedNode] = useState<string | null>(null);
@@ -722,7 +723,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   // the step-keyed effects (schema/table loading, column loading, auto-naming)
   // keep firing at the right moments: source/target→2, settings/schedule→3,
   // mapping→4, format→5; 0 = canvas home, no drawer open.
-  const NODE_STEP = { source: 2, target: 2, settings: 3, schedule: 3, notify: 3, mapping: 4, format: 5, schema: 5, ai_diagnostics: 6 } as const;
+  const NODE_STEP = { source: 2, target: 2, settings: 3, schedule: 3, notify: 3, mapping: 4, column_rules: 5, format: 5, schema: 5, ai_diagnostics: 6 } as const;
   const [activeNode, setActiveNode] = useState<keyof typeof NODE_STEP | null>(null);
   const openNode = (n: keyof typeof NODE_STEP) => { pushToHistory(formData, mappings); setError(''); setActiveNode(n); setStep(NODE_STEP[n]); document.body.dataset.rightPanel = '1'; };
   const closeNode = () => { setActiveNode(null); setStep(0); delete document.body.dataset.rightPanel; setWatermarkPickerOpen(false); };
@@ -737,6 +738,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
     if (validationMode === 'full' || validationMode === 'full_row_diff') {
       basePositions.mapping = { x: xOffset, y: 170 }; xOffset += 290;
+      basePositions.column_rules = { x: xOffset, y: 170 }; xOffset += 290;
       basePositions.format = { x: xOffset, y: 170 }; xOffset += 290;
       basePositions.schema = { x: xOffset, y: 170 }; xOffset += 290;
     } else if (validationMode === 'schema_only' || validationMode === 'aggregate_only') {
@@ -2495,11 +2497,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       source: !!(formData.source_conn_id && formData.source_conn_id !== 'direct_upload' && formData.source_table),
       target: !!(formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && formData.target_table),
       mapping: mappings.some(m => m.isKey),
+      column_rules: (validationRules || []).filter(r => r && r.rule !== 'custom_sql').length > 0,
       format: Object.keys(formatConfig.columns || {}).length > 0,
       schema: true,           // always usable — starts with valid 'full' default
       notify: formData.alert_threshold_percent > 0,
       ai_diagnostics: aiDiagnosticsEnabled
-    }[nodeId as 'schedule' | 'source' | 'target' | 'mapping' | 'format' | 'schema' | 'notify' | 'ai_diagnostics'] ?? false;
+    }[nodeId as 'schedule' | 'source' | 'target' | 'mapping' | 'column_rules' | 'format' | 'schema' | 'notify' | 'ai_diagnostics'] ?? false;
 
     if (!isConfigured) {
       return 'ready';
@@ -3944,35 +3947,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                 ))}
               </div>
 
-              {/* ── VALIDATION MODE QUICK-SELECT STRIP ── */}
-              <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/60 mt-3">
-                <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider shrink-0">Validation Mode:</span>
-                {([
-                  { value: 'full',           label: 'Full Validation',   icon: '🔍', activeColor: 'bg-blue-500 text-white border-blue-500' },
-                  { value: 'row_count_only', label: 'Row Count Only',    icon: '🔢', activeColor: 'bg-teal-500 text-white border-teal-500' },
-                  { value: 'aggregate_only', label: 'Aggregate Compare', icon: '📊', activeColor: 'bg-indigo-500 text-white border-indigo-500' },
-                  { value: 'full_row_diff',  label: 'Full Row Diff',     icon: '⚖️', activeColor: 'bg-violet-500 text-white border-violet-500' },
-                  { value: 'schema_only',    label: 'Schema Only',       icon: '🏗️', activeColor: 'bg-amber-500 text-white border-amber-500' },
-                ] as const).map(opt => {
-                  const isActive = validationMode === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => setValidationMode(opt.value)}
-                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all duration-150 ${
-                        isActive
-                          ? opt.activeColor + ' shadow-sm'
-                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:border-slate-400 dark:hover:border-slate-500'
-                      }`}
-                    >
-                      <span>{opt.icon}</span>
-                      <span>{opt.label}</span>
-                      {isActive && <span className="h-1.5 w-1.5 rounded-full bg-white/80 animate-pulse ml-0.5" />}
-                    </button>
-                  );
-                })}
-              </div>
+
             </div>
 
             <form onSubmit={(e) => e.preventDefault()} className="space-y-6 w-full">
@@ -4340,12 +4315,54 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                   />
                                   )}
 
+                                  {(validationMode === 'full' || validationMode === 'full_row_diff') && nodePositions.column_rules && (
+                                    <PremiumCanvasNode
+                                      x={nodePositions.column_rules.x}
+                                      y={nodePositions.column_rules.y}
+                                      icon={<CheckCircle2 size={13} />}
+                                      title="Column Rules"
+                                      status={(() => {
+                                        if (!formData.source_conn_id || !formData.target_conn_id) return 'Datasets not configured';
+                                        const nonCustom = (validationRules || []).filter(r => r && r.rule !== 'custom_sql');
+                                        if (nonCustom.length === 0) return 'No rules configured';
+                                        return `${nonCustom.length} rule${nonCustom.length !== 1 ? 's' : ''} active`;
+                                      })()}
+                                      details={(() => {
+                                        const nonCustom = (validationRules || []).filter(r => r && r.rule !== 'custom_sql');
+                                        if (nonCustom.length === 0) return undefined;
+                                        const ruleTypes = [...new Set(nonCustom.map((r: any) => (r.rule || '').replace('_value', '')))];
+                                        return `Types: ${ruleTypes.slice(0, 3).join(', ')}${ruleTypes.length > 3 ? '…' : ''}`;
+                                      })()}
+                                      state={getNodeState('column_rules')}
+                                      active={activeNode === 'column_rules'}
+                                      onClick={() => handleNodeClick('column_rules')}
+                                      onMouseDown={(e) => handleNodeMouseDown(e, 'column_rules')}
+                                      hasInput={true}
+                                      hasOutput={true}
+                                      onReset={() => {
+                                        setConfirmDialog({
+                                          isOpen: true,
+                                          title: 'Reset Column Rules?',
+                                          message: 'This will remove all configured quality rules (not_null, unique, min/max, freshness, z-score, IQR, referential integrity, regex). Custom SQL assertions will be kept.',
+                                          confirmText: 'Reset',
+                                          cancelText: 'Cancel',
+                                          variant: 'danger',
+                                          onConfirm: () => {
+                                            setValidationRules(prev => prev.filter(r => r.rule === 'custom_sql'));
+                                            setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+                                            toast.success('Column rules reset.');
+                                          }
+                                        });
+                                      }}
+                                    />
+                                  )}
+
                                   {(validationMode === 'full' || validationMode === 'full_row_diff') && (
                                     <PremiumCanvasNode
                                       x={nodePositions.format.x}
                                     y={nodePositions.format.y}
                                     icon={<Settings size={13} />}
-                                    title="Quality Rules"
+                                    title="Format Rules"
                                     status={(!formData.source_conn_id || !formData.target_conn_id) ? 'Datasets not configured' : fmtRuleCount > 0 ? `${fmtRuleCount} rule${fmtRuleCount !== 1 ? 's' : ''} configured` : 'No rules configured'}
                                     details={(() => {
                                        if (!formData.source_conn_id || !formData.target_conn_id) return undefined;
@@ -5659,8 +5676,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
               {activeNode === 'mapping' && (
                 <NodeDrawer
                   wide
-                  title="Column Mapping & Rules"
-                  subtitle="Key/compare mappings, validation rules and assertions"
+                  title="Column Mapping"
+                  subtitle="Key/compare column mappings and aggregation rules"
                   icon={<GitBranch size={16} className="text-blue-600" />}
                   onClose={closeNode}
                 >
@@ -6332,7 +6349,28 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       </div>
                     )}
                   </div>
+                </div>
+                )}
+                </NodeDrawer>
+              )}
 
+              {/* ── COLUMN RULES NODE DRAWER ── */}
+              {activeNode === 'column_rules' && (
+                <NodeDrawer
+                  wide
+                  title="Column Quality Rules"
+                  subtitle="Define per-column assertions, custom SQL checks, and quality constraints"
+                  icon={<CheckCircle2 size={16} className="text-emerald-600" />}
+                  onClose={closeNode}
+                >
+                {(!formData.source_conn_id || !formData.target_conn_id) ? (
+                    <div className="flex flex-col items-center justify-center h-48 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800 p-6 mt-2">
+                      <Database className="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3 opacity-50" />
+                      <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Datasets Not Configured</h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">Please configure Dataset 1 and Dataset 2 before setting up column quality rules.</p>
+                    </div>
+                ) : (
+                <div className="space-y-5">
 
                   {/* Column Assertions Matrix */}
                   <div className={cardCls + " p-5 space-y-4"}>
@@ -6556,6 +6594,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                                 {colType === 'numeric' && <option value="z_score">Z-Score Outlier (σ threshold)</option>}
                                                 {colType === 'numeric' && <option value="iqr">IQR Outlier (fence multiplier)</option>}
                                                 {colType === 'date' && <option value="freshness">Freshness (e.g. 24h)</option>}
+                                                <option value="referential_integrity">Referential Integrity (ref_table.col)</option>
                                               </select>
                                             </div>
                                             <div className="flex-1 min-w-[120px]">
@@ -6564,7 +6603,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                                 type="text"
                                                 value={advRuleVal}
                                                 onChange={(e) => setAdvRuleVal(e.target.value)}
-                                                placeholder={advRuleType === 'regex' ? 'e.g. ^[A-Z]+$' : advRuleType === 'freshness' ? 'e.g. 24h' : 'e.g. 0'}
+                                                placeholder={advRuleType === 'regex' ? 'e.g. ^[A-Z]+$' : advRuleType === 'freshness' ? 'e.g. 24h' : advRuleType === 'referential_integrity' ? 'e.g. users.id' : 'e.g. 0'}
                                                 className={inputCls + " !py-1.5 !text-xs"}
                                               />
                                             </div>
@@ -6584,7 +6623,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                               <button
                                                 type="button"
                                                 onClick={() => {
-                                                  if ((advRuleType === 'regex' || advRuleType === 'min_value' || advRuleType === 'max_value' || advRuleType === 'freshness') && !advRuleVal.trim()) {
+                                                  if ((advRuleType === 'regex' || advRuleType === 'min_value' || advRuleType === 'max_value' || advRuleType === 'freshness' || advRuleType === 'referential_integrity') && !advRuleVal.trim()) {
                                                     toast.error("Please enter a constraint value.");
                                                     return;
                                                   }
@@ -6844,8 +6883,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
               {activeNode === 'format' && (
                 <NodeDrawer
                   wide
-                  title="Quality Rules"
-                  subtitle="Data format profiles and column-level formatting rules"
+                  title="Format Rules"
+                  subtitle="Data format normalization — dates, decimals, currencies, encoding"
                   icon={<Settings size={16} className="text-blue-600" />}
                   onClose={closeNode}
                 >

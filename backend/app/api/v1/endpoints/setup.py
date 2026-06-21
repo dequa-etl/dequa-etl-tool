@@ -40,7 +40,7 @@ def initialize_setup(body: SetupInitRequest, db: Session = Depends(deps.get_db))
     tenant = models.Tenant(
         name=body.org_name,
         license_tier='trial',
-        license_max_users=3,
+        license_max_users=4,
         license_expires_at=trial_expiry,
     )
     db.add(tenant)

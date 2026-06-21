@@ -37,7 +37,257 @@ const WELCOME: Message = {
   ts: Date.now(),
 };
 
-export const FloatingChatWidget: React.FC<{ onNavigateToStudio?: () => void }> = ({ onNavigateToStudio }) => {
+const renderInlineStyles = (inputText: string): React.ReactNode[] => {
+  const parts = inputText.split(/\*\*([^*]+)\*\*/g);
+
+  return parts.map((part, partIdx) => {
+    const isBold = partIdx % 2 !== 0;
+    const codeParts = part.split(/`([^`]+)`/g);
+
+    const renderedCodeParts = codeParts.map((subPart, subIdx) => {
+      const isCode = subIdx % 2 !== 0;
+      if (isCode) {
+        return (
+          <code key={subIdx} className="px-1.5 py-0.5 mx-0.5 font-mono text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 rounded border border-slate-200 dark:border-slate-700 select-all">
+            {subPart}
+          </code>
+        );
+      }
+      return subPart;
+    });
+
+    if (isBold) {
+      return (
+        <strong key={partIdx} className="font-extrabold text-slate-900 dark:text-slate-100">
+          {renderedCodeParts}
+        </strong>
+      );
+    }
+
+    return <span key={partIdx}>{renderedCodeParts}</span>;
+  });
+};
+
+const MarkdownText: React.FC<{ text: string }> = ({ text }) => {
+  if (!text) return null;
+
+  const parts = text.split(/(```[\s\S]*?```)/g);
+
+  return (
+    <div className="space-y-2">
+      {parts.map((part, index) => {
+        if (part.startsWith('```') && part.endsWith('```')) {
+          const lines = part.split('\n');
+          const firstLine = lines[0].replace('```', '').trim();
+          const language = firstLine || 'code';
+          const codeContent = lines.slice(1, lines.length - 1).join('\n');
+          return (
+            <div key={index} className="my-2 rounded-lg overflow-hidden bg-slate-950 dark:bg-slate-900 border border-slate-800 dark:border-slate-700/60 font-mono text-[10px] text-slate-200">
+              <div className="flex justify-between items-center px-3 py-1 bg-slate-900 dark:bg-slate-955 text-slate-400 text-[8px] uppercase tracking-wider select-none border-b border-slate-800">
+                <span>{language}</span>
+              </div>
+              <pre className="p-2.5 overflow-x-auto leading-relaxed">
+                <code>{codeContent}</code>
+              </pre>
+            </div>
+          );
+        } else {
+          const lines = part.split('\n');
+          const blocks: { type: 'table' | 'lines'; content: string[] }[] = [];
+          const isTableLine = (l: string) => {
+            const trimmed = l.trim();
+            return trimmed.startsWith('|') && trimmed.endsWith('|');
+          };
+
+          let i = 0;
+          while (i < lines.length) {
+            if (isTableLine(lines[i])) {
+              const tableLines: string[] = [];
+              while (i < lines.length) {
+                if (isTableLine(lines[i])) {
+                  tableLines.push(lines[i]);
+                  i++;
+                } else if (lines[i].trim() === '') {
+                  let nextTableLineIndex = -1;
+                  for (let j = i + 1; j < lines.length; j++) {
+                    if (lines[j].trim() !== '') {
+                      if (isTableLine(lines[j])) {
+                        nextTableLineIndex = j;
+                      }
+                      break;
+                    }
+                  }
+                  if (nextTableLineIndex !== -1) {
+                    i++;
+                  } else {
+                    break;
+                  }
+                } else {
+                  break;
+                }
+              }
+              blocks.push({ type: 'table', content: tableLines });
+            } else {
+              blocks.push({ type: 'lines', content: [lines[i]] });
+              i++;
+            }
+          }
+
+          const parseTableCells = (row: string): string[] =>
+            row.split('|').slice(1, -1).map(cell => cell.trim());
+
+          const isSeparatorRow = (row: string): boolean => {
+            const trimmed = row.trim();
+            if (!/^\|/.test(trimmed)) return false;
+            const cells = trimmed.split('|').slice(1, -1);
+            return cells.length > 0 && cells.every(c => /^[\s\-:|]+$/.test(c));
+          };
+
+          const getStatusColor = (cell: string): string => {
+            if (cell.includes('❌') || cell.toLowerCase().includes('fail') || cell.toLowerCase().includes('orphan')) return 'text-red-650 dark:text-red-400 font-semibold';
+            if (cell.includes('✅') || cell.toLowerCase().includes('pass') || cell.toLowerCase().includes('match')) return 'text-emerald-650 dark:text-emerald-400 font-semibold';
+            if (cell.includes('⚠️') || cell.toLowerCase().includes('warn')) return 'text-amber-600 dark:text-amber-400 font-semibold';
+            if (cell.includes('(Missing)')) return 'text-slate-400 dark:text-slate-500 italic';
+            return '';
+          };
+
+          const renderLine = (line: string, key: string | number) => {
+            if (line.startsWith('#### ')) {
+              return (
+                <h5 key={key} className="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mt-2.5 mb-1 flex items-center gap-1.5">
+                  {renderInlineStyles(line.slice(5))}
+                </h5>
+              );
+            }
+            if (line.startsWith('### ')) {
+              return (
+                <h4 key={key} className="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mt-2.5 mb-1 flex items-center gap-1.5">
+                  {renderInlineStyles(line.slice(4))}
+                </h4>
+              );
+            }
+            if (line.startsWith('## ')) {
+              return (
+                <h3 key={key} className="text-xs font-bold text-slate-800 dark:text-slate-200 mt-3 mb-1.5 flex items-center gap-1.5">
+                  {renderInlineStyles(line.slice(3))}
+                </h3>
+              );
+            }
+            if (line.startsWith('# ')) {
+              return (
+                <h2 key={key} className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-3 mb-2 flex items-center gap-1.5">
+                  {renderInlineStyles(line.slice(2))}
+                </h2>
+              );
+            }
+
+            const numberedListMatch = line.match(/^(\d+)\.\s(.*)/);
+            if (numberedListMatch) {
+              return (
+                <div key={key} className="flex gap-2 pl-1 py-0.5 items-start">
+                  <span className="text-indigo-600 dark:text-indigo-400 font-bold shrink-0 text-[11px] mt-0.5">{numberedListMatch[1]}.</span>
+                  <span className="text-slate-700 dark:text-slate-300 text-[11px] leading-relaxed flex-1">
+                    {renderInlineStyles(numberedListMatch[2])}
+                  </span>
+                </div>
+              );
+            }
+
+            const bulletListMatch = line.match(/^([*\-•])\s(.*)/);
+            if (bulletListMatch) {
+              return (
+                <div key={key} className="flex gap-2 pl-2 py-0.5 items-start">
+                  <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0 mt-1.5" />
+                  <span className="text-slate-700 dark:text-slate-300 text-[11px] leading-relaxed flex-1">
+                    {renderInlineStyles(bulletListMatch[2])}
+                  </span>
+                </div>
+              );
+            }
+
+            if (!line.trim()) {
+              return <div key={key} className="h-1.5" />;
+            }
+
+            return (
+              <p key={key} className="text-slate-700 dark:text-slate-300 text-[11px] leading-relaxed whitespace-pre-wrap">
+                {renderInlineStyles(line)}
+              </p>
+            );
+          };
+
+          return (
+            <div key={index} className="space-y-1.5">
+              {blocks.map((block, blockIdx) => {
+                if (block.type === 'table') {
+                  const validRows = block.content.filter(r => r.trim().length > 0);
+                  if (validRows.length < 2) {
+                    return validRows.map((line, li) => renderLine(line, `${blockIdx}-${li}`));
+                  }
+
+                  const headers = parseTableCells(validRows[0]);
+                  const dataRows = validRows.slice(1).filter(r => !isSeparatorRow(r)).map(parseTableCells);
+
+                  return (
+                    <div key={blockIdx} className="overflow-x-auto my-2 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                      <table className="w-full text-left border-collapse text-[10px]">
+                        <thead>
+                          <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+                            {headers.map((h, hi) => (
+                              <th key={hi} className="px-2 py-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                {h || <span className="italic text-slate-400">—</span>}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {dataRows.length === 0 ? (
+                            <tr>
+                              <td colSpan={headers.length} className="px-2 py-3 text-center text-[10px] text-slate-400 italic">
+                                No data available
+                              </td>
+                            </tr>
+                          ) : (
+                            dataRows.map((row, ri) => {
+                              const paddedRow = headers.map((_, ci) => row[ci] ?? '');
+                              return (
+                                <tr key={ri} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                                  {paddedRow.map((cell, ci) => {
+                                    const statusColor = getStatusColor(cell);
+                                    const isEmpty = cell === '' || cell === 'null' || cell === 'NULL' || cell === 'N/A';
+                                    return (
+                                      <td key={ci} className={`px-2 py-1.5 text-[10px] whitespace-nowrap ${statusColor || 'text-slate-700 dark:text-slate-300'}`}>
+                                        {isEmpty
+                                          ? <span className="text-slate-400 dark:text-slate-600 italic select-none">—</span>
+                                          : renderInlineStyles(cell)
+                                        }
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                }
+
+                return renderLine(block.content[0], blockIdx);
+              })}
+            </div>
+          );
+        }
+      })}
+    </div>
+  );
+};
+
+export const FloatingChatWidget: React.FC<{ 
+  onNavigateToStudio?: () => void;
+  onHide?: () => void;
+}> = ({ onNavigateToStudio, onHide }) => {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [messages, setMessages] = useState<Message[]>([WELCOME]);
@@ -311,14 +561,12 @@ export const FloatingChatWidget: React.FC<{ onNavigateToStudio?: () => void }> =
                     <Bot size={12} className="text-white" />
                   </div>
                 )}
-                <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
+                <div className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-sm border transition-all duration-200 ${
                   msg.role === 'user'
-                    ? 'bg-indigo-600 text-white rounded-tr-sm'
-                    : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-100 dark:border-slate-700 rounded-tl-sm'
+                    ? 'bg-gradient-to-br from-indigo-600 to-blue-600 text-white border-transparent rounded-tr-sm'
+                    : 'bg-slate-50/90 dark:bg-slate-800/90 text-slate-850 dark:text-slate-200 border-slate-150 dark:border-slate-750 rounded-tl-sm'
                 }`}>
-                  {msg.text.split('\n').map((line, j) => (
-                    <span key={j}>{line}{j < msg.text.split('\n').length - 1 && <br />}</span>
-                  ))}
+                  <MarkdownText text={msg.text} />
                 </div>
                 {msg.role === 'user' && (
                   <div className="h-6 w-6 rounded-lg bg-slate-200 dark:bg-slate-700 flex items-center justify-center shrink-0 mt-0.5">
@@ -398,37 +646,56 @@ export const FloatingChatWidget: React.FC<{ onNavigateToStudio?: () => void }> =
       )}
 
       {/* Floating Action Button */}
-      <button
-        type="button"
-        onClick={() => setOpen(v => !v)}
-        title={open ? 'Close assistant' : 'Open Aegis AI Assistant'}
-        className={`fixed bottom-6 right-6 z-[9998] flex items-center justify-center h-14 w-14 rounded-full shadow-xl transition-all duration-300 hover:scale-105 active:scale-95 ${
-          rightPanelOpen
-            ? 'translate-y-28 opacity-0 pointer-events-none'
-            : open
-              ? 'bg-slate-600 hover:bg-slate-700 shadow-slate-400/30 translate-y-0 opacity-100'
-              : 'shadow-indigo-500/40 hover:shadow-indigo-500/60 hover:shadow-2xl translate-y-0 opacity-100'
+      <div 
+        className={`fixed bottom-6 right-6 z-[9998] flex items-center gap-2 group transition-all duration-300 ${
+          rightPanelOpen ? 'translate-y-28 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
         }`}
-        style={open || rightPanelOpen ? {} : { background: 'linear-gradient(135deg, #3b82f6, #6366f1)' }}
       >
-        {open ? (
-          <X size={20} className="text-white" />
-        ) : (
-          <Bot size={22} className="text-white" />
+        {/* Small "Hide" button to hide the widget shortcut completely */}
+        {!open && onHide && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onHide();
+            }}
+            title="Hide chat widget button completely"
+            className="flex items-center justify-center h-7 w-7 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-slate-50 dark:hover:bg-slate-750 transition-all duration-200 opacity-0 scale-75 pointer-events-none group-hover:opacity-100 group-hover:scale-100 group-hover:pointer-events-auto shadow-md"
+          >
+            <X size={14} />
+          </button>
         )}
 
-        {/* Unread badge */}
-        {!open && unread > 0 && (
-          <span className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm animate-bounce">
-            {unread > 9 ? '9+' : unread}
-          </span>
-        )}
+        <button
+          type="button"
+          onClick={() => setOpen(v => !v)}
+          title={open ? 'Close assistant' : 'Open Aegis AI Assistant'}
+          className={`flex items-center justify-center h-14 w-14 rounded-full shadow-xl transition-all duration-300 hover:scale-105 active:scale-95 ${
+            open
+              ? 'bg-slate-600 hover:bg-slate-700 shadow-slate-400/30'
+              : 'shadow-indigo-500/40 hover:shadow-indigo-500/60 hover:shadow-2xl'
+          }`}
+          style={open ? {} : { background: 'linear-gradient(135deg, #3b82f6, #6366f1)' }}
+        >
+          {open ? (
+            <X size={20} className="text-white" />
+          ) : (
+            <Bot size={22} className="text-white" />
+          )}
 
-        {/* Pulse ring when idle (no unread, panel closed) */}
-        {!open && unread === 0 && (
-          <span className="absolute inset-0 rounded-full bg-indigo-400 opacity-0 animate-ping" style={{ animationDuration: '3s' }} />
-        )}
-      </button>
+          {/* Unread badge */}
+          {!open && unread > 0 && (
+            <span className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm animate-bounce">
+              {unread > 9 ? '9+' : unread}
+            </span>
+          )}
+
+          {/* Pulse ring when idle (no unread, panel closed) */}
+          {!open && unread === 0 && (
+            <span className="absolute inset-0 rounded-full bg-indigo-400 opacity-0 animate-ping" style={{ animationDuration: '3s' }} />
+          )}
+        </button>
+      </div>
     </>
   );
 };

@@ -211,7 +211,7 @@ export const UserManagement: React.FC = () => {
     const selectableUsers = pagedUsers.filter(u => u.id !== currentUser?.id);
     const selectableIds = selectableUsers.map(u => u.id);
     const allSelectedOnPage = selectableIds.length > 0 && selectableIds.every(id => selectedIds.includes(id));
-    
+
     if (allSelectedOnPage) {
       setSelectedIds(prev => prev.filter(id => !selectableIds.includes(id)));
     } else {
@@ -486,7 +486,7 @@ export const UserManagement: React.FC = () => {
               setActiveTab('users');
               setCurrentPage(1);
             }}
-            className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-l-4 ${accent} rounded-2xl p-4 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-300 cursor-pointer ${statusFilter === filterKey ? 'ring-2 ring-blue-400' : 'hover:ring-2 hover:ring-slate-200'}`}
+            className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-l-4 ${accent} rounded-2xl p-4 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-300`}
           >
             <div className="flex items-start justify-between">
               <div>
@@ -520,8 +520,8 @@ export const UserManagement: React.FC = () => {
                 <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Operational Error</span>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{error}</p>
               </div>
-              <button 
-                onClick={() => setError('')} 
+              <button
+                onClick={() => setError('')}
                 className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
                 title="Dismiss"
               >
@@ -538,8 +538,8 @@ export const UserManagement: React.FC = () => {
                 <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Action Complete</span>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{success}</p>
               </div>
-              <button 
-                onClick={() => setSuccess('')} 
+              <button
+                onClick={() => setSuccess('')}
                 className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
                 title="Dismiss"
               >
@@ -557,8 +557,8 @@ export const UserManagement: React.FC = () => {
           type="button"
           onClick={() => setActiveTab('users')}
           className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${activeTab === 'users'
-              ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+            ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
+            : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
         >
           <ShieldCheck size={12} /> Users
@@ -567,8 +567,8 @@ export const UserManagement: React.FC = () => {
           type="button"
           onClick={() => setActiveTab('sessions')}
           className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${activeTab === 'sessions'
-              ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+            ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
+            : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
         >
           <Monitor size={12} /> Sessions
@@ -707,8 +707,8 @@ export const UserManagement: React.FC = () => {
                         </span>
                       ) : (
                         <span className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${user.is_active
-                            ? 'bg-green-50 text-green-700 border border-green-200'
-                            : 'bg-slate-100 text-slate-500'
+                          ? 'bg-green-50 text-green-700 border border-green-200'
+                          : 'bg-slate-100 text-slate-500'
                           }`}>
                           {user.is_active ? 'Active' : 'Inactive'}
                         </span>
@@ -1029,8 +1029,8 @@ export const UserManagement: React.FC = () => {
                       <div className="flex items-center gap-3">
                         <div className="relative">
                           <div className={`h-8 w-8 rounded-lg flex items-center justify-center border ${session.isCurrent
-                              ? 'bg-blue-50 border-blue-200 text-blue-600'
-                              : 'bg-slate-50 border-slate-200 text-slate-400'
+                            ? 'bg-blue-50 border-blue-200 text-blue-600'
+                            : 'bg-slate-50 border-slate-200 text-slate-400'
                             }`}>
                             <Monitor size={14} />
                           </div>
@@ -1135,8 +1135,8 @@ export const UserManagement: React.FC = () => {
                     type="button"
                     onClick={() => setProvisionMode('direct')}
                     className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all ${provisionMode === 'direct'
-                        ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                      ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                       }`}
                   >
                     Direct Provision
@@ -1145,8 +1145,8 @@ export const UserManagement: React.FC = () => {
                     type="button"
                     onClick={() => setProvisionMode('invite')}
                     className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${provisionMode === 'invite'
-                        ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                      ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm border border-slate-200 dark:border-slate-800'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                       }`}
                   >
                     <Mail size={11} /> Invite Link
