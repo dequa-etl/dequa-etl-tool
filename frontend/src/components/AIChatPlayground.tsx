@@ -1530,12 +1530,6 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       setAcQuery(word);
       setAcVisible(suggestions.length > 0);
       setAcIndex(0);
-    } else if (word.length >= 2) {
-      // Implicit match — only if word matches loaded data
-      const suggestions = buildSuggestions(word);
-      setAcQuery(word);
-      setAcVisible(suggestions.length > 0);
-      setAcIndex(0);
     } else {
       setAcVisible(false);
     }

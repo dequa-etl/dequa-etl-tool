@@ -621,8 +621,14 @@ def chat_with_assistant(
         
     if has_fallback_match:
         response_text = get_fallback_chat_response(req.query, req.context)
-        prompt_full = f"{req.context}\n{req.query}"
-        usage = calculate_token_usage(prompt_full, response_text, provider_key)
+        usage = {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "estimated_cost": 0.0,
+            "provider": provider_key,
+            "model": "local-heuristics"
+        }
         return {
             "status": "success",
             "text": response_text,
