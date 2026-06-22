@@ -74,14 +74,14 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
   return (
     <div className="space-y-5">
       {/* ── Toolbar with tool selector ── */}
-      <div className="bg-white/60 dark:bg-slate-900/60 backdrop-blur-lg rounded-2xl border border-slate-200/60 dark:border-slate-700/50 p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)]">
-        <div className="flex items-center justify-between gap-3 mb-4">
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-blue-600 rounded-xl shrink-0">
               <FlaskConical size={18} className="text-white" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">AI Data Testing</h2>
+              <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">AI Data Testing Tools</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">{activeTool.blurb}</p>
             </div>
           </div>
@@ -93,7 +93,7 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
           )}
         </div>
         {/* Tab strip */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className="flex items-center gap-1 overflow-x-auto pb-2 border-b border-slate-200/60 dark:border-slate-800/60">
           {TOOLS.map(t => {
             const Icon = t.icon;
             const active = tool === t.key;
@@ -101,16 +101,16 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
               <button
                 key={t.key}
                 onClick={() => setTool(t.key)}
-                className={`relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border transition-all shrink-0 ${
+                className={`relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all shrink-0 ${
                   active
-                    ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-700 shadow-sm'
-                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600'
+                    ? 'bg-blue-600 text-white shadow-md'
+                    : 'bg-transparent text-slate-600 dark:text-slate-455 hover:text-blue-600 dark:hover:text-blue-400'
                 }`}
               >
-                <Icon size={13} className={active ? 'text-blue-600 dark:text-blue-450' : 'text-slate-400'} />
+                <Icon size={13} className={active ? 'text-white' : 'text-slate-400'} />
                 {t.label}
                 {t.badge && (
-                  <span className="text-[8px] font-bold bg-emerald-500 text-white px-1 py-0.5 rounded uppercase leading-none">
+                  <span className={`text-[8px] font-bold px-1 py-0.5 rounded uppercase leading-none ${active ? 'bg-white/20 text-white' : 'bg-emerald-500 text-white'}`}>
                     {t.badge}
                   </span>
                 )}

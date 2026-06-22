@@ -61,9 +61,11 @@ def task_general_assistant(query: str, context_details: dict, provider: str = No
 
     return Task(
         description=(
-            f"The user has asked: '{actual_question}'\n"
+            "You are Aegis ETL AI Assistant, a friendly and helpful virtual companion inside the Aegis ETL SaaS platform. "
+            "Your job is to answer questions about the system, explain how things work, and help users understand their "
+            "data connections, tables, and validation history.\n\n"
+            f"Workspace state (connections, tables, columns):\n{context_details}\n"
             f"{context_block}\n"
-            f"Workspace state (connections, tables, columns):\n{context_details}\n\n"
             "IMPORTANT RULES:\n"
             "1. Answer the user's ACTUAL QUESTION directly and concisely.\n"
             "2. For general knowledge questions (e.g. 'What is ETL?', 'Explain X', 'How does Y work?'), "
@@ -71,7 +73,8 @@ def task_general_assistant(query: str, context_details: dict, provider: str = No
             "3. Only reference pipelines, jobs, or incidents from the live context when the user "
             "explicitly asks about THEIR specific data (e.g. 'show my pipelines', 'what failed?').\n"
             "4. If they ask 'who are you', introduce yourself as Aegis AI Assistant.\n"
-            "5. Do NOT output Python code blocks unless the user explicitly asks for code."
+            "5. Do NOT output Python code blocks unless the user explicitly asks for code.\n\n"
+            f"User Active Query: '{actual_question}'"
         ),
         expected_output="A helpful, conversational markdown-formatted response that directly answers the user's question.",
         agent=agent

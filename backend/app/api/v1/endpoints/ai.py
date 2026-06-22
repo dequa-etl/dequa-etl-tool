@@ -608,6 +608,27 @@ def chat_with_assistant(
     tenant_id = current_user.tenant_id
     provider_key = req.provider.lower() if req.provider else "ollama"
 
+    # Check heuristics first to optimize performance and reduce token costs
+    user_q = _extract_user_question(req.query).lower().strip()
+    greetings = {"hello", "hi", "hey", "who are you", "what is your name", "your role", "what are you", "help", "clear"}
+    is_simple_query = user_q in greetings or len(user_q) < 8
+    
+    has_fallback_match = False
+    if is_simple_query:
+        has_fallback_match = True
+    elif any(k in user_q for k in ["what is etl", "explain etl", "what is a pipeline", "explain pipeline", "what does etl", "etl stand"]):
+        has_fallback_match = True
+        
+    if has_fallback_match:
+        response_text = get_fallback_chat_response(req.query, req.context)
+        prompt_full = f"{req.context}\n{req.query}"
+        usage = calculate_token_usage(prompt_full, response_text, provider_key)
+        return {
+            "status": "success",
+            "text": response_text,
+            "token_usage": usage
+        }
+
     # Fetch provider configurations from database
     api_key, model_name, custom_url = None, None, None
     db_cfg = db.query(models.LLMProviderConfig).filter(
@@ -993,10 +1014,10 @@ def get_rag_context(
     from datetime import datetime, timedelta
     tenant_id = current_user.tenant_id
 
-    # --- Pipelines (last 20) ---
+    # --- Pipelines (last 8) ---
     pipelines = db.query(models.Pipeline).filter(
         models.Pipeline.tenant_id == tenant_id
-    ).order_by(models.Pipeline.id.desc()).limit(20).all()
+    ).order_by(models.Pipeline.id.desc()).limit(8).all()
     pipeline_summaries = [
         {
             "id": p.id,
@@ -1010,12 +1031,12 @@ def get_rag_context(
         for p in pipelines
     ]
 
-    # --- Recent validation jobs (last 10, newest first) ---
+    # --- Recent validation jobs (last 5, newest first) ---
     recent_jobs = (
         db.query(models.ValidationJob)
         .filter(models.ValidationJob.tenant_id == tenant_id)
         .order_by(models.ValidationJob.id.desc())
-        .limit(10)
+        .limit(5)
         .all()
     )
     job_summaries = [
@@ -1041,7 +1062,7 @@ def get_rag_context(
             models.ValidationJob.started_at >= cutoff,
         )
         .order_by(models.ValidationJob.id.desc())
-        .limit(10)
+        .limit(5)
         .all()
     )
     failed_summaries = [

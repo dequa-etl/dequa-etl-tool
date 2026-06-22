@@ -17,6 +17,8 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
         return LLM(
             model=use_model,
             api_key=use_api_key,
+            temperature=0.2,
+            max_tokens=1024,
         )
     elif llm_provider == "gemini":
         use_api_key = cred_api_key if cred_api_key else settings.GEMINI_API_KEY
@@ -26,6 +28,8 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
         return LLM(
             model=use_model,
             api_key=use_api_key,
+            temperature=0.2,
+            max_tokens=1024,
         )
     elif llm_provider == "groq":
         use_api_key = cred_api_key if cred_api_key else ""
@@ -36,6 +40,8 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
             model=use_model,
             api_base="https://api.groq.com/openai/v1",
             api_key=use_api_key,
+            temperature=0.2,
+            max_tokens=1024,
         )
     elif llm_provider == "mistral":
         use_api_key = cred_api_key if cred_api_key else ""
@@ -46,6 +52,8 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
             model=use_model,
             api_base="https://api.mistral.ai/v1",
             api_key=use_api_key,
+            temperature=0.2,
+            max_tokens=1024,
         )
     elif llm_provider == "custom":
         use_api_key = cred_api_key if cred_api_key else "NA"
@@ -58,6 +66,8 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
             api_base=use_url,
             base_url=use_url,
             api_key=use_api_key,
+            temperature=0.2,
+            max_tokens=1024,
         )
     else: # ollama
         use_model = model_name if model_name else settings.OLLAMA_MODEL_NAME
@@ -69,6 +79,8 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
             api_base=use_url,
             base_url=use_url,
             api_key="NA",
+            temperature=0.2,
+            max_tokens=1024,
         )
 
 def create_test_generation_agent(provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Agent:
@@ -161,6 +173,8 @@ def build_custom_crewai_agent(custom_agent_model, provider: str = None, api_key:
             model = LLM(
                 model=use_model,
                 api_key=use_key or settings.OPENAI_API_KEY,
+                temperature=0.2,
+                max_tokens=1024,
             )
         elif llm_provider_lower == "gemini":
             if not use_model.startswith("gemini/"):
@@ -168,6 +182,8 @@ def build_custom_crewai_agent(custom_agent_model, provider: str = None, api_key:
             model = LLM(
                 model=use_model,
                 api_key=use_key or settings.GEMINI_API_KEY,
+                temperature=0.2,
+                max_tokens=1024,
             )
         elif llm_provider_lower == "groq":
             if not use_model.startswith("openai/"):
@@ -177,6 +193,8 @@ def build_custom_crewai_agent(custom_agent_model, provider: str = None, api_key:
                 api_base="https://api.groq.com/openai/v1",
                 base_url="https://api.groq.com/openai/v1",
                 api_key=use_key or "",
+                temperature=0.2,
+                max_tokens=1024,
             )
         elif llm_provider_lower == "mistral":
             if not use_model.startswith("openai/"):
@@ -186,6 +204,8 @@ def build_custom_crewai_agent(custom_agent_model, provider: str = None, api_key:
                 api_base="https://api.mistral.ai/v1",
                 base_url="https://api.mistral.ai/v1",
                 api_key=use_key or "",
+                temperature=0.2,
+                max_tokens=1024,
             )
         elif llm_provider_lower == "custom":
             if "/" not in use_model:
@@ -195,6 +215,8 @@ def build_custom_crewai_agent(custom_agent_model, provider: str = None, api_key:
                 api_base=use_url,
                 base_url=use_url,
                 api_key=use_key or "NA",
+                temperature=0.2,
+                max_tokens=1024,
             )
         else: # ollama
             if not use_model.startswith("ollama/"):
@@ -205,6 +227,8 @@ def build_custom_crewai_agent(custom_agent_model, provider: str = None, api_key:
                 api_base=resolved_url,
                 base_url=resolved_url,
                 api_key="NA",
+                temperature=0.2,
+                max_tokens=1024,
             )
     else:
         model = get_llm(llm_provider, api_key=use_key, model_name=model_name, custom_url=use_url)

@@ -646,19 +646,27 @@ export const CustomAgentBuilder: React.FC = () => {
                           onClick={() => !isDeployed && setTemplateProvider(idx, opt.key)}
                           disabled={isDeployed}
                           title={opt.tip}
-                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border transition-all ${
+                          className={`inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full border transition-all ${
                             selected
-                              ? opt.key === 'openai'  ? 'bg-emerald-600 text-white border-emerald-700'
-                              : opt.key === 'gemini'  ? 'bg-indigo-600 text-white border-indigo-700'
-                              : opt.key === 'groq'    ? 'bg-orange-500 text-white border-orange-600'
-                              : opt.key === 'mistral' ? 'bg-sky-500 text-white border-sky-600'
-                              : opt.key === 'custom'  ? 'bg-violet-600 text-white border-violet-700'
-                              : 'bg-amber-500 text-white border-amber-600'
+                              ? opt.key === 'openai'  ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm'
+                              : opt.key === 'gemini'  ? 'bg-indigo-600 text-white border-indigo-700 shadow-sm'
+                              : opt.key === 'groq'    ? 'bg-orange-500 text-white border-orange-600 shadow-sm'
+                              : opt.key === 'mistral' ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
+                              : opt.key === 'custom'  ? 'bg-violet-600 text-white border-violet-700 shadow-sm'
+                              : 'bg-amber-500 text-white border-amber-600 shadow-sm'
                               : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-slate-400'
                           }`}
                         >
                           {opt.label}
-                          {opt.free === true && <span className="ml-1 px-1.5 py-0.5 text-[9px] font-bold bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 rounded">Free</span>}
+                          {opt.free === true && (
+                            <span className={`text-[7px] font-extrabold uppercase px-1 py-0.5 rounded-sm leading-none ${
+                              selected
+                                ? 'bg-white/20 text-white'
+                                : 'bg-emerald-500 text-white'
+                            }`}>
+                              Free
+                            </span>
+                          )}
                         </button>
                       );
                     })}

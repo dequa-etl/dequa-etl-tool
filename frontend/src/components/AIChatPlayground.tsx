@@ -2472,9 +2472,12 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       try {
         setStreamingLogs(['🔌 Contacting Aegis AI Assistant conversational portal...']);
 
-        // RAG: prepend live system context when toggle is on
+        // RAG: prepend live system context when toggle is on and query mentions system/workspace topics
         let enrichedQuery = userText;
-        if (liveContextEnabled) {
+        const queryLower = userText.toLowerCase();
+        const asksForSystemContext = /pipeline|job|run|fail|error|incident|broken|status|what's wrong|history|workspace|anomaly/i.test(queryLower);
+
+        if (liveContextEnabled && asksForSystemContext) {
           let ctx = ragContext;
           if (!ctx) {
             setStreamingLogs(prev => [...prev, '📡 Fetching live pipeline context...']);

@@ -145,7 +145,7 @@ const HUBS: Hub[] = [
   { key: 'home', icon: LayoutDashboard, label: 'Home', description: 'Overview, KPIs and recent activity', tabs: ['dashboard'], tint: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400' },
   { key: 'pipelines', icon: Layers, label: 'Pipelines', description: 'Build, schedule and review validation runs', tabs: ['pipelines', 'history'], tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' },
   { key: 'connections', icon: Database, label: 'Connections', description: 'Manage database connections and local datasets', tabs: ['connections'], tint: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400' },
-  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['incidents', 'history', 'health', 'trends'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
+  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['incidents', 'health', 'trends'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
   { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
   { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'agents', 'marketplace'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
   { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, users, and license', tabs: ['alerts', 'reports', 'management', 'llm-config', 'license'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
@@ -155,7 +155,7 @@ const HUBS: Hub[] = [
 const TAB_LABELS: Record<Tab, string> = {
   dashboard: 'Overview',
   pipelines: 'Pipelines',
-  history: 'Task History',
+  history: 'All Runs',
   connections: 'Connections',
   incidents: 'Incidents',
   health: 'System Health',
@@ -1099,7 +1099,7 @@ const App: React.FC = () => {
           {/* AI Playground — mounted on first visit, then kept alive to preserve chat state */}
           {!isViewer && (playgroundVisited || activeTab === 'playground') && (
             <div
-              style={{ display: activeTab === 'playground' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0, padding: '16px' }}
+              style={{ display: activeTab === 'playground' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0, padding: '24px' }}
               aria-hidden={activeTab !== 'playground'}
             >
               <Suspense fallback={<TabFallback />}>
