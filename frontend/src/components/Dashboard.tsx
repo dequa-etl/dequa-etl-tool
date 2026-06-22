@@ -313,7 +313,7 @@ const DQSForecastChart: React.FC<{ preds: DQSPreds; obsLoading: boolean }> = ({ 
   const chartH = H - pad.top - pad.bottom;
 
   const allVals = [...history, ...forecast];
-  const minVal = allVals.length ? Math.max(75, Math.floor(Math.min(...allVals) - 2)) : 75;
+  const minVal = allVals.length ? Math.max(0, Math.min(75, Math.floor(Math.min(...allVals) - 2))) : 75;
   const maxVal = allVals.length ? Math.min(101, Math.ceil(Math.max(...allVals) + 1)) : 101;
 
   const getX = (i: number) => pad.left + (i * (chartW / Math.max(1, totalPoints - 1)));
@@ -336,7 +336,7 @@ const DQSForecastChart: React.FC<{ preds: DQSPreds; obsLoading: boolean }> = ({ 
 
   const hoveredPt = hoveredIdx !== null ? allPoints[hoveredIdx] : null;
 
-  const gridLines = [100, 90, 80].filter(v => v >= minVal && v <= maxVal);
+  const gridLines = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0].filter(v => v >= minVal && v <= maxVal);
 
   if (obsLoading) {
     return (

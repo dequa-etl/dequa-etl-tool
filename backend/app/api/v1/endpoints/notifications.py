@@ -177,8 +177,13 @@ def get_tenant_alert_feeds(
     current_user: models.User = Depends(deps.get_current_active_user),
 ):
     deps.require_tenant_access(tenant_id, current_user)
+    from sqlalchemy import or_
     base = db.query(models.AlertFeed).filter(
-        models.AlertFeed.tenant_id == tenant_id
+        models.AlertFeed.tenant_id == tenant_id,
+        or_(
+            models.AlertFeed.recipient_email == None,
+            models.AlertFeed.recipient_email == current_user.email
+        )
     ).order_by(models.AlertFeed.created_at.desc())
     return {"total": base.count(), "items": base.offset(skip).limit(limit).all()}
 
@@ -207,12 +212,37 @@ def mark_all_feeds_read(
     current_user: models.User = Depends(deps.get_current_active_user),
 ):
     deps.require_tenant_access(tenant_id, current_user)
+    from sqlalchemy import or_
     db.query(models.AlertFeed).filter(
         models.AlertFeed.tenant_id == tenant_id,
         models.AlertFeed.is_read == False,
+        or_(
+            models.AlertFeed.recipient_email == None,
+            models.AlertFeed.recipient_email == current_user.email
+        )
     ).update({models.AlertFeed.is_read: True}, synchronize_session=False)
     db.commit()
     return {"detail": "All alert feed items marked as read"}
+
+
+@router.post("/feeds/tenant/{tenant_id}/clear-read")
+def clear_read_feeds(
+    tenant_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    deps.require_tenant_access(tenant_id, current_user)
+    from sqlalchemy import or_
+    db.query(models.AlertFeed).filter(
+        models.AlertFeed.tenant_id == tenant_id,
+        models.AlertFeed.is_read == True,
+        or_(
+            models.AlertFeed.recipient_email == None,
+            models.AlertFeed.recipient_email == current_user.email
+        )
+    ).delete(synchronize_session=False)
+    db.commit()
+    return {"detail": "Read alert feed items cleared"}
 
 
 @router.delete("/feeds/{feed_id}")

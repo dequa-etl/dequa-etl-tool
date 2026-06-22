@@ -310,6 +310,7 @@ class AlertFeedBase(BaseModel):
     channel_type: str = "slack"
     message: str
     is_read: Optional[bool] = False
+    recipient_email: Optional[str] = None
 
 class AlertFeedCreate(AlertFeedBase):
     tenant_id: int

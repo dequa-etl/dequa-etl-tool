@@ -1340,7 +1340,10 @@ export const apiService = {
   getAlertFeeds: async (tenantId: number = 1) => {
     let feeds: any[] = [];
     if (isSimulated) {
-      feeds = [...mockAlertFeeds].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      const currentUser = apiService.getCurrentUser();
+      feeds = [...mockAlertFeeds]
+        .filter(f => !f.recipient_email || f.recipient_email === currentUser?.email)
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     } else {
       try {
         const res = await fetch(`${BASE_API_URL}/notifications/feeds/tenant/${tenantId}`, {
@@ -1402,7 +1405,13 @@ export const apiService = {
 
   markAllAlertFeedsAsRead: async (tenantId: number = 1) => {
     if (isSimulated) {
-      mockAlertFeeds = mockAlertFeeds.map(f => ({ ...f, is_read: true }));
+      const currentUser = apiService.getCurrentUser();
+      mockAlertFeeds = mockAlertFeeds.map(f => {
+        if (!f.recipient_email || f.recipient_email === currentUser?.email) {
+          return { ...f, is_read: true };
+        }
+        return f;
+      });
       return { detail: "All alert feed items marked as read" };
     }
     const res = await fetch(`${BASE_API_URL}/notifications/feeds/tenant/${tenantId}/read-all`, {
@@ -1412,6 +1421,28 @@ export const apiService = {
     if (!res.ok) {
       const err = await res.json();
       throw new Error(err.detail || "Failed to mark all alerts as read");
+    }
+    return res.json();
+  },
+
+  clearReadAlertFeeds: async (tenantId: number = 1) => {
+    if (isSimulated) {
+      const currentUser = apiService.getCurrentUser();
+      mockAlertFeeds = mockAlertFeeds.filter(f => {
+        const isRead = f.is_read;
+        const matchesUser = !f.recipient_email || f.recipient_email === currentUser?.email;
+        // Keep it if it is not read, OR if it doesn't belong to this user (so we don't clear other users' notifications)
+        return !isRead || !matchesUser;
+      });
+      return { detail: "Read alert feed items cleared" };
+    }
+    const res = await fetch(`${BASE_API_URL}/notifications/feeds/tenant/${tenantId}/clear-read`, {
+      method: "POST",
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to clear read alerts");
     }
     return res.json();
   },
@@ -2703,6 +2734,7 @@ export const apiService = {
             channel_type: "email",
             message: `Incident INC-${newIncident.id} assigned to ${data.assigned_to}: '${newIncident.title}'`,
             is_read: false,
+            recipient_email: data.assigned_to,
             created_at: new Date().toISOString()
           };
           mockAlertFeeds.unshift(emailAlert);
@@ -2719,6 +2751,7 @@ export const apiService = {
                 channel_type: chan.channel_type,
                 message: `[${chan.name}] Incident INC-${newIncident.id} assigned to ${data.assigned_to}: '${newIncident.title}'`,
                 is_read: false,
+                recipient_email: data.assigned_to,
                 created_at: new Date().toISOString()
               };
               mockAlertFeeds.unshift(integrationAlert);
@@ -2820,6 +2853,26 @@ export const apiService = {
   commentMention: async (incidentId: number, commentText: string, mentionedEmails: string[], commenter: string) => {
     if (isSimulated) {
       console.log(`[Simulated] Mention notification: ${mentionedEmails.join(', ')} in INC-${incidentId}`);
+      const currentUser = apiService.getCurrentUser();
+      const incident = mockIncidents.find(inc => inc.id === incidentId);
+      const pipelineName = incident ? (mockPipelines.find(p => p.id === incident.pipeline_id)?.name || "N/A") : "N/A";
+      
+      mentionedEmails.forEach(email => {
+        mockAlertFeeds.unshift({
+          id: mockAlertFeeds.length + 1,
+          tenant_id: currentUser?.tenant_id ?? 1,
+          pipeline_name: pipelineName,
+          job_id: incident?.job_id || null,
+          severity: incident?.severity || "info",
+          status: incident?.status || "open",
+          channel_type: "email",
+          message: `@mention notification sent to ${email} for INC-${incidentId}`,
+          is_read: false,
+          recipient_email: email,
+          created_at: new Date().toISOString()
+        });
+      });
+      window.dispatchEvent(new CustomEvent('aegis:new-alert'));
       return { status: 'success', notified: mentionedEmails };
     }
     const res = await fetch(`${BASE_API_URL}/incidents/${incidentId}/comment-mention`, {

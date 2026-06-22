@@ -86,6 +86,9 @@ try:
             ]),
             # #104 Scheduled Reports table
             ("scheduled_reports", []),  # create_all handles new tables; patch is a no-op guard
+            ("alert_feeds", [
+                ("recipient_email", "VARCHAR"),
+            ]),
             ("table_observability_configs", [
                 ("trend_type", "VARCHAR DEFAULT 'daily'"),
                 ("lookback_days", "INTEGER DEFAULT 7"),

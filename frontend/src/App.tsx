@@ -145,7 +145,7 @@ const HUBS: Hub[] = [
   { key: 'home', icon: LayoutDashboard, label: 'Home', description: 'Overview, KPIs and recent activity', tabs: ['dashboard'], tint: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400' },
   { key: 'pipelines', icon: Layers, label: 'Pipelines', description: 'Build, schedule and review validation runs', tabs: ['pipelines', 'history'], tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' },
   { key: 'connections', icon: Database, label: 'Connections', description: 'Manage database connections and local datasets', tabs: ['connections'], tint: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400' },
-  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['incidents', 'health', 'trends'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
+  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['incidents', 'history', 'health', 'trends'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
   { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
   { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'agents', 'marketplace'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
   { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, users, and license', tabs: ['alerts', 'reports', 'management', 'llm-config', 'license'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
@@ -155,7 +155,7 @@ const HUBS: Hub[] = [
 const TAB_LABELS: Record<Tab, string> = {
   dashboard: 'Overview',
   pipelines: 'Pipelines',
-  history: 'All Runs',
+  history: 'Task History',
   connections: 'Connections',
   incidents: 'Incidents',
   health: 'System Health',
@@ -780,22 +780,43 @@ const App: React.FC = () => {
                           </span>
                         )}
                       </div>
-                      {unreadCount > 0 && (
-                        <button
-                          onClick={async () => {
-                            try {
-                              await apiService.markAllAlertFeedsAsRead(currentUser?.tenant_id || 1);
-                              fetchAlerts();
-                              toast.success('Marked All Read', 'All notifications marked as read.');
-                            } catch (e: any) {
-                              toast.error('Failed to mark read', e.message);
-                            }
-                          }}
-                          className="text-[10px] font-bold text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
-                        >
-                          Mark all read
-                        </button>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {unreadCount > 0 && (
+                          <button
+                            onClick={async () => {
+                              try {
+                                await apiService.markAllAlertFeedsAsRead(currentUser?.tenant_id || 1);
+                                fetchAlerts();
+                                toast.success('Marked All Read', 'All notifications marked as read.');
+                              } catch (e: any) {
+                                toast.error('Failed to mark read', e.message);
+                              }
+                            }}
+                            className="text-[10px] font-bold text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
+                          >
+                            Mark all read
+                          </button>
+                        )}
+                        {unreadCount > 0 && alerts.some((a: any) => a.is_read) && (
+                          <span className="text-slate-200 dark:text-slate-700 text-[10px]">|</span>
+                        )}
+                        {alerts.some((a: any) => a.is_read) && (
+                          <button
+                            onClick={async () => {
+                              try {
+                                await apiService.clearReadAlertFeeds(currentUser?.tenant_id || 1);
+                                fetchAlerts();
+                                toast.success('Cleared Read', 'Read notifications cleared successfully.');
+                              } catch (e: any) {
+                                toast.error('Failed to clear read', e.message);
+                              }
+                            }}
+                            className="text-[10px] font-bold text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 transition-colors"
+                          >
+                            Clear read
+                          </button>
+                        )}
+                      </div>
                     </div>
                     
                     <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">

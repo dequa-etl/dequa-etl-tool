@@ -306,6 +306,7 @@ class AlertFeed(TenantAwareBase):
     channel_type = Column(String, default="slack")
     message = Column(String, nullable=False)
     is_read = Column(Boolean, default=False, nullable=False)
+    recipient_email = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     tenant = relationship("Tenant", back_populates="alert_feeds")

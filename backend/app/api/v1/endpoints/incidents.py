@@ -272,6 +272,7 @@ def comment_mention_endpoint(
                 channel_type="email",
                 message=f"@mention notification sent to {email} for INC-{db_incident.id}",
                 is_read=False,
+                recipient_email=email,
             ))
             db.commit()
         except Exception as exc:
