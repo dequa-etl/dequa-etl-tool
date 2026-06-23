@@ -308,6 +308,34 @@ export const FloatingChatWidget: React.FC<{
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
+  const [isHovered, setIsHovered] = useState(false);
+  const hoverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const handleMouseEnter = () => {
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
+    }
+    setIsHovered(true);
+  };
+
+  const handleMouseLeave = () => {
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+    }
+    hoverTimeoutRef.current = setTimeout(() => {
+      setIsHovered(false);
+    }, 250);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimeoutRef.current) {
+        clearTimeout(hoverTimeoutRef.current);
+      }
+    };
+  }, []);
+
   // Load AI provider configurations and default provider from database on mount
   useEffect(() => {
     const loadProviders = async () => {
@@ -647,7 +675,9 @@ export const FloatingChatWidget: React.FC<{
 
       {/* Floating Action Button */}
       <div 
-        className={`fixed bottom-6 right-6 z-[9998] flex items-center gap-2 group transition-all duration-300 ${
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        className={`fixed bottom-6 right-6 z-[9998] flex items-center gap-2.5 transition-all duration-300 ${
           rightPanelOpen ? 'translate-y-28 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
         }`}
       >
@@ -657,12 +687,17 @@ export const FloatingChatWidget: React.FC<{
             type="button"
             onClick={(e) => {
               e.stopPropagation();
+              e.preventDefault();
               onHide();
             }}
             title="Hide chat widget button completely"
-            className="flex items-center justify-center h-7 w-7 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-slate-50 dark:hover:bg-slate-750 transition-all duration-200 opacity-0 scale-75 pointer-events-none group-hover:opacity-100 group-hover:scale-100 group-hover:pointer-events-auto shadow-md"
+            className={`flex items-center justify-center h-8 w-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-slate-50 dark:hover:bg-slate-750 shadow-md hover:scale-110 active:scale-95 cursor-pointer transition-all duration-200 ${
+              isHovered 
+                ? 'opacity-100 translate-x-0 pointer-events-auto' 
+                : 'opacity-0 translate-x-2 pointer-events-none'
+            }`}
           >
-            <X size={14} />
+            <X size={15} />
           </button>
         )}
 
@@ -670,7 +705,7 @@ export const FloatingChatWidget: React.FC<{
           type="button"
           onClick={() => setOpen(v => !v)}
           title={open ? 'Close assistant' : 'Open Aegis AI Assistant'}
-          className={`flex items-center justify-center h-14 w-14 rounded-full shadow-xl transition-all duration-300 hover:scale-105 active:scale-95 ${
+          className={`flex items-center justify-center h-14 w-14 rounded-full shadow-xl transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer ${
             open
               ? 'bg-slate-600 hover:bg-slate-700 shadow-slate-400/30'
               : 'shadow-indigo-500/40 hover:shadow-indigo-500/60 hover:shadow-2xl'
