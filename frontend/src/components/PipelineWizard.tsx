@@ -512,6 +512,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     openNode(nodeId as any);
   };
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
+  const [dataLoading, setDataLoading] = useState(true);
   const [draggedPipelineId, setDraggedPipelineId] = useState<number | null>(null);
   const [activeMenuPipelineId, setActiveMenuPipelineId] = useState<number | null>(null);
 
@@ -1691,7 +1692,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     }
   };
 
-  const loadData = async () => {
+  const loadData = async (isInitialCall = false) => {
+    if (isInitialCall) {
+      setDataLoading(true);
+    }
     try {
       const tenantId = currentUser?.tenant_id ?? 1;
       const [pipesData, jobsData] = await Promise.all([
@@ -1736,10 +1740,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       }
     } catch (e) {
       console.error("Failed to load pipelines data: ", e);
+    } finally {
+      if (isInitialCall) {
+        setDataLoading(false);
+      }
     }
   };
 
-  useEffect(() => { loadData(); }, [environment]);
+  useEffect(() => { loadData(true); }, [environment]);
 
   useEffect(() => {
     const tenantId = currentUser?.tenant_id ?? 1;
@@ -2900,7 +2908,126 @@ export const PipelineWizard: React.FC<WizardProps> = ({
             </div>
           </div>
 
-          {(() => {
+          {dataLoading ? (
+            pipeViewMode === 'card' ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-fade-in">
+                {[0, 1, 2, 3, 4, 5].map(i => (
+                  <div key={i} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between min-h-[240px] shadow-sm">
+                    <div>
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                          {!isViewer && (
+                            <>
+                              <div className="skeleton h-3 w-3 rounded shrink-0" />
+                              <div className="skeleton h-3.5 w-3.5 rounded shrink-0" />
+                            </>
+                          )}
+                          <div className="skeleton h-3.5 w-3.5 rounded shrink-0" />
+                          <div className="skeleton h-4 w-32 rounded" />
+                        </div>
+                        <div className="skeleton h-5 w-16 rounded-full shrink-0" />
+                      </div>
+                      <div className="skeleton h-3 w-5/6 rounded mb-2" />
+                      <div className="skeleton h-3 w-2/3 rounded mb-4" />
+                      
+                      <div className="flex flex-col gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                        <div>
+                          <div className="skeleton h-2 w-12 rounded mb-1.5" />
+                          <div className="skeleton h-3 w-40 rounded" />
+                        </div>
+                        <div>
+                          <div className="skeleton h-2 w-16 rounded mb-1.5" />
+                          <div className="skeleton h-3 w-36 rounded" />
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between pt-3 mt-4 border-t border-slate-100 dark:border-slate-800">
+                      <div className="flex gap-2">
+                        <div className="skeleton h-5 w-16 rounded" />
+                        <div className="skeleton h-5 w-14 rounded" />
+                      </div>
+                      <div className="flex gap-1.5">
+                        <div className="skeleton h-5 w-5 rounded" />
+                        <div className="skeleton h-5 w-5 rounded" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 overflow-hidden animate-fade-in">
+                <div className="overflow-x-auto border border-slate-100 dark:border-slate-800 rounded-xl min-h-[300px]">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
+                        {!isViewer && <th className="px-4 py-3 w-16 text-center">Select</th>}
+                        <th className="px-4 py-3">Pipeline</th>
+                        <th className="px-4 py-3">Source Table</th>
+                        <th className="px-4 py-3">Destination Table</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3 w-[200px]">Schedule</th>
+                        <th className="px-4 py-3 w-[150px]">Author & Dates</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[0, 1, 2, 3, 4, 5].map(i => (
+                        <tr key={i} className="border-b border-slate-100 dark:border-slate-800">
+                          {!isViewer && (
+                            <td className="px-4 py-3.5 w-16">
+                              <div className="flex items-center justify-center gap-1.5">
+                                <div className="skeleton h-3.5 w-3.5 rounded" />
+                                <div className="skeleton h-3.5 w-3.5 rounded" />
+                              </div>
+                            </td>
+                          )}
+                          <td className="px-4 py-3.5">
+                            <div className="flex items-center gap-2">
+                              <div className="skeleton h-4 w-4 rounded shrink-0" />
+                              <div className="space-y-1.5">
+                                <div className="skeleton h-3.5 w-32 rounded" />
+                                <div className="skeleton h-2.5 w-24 rounded" />
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <div className="flex items-center gap-1.5">
+                              <div className="skeleton h-1.5 w-1.5 rounded-full shrink-0" />
+                              <div className="skeleton h-3 w-28 rounded" />
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <div className="flex items-center gap-1.5">
+                              <div className="skeleton h-1.5 w-1.5 rounded-full shrink-0" />
+                              <div className="skeleton h-3 w-28 rounded" />
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <div className="skeleton h-5 w-16 rounded-full" />
+                          </td>
+                          <td className="px-4 py-3.5 w-[200px]">
+                            <div className="skeleton h-4.5 w-20 rounded" />
+                          </td>
+                          <td className="px-4 py-3.5 w-[150px]">
+                            <div className="space-y-1.5">
+                              <div className="skeleton h-3 w-16 rounded" />
+                              <div className="skeleton h-2.5 w-20 rounded" />
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5 text-right">
+                            <div className="flex justify-end gap-1.5">
+                              <div className="skeleton h-6 w-12 rounded" />
+                              <div className="skeleton h-6 w-6 rounded" />
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )
+          ) : (() => {
             const totalPages = Math.ceil(filteredPipelines.length / pipelinesPerPage);
             const paginatedPipelines = sortedPipelines.slice(
               (currentPage - 1) * pipelinesPerPage,

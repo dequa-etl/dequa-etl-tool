@@ -595,7 +595,7 @@ def _build_agg_duckdb_expr(sources: list, formula: str, custom_expr: str = None)
     quoted = [f'"{s}"' for s in sources]
     f = (formula or "SUM").upper()
     if f == "SUM":
-        return " + ".join(f"COALESCE({q}, 0)" for q in quoted)
+        return " + ".join(f"COALESCE(TRY_CAST({q} AS DOUBLE), 0)" for q in quoted)
     elif f == "CONCAT":
         return f"CONCAT({', '.join(quoted)})"
     elif f == "COALESCE":
@@ -1758,10 +1758,12 @@ def execute_validation_job(job_id: int, db: Session):
                         tgt_sums: dict = {}
                         if use_distinct:
                             try:
+                                src_sum_cols = [f"SUM(TRY_CAST({qs(sc)} AS DOUBLE))" if src_type in ("file", "duckdb") else f"SUM({qs(sc)})" for sc, _ in valid_pairs]
+                                tgt_sum_cols = [f"SUM(TRY_CAST({qt(tc)} AS DOUBLE))" if tgt_type in ("file", "duckdb") else f"SUM({qt(tc)})" for _, tc in valid_pairs]
                                 s_sum_row = _fetchmany(src_eng,
-                                    run_db_query_src(f"SELECT {', '.join(f'SUM({qs(sc)})' for sc, _ in valid_pairs)} FROM {qts(src_table)}"), n=1)
+                                    run_db_query_src(f"SELECT {', '.join(src_sum_cols)} FROM {qts(src_table)}"), n=1)
                                 t_sum_row = _fetchmany(tgt_eng,
-                                    run_db_query_tgt(f"SELECT {', '.join(f'SUM({qt(tc)})' for _, tc in valid_pairs)} FROM {qtt(tgt_table)}"), n=1)
+                                    run_db_query_tgt(f"SELECT {', '.join(tgt_sum_cols)} FROM {qtt(tgt_table)}"), n=1)
                                 if s_sum_row and t_sum_row:
                                     for i, (sc, tc) in enumerate(valid_pairs):
                                         if s_sum_row[0][i] is not None:
@@ -1844,7 +1846,10 @@ def execute_validation_job(job_id: int, db: Session):
                             continue
                         try:
                             if agg_formula == "SUM":
-                                src_expr = " + ".join(f"COALESCE({qs(s)}, 0)" for s in valid_srcs)
+                                if src_type in ("file", "duckdb"):
+                                    src_expr = " + ".join(f"COALESCE(TRY_CAST({qs(s)} AS DOUBLE), 0)" for s in valid_srcs)
+                                else:
+                                    src_expr = " + ".join(f"COALESCE({qs(s)}, 0)" for s in valid_srcs)
                             elif agg_formula == "CONCAT":
                                 src_expr = f"CONCAT({', '.join(qs(s) for s in valid_srcs)})"
                             elif agg_formula == "COALESCE":
@@ -1854,15 +1859,21 @@ def execute_validation_job(job_id: int, db: Session):
                             elif agg_formula == "MIN":
                                 src_expr = f"LEAST({', '.join(qs(s) for s in valid_srcs)})"
                             else:
-                                src_expr = " + ".join(f"COALESCE({qs(s)}, 0)" for s in valid_srcs)
+                                if src_type in ("file", "duckdb"):
+                                    src_expr = " + ".join(f"COALESCE(TRY_CAST({qs(s)} AS DOUBLE), 0)" for s in valid_srcs)
+                                else:
+                                    src_expr = " + ".join(f"COALESCE({qs(s)}, 0)" for s in valid_srcs)
                             agg_src_row = _fetchmany(
                                 src_eng,
                                 run_db_query_src(f"SELECT SUM({src_expr}) FROM {qts(src_table)}"),
                                 n=1
                             )
+                            tgt_col_expr = qt(agg_target)
+                            if tgt_type in ("file", "duckdb"):
+                                tgt_col_expr = f"TRY_CAST({tgt_col_expr} AS DOUBLE)"
                             agg_tgt_row = _fetchmany(
                                 tgt_eng,
-                                run_db_query_tgt(f"SELECT SUM({qt(agg_target)}) FROM {qtt(tgt_table)}"),
+                                run_db_query_tgt(f"SELECT SUM({tgt_col_expr}) FROM {qtt(tgt_table)}"),
                                 n=1
                             )
                             agg_s_sum = float(agg_src_row[0][0]) if agg_src_row and agg_src_row[0][0] is not None else None
@@ -2077,8 +2088,95 @@ def execute_validation_job(job_id: int, db: Session):
                                                                           "type": "Orphan In Target"})
                                     except Exception:
                                         pass
+
+                                # Cross-file Value Reconciliation for compare_cols
+                                if compare_cols:
+                                    log("Cross-file value reconciliation (shared DuckDB JOIN)...")
+                                    valid_rules = []
+                                    select_exprs = []
+                                    cond_exprs = []
+                                    
+                                    for idx, item in enumerate(compare_cols):
+                                        if isinstance(item, dict) and "sources" in item:
+                                            # Shape-3 Aggregation comparison
+                                            sources = item["sources"]
+                                            target  = item["target"]
+                                            formula = item.get("formula", "SUM").upper()
+                                            
+                                            v_sources = [s for s in sources if s in src_cols]
+                                            if not v_sources or target not in tgt_cols:
+                                                continue
+                                                
+                                            if formula == "SUM":
+                                                s_expr = " + ".join(f'COALESCE(TRY_CAST(s."{s}" AS DOUBLE), 0)' for s in v_sources)
+                                            else:
+                                                s_expr = " + ".join(f'COALESCE(TRY_CAST(s."{s}" AS DOUBLE), 0)' for s in v_sources)
+                                                
+                                            t_expr = f'COALESCE(TRY_CAST(t."{target}" AS DOUBLE), 0)'
+                                            
+                                            select_exprs.append(f'({s_expr}) AS src_val_{idx}')
+                                            select_exprs.append(f'({t_expr}) AS tgt_val_{idx}')
+                                            cond_exprs.append(f'ROUND({s_expr}, 4) IS DISTINCT FROM ROUND({t_expr}, 4)')
+                                            valid_rules.append((idx, "+".join(v_sources), target, "Shape-3 Aggregation"))
+                                        else:
+                                            # Standard 1-to-1 comparison
+                                            sc = item if isinstance(item, str) else item.get("source")
+                                            tc = item if isinstance(item, str) else item.get("target")
+                                            if sc in src_cols and tc in tgt_cols:
+                                                select_exprs.append(f's."{sc}" AS src_val_{idx}')
+                                                select_exprs.append(f't."{tc}" AS tgt_val_{idx}')
+                                                
+                                                cond = (
+                                                    f'CASE WHEN TRY_CAST(s."{sc}" AS DOUBLE) IS NOT NULL AND TRY_CAST(t."{tc}" AS DOUBLE) IS NOT NULL '
+                                                    f'THEN ROUND(TRY_CAST(s."{sc}" AS DOUBLE), 4) IS DISTINCT FROM ROUND(TRY_CAST(t."{tc}" AS DOUBLE), 4) '
+                                                    f'ELSE s."{sc}" IS DISTINCT FROM t."{tc}" END'
+                                                )
+                                                cond_exprs.append(cond)
+                                                valid_rules.append((idx, sc, tc, "Value Mismatch"))
+                                                
+                                    if valid_rules and cond_exprs:
+                                        where_clause = " OR ".join(cond_exprs)
+                                        select_clause = ", ".join([f's."{pk}"'] + select_exprs)
+                                        
+                                        mismatch_query = f'SELECT {select_clause} FROM src_file s JOIN tgt_file t ON {jcond} WHERE {where_clause}'
+                                        
+                                        val_mismatch_rows = shared.execute(mismatch_query).fetchall()
+                                        val_mismatch_cnt = len(val_mismatch_rows)
+                                        
+                                        if val_mismatch_cnt > 0:
+                                            anomalies.append(f"Value mismatches: {val_mismatch_cnt:,} rows have different values in compare columns.")
+                                            total_failed_rows += val_mismatch_cnt
+                                            add_result(metric_name="value_mismatch_row_count",
+                                                       source_value=str(val_mismatch_cnt), target_value="0", is_anomaly=True)
+                                                       
+                                            for row in val_mismatch_rows:
+                                                key_val = str(row[0])
+                                                for idx, src_name, tgt_name, match_type in valid_rules:
+                                                    sv = row[1 + idx * 2]
+                                                    tv = row[2 + idx * 2]
+                                                    
+                                                    is_mismatch = False
+                                                    try:
+                                                        if sv is not None and tv is not None:
+                                                            is_mismatch = round(float(sv), 4) != round(float(tv), 4)
+                                                        else:
+                                                            is_mismatch = sv != tv
+                                                    except (ValueError, TypeError):
+                                                        is_mismatch = str(sv).strip() != str(tv).strip()
+                                                        
+                                                    if is_mismatch and len(mismatch_samples) < 25:
+                                                        mismatch_samples.append({
+                                                            "key": key_val, "column": src_name,
+                                                            "source_value": str(sv) if sv is not None else "NULL",
+                                                            "target_value": str(tv) if tv is not None else "NULL",
+                                                            "type": match_type,
+                                                        })
+                                        else:
+                                            log("Cross-file value reconciliation: 0 mismatches found.")
+                                            add_result(metric_name="value_mismatch_row_count",
+                                                       source_value="0", target_value="0", is_anomaly=False)
                             except Exception as e:
-                                log(f"Cross-file orphan detection failed: {e}")
+                                log(f"Cross-file orphan or value reconciliation failed: {e}")
                         else:
                             # Cross-DB full row-level reconciliation via 3-tier hash engine.
                             # Tier 1 (fingerprint) requires zero row transfer when tables match.
@@ -2527,7 +2625,10 @@ def execute_validation_job(job_id: int, db: Session):
 
                                 if _is_numeric(s_min):
                                     try:
-                                        s_sum = _scalar_raw(src_eng, run_db_query_src(f"SELECT SUM({qs(sc)}) FROM {qts(src_table)}"))
+                                        sum_expr = qs(sc)
+                                        if src_type in ("file", "duckdb"):
+                                            sum_expr = f"TRY_CAST({sum_expr} AS DOUBLE)"
+                                        s_sum = _scalar_raw(src_eng, run_db_query_src(f"SELECT SUM({sum_expr}) FROM {qts(src_table)}"))
                                         if s_sum is not None:
                                             add_result(metric_name=f"source_col_{sc}_sum", source_value=str(s_sum), target_value="N/A", is_anomaly=False)
                                     except Exception:
@@ -2555,7 +2656,10 @@ def execute_validation_job(job_id: int, db: Session):
 
                                 if _is_numeric(t_min):
                                     try:
-                                        t_sum = _scalar_raw(tgt_eng, run_db_query_tgt(f"SELECT SUM({qt(tc)}) FROM {qtt(tgt_table)}"))
+                                        sum_expr = qt(tc)
+                                        if tgt_type in ("file", "duckdb"):
+                                            sum_expr = f"TRY_CAST({sum_expr} AS DOUBLE)"
+                                        t_sum = _scalar_raw(tgt_eng, run_db_query_tgt(f"SELECT SUM({sum_expr}) FROM {qtt(tgt_table)}"))
                                         if t_sum is not None:
                                             add_result(metric_name=f"target_col_{tc}_sum", source_value="N/A", target_value=str(t_sum), is_anomaly=False)
                                     except Exception:
@@ -2702,24 +2806,28 @@ def execute_validation_job(job_id: int, db: Session):
                 f"Detected Anomalies:\n" + "\n".join(f"- {a}" for a in anomalies)
             )
             ai_analysis = None
-            try:
-                import concurrent.futures as _cf
-                crew = ETLAgentCrew()
-                with _cf.ThreadPoolExecutor(max_workers=1) as _pool:
-                    _future = _pool.submit(crew.analyze_root_cause,
-                                           error_logs=error_logs,
-                                           pipeline_context=pipeline_context)
-                    try:
-                        ai_analysis = str(_future.result(timeout=90))
-                    except _cf.TimeoutError:
-                        log("AI Root Cause Analysis timed out (90s). Using fallback diagnostic.")
-                        ai_analysis = _build_fallback_analysis(anomalies, logs, pipeline)
-                    except Exception as ai_err:
-                        log(f"CrewAI execution failed: {ai_err}. Generating fallback diagnostic.")
-                        ai_analysis = _build_fallback_analysis(anomalies, logs, pipeline)
-            except Exception as ai_err:
-                log(f"CrewAI execution failed: {ai_err}. Generating fallback diagnostic.")
+            if os.getenv("SKIP_CREWAI") == "1":
+                log("SKIP_CREWAI=1 is set. Using fallback diagnostic immediately.")
                 ai_analysis = _build_fallback_analysis(anomalies, logs, pipeline)
+            else:
+                try:
+                    import concurrent.futures as _cf
+                    crew = ETLAgentCrew()
+                    with _cf.ThreadPoolExecutor(max_workers=1) as _pool:
+                        _future = _pool.submit(crew.analyze_root_cause,
+                                               error_logs=error_logs,
+                                               pipeline_context=pipeline_context)
+                        try:
+                            ai_analysis = str(_future.result(timeout=90))
+                        except _cf.TimeoutError:
+                            log("AI Root Cause Analysis timed out (90s). Using fallback diagnostic.")
+                            ai_analysis = _build_fallback_analysis(anomalies, logs, pipeline)
+                        except Exception as ai_err:
+                            log(f"CrewAI execution failed: {ai_err}. Generating fallback diagnostic.")
+                            ai_analysis = _build_fallback_analysis(anomalies, logs, pipeline)
+                except Exception as ai_err:
+                    log(f"CrewAI execution failed: {ai_err}. Generating fallback diagnostic.")
+                    ai_analysis = _build_fallback_analysis(anomalies, logs, pipeline)
 
             job.ai_root_cause_analysis = ai_analysis
             db.add(models.AIInsight(
@@ -3607,10 +3715,22 @@ WHERE {" AND ".join(f"src.{k} IS NULL" for k in key_cols)};""")
 
     if "value mismatch" in anom_text or "drifted" in anom_text or "discrepancies" in anom_text or "mismatch" in anom_text or "mismatches" in anom_text:
         for c in comp_cols[:3]: # show up to 3 compare columns
-            sc = c if isinstance(c, str) else c.get("source")
-            tc = c if isinstance(c, str) else c.get("target")
-            sql_blocks.append(f"""-- 🔍 Query to pinpoint specific rows with value mismatches on '{sc}' vs '{tc}'
-SELECT {" ,".join(f"src.{k}" for k in key_cols)}, src.{sc} AS src_value, tgt.{tc} AS tgt_value
+            if isinstance(c, dict) and "sources" in c:
+                sources = c["sources"]
+                tc = c.get("target")
+                sc_label = "+".join(sources)
+                src_expr = " + ".join(f"COALESCE(src.{s}, 0)" for s in sources)
+                sql_blocks.append(f"""-- 🔍 Query to pinpoint specific rows with value mismatches on '{sc_label}' vs '{tc}'
+SELECT {", ".join(f"src.{k}" for k in key_cols)}, ({src_expr}) AS src_value, tgt.{tc} AS tgt_value
+FROM {src_tbl} src
+JOIN {tgt_tbl} tgt ON {join_cond}
+WHERE ({src_expr}) <> tgt.{tc};""")
+            else:
+                sc = c if isinstance(c, str) else c.get("source")
+                tc = c if isinstance(c, str) else c.get("target")
+                if sc and tc:
+                    sql_blocks.append(f"""-- 🔍 Query to pinpoint specific rows with value mismatches on '{sc}' vs '{tc}'
+SELECT {", ".join(f"src.{k}" for k in key_cols)}, src.{sc} AS src_value, tgt.{tc} AS tgt_value
 FROM {src_tbl} src
 JOIN {tgt_tbl} tgt ON {join_cond}
 WHERE src.{sc} <> tgt.{tc} OR (src.{sc} IS NULL AND tgt.{tc} IS NOT NULL) OR (src.{sc} IS NOT NULL AND tgt.{tc} IS NULL);""")

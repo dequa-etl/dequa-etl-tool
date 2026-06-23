@@ -805,7 +805,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
         {dedupResult && (
           <div className="mt-3 flex items-center gap-2 px-3 py-2 bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/50 rounded-xl text-xs text-purple-700 dark:text-purple-400">
             <GitMerge size={12} />
-            Deduplication complete — {dedupResult.merged} incidents merged across {dedupResult.groups} groups
+            Deduplication complete — {dedupResult.merged} incidents merged across {Array.isArray(dedupResult.groups) ? dedupResult.groups.length : dedupResult.groups} groups
             <button onClick={() => setDedupResult(null)} className="ml-auto text-purple-400 hover:text-purple-600"><X size={12} /></button>
           </div>
         )}

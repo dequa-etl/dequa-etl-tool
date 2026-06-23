@@ -244,16 +244,36 @@ def comment_mention_endpoint(
                 continue
 
             subject = f"[Aegis] You were mentioned in INC-{db_incident.id}: {db_incident.title}"
-            body = f"""<html><body style="font-family:sans-serif;color:#1e293b">
-<p>Hi,</p>
-<p><strong>{req.commenter}</strong> mentioned you in a comment on incident
-<strong>INC-{db_incident.id}</strong> — <em>{db_incident.title}</em>.</p>
-<blockquote style="border-left:3px solid #3b82f6;padding-left:12px;color:#475569;margin:12px 0">
-  {req.comment_text}
-</blockquote>
-<p>Pipeline: <strong>{pipeline_name}</strong> &middot; Severity: <strong>{db_incident.severity.upper()}</strong></p>
-<p style="color:#94a3b8;font-size:12px">Aegis ETL &middot; Incident Triage Board</p>
-</body></html>"""
+
+            from app.core.config import settings
+            from app.services.email_template_service import wrap_email_layout
+
+            content_html = f"""
+            <p style="font-size:14px;color:#334155;line-height:1.6;margin-bottom:20px;">
+              Hi, <strong>{req.commenter}</strong> mentioned you in a comment on incident <strong>INC-{db_incident.id}</strong>:
+            </p>
+            <blockquote style="border-left:3px solid #4f46e5;padding-left:16px;color:#475569;margin:18px 0;font-style:italic;font-size:13px;line-height:1.6;">
+              {req.comment_text}
+            </blockquote>
+            <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;margin-bottom:24px;margin-top:20px;">
+              <tr style="background:#f8fafc;">
+                <td style="padding:10px 14px;font-size:12px;font-weight:600;color:#64748b;width:35%;border-bottom:1px solid #e2e8f0;">Pipeline</td>
+                <td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0f172a;border-bottom:1px solid #e2e8f0;">{pipeline_name}</td>
+              </tr>
+              <tr>
+                <td style="padding:10px 14px;font-size:12px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Severity</td>
+                <td style="padding:10px 14px;font-size:13px;font-weight:600;color:#ef4444;border-bottom:1px solid #e2e8f0;text-transform:uppercase;">{db_incident.severity}</td>
+              </tr>
+            </table>
+            """
+            body = wrap_email_layout(
+                title="Incident Comment Mention",
+                subtitle=f"INC-{db_incident.id} &middot; {db_incident.title}",
+                content_html=content_html,
+                cta_url=f"{settings.FRONTEND_URL}/#tab=incidents",
+                cta_text="View Incident Board",
+                footer_text="Aegis ETL · Incident Triage Board"
+            )
 
             _send_smtp_email(
                 to_addresses=[email],

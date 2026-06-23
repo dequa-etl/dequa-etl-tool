@@ -130,22 +130,36 @@ def _send_trend_email(db: Session, config: TableObservabilityConfig, incident: I
             smtp_override = _build_smtp_override(db, email_channel)
             
         subject = f"Trend Validation Alert: {config.table_name}"
-        html_body = f"""<!DOCTYPE html>
-<html>
-<body style="font-family:sans-serif;color:#334155;padding:20px;">
-  <div style="max-width:600px;margin:0 auto;border:1px solid #e2e8f0;padding:20px;border-radius:8px;">
-    <h2 style="color:#ef4444;">Trend Validation Alert</h2>
-    <p><strong>Table:</strong> {config.table_name}</p>
-    <p><strong>Message:</strong> {message}</p>
-    <ul>
-      <li><strong>Current Count:</strong> {current_count}</li>
-      <li><strong>Compared Against:</strong> {previous_count}</li>
-      <li><strong>Trend Type:</strong> {config.trend_type.title()} ({config.lookback_days} days lookback)</li>
-    </ul>
-    <p>View incident details on the Aegis Dashboard.</p>
-  </div>
-</body>
-</html>"""
+
+        from app.services.email_template_service import wrap_email_layout
+        
+        content_html = f"""
+        <p style="font-size:14px;color:#334155;line-height:1.6;margin-bottom:20px;">
+          {message}
+        </p>
+        <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;margin-bottom:24px;">
+          <tr style="background:#f8fafc;">
+            <td style="padding:10px 14px;font-size:12px;font-weight:600;color:#64748b;width:35%;border-bottom:1px solid #e2e8f0;">Current Count</td>
+            <td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0f172a;border-bottom:1px solid #e2e8f0;">{current_count}</td>
+          </tr>
+          <tr>
+            <td style="padding:10px 14px;font-size:12px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Compared Against</td>
+            <td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0f172a;border-bottom:1px solid #e2e8f0;">{previous_count}</td>
+          </tr>
+          <tr style="background:#f8fafc;">
+            <td style="padding:10px 14px;font-size:12px;font-weight:600;color:#64748b;">Trend Type</td>
+            <td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0f172a;">{config.trend_type.title()} ({config.lookback_days} days lookback)</td>
+          </tr>
+        </table>
+        """
+        html_body = wrap_email_layout(
+            title="Trend Validation Alert",
+            subtitle=f"Table: {config.table_name}",
+            content_html=content_html,
+            cta_url=settings.FRONTEND_URL,
+            cta_text="View Incident Details",
+            footer_text="Aegis ETL · Automated Trend Validation System"
+        )
         
         _send_smtp_email(
             to_addresses=config.email_recipients,

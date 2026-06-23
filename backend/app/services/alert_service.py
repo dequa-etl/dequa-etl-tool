@@ -575,46 +575,46 @@ class AlertService:
             db.commit()
         else:
             subject = f"Aegis Incident INC-{incident.id} Assigned: {incident.title}"
-            html_body = f"""<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"></head>
-<body style="margin:0;padding:20px;background-color:#f8fafc;font-family:sans-serif;color:#334155;">
-  <div style="max-width:600px;margin:0 auto;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:32px;box-shadow:0 4px 6px -1px rgba(0,0,0,0.05);">
-    <div style="background-color:{'#ef4444' if incident.severity == 'critical' else '#f59e0b'};color:#ffffff;padding:12px 20px;border-radius:8px;font-weight:bold;font-size:16px;margin-bottom:20px;">
-      🚨 Incident Assignment Alert
-    </div>
-    <p style="font-size:15px;line-height:1.6;">Hello,</p>
-    <p style="font-size:15px;line-height:1.6;">You have been assigned to the following incident in Aegis ETL:</p>
-    <table width="100%" style="border-collapse:collapse;margin:20px 0;font-size:14px;">
-      <tr style="background-color:#f1f5f9;">
-        <td style="padding:10px 14px;font-weight:bold;border:1px solid #e2e8f0;width:30%;">Incident ID</td>
-        <td style="padding:10px 14px;border:1px solid #e2e8f0;font-family:monospace;font-weight:bold;">INC-{incident.id}</td>
-      </tr>
-      <tr>
-        <td style="padding:10px 14px;font-weight:bold;border:1px solid #e2e8f0;">Title</td>
-        <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:600;color:#0f172a;">{incident.title}</td>
-      </tr>
-      <tr style="background-color:#f1f5f9;">
-        <td style="padding:10px 14px;font-weight:bold;border:1px solid #e2e8f0;">Severity</td>
-        <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:bold;text-transform:uppercase;color:{'#ef4444' if incident.severity == 'critical' else '#f59e0b'};">{incident.severity}</td>
-      </tr>
-      <tr>
-        <td style="padding:10px 14px;font-weight:bold;border:1px solid #e2e8f0;">Status</td>
-        <td style="padding:10px 14px;border:1px solid #e2e8f0;text-transform:capitalize;">{incident.status}</td>
-      </tr>
-      <tr style="background-color:#f1f5f9;">
-        <td style="padding:10px 14px;font-weight:bold;border:1px solid #e2e8f0;">Pipeline</td>
-        <td style="padding:10px 14px;border:1px solid #e2e8f0;">{pipeline_name}</td>
-      </tr>
-    </table>
-    <p style="font-weight:bold;font-size:14px;margin-bottom:8px;">Diagnostic / Cause Log:</p>
-    <pre style="background-color:#f8fafc;border:1px solid #e2e8f0;padding:16px;border-radius:8px;font-family:monospace;font-size:12px;white-space:pre-wrap;margin-bottom:24px;line-height:1.5;color:#475569;">{incident.description}</pre>
-    <div style="text-align:center;margin-top:28px;">
-      <a href="{settings.FRONTEND_URL}/#tab=incidents" style="display:inline-block;background-color:#3b82f6;color:#ffffff;font-size:14px;font-weight:bold;text-decoration:none;padding:12px 24px;border-radius:8px;">Open Incident Board</a>
-    </div>
-  </div>
-</body>
-</html>"""
+
+            from app.services.email_template_service import wrap_email_layout
+            
+            content_html = f"""
+            <p style="font-size:14px;color:#334155;line-height:1.6;margin-bottom:20px;">
+              Hello, you have been assigned to the following incident in Aegis ETL:
+            </p>
+            <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;margin-bottom:24px;">
+              <tr style="background:#f8fafc;">
+                <td style="padding:10px 14px;font-size:12px;font-weight:600;color:#64748b;width:35%;border-bottom:1px solid #e2e8f0;">Incident ID</td>
+                <td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0f172a;border-bottom:1px solid #e2e8f0;font-family:monospace;">INC-{incident.id}</td>
+              </tr>
+              <tr>
+                <td style="padding:10px 14px;font-size:12px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Title</td>
+                <td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0f172a;border-bottom:1px solid #e2e8f0;">{incident.title}</td>
+              </tr>
+              <tr style="background:#f8fafc;">
+                <td style="padding:10px 14px;font-size:12px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Severity</td>
+                <td style="padding:10px 14px;font-size:13px;font-weight:600;color:{'#ef4444' if incident.severity == 'critical' else '#f59e0b'};border-bottom:1px solid #e2e8f0;text-transform:uppercase;">{incident.severity}</td>
+              </tr>
+              <tr>
+                <td style="padding:10px 14px;font-size:12px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Status</td>
+                <td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0f172a;border-bottom:1px solid #e2e8f0;text-transform:capitalize;">{incident.status}</td>
+              </tr>
+              <tr style="background:#f8fafc;">
+                <td style="padding:10px 14px;font-size:12px;font-weight:600;color:#64748b;">Pipeline</td>
+                <td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0f172a;">{pipeline_name}</td>
+              </tr>
+            </table>
+            <p style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">Diagnostic / Cause Log</p>
+            <pre style="background-color:#1e293b;color:#f8fafc;padding:12px 16px;border-radius:8px;font-family:Consolas,Monaco,monospace;font-size:12px;border:1px solid #334155;overflow-x:auto;margin:12px 0;white-space:pre-wrap;word-break:break-all;text-align:left;">{incident.description}</pre>
+            """
+            html_body = wrap_email_layout(
+                title="Incident Assignment Alert",
+                subtitle=f"INC-{incident.id} &middot; {incident.title}",
+                content_html=content_html,
+                cta_url=f"{settings.FRONTEND_URL}/#tab=incidents",
+                cta_text="Open Incident Board",
+                footer_text="Aegis ETL · Incident Triage Board"
+            )
             try:
                 _send_smtp_email(
                     to_addresses=[incident.assigned_to],

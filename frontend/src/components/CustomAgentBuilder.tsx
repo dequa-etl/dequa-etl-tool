@@ -255,7 +255,10 @@ export const CustomAgentBuilder: React.FC = () => {
   );
 
   const [docsOpen, setDocsOpen] = useState(false);
-  const [templatesOpen, setTemplatesOpen] = useState(true);
+  const [templatesOpen, setTemplatesOpen] = useState(() => {
+    const saved = sessionStorage.getItem('aegis_templates_open');
+    return saved !== null ? saved === 'true' : true;
+  });
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 
   const copyExample = (text: string, idx: number) => {
@@ -591,7 +594,13 @@ export const CustomAgentBuilder: React.FC = () => {
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-700/50 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] overflow-hidden">
         {/* Header (always visible, clickable to collapse) */}
         <button
-          onClick={() => setTemplatesOpen(o => !o)}
+          onClick={() => {
+            setTemplatesOpen(prev => {
+              const next = !prev;
+              sessionStorage.setItem('aegis_templates_open', String(next));
+              return next;
+            });
+          }}
           className="w-full flex items-center justify-between px-5 py-4 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
         >
           <div className="flex items-center gap-3">
