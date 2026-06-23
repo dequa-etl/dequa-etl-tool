@@ -44,7 +44,10 @@ LABEL maintainer="Aegis ETL Team" \
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=8000 \
-    LOG_LEVEL=info
+    LOG_LEVEL=info \
+    HOME=/app \
+    XDG_CONFIG_HOME=/app/.config \
+    XDG_CACHE_HOME=/app/.cache
 
 WORKDIR /app
 

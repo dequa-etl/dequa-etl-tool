@@ -35,6 +35,8 @@ Render hosts your application code split (FastAPI backend & static React fronten
    - **Name**: `aegis-etl-platform`
    - **Environment**: **Docker**
    - **Instance Type**: **Free**
+   - **Dockerfile Path**: `backend/Dockerfile` (in the settings, set this path since the Dockerfile is located inside the backend folder)
+   - **Docker Build Context**: `.` (leave as root so all workspace files can be resolved during build)
 5. Open the **Advanced** section and add the following **Environment Variables**:
 
 | Variable | Value | Notes |
