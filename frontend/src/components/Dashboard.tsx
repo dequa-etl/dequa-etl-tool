@@ -552,6 +552,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   const [incidents, setIncidents] = useState<any[]>([]);
   const [obsMetrics, setObsMetrics] = useState<any>(null);
   const [obsLoading, setObsLoading] = useState<boolean>(true);
+  const [hoveredHealthSegment, setHoveredHealthSegment] = useState<'healthy' | 'degraded' | 'unhealthy' | null>(null);
+  const [hoveredFreshnessSegment, setHoveredFreshnessSegment] = useState<'on_time' | 'late' | 'critical' | null>(null);
 
   const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null);
 
@@ -3340,37 +3342,89 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             <div className="relative self-stretch" style={{ aspectRatio: '1 / 1', minWidth: 120, maxWidth: 200 }}>
               <svg viewBox="0 0 120 120" className="w-full h-full">
                 <circle cx={CX} cy={CY} r={R} fill="none" stroke="#f1f5f9" strokeWidth="13" className="dark:stroke-slate-800" />
-                <circle cx={CX} cy={CY} r={R} fill="none" stroke="#22c55e" strokeWidth="13"
-                  strokeDasharray={`${onTimeDash} ${circ}`} strokeDashoffset={-75 + circ * 0.25}
-                  strokeLinecap="round" style={{ transition: 'stroke-dasharray .8s ease' }} />
-                <circle cx={CX} cy={CY} r={R} fill="none" stroke="#f59e0b" strokeWidth="13"
-                  strokeDasharray={`${lateDash} ${circ}`} strokeDashoffset={-(75 - circ * 0.25) - onTimeDash}
-                  strokeLinecap="round" style={{ transition: 'stroke-dasharray .8s ease' }} />
+                <circle 
+                  cx={CX} cy={CY} r={R} fill="none" stroke="#22c55e" 
+                  strokeWidth={hoveredFreshnessSegment === 'on_time' ? 16 : 13}
+                  strokeDasharray={`${onTimeDash} ${circ}`} 
+                  strokeDashoffset={-75 + circ * 0.25}
+                  strokeLinecap="round" 
+                  className="cursor-pointer transition-all duration-300 hover:brightness-110"
+                  onMouseEnter={() => setHoveredFreshnessSegment('on_time')}
+                  onMouseLeave={() => setHoveredFreshnessSegment(null)}
+                  style={{ transition: 'stroke-dasharray .8s ease, stroke-width .2s ease' }} 
+                />
+                <circle 
+                  cx={CX} cy={CY} r={R} fill="none" stroke="#f59e0b" 
+                  strokeWidth={hoveredFreshnessSegment === 'late' ? 16 : 13}
+                  strokeDasharray={`${lateDash} ${circ}`} 
+                  strokeDashoffset={-(75 - circ * 0.25) - onTimeDash}
+                  strokeLinecap="round" 
+                  className="cursor-pointer transition-all duration-300 hover:brightness-110"
+                  onMouseEnter={() => setHoveredFreshnessSegment('late')}
+                  onMouseLeave={() => setHoveredFreshnessSegment(null)}
+                  style={{ transition: 'stroke-dasharray .8s ease, stroke-width .2s ease' }} 
+                />
                 {critical > 0 && (
-                  <circle cx={CX} cy={CY} r={R} fill="none" stroke="#ef4444" strokeWidth="13"
-                    strokeDasharray={`${(critical / total) * circ} ${circ}`} strokeDashoffset={-(75 - circ * 0.25) - onTimeDash - lateDash}
-                    strokeLinecap="round" style={{ transition: 'stroke-dasharray .8s ease' }} />
+                  <circle 
+                    cx={CX} cy={CY} r={R} fill="none" stroke="#ef4444" 
+                    strokeWidth={hoveredFreshnessSegment === 'critical' ? 16 : 13}
+                    strokeDasharray={`${(critical / total) * circ} ${circ}`} 
+                    strokeDashoffset={-(75 - circ * 0.25) - onTimeDash - lateDash}
+                    strokeLinecap="round" 
+                    className="cursor-pointer transition-all duration-300 hover:brightness-110"
+                    onMouseEnter={() => setHoveredFreshnessSegment('critical')}
+                    onMouseLeave={() => setHoveredFreshnessSegment(null)}
+                    style={{ transition: 'stroke-dasharray .8s ease, stroke-width .2s ease' }} 
+                  />
                 )}
               </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-2xl font-black text-slate-900 dark:text-slate-100 leading-none">{onTimePct}%</span>
-                <span className="text-[10px] font-bold text-slate-400 uppercase mt-1">On Time</span>
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none">
+                {hoveredFreshnessSegment === null ? (
+                  <>
+                    <span className="text-2xl font-black text-slate-900 dark:text-slate-100 leading-none transition-all duration-200">{onTimePct}%</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase mt-1 transition-all duration-200">On Time</span>
+                  </>
+                ) : hoveredFreshnessSegment === 'on_time' ? (
+                  <>
+                    <span className="text-2xl font-black text-emerald-600 dark:text-emerald-450 leading-none transition-all duration-200">{onTime}</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase mt-1 transition-all duration-200">On Time</span>
+                  </>
+                ) : hoveredFreshnessSegment === 'late' ? (
+                  <>
+                    <span className="text-2xl font-black text-amber-505 dark:text-amber-400 leading-none transition-all duration-200">{late}</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase mt-1 transition-all duration-200">Late</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-2xl font-black text-red-500 leading-none transition-all duration-200">{critical}</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase mt-1 transition-all duration-200">Critical</span>
+                  </>
+                )}
               </div>
             </div>
 
             {/* Legend */}
             <div className="flex flex-col gap-3 flex-1 justify-center">
               {[
-                { label: 'On Time', count: onTime, color: 'bg-emerald-500' },
-                { label: 'Late', count: late, color: 'bg-amber-400' },
-                { label: 'Critical', count: critical, color: 'bg-red-500' },
-              ].map(({ label, count, color }) => (
-                <div key={label} className="flex items-center justify-between">
+                { label: 'On Time', count: onTime, color: 'bg-emerald-500', key: 'on_time' as const },
+                { label: 'Late', count: late, color: 'bg-amber-400', key: 'late' as const },
+                { label: 'Critical', count: critical, color: 'bg-red-500', key: 'critical' as const },
+              ].map(({ label, count, color, key }) => (
+                <div 
+                  key={label} 
+                  className={`flex items-center justify-between p-1 rounded-lg cursor-pointer transition-all duration-150 ${
+                    hoveredFreshnessSegment === key ? 'bg-slate-50 dark:bg-slate-800 scale-[1.02]' : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/30'
+                  }`}
+                  onMouseEnter={() => setHoveredFreshnessSegment(key)}
+                  onMouseLeave={() => setHoveredFreshnessSegment(null)}
+                >
                   <div className="flex items-center gap-2">
-                    <span className={`h-2.5 w-2.5 rounded-[3px] ${color} shrink-0`} />
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">{label}</span>
+                    <span className={`h-2.5 w-2.5 rounded-[3px] ${color} shrink-0 transition-transform ${hoveredFreshnessSegment === key ? 'scale-125' : ''}`} />
+                    <span className={`text-xs font-semibold ${hoveredFreshnessSegment === key ? 'text-slate-900 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400'}`}>{label}</span>
                   </div>
-                  <span className="text-xs font-black text-slate-800 dark:text-slate-200">{count} <span className="text-slate-400 font-normal">({total > 0 ? Math.round((count / total) * 100) : 0}%)</span></span>
+                  <span className={`text-xs font-black ${hoveredFreshnessSegment === key ? 'text-slate-900 dark:text-slate-100' : 'text-slate-850 dark:text-slate-200'}`}>
+                    {count} <span className="text-slate-400 font-normal">({total > 0 ? Math.round((count / total) * 100) : 0}%)</span>
+                  </span>
                 </div>
               ))}
             </div>
@@ -4167,11 +4221,27 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
     // SVG donut
     const R = 48; const CX = 60; const CY = 60; const circ = 2 * Math.PI * R;
-    const seg = (val: number, color: string, offset: number) => {
+    const seg = (val: number, color: string, offset: number, segmentType: 'healthy' | 'degraded' | 'unhealthy') => {
       const dash = (val / total) * circ;
-      return <circle key={color} cx={CX} cy={CY} r={R} fill="none" stroke={color} strokeWidth="13"
-        strokeDasharray={`${dash} ${circ}`} strokeDashoffset={-offset}
-        strokeLinecap="round" style={{ transition: 'stroke-dasharray .8s ease' }} />;
+      const isHovered = hoveredHealthSegment === segmentType;
+      return (
+        <circle 
+          key={color} 
+          cx={CX} 
+          cy={CY} 
+          r={R} 
+          fill="none" 
+          stroke={color} 
+          strokeWidth={isHovered ? 16 : 13}
+          strokeDasharray={`${dash} ${circ}`} 
+          strokeDashoffset={-offset}
+          strokeLinecap="round" 
+          className="cursor-pointer transition-all duration-300 hover:brightness-110"
+          onMouseEnter={() => setHoveredHealthSegment(segmentType)}
+          onMouseLeave={() => setHoveredHealthSegment(null)}
+          style={{ transition: 'stroke-dasharray .8s ease, stroke-width .2s ease' }} 
+        />
+      );
     };
     const healthyDash = (healthy / total) * circ;
     const degradedDash = (degraded / total) * circ;
@@ -4197,29 +4267,57 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             <div className="relative self-stretch" style={{ aspectRatio: '1 / 1', minWidth: 120, maxWidth: 200 }}>
               <svg viewBox="0 0 120 120" className="w-full h-full">
                 <circle cx={CX} cy={CY} r={R} fill="none" stroke="#f1f5f9" strokeWidth="13" className="dark:stroke-slate-800" />
-                {seg(healthy, '#22c55e', 0)}
-                {seg(degraded, '#f59e0b', healthyDash)}
-                {seg(unhealthy, '#ef4444', healthyDash + degradedDash)}
+                {seg(healthy, '#22c55e', 0, 'healthy')}
+                {seg(degraded, '#f59e0b', healthyDash, 'degraded')}
+                {seg(unhealthy, '#ef4444', healthyDash + degradedDash, 'unhealthy')}
               </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-2xl font-black text-slate-900 dark:text-slate-100 leading-none">{healthPct}%</span>
-                <span className="text-[10px] font-bold text-slate-400 uppercase mt-1">Healthy</span>
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none">
+                {hoveredHealthSegment === null ? (
+                  <>
+                    <span className="text-2xl font-black text-slate-900 dark:text-slate-100 leading-none transition-all duration-200">{healthPct}%</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase mt-1 transition-all duration-200">Healthy</span>
+                  </>
+                ) : hoveredHealthSegment === 'healthy' ? (
+                  <>
+                    <span className="text-2xl font-black text-emerald-600 dark:text-emerald-450 leading-none transition-all duration-200">{healthy}</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase mt-1 transition-all duration-200">Healthy</span>
+                  </>
+                ) : hoveredHealthSegment === 'degraded' ? (
+                  <>
+                    <span className="text-2xl font-black text-amber-500 dark:text-amber-400 leading-none transition-all duration-200">{degraded}</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase mt-1 transition-all duration-200">Degraded</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-2xl font-black text-red-500 leading-none transition-all duration-200">{unhealthy}</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase mt-1 transition-all duration-200">Unhealthy</span>
+                  </>
+                )}
               </div>
             </div>
 
             {/* Legend */}
             <div className="flex flex-col gap-3 flex-1 justify-center">
               {[
-                { label: 'Healthy', count: healthy, color: 'bg-emerald-500' },
-                { label: 'Degraded', count: degraded, color: 'bg-amber-400' },
-                { label: 'Unhealthy', count: unhealthy, color: 'bg-red-500' },
-              ].map(({ label, count, color }) => (
-                <div key={label} className="flex items-center justify-between">
+                { label: 'Healthy', count: healthy, color: 'bg-emerald-500', key: 'healthy' as const },
+                { label: 'Degraded', count: degraded, color: 'bg-amber-400', key: 'degraded' as const },
+                { label: 'Unhealthy', count: unhealthy, color: 'bg-red-500', key: 'unhealthy' as const },
+              ].map(({ label, count, color, key }) => (
+                <div 
+                  key={label} 
+                  className={`flex items-center justify-between p-1 rounded-lg cursor-pointer transition-all duration-150 ${
+                    hoveredHealthSegment === key ? 'bg-slate-50 dark:bg-slate-800 scale-[1.02]' : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/30'
+                  }`}
+                  onMouseEnter={() => setHoveredHealthSegment(key)}
+                  onMouseLeave={() => setHoveredHealthSegment(null)}
+                >
                   <div className="flex items-center gap-2">
-                    <span className={`h-2.5 w-2.5 rounded-[3px] ${color} shrink-0`} />
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">{label}</span>
+                    <span className={`h-2.5 w-2.5 rounded-[3px] ${color} shrink-0 transition-transform ${hoveredHealthSegment === key ? 'scale-125' : ''}`} />
+                    <span className={`text-xs font-semibold ${hoveredHealthSegment === key ? 'text-slate-900 dark:text-slate-100' : 'text-slate-655 dark:text-slate-400'}`}>{label}</span>
                   </div>
-                  <span className="text-xs font-black text-slate-800 dark:text-slate-200">{count} <span className="text-slate-400 font-normal">({total > 0 ? Math.round((count / total) * 100) : 0}%)</span></span>
+                  <span className={`text-xs font-black ${hoveredHealthSegment === key ? 'text-slate-900 dark:text-slate-100' : 'text-slate-800 dark:text-slate-200'}`}>
+                    {count} <span className="text-slate-400 font-normal">({total > 0 ? Math.round((count / total) * 100) : 0}%)</span>
+                  </span>
                 </div>
               ))}
             </div>
