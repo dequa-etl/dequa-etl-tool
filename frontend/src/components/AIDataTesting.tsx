@@ -43,11 +43,21 @@ interface Props { currentUser: any }
 export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
   const tenantId = currentUser?.tenant_id || 1;
   const [tool, setTool] = useState<Tool>('profile');
+  // Tracks which background tools are currently loading so the tab strip can show a spinner
+  const [toolLoading, setToolLoading] = useState<Partial<Record<Tool, boolean>>>({});
 
   const [connections, setConnections] = useState<any[]>([]);
   const [pipelines, setPipelines] = useState<any[]>([]);
   const [ruleEffData, setRuleEffData] = useState<any>(null);
   const [ruleEffLoading, setRuleEffLoading] = useState<boolean>(true);
+
+  // Stable per-tool callbacks — created once, never re-created
+  const toolOnLoading = useMemo(() =>
+    Object.fromEntries(
+      TOOLS.map(t => [t.key, (v: boolean) => setToolLoading(p => ({ ...p, [t.key]: v }))])
+    ) as Record<Tool, (v: boolean) => void>,
+    []
+  );
 
   useEffect(() => {
     (async () => {
@@ -92,11 +102,12 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
             </div>
           )}
         </div>
-        {/* Tab strip */}
+        {/* Tab strip — loading spinner shown on inactive tabs with background activity */}
         <div className="flex items-center gap-1 overflow-x-auto pb-2 border-b border-slate-200/60 dark:border-slate-800/60">
           {TOOLS.map(t => {
             const Icon = t.icon;
             const active = tool === t.key;
+            const bgLoading = !active && !!toolLoading[t.key];
             return (
               <button
                 key={t.key}
@@ -107,12 +118,18 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
                     : 'bg-transparent text-slate-600 dark:text-slate-455 hover:text-blue-600 dark:hover:text-blue-400'
                 }`}
               >
-                <Icon size={13} className={active ? 'text-white' : 'text-slate-400'} />
+                {bgLoading
+                  ? <Loader2 size={13} className="text-blue-500 animate-spin shrink-0" />
+                  : <Icon size={13} className={active ? 'text-white' : 'text-slate-400'} />
+                }
                 {t.label}
                 {t.badge && (
                   <span className={`text-[8px] font-bold px-1 py-0.5 rounded uppercase leading-none ${active ? 'bg-white/20 text-white' : 'bg-emerald-500 text-white'}`}>
                     {t.badge}
                   </span>
+                )}
+                {bgLoading && (
+                  <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-blue-500 animate-pulse" />
                 )}
               </button>
             );
@@ -120,15 +137,16 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
         </div>
       </div>
 
-      {tool === 'profile' && <ProfilerTool connections={connections} pipelines={pipelines} />}
-      {tool === 'nl' && <NlRuleTool connections={connections} pipelines={pipelines} />}
-      {tool === 'drift' && <DriftTool connections={connections} />}
-      {tool === 'generate' && <GeneratorsTool connections={connections} pipelines={pipelines} />}
-      {tool === 'mismatch' && <MismatchTool tenantId={tenantId} />}
-      {tool === 'freshness' && <FreshnessTool tenantId={tenantId} />}
-      {tool === 'coverage' && <CoverageTool pipelines={pipelines} />}
-      {tool === 'sql' && <SqlAdvisorTool />}
-      {tool === 'rules' && <RuleEffectivenessTool ruleEffData={ruleEffData} ruleEffLoading={ruleEffLoading} setRuleEffData={setRuleEffData} tenantId={tenantId} />}
+      {/* All tools stay mounted — inactive ones are hidden so state and in-flight requests survive tab switches */}
+      <div className={tool !== 'profile' ? 'hidden' : ''}><ProfilerTool connections={connections} pipelines={pipelines} onLoading={toolOnLoading.profile} /></div>
+      <div className={tool !== 'nl' ? 'hidden' : ''}><NlRuleTool connections={connections} pipelines={pipelines} onLoading={toolOnLoading.nl} /></div>
+      <div className={tool !== 'drift' ? 'hidden' : ''}><DriftTool connections={connections} onLoading={toolOnLoading.drift} /></div>
+      <div className={tool !== 'generate' ? 'hidden' : ''}><GeneratorsTool connections={connections} pipelines={pipelines} onLoading={toolOnLoading.generate} /></div>
+      <div className={tool !== 'mismatch' ? 'hidden' : ''}><MismatchTool tenantId={tenantId} onLoading={toolOnLoading.mismatch} /></div>
+      <div className={tool !== 'freshness' ? 'hidden' : ''}><FreshnessTool tenantId={tenantId} onLoading={toolOnLoading.freshness} /></div>
+      <div className={tool !== 'coverage' ? 'hidden' : ''}><CoverageTool pipelines={pipelines} onLoading={toolOnLoading.coverage} /></div>
+      <div className={tool !== 'sql' ? 'hidden' : ''}><SqlAdvisorTool onLoading={toolOnLoading.sql} /></div>
+      <div className={tool !== 'rules' ? 'hidden' : ''}><RuleEffectivenessTool ruleEffData={ruleEffData} ruleEffLoading={ruleEffLoading} setRuleEffData={setRuleEffData} tenantId={tenantId} /></div>
     </div>
   );
 };
@@ -277,7 +295,7 @@ const ApplyToPipeline: React.FC<{ pipelines: any[]; rules: any[]; disabled?: boo
 
 /* ── AT1 + AT2: Profiler & Rule Suggestions ───────────────────────────────── */
 
-const ProfilerTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ connections, pipelines }) => {
+const ProfilerTool: React.FC<{ connections: any[]; pipelines: any[]; onLoading?: (v: boolean) => void }> = ({ connections, pipelines, onLoading }) => {
   const [connectionId, setConnectionId] = useState<number | ''>('');
   const [table, setTable] = useState('');
   const [loading, setLoading] = useState(false);
@@ -288,7 +306,7 @@ const ProfilerTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ conn
 
   const run = async () => {
     if (!connectionId || !table) { toast.error('Pick a connection and table first.'); return; }
-    setLoading(true);
+    setLoading(true); onLoading?.(true);
     setProfile(null); setRules([]);
     try {
       const res = await apiService.suggestValidationRules(Number(connectionId), table);
@@ -299,7 +317,7 @@ const ProfilerTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ conn
     } catch (e: any) {
       toast.error(e.message || 'Profiling failed');
     } finally {
-      setLoading(false);
+      setLoading(false); onLoading?.(false);
     }
   };
 
@@ -395,7 +413,7 @@ const ProfilerTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ conn
 
 /* ── AT3: NL Rule Builder ─────────────────────────────────────────────────── */
 
-const NlRuleTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ connections, pipelines }) => {
+const NlRuleTool: React.FC<{ connections: any[]; pipelines: any[]; onLoading?: (v: boolean) => void }> = ({ connections, pipelines, onLoading }) => {
   const [connectionId, setConnectionId] = useState<number | ''>('');
   const [table, setTable] = useState('');
   const [text, setText] = useState('');
@@ -414,7 +432,7 @@ const NlRuleTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ connec
 
   const compile = async () => {
     if (!text.trim()) return;
-    setLoading(true); setRule(null);
+    setLoading(true); onLoading?.(true); setRule(null);
     try {
       const res = await apiService.compileNlRule(text.trim(), [], table, connectionId ? Number(connectionId) : undefined);
       setRule(res.rule);
@@ -422,7 +440,7 @@ const NlRuleTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ connec
     } catch (e: any) {
       toast.error(e.message || 'Compilation failed');
     } finally {
-      setLoading(false);
+      setLoading(false); onLoading?.(false);
     }
   };
 
@@ -484,7 +502,7 @@ const NlRuleTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ connec
 
 /* ── AT7: Drift Check ─────────────────────────────────────────────────────── */
 
-const DriftTool: React.FC<{ connections: any[] }> = ({ connections }) => {
+const DriftTool: React.FC<{ connections: any[]; onLoading?: (v: boolean) => void }> = ({ connections, onLoading }) => {
   const [srcConn, setSrcConn] = useState<number | ''>('');
   const [srcTable, setSrcTable] = useState('');
   const [tgtConn, setTgtConn] = useState<number | ''>('');
@@ -494,14 +512,14 @@ const DriftTool: React.FC<{ connections: any[] }> = ({ connections }) => {
 
   const run = async () => {
     if (!srcConn || !srcTable || !tgtConn || !tgtTable) { toast.error('Select both source and target tables.'); return; }
-    setLoading(true); setReport(null);
+    setLoading(true); onLoading?.(true); setReport(null);
     try {
       const res = await apiService.detectDrift(Number(srcConn), srcTable, Number(tgtConn), tgtTable);
       setReport(res.drift);
     } catch (e: any) {
       toast.error(e.message || 'Drift analysis failed');
     } finally {
-      setLoading(false);
+      setLoading(false); onLoading?.(false);
     }
   };
 
@@ -568,7 +586,7 @@ const DriftTool: React.FC<{ connections: any[] }> = ({ connections }) => {
 
 /* ── AT4 / AT5 / AT11: Generators ─────────────────────────────────────────── */
 
-const GeneratorsTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ connections, pipelines }) => {
+const GeneratorsTool: React.FC<{ connections: any[]; pipelines: any[]; onLoading?: (v: boolean) => void }> = ({ connections, pipelines, onLoading }) => {
   const [connectionId, setConnectionId] = useState<number | ''>('');
   const [table, setTable] = useState('');
   const [kind, setKind] = useState<'dbt' | 'contract' | 'synthetic'>('dbt');
@@ -580,7 +598,7 @@ const GeneratorsTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ co
 
   const run = async () => {
     if (!connectionId || !table) { toast.error('Pick a connection and table first.'); return; }
-    setLoading(true); setOutput(null); setSynth(null);
+    setLoading(true); onLoading?.(true); setOutput(null); setSynth(null);
     try {
       if (kind === 'dbt') {
         const res = await apiService.generateDbtTests(Number(connectionId), table);
@@ -596,7 +614,7 @@ const GeneratorsTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ co
     } catch (e: any) {
       toast.error(e.message || 'Generation failed');
     } finally {
-      setLoading(false);
+      setLoading(false); onLoading?.(false);
     }
   };
 
@@ -679,7 +697,7 @@ const GeneratorsTool: React.FC<{ connections: any[]; pipelines: any[] }> = ({ co
 
 /* ── AT9 + AT10: Mismatch Advisor ─────────────────────────────────────────── */
 
-const MismatchTool: React.FC<{ tenantId: number }> = ({ tenantId }) => {
+const MismatchTool: React.FC<{ tenantId: number; onLoading?: (v: boolean) => void }> = ({ tenantId, onLoading }) => {
   const [jobs, setJobs] = useState<any[]>([]);
   const [jobId, setJobId] = useState<number | ''>('');
   const [loading, setLoading] = useState(false);
@@ -695,7 +713,7 @@ const MismatchTool: React.FC<{ tenantId: number }> = ({ tenantId }) => {
 
   const analyze = async (applyPatch = false) => {
     if (!jobId) { toast.error('Pick a validation run first.'); return; }
-    applyPatch ? setApplying(true) : setLoading(true);
+    applyPatch ? setApplying(true) : (setLoading(true), onLoading?.(true));
     try {
       const res = await apiService.analyzeMismatches(Number(jobId), applyPatch);
       setResult(res);
@@ -703,7 +721,7 @@ const MismatchTool: React.FC<{ tenantId: number }> = ({ tenantId }) => {
     } catch (e: any) {
       toast.error(e.message || 'Analysis failed');
     } finally {
-      setLoading(false); setApplying(false);
+      setLoading(false); setApplying(false); onLoading?.(false);
     }
   };
 
@@ -807,19 +825,19 @@ const MismatchTool: React.FC<{ tenantId: number }> = ({ tenantId }) => {
 
 /* ── AT12: Freshness Forecast ─────────────────────────────────────────────── */
 
-const FreshnessTool: React.FC<{ tenantId: number }> = ({ tenantId }) => {
+const FreshnessTool: React.FC<{ tenantId: number; onLoading?: (v: boolean) => void }> = ({ tenantId, onLoading }) => {
   const [loading, setLoading] = useState(true);
   const [forecasts, setForecasts] = useState<any[]>([]);
 
   const load = async () => {
-    setLoading(true);
+    setLoading(true); onLoading?.(true);
     try {
       const res = await apiService.getFreshnessForecasts(tenantId);
       setForecasts(res.forecasts || []);
     } catch (e: any) {
       toast.error(e.message || 'Failed to load forecasts');
     } finally {
-      setLoading(false);
+      setLoading(false); onLoading?.(false);
     }
   };
 
@@ -865,14 +883,14 @@ const FreshnessTool: React.FC<{ tenantId: number }> = ({ tenantId }) => {
 
 // ── P11-5: Coverage Score Tool ─────────────────────────────────────────────
 
-const CoverageTool: React.FC<{ pipelines: any[] }> = ({ pipelines }) => {
+const CoverageTool: React.FC<{ pipelines: any[]; onLoading?: (v: boolean) => void }> = ({ pipelines, onLoading }) => {
   const [selectedPipeline, setSelectedPipeline] = useState<number | null>(null);
   const [coverage, setCoverage] = useState<any>(null);
   const [loading, setLoading] = useState(false);
 
   const run = async () => {
     if (!selectedPipeline) return;
-    setLoading(true);
+    setLoading(true); onLoading?.(true);
     setCoverage(null);
     try {
       const res = await phase11Service.getCoverageScore(selectedPipeline);
@@ -880,7 +898,7 @@ const CoverageTool: React.FC<{ pipelines: any[] }> = ({ pipelines }) => {
     } catch (e: any) {
       toast.error('Coverage score failed', e.message);
     } finally {
-      setLoading(false);
+      setLoading(false); onLoading?.(false);
     }
   };
 
@@ -966,7 +984,7 @@ const CoverageTool: React.FC<{ pipelines: any[] }> = ({ pipelines }) => {
 
 // ── P11-6: SQL Optimization Advisor Tool ──────────────────────────────────
 
-const SqlAdvisorTool: React.FC = () => {
+const SqlAdvisorTool: React.FC<{ onLoading?: (v: boolean) => void }> = ({ onLoading }) => {
   const [sql, setSql] = useState('');
   const [result, setResult] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -979,7 +997,7 @@ const SqlAdvisorTool: React.FC = () => {
 
   const run = async () => {
     if (!sql.trim()) return;
-    setLoading(true);
+    setLoading(true); onLoading?.(true);
     setResult(null);
     try {
       const res = await phase11Service.optimizeSQL(sql);
@@ -987,7 +1005,7 @@ const SqlAdvisorTool: React.FC = () => {
     } catch (e: any) {
       toast.error('SQL analysis failed', e.message);
     } finally {
-      setLoading(false);
+      setLoading(false); onLoading?.(false);
     }
   };
 

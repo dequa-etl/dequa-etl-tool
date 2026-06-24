@@ -632,9 +632,19 @@ def upload_file_to_connection(
             detail="Only Local File Storage connections accept file uploads."
         )
 
-    folder_path = conn.connection_details.get("folder_path", "test_files")
+    raw_folder = conn.connection_details.get("folder_path", "test_files")
+    # Resolve relative paths against /app/test_files base so they work in Docker
+    if not os.path.isabs(raw_folder):
+        base = os.environ.get("UPLOAD_BASE_DIR", os.path.join(os.getcwd(), "test_files"))
+        folder_path = base if raw_folder in ("test_files", "") else os.path.join(base, raw_folder)
+    else:
+        folder_path = raw_folder
     try:
-        os.makedirs(folder_path, exist_ok=True)
+        os.makedirs(folder_path, mode=0o777, exist_ok=True)
+        try:
+            os.chmod(folder_path, 0o777)
+        except Exception:
+            pass
         filename = os.path.basename(file.filename)
         dest = os.path.join(folder_path, filename)
         

@@ -358,6 +358,15 @@ def on_startup():
     finally:
         db.close()
 
+    # Ensure upload directory exists with write permission
+    import os as _os
+    _upload_dir = _os.environ.get("UPLOAD_BASE_DIR", _os.path.join(_os.getcwd(), "test_files"))
+    try:
+        _os.makedirs(_upload_dir, mode=0o777, exist_ok=True)
+        _os.chmod(_upload_dir, 0o777)
+    except Exception as _e:
+        print(f"[Startup] Could not ensure upload dir {_upload_dir}: {_e}")
+
     # ── Start APScheduler and re-sync all scheduled pipelines ──────────────
     from app.services.scheduler_service import SchedulerService
 

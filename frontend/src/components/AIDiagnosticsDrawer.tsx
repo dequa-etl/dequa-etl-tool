@@ -613,6 +613,33 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
     return (d > 0 ? '+' : '') + d.toLocaleString();
   };
 
+  const detectMode = (results: Metric[]) => {
+    const names = results.map(r => r.metric_name);
+    const hasSchema = names.some(n => n === 'schema_columns_count' || n.startsWith('schema_drift_'));
+    const hasOrphan = names.some(n => n.includes('orphan') || n.includes('missing_in_target'));
+    const hasAgg    = names.some(n => n.startsWith('agg_'));
+    const hasRowCnt = names.includes('row_count');
+    const hasRules  = names.some(n => n.startsWith('source_col_') || n.startsWith('target_col_'));
+
+    if (hasOrphan && hasRowCnt)  return { key: 'full',           label: 'Full Comparison',   color: 'blue'   };
+    if (hasOrphan && !hasRowCnt) return { key: 'full_row_diff',  label: 'Row-Level Diff',    color: 'indigo' };
+    if (hasAgg && !hasOrphan)    return { key: 'aggregate_only', label: 'Aggregate Only',    color: 'violet' };
+    if (hasSchema && !hasOrphan && !hasAgg) return { key: 'schema_only', label: 'Schema Only', color: 'orange' };
+    if (hasRowCnt && !hasSchema && !hasOrphan && !hasAgg && !hasRules)
+                                 return { key: 'row_count_only', label: 'Row Count Only',    color: 'slate'  };
+    return                              { key: 'full',           label: 'Full Comparison',   color: 'blue'   };
+  };
+
+  const modeInfo = detectMode(job?.results || []);
+
+  const MODE_BADGE_STYLES: Record<string, string> = {
+    blue:   'bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/50',
+    indigo: 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/50',
+    violet: 'bg-violet-50 dark:bg-violet-950/30 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800/50',
+    orange: 'bg-orange-50 dark:bg-orange-950/30 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/50',
+    slate:  'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700',
+  };
+
   if (typeof document === 'undefined') return null;
 
   return createPortal(
@@ -647,6 +674,11 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                 return <span className={`h-2.5 w-2.5 rounded-full ${dotCls}`} />;
               })()}
               <span className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">Validation Diagnostics</span>
+              {job.results && job.results.length > 0 && (
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${MODE_BADGE_STYLES[modeInfo.color]}`}>
+                  {modeInfo.label}
+                </span>
+              )}
               {(job.status === 'running' || job.status === 'pending') && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-[10px] font-bold border border-red-200 dark:border-red-800/40">
                   <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
@@ -867,6 +899,38 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
           {/* Log end sentinel — used by auto-scroll during live polling */}
           <div ref={logEndRef} />
 
+          {/* What was checked — mode-based summary strip */}
+          {job.results && job.results.length > 0 && (() => {
+            const names = (job.results || []).map((r: Metric) => r.metric_name);
+            const checks: { label: string; present: boolean; icon: string }[] = [
+              { label: 'Row Count',    present: names.includes('row_count'),                                                                  icon: '#' },
+              { label: 'Schema',       present: names.some(n => n === 'schema_columns_count' || n.startsWith('schema_drift_')),               icon: '≡' },
+              { label: 'Orphan Rows',  present: names.some(n => n.includes('orphan') || n.includes('missing_in_target')),                     icon: '⇄' },
+              { label: 'Aggregation',  present: names.some(n => n.startsWith('agg_')),                                                        icon: 'Σ' },
+              { label: 'Quality Rules',present: names.some(n => n.startsWith('source_col_') || n.startsWith('target_col_') || n.startsWith('source_key_') || n.startsWith('target_key_')), icon: '✦' },
+            ];
+            const activeCnt = checks.filter(c => c.present).length;
+            if (activeCnt === 0) return null;
+            return (
+              <div className={`flex flex-wrap items-center gap-2 px-3.5 py-2.5 rounded-xl border text-[11px] ${MODE_BADGE_STYLES[modeInfo.color]}`}>
+                <span className="font-bold uppercase tracking-wider text-[10px] shrink-0 pr-1 border-r border-current/20 mr-1">Checks</span>
+                {checks.map(c => (
+                  <span
+                    key={c.label}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold transition-opacity ${
+                      c.present
+                        ? 'opacity-100 bg-white/60 dark:bg-black/20 border-current/30'
+                        : 'opacity-35 bg-transparent border-current/10'
+                    }`}
+                  >
+                    <span className={c.present ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}>{c.present ? '✓' : '–'}</span>
+                    {c.label}
+                  </span>
+                ))}
+              </div>
+            );
+          })()}
+
           {/* Granular Reconciliation Results */}
           <div>
             <button
@@ -956,10 +1020,13 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
 
                   {/* ── Orphan / missing rows ──────────────────────────── */}
                   {orphanMs.length > 0 && (
-                    <div>
+                    <div className={modeInfo.key === 'full_row_diff' ? 'pl-2 border-l-2 border-indigo-400' : ''}>
                       <div className="flex items-center gap-2 mb-2">
-                        <GitCompare size={12} className="text-slate-400" />
+                        <GitCompare size={12} className={modeInfo.key === 'full_row_diff' ? 'text-indigo-400' : 'text-slate-400'} />
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Orphan Row Detection</span>
+                        {modeInfo.key === 'full_row_diff' && (
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-900/40 text-[9px] font-bold">Primary Focus</span>
+                        )}
                       </div>
                       <div className="space-y-1.5">
                         {orphanMs.map((m, i) => {
@@ -1019,14 +1086,17 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
 
                   {/* ── Column aggregate reconciliation ───────────────── */}
                   {aggMs.length > 0 && (
-                    <div>
+                    <div className={modeInfo.key === 'aggregate_only' ? 'pl-2 border-l-2 border-violet-400' : ''}>
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2">
-                          <Filter size={12} className="text-slate-400" />
+                          <Filter size={12} className={modeInfo.key === 'aggregate_only' ? 'text-violet-400' : 'text-slate-400'} />
                           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                             Column Aggregates
                           </span>
                           <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-[9px] font-bold text-slate-500">{aggMs.length}</span>
+                          {modeInfo.key === 'aggregate_only' && (
+                            <span className="px-1.5 py-0.5 rounded bg-violet-50 dark:bg-violet-950/30 text-violet-600 dark:text-violet-400 border border-violet-200 dark:border-violet-900/40 text-[9px] font-bold">Primary Focus</span>
+                          )}
                         </div>
                         {aggMs.some(m => m.is_anomaly) && (
                           <span className="text-[9px] font-semibold text-amber-600 flex items-center gap-1">
@@ -1127,12 +1197,24 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                     // Merge source_col_X_stat + target_col_X_stat → single row per stat
                     type ProfileEntry = { colName: string; stat: string; src?: string; tgt?: string };
                     const profileMap = new Map<string, ProfileEntry>();
+                    // Known multi-part stat suffixes must be checked before simple lastIndexOf
+                    const KNOWN_STAT_SUFFIXES = ['avg_len', 'min', 'max', 'distinct', 'sum', 'nulls', 'mean'];
+                    const parseColStat = (metricName: string): { colName: string; stat: string } => {
+                      const rest = metricName.replace(/^(source|target)_col_/, '');
+                      for (const s of KNOWN_STAT_SUFFIXES) {
+                        const suffix = '_' + s;
+                        if (rest.endsWith(suffix)) {
+                          const col = rest.slice(0, rest.length - suffix.length);
+                          return { colName: col || rest, stat: s };
+                        }
+                      }
+                      const li = rest.lastIndexOf('_');
+                      return { colName: li > 0 ? rest.slice(0, li) : rest, stat: li > 0 ? rest.slice(li + 1) : 'value' };
+                    };
+
                     for (const m of profileMs) {
                       const isSrc = m.metric_name.startsWith('source_col_');
-                      const rest = m.metric_name.replace(/^(source|target)_col_/, '');
-                      const li = rest.lastIndexOf('_');
-                      const colName = li > 0 ? rest.slice(0, li) : rest;
-                      const stat = li > 0 ? rest.slice(li + 1) : 'value';
+                      const { colName, stat } = parseColStat(m.metric_name);
                       const key = `${colName}__${stat}`;
                       const ex = profileMap.get(key) || { colName, stat };
                       if (isSrc) ex.src = m.source_value;
@@ -1185,17 +1267,27 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                                   // Flag mismatch when both sides are present and values differ
                                   const bothPresent = srcVal !== null && tgtVal !== null;
                                   const isMismatch = bothPresent && srcVal !== tgtVal;
-                                  // For sum/avg_len treat numeric difference as anomaly
                                   const isKeyedStat = s.stat === 'sum' || s.stat === 'avg_len';
-                                  const isAnomaly = isKeyedStat && isMismatch;
+                                  // For numeric sums use relative tolerance to avoid floating-point noise
+                                  // (e.g. 1904264.8417999102 vs 1904264.841799906 = ~4e-9 relative diff)
+                                  const isSignificantDiff = (() => {
+                                    if (!isMismatch) return false;
+                                    if (s.stat !== 'sum') return isMismatch;
+                                    const sv = parseFloat(srcVal ?? '');
+                                    const tv = parseFloat(tgtVal ?? '');
+                                    if (isNaN(sv) || isNaN(tv)) return true;
+                                    const denom = Math.max(Math.abs(sv), Math.abs(tv), 1e-10);
+                                    return Math.abs(sv - tv) / denom > 1e-6; // >0.0001% difference
+                                  })();
+                                  const isAnomaly = isKeyedStat && isSignificantDiff;
                                   return (
                                     <tr key={`${colName}-${s.stat}`} className={`text-xs transition-colors ${isAnomaly ? 'bg-amber-50/70 dark:bg-amber-950/10' : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'}`}>
                                       <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">
                                         {isFirst && (
                                           <span className="font-semibold text-blue-600 dark:text-blue-400 text-[11px]">{colName}</span>
                                         )}
-                                        {!isFirst && <span className="text-slate-300 dark:text-slate-600 pl-1 text-[10px]">·</span>}
-                                        <span className="ml-1.5 text-slate-500 dark:text-slate-400 font-normal">{statLabel[s.stat] ?? s.stat}</span>
+                                        <span className="text-slate-300 dark:text-slate-600 pl-1 text-[10px]">·</span>
+                                        <span className="ml-0.5 text-slate-500 dark:text-slate-400 font-normal">{statLabel[s.stat] ?? s.stat}</span>
                                         {isAnomaly && <span className="ml-1.5 text-[9px] font-bold text-amber-600 dark:text-amber-400 uppercase">drift</span>}
                                       </td>
                                       <td className={`px-3 py-2.5 text-center font-mono ${isAnomaly ? 'text-amber-700 dark:text-amber-400 font-semibold' : 'text-slate-600 dark:text-slate-300'}`}>{srcVal ?? <span className="text-slate-300 dark:text-slate-600">—</span>}</td>
@@ -1229,10 +1321,13 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                     );
 
                     return (
-                      <div>
+                      <div className={modeInfo.key === 'schema_only' ? 'pl-2 border-l-2 border-orange-400' : ''}>
                         <div className="flex items-center gap-2 mb-2">
                           <AlertCircle size={12} className="text-orange-400" />
                           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Schema Drift Detected</span>
+                          {modeInfo.key === 'schema_only' && (
+                            <span className="px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-950/30 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-900/40 text-[9px] font-bold">Primary Focus</span>
+                          )}
                           <span className="px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-950/30 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-900/40 text-[9px] font-bold">{driftMs.length} issue{driftMs.length > 1 ? 's' : ''}</span>
                         </div>
                         <div className="space-y-1.5">

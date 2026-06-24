@@ -1452,15 +1452,20 @@ def execute_validation_job(job_id: int, db: Session):
 
                 # --- Check A: Schema ---
                 update_progress(10, "Executing schema validation")
+                log(f"Reading source schema from '{src_table}' ({src_type})...")
                 # Always fetch column names (needed by downstream checks) but skip
                 # anomaly reporting when the mode excludes schema validation.
                 src_cols = _col_names(src_eng, src_table)
+                log(f"Reading target schema from '{tgt_table}' ({tgt_type})...")
                 tgt_cols = _col_names(tgt_eng, tgt_table)
+                log(f"  Source schema: {len(src_cols)} column(s) — {', '.join(src_cols[:6])}{'…' if len(src_cols) > 6 else ''}")
+                log(f"  Target schema: {len(tgt_cols)} column(s) — {', '.join(tgt_cols[:6])}{'…' if len(tgt_cols) > 6 else ''}")
                 if not _skip_schema:
                     log("Executing Schema Validation...")
 
-                # Schema column count
-                col_count_anomaly = len(src_cols) != len(tgt_cols)
+                # Schema column count — skip anomaly when aggregation rules explain the difference
+                _has_agg_rules = any(isinstance(c, dict) and "sources" in c for c in compare_cols)
+                col_count_anomaly = len(src_cols) != len(tgt_cols) and not _has_agg_rules
                 if col_count_anomaly:
                     anomalies.append(
                         f"Schema column count mismatch: source has {len(src_cols)} columns, "
@@ -1479,13 +1484,25 @@ def execute_validation_job(job_id: int, db: Session):
 
                 mapped_src_to_tgt = {}
                 mapped_tgt_to_src = {}
+                # Aggregation rules: source cols and target col are intentionally
+                # absent from the other side — exclude them from schema drift checks.
+                agg_src_cols: set = set()
+                agg_tgt_cols: set = set()
                 for item in compare_cols:
                     if isinstance(item, dict):
-                        s_c = item.get("source", "")
-                        t_c = item.get("target", "")
-                        if s_c and t_c:
-                            mapped_src_to_tgt[s_c.lower()] = t_c.lower()
-                            mapped_tgt_to_src[t_c.lower()] = s_c.lower()
+                        if "sources" in item:
+                            # Shape-3 aggregation rule
+                            for s in item.get("sources", []):
+                                agg_src_cols.add(s.lower())
+                            tgt_c = item.get("target", "")
+                            if tgt_c:
+                                agg_tgt_cols.add(tgt_c.lower())
+                        else:
+                            s_c = item.get("source", "")
+                            t_c = item.get("target", "")
+                            if s_c and t_c:
+                                mapped_src_to_tgt[s_c.lower()] = t_c.lower()
+                                mapped_tgt_to_src[t_c.lower()] = s_c.lower()
 
                 cols_only_in_source = []
                 for c in src_cols:
@@ -1493,6 +1510,8 @@ def execute_validation_job(job_id: int, db: Session):
                     if cl in tgt_cols_lower:
                         continue
                     if cl in mapped_src_to_tgt and mapped_src_to_tgt[cl] in tgt_cols_lower:
+                        continue
+                    if cl in agg_src_cols:
                         continue
                     cols_only_in_source.append(c)
 
@@ -1502,6 +1521,8 @@ def execute_validation_job(job_id: int, db: Session):
                     if cl in src_cols_lower:
                         continue
                     if cl in mapped_tgt_to_src and mapped_tgt_to_src[cl] in src_cols_lower:
+                        continue
+                    if cl in agg_tgt_cols:
                         continue
                     cols_only_in_target.append(c)
 
@@ -1618,8 +1639,12 @@ def execute_validation_job(job_id: int, db: Session):
                 else:
                     update_progress(30, "Executing row count reconciliation")
                     log("Executing Row Count Reconciliation...")
+                    log(f"  Counting rows in source '{src_table}'...")
                     src_count = _scalar(src_eng, run_db_query_src(f"SELECT COUNT(1) FROM {qts(src_table)}"))
+                    log(f"  Source data read: {src_count:,} rows")
+                    log(f"  Counting rows in target '{tgt_table}'...")
                     tgt_count = _scalar(tgt_eng, run_db_query_tgt(f"SELECT COUNT(1) FROM {qtt(tgt_table)}"))
+                    log(f"  Target data read: {tgt_count:,} rows")
                 diff      = abs(src_count - tgt_count)
                 is_anomaly = diff > 0
                 if is_anomaly:
@@ -1706,6 +1731,7 @@ def execute_validation_job(job_id: int, db: Session):
                                 is_anomaly=dup_cnt > 0,
                             )
 
+                log(f"  Key column quality checks complete for {len(key_cols)} key column(s).")
                 _check_cancel(job_id)
 
                 # --- Check D: Column Aggregate Reconciliation ---
@@ -1900,6 +1926,7 @@ def execute_validation_job(job_id: int, db: Session):
 
                     # Same-DB: orphan detection via LEFT JOIN push-down
                     update_progress(90, "Running row-level comparison & diagnostics")
+                    log(f"Running row-level comparison (key columns: {key_cols})...")
                     if same_db and key_cols and not getattr(pipeline, "checksum_mode", False):
                         log("Executing orphan row detection (same-DB LEFT JOIN push-down)...", level="engine")
                         join_cond = " AND ".join(f"s.{qs(k)} = t.{qt(k)}" for k in key_cols)
@@ -1979,9 +2006,9 @@ def execute_validation_job(job_id: int, db: Session):
                                         add_result(metric_name="value_mismatch_row_count",
                                                    source_value=str(mismatch_count), target_value="0", is_anomaly=True)
                                         
-                                        # Fetch sample mismatched rows
+                                        # Fetch sample mismatched rows (all compare columns)
                                         select_cols = ", ".join(
-                                            f"s.{qs(sc)} as src_{sc}, t.{qt(tc)} as tgt_{tc}" for sc, tc in valid_pairs[:4]
+                                            f"s.{qs(sc)} as src_{sc}, t.{qt(tc)} as tgt_{tc}" for sc, tc in valid_pairs
                                         )
                                         try:
                                             sample_rows = _fetchmany(src_eng,
@@ -1990,7 +2017,7 @@ def execute_validation_job(job_id: int, db: Session):
                                             )
                                             for row in sample_rows:
                                                 key_val = str(row[0])
-                                                for idx, (sc, tc) in enumerate(valid_pairs[:4]):
+                                                for idx, (sc, tc) in enumerate(valid_pairs):
                                                     sv = str(row[idx * 2 + 1])
                                                     tv = str(row[idx * 2 + 2])
                                                     if sv != tv and len(mismatch_samples) < 25:
@@ -2420,6 +2447,9 @@ def execute_validation_job(job_id: int, db: Session):
                             sides.append(("Target", tgt_eng, tgt_table, tgt_cols, qt, qtt))
 
                         for side_name, eng, tbl, cols, qfn, qtfn in sides:
+                            if col == '*':
+                                log(f"  Skipping quality rule: '*' is not a valid column name. Remove this rule from the pipeline settings.")
+                                continue
                             if col not in cols:
                                 log(f"  Warning: '{col}' not found in {side_name}. Skipping.")
                                 continue
@@ -2600,6 +2630,11 @@ def execute_validation_job(job_id: int, db: Session):
                     for item in compare_cols:
                         if isinstance(item, str):
                             sc, tc = item, item
+                        elif isinstance(item, dict) and "sources" in item:
+                            # Shape-3 aggregation: no single source column to profile;
+                            # use target name as key so metrics display as "Amount · Min" etc.
+                            sc = item.get("target", "")
+                            tc = item.get("target", "")
                         elif isinstance(item, dict):
                             sc, tc = item.get("source", ""), item.get("target", "")
                         else:
@@ -2650,9 +2685,10 @@ def execute_validation_job(job_id: int, db: Session):
                                 t_max = _scalar_raw(tgt_eng, run_db_query_tgt(f"SELECT MAX({qt(tc)}) FROM {qtt(tgt_table)}"))
                                 t_dst = _scalar(tgt_eng, run_db_query_tgt(f"SELECT COUNT(DISTINCT {qt(tc)}) FROM {qtt(tgt_table)}"))
 
-                                add_result(metric_name=f"target_col_{tc}_min", source_value="N/A", target_value=str(t_min), is_anomaly=False)
-                                add_result(metric_name=f"target_col_{tc}_max", source_value="N/A", target_value=str(t_max), is_anomaly=False)
-                                add_result(metric_name=f"target_col_{tc}_distinct", source_value="N/A", target_value=str(t_dst), is_anomaly=False)
+                                # Use sc (source column name) as the key so cross-named columns pair correctly in the UI
+                                add_result(metric_name=f"target_col_{sc}_min", source_value="N/A", target_value=str(t_min), is_anomaly=False)
+                                add_result(metric_name=f"target_col_{sc}_max", source_value="N/A", target_value=str(t_max), is_anomaly=False)
+                                add_result(metric_name=f"target_col_{sc}_distinct", source_value="N/A", target_value=str(t_dst), is_anomaly=False)
 
                                 if _is_numeric(t_min):
                                     try:
@@ -2661,14 +2697,14 @@ def execute_validation_job(job_id: int, db: Session):
                                             sum_expr = f"TRY_CAST({sum_expr} AS DOUBLE)"
                                         t_sum = _scalar_raw(tgt_eng, run_db_query_tgt(f"SELECT SUM({sum_expr}) FROM {qtt(tgt_table)}"))
                                         if t_sum is not None:
-                                            add_result(metric_name=f"target_col_{tc}_sum", source_value="N/A", target_value=str(t_sum), is_anomaly=False)
+                                            add_result(metric_name=f"target_col_{sc}_sum", source_value="N/A", target_value=str(t_sum), is_anomaly=False)
                                     except Exception:
                                         pass
                                 else:
                                     try:
                                         t_avg_len = _scalar_raw(tgt_eng, run_db_query_tgt(f"SELECT AVG(LENGTH(CAST({qt(tc)} AS VARCHAR))) FROM {qtt(tgt_table)}"))
                                         if t_avg_len is not None:
-                                            add_result(metric_name=f"target_col_{tc}_avg_len", source_value="N/A", target_value=f"{float(t_avg_len):.1f}", is_anomaly=False)
+                                            add_result(metric_name=f"target_col_{sc}_avg_len", source_value="N/A", target_value=f"{float(t_avg_len):.1f}", is_anomaly=False)
                                     except Exception:
                                         pass
                             except Exception as e:
@@ -2740,6 +2776,7 @@ def execute_validation_job(job_id: int, db: Session):
         # ------------------------------------------------------------------ #
         # Finalize job status                                                  #
         # ------------------------------------------------------------------ #
+        log("Finalizing validation results & generating report...")
         # W7: Acknowledge & Ignore anomalies
         for s in mismatch_samples:
             key = s.get("key")

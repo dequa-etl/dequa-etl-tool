@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
 import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, ChevronUp, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info, MoreHorizontal, Bell, FileText, GitCompare, SlidersHorizontal, Undo, Redo, ZoomIn, ZoomOut, Maximize, Sparkles, CheckCircle2, Save, BarChart3, ToggleLeft, ToggleRight, CalendarDays, Hash, Type, User } from 'lucide-react';
-import { apiService } from '../services/api';
+import { apiService, apiOrigin } from '../services/api';
 import { deepLink } from '../utils/deepLink';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
 import { ConfirmModal } from './ConfirmModal';
@@ -559,6 +559,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [quickScheduleSaving, setQuickScheduleSaving] = useState(false);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [selectedPipelineName, setSelectedPipelineName] = useState<string>('');
+  const [jobLogs, setJobLogs] = useState<Record<number, { msg: string; ts: string }[]>>({});
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const prevStatusRef = useRef<string | null>(null);
   const [searchTerm, setSearchTerm] = usePersistedState<string>('pw_search', '');
 
   // Next Gen Features states
@@ -2397,6 +2400,68 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     setSelectedPipelineName(pipelineName);
   };
 
+  // Poll selectedJob while running so the drawer reflects completion
+  useEffect(() => {
+    const isRunning = (s?: string) => s === 'running' || s === 'pending';
+    if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+    if (!selectedJob || !isRunning(selectedJob.status)) {
+      prevStatusRef.current = selectedJob?.status ?? null;
+      return;
+    }
+    prevStatusRef.current = selectedJob.status;
+    const tenantId = currentUser?.tenant_id ?? 1;
+    pollRef.current = setInterval(async () => {
+      try {
+        const jobsData: Job[] = await apiService.getJobs(undefined, tenantId);
+        const fresh = jobsData.find((j: Job) => j.id === selectedJob.id);
+        if (!fresh) return;
+        const wasRunning = isRunning(prevStatusRef.current ?? undefined);
+        const nowTerminal = !isRunning(fresh.status);
+        if (wasRunning && nowTerminal) {
+          if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+        }
+        prevStatusRef.current = fresh.status;
+        setSelectedJob(fresh);
+      } catch { /* silent */ }
+    }, 3000);
+    return () => { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; } };
+  }, [selectedJob?.id, selectedJob?.status, currentUser?.tenant_id]);
+
+  // WebSocket: receive live job_log messages for execution log
+  useEffect(() => {
+    const wsUrl = `${apiOrigin.replace(/^http/, 'ws')}/api/v1/pipelines/ws/jobs`;
+    let socket: WebSocket | null = null;
+    let reconnectTimeout: any = null;
+    let isMounted = true;
+    const tenantId = currentUser?.tenant_id ?? 1;
+    const connect = () => {
+      if (!isMounted) return;
+      socket = new WebSocket(wsUrl);
+      socket.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type === 'job_log' && msg.job_id) {
+            if (tenantId && msg.tenant_id !== tenantId) return;
+            setJobLogs(prev => ({
+              ...prev,
+              [msg.job_id]: [...(prev[msg.job_id] || []), { msg: msg.msg, ts: msg.ts }],
+            }));
+          } else if (msg.type === 'job_update' && msg.job) {
+            if (tenantId && msg.job.tenant_id !== tenantId) return;
+            setSelectedJob(prev => prev?.id === msg.job.id ? { ...prev, ...msg.job } : prev);
+          }
+        } catch { /* ignore */ }
+      };
+      socket.onclose = () => { if (isMounted) reconnectTimeout = setTimeout(connect, 3000); };
+      socket.onerror = () => socket?.close();
+    };
+    connect();
+    return () => {
+      isMounted = false;
+      if (socket) socket.close();
+      if (reconnectTimeout) clearTimeout(reconnectTimeout);
+    };
+  }, [currentUser?.tenant_id]);
 
   const handleClonePipeline = (pipe: Pipeline) => {
     if (isViewer) return;
@@ -3361,7 +3426,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
             };
 
             const renderPipelineRow = (pipe: Pipeline, index: number = 0, total: number = 10) => {
-              const isLastRows = index >= total - 2;
+              const isLastRows = total > 3 && index >= total - 2;
               const pipeJobs = jobsByPipeline.get(pipe.id) || [];
               const lastJob = pipeJobs[0];
               const isPipeRunning = runningPipelineId === pipe.id || (lastJob && (lastJob.status === 'pending' || lastJob.status === 'running'));
@@ -6018,7 +6083,27 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                 <stop offset="0%" stopColor="#10b981" stopOpacity="0.8" />
                                 <stop offset="100%" stopColor="#34d399" stopOpacity="0.8" />
                               </linearGradient>
+                              <linearGradient id="mapping-grad-agg" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stopColor="#a78bfa" stopOpacity="0.9" />
+                                <stop offset="100%" stopColor="#7c3aed" stopOpacity="0.9" />
+                              </linearGradient>
                             </defs>
+                            {/* Aggregation fan-in connectors (purple) */}
+                            {aggregationRules.flatMap((rule, ruleIdx) =>
+                              rule.sources.map((srcCol, srcIdx) => {
+                                const srcPos = positions[`src-${srcCol}`];
+                                const tgtPos = positions[`tgt-${rule.target}`];
+                                if (!srcPos || !tgtPos) return null;
+                                const dx = Math.abs(tgtPos.x - srcPos.x) * 0.4;
+                                const path = `M ${srcPos.x} ${srcPos.y} C ${srcPos.x + dx} ${srcPos.y}, ${tgtPos.x - dx} ${tgtPos.y}, ${tgtPos.x} ${tgtPos.y}`;
+                                return (
+                                  <g key={`agg-${ruleIdx}-${srcIdx}`}>
+                                    <path d={path} fill="none" stroke="#ddd6fe" strokeWidth={6} strokeOpacity={0.7} className="transition-all duration-200" />
+                                    <path d={path} fill="none" stroke="url(#mapping-grad-agg)" strokeWidth={2.5} strokeDasharray="6 3" className="transition-all duration-200" />
+                                  </g>
+                                );
+                              })
+                            )}
                             {mappings.map((mapping, idx) => {
                               if (!mapping) return null;
                               const srcPos = positions[`src-${mapping.source}`];
@@ -6052,6 +6137,29 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                               );
                             })}
                           </svg>
+
+                          {/* Aggregation fan-in badges */}
+                          <div className="absolute inset-0 pointer-events-none z-20 overflow-hidden rounded-xl">
+                            {aggregationRules.map((rule, ruleIdx) => {
+                              const validSrcPositions = rule.sources
+                                .map(s => positions[`src-${s}`])
+                                .filter(Boolean) as { x: number; y: number }[];
+                              const tgtPos = positions[`tgt-${rule.target}`];
+                              if (!validSrcPositions.length || !tgtPos) return null;
+                              const avgSrcY = validSrcPositions.reduce((s, p) => s + p.y, 0) / validSrcPositions.length;
+                              const mx = (validSrcPositions[0].x + tgtPos.x) / 2;
+                              const my = (avgSrcY + tgtPos.y) / 2;
+                              return (
+                                <div
+                                  key={`agg-badge-${ruleIdx}`}
+                                  style={{ position: 'absolute', left: `${mx}px`, top: `${my}px`, transform: 'translate(-50%, -50%)' }}
+                                  className="flex items-center gap-1 bg-violet-50 dark:bg-violet-950/40 border border-violet-300 dark:border-violet-700 px-2 py-0.5 rounded-full shadow-sm"
+                                >
+                                  <span className="text-[10px] font-extrabold text-violet-700 dark:text-violet-300 tracking-wide">Σ {rule.formula}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
 
                           {/* Floating overlay badges on the lines */}
                           <div className="absolute inset-0 pointer-events-none z-20 overflow-hidden rounded-xl">
@@ -6137,6 +6245,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                   const isKey = mapped?.isKey;
                                   const isSelected = selectedSourceCol === col;
                                   const isHovered = hoveredMappingIdx !== null && mappings[hoveredMappingIdx]?.source === col;
+                                  const aggRule = aggregationRules.find(r => r.sources.includes(col));
                                   return (
                                     <div
                                       key={col}
@@ -6148,24 +6257,28 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                       }}
                                       onClick={() => handleSourceClick(col)}
                                       className={`flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-slate-900 border text-xs shadow-sm cursor-pointer transition-all duration-150 ${
-                                        isSelected
-                                          ? 'ring-2 ring-blue-500 bg-blue-50/30 border-blue-400 dark:bg-blue-900/20'
-                                          : isHovered
-                                            ? 'bg-blue-50/50 dark:bg-blue-900/10 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/10 scale-[1.01] shadow-sm'
-                                            : 'border-slate-100 dark:border-slate-800 hover:border-slate-355 dark:hover:border-slate-700 hover:bg-slate-50/50'
+                                        aggRule
+                                          ? 'border-violet-200 dark:border-violet-800 bg-violet-50/30 dark:bg-violet-950/10'
+                                          : isSelected
+                                            ? 'ring-2 ring-blue-500 bg-blue-50/30 border-blue-400 dark:bg-blue-900/20'
+                                            : isHovered
+                                              ? 'bg-blue-50/50 dark:bg-blue-900/10 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/10 scale-[1.01] shadow-sm'
+                                              : 'border-slate-100 dark:border-slate-800 hover:border-slate-355 dark:hover:border-slate-700 hover:bg-slate-50/50'
                                       }`}
                                     >
                                       <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                         <GripVertical size={12} className="text-slate-400 shrink-0 cursor-grab" />
                                         <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold truncate mr-2" title={col}>{col}</span>
                                       </div>
-                                      {mapped && (
+                                      {aggRule ? (
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-100 text-violet-700 border border-violet-200 shrink-0" title={`Part of aggregation: ${aggRule.sources.join(' + ')} → ${aggRule.target}`}>Σ Agg</span>
+                                      ) : mapped ? (
                                         isKey ? (
                                           <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-55 text-blue-700 border border-blue-100 shrink-0">Key</span>
                                         ) : (
                                           <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-55 text-green-700 border border-green-100 shrink-0">Compare</span>
                                         )
-                                      )}
+                                      ) : null}
                                     </div>
                                   );
                                 })
@@ -6204,6 +6317,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                   const isKey = mapped?.isKey;
                                   const isSelected = selectedTargetCol === col;
                                   const isHovered = hoveredMappingIdx !== null && mappings[hoveredMappingIdx]?.target === col;
+                                  const aggTarget = aggregationRules.find(r => r.target === col);
                                   return (
                                     <div
                                       key={col}
@@ -6230,24 +6344,28 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                       }}
                                       onClick={() => handleTargetClick(col)}
                                       className={`flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-slate-900 border text-xs shadow-sm cursor-pointer transition-all duration-150 ${
-                                        isSelected
-                                          ? 'ring-2 ring-blue-500 bg-blue-50/30 border-blue-400 dark:bg-blue-900/20'
-                                          : isHovered
-                                            ? 'bg-blue-50/50 dark:bg-blue-900/10 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/10 scale-[1.01] shadow-sm'
-                                            : 'border-slate-100 dark:border-slate-800 hover:border-slate-355 dark:hover:border-slate-700 hover:bg-slate-50/50'
+                                        aggTarget
+                                          ? 'border-violet-200 dark:border-violet-800 bg-violet-50/30 dark:bg-violet-950/10'
+                                          : isSelected
+                                            ? 'ring-2 ring-blue-500 bg-blue-50/30 border-blue-400 dark:bg-blue-900/20'
+                                            : isHovered
+                                              ? 'bg-blue-50/50 dark:bg-blue-900/10 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/10 scale-[1.01] shadow-sm'
+                                              : 'border-slate-100 dark:border-slate-800 hover:border-slate-355 dark:hover:border-slate-700 hover:bg-slate-50/50'
                                       }`}
                                     >
                                       <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                         <GripVertical size={12} className="text-slate-400 shrink-0 cursor-grab" />
                                         <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold truncate mr-2" title={col}>{col}</span>
                                       </div>
-                                      {mapped && (
+                                      {aggTarget ? (
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-100 text-violet-700 border border-violet-200 shrink-0" title={`Aggregation target: ${aggTarget.sources.join(' + ')} → ${col}`}>Σ Target</span>
+                                      ) : mapped ? (
                                         isKey ? (
                                           <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-55 text-blue-700 border border-blue-100 shrink-0">Key</span>
                                         ) : (
                                           <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-55 text-green-700 border border-green-100 shrink-0">Compare</span>
                                         )
-                                      )}
+                                      ) : null}
                                     </div>
                                   );
                                 })
@@ -8109,6 +8227,7 @@ done`;
       <AIDiagnosticsDrawer
         job={selectedJob}
         pipelineName={selectedPipelineName}
+        liveLog={selectedJob ? (jobLogs[selectedJob.id] || []) : []}
         onClose={() => setSelectedJob(null)}
       />
 
