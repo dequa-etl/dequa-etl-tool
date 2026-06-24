@@ -86,12 +86,12 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
     CMD curl -sf http://localhost:8000/health || exit 1
 
-# Production: gunicorn with uvicorn workers (4 workers for concurrency)
-CMD ["gunicorn", "app.main:app", \
-     "--worker-class", "uvicorn.workers.UvicornWorker", \
-     "--workers", "4", \
-     "--bind", "0.0.0.0:8000", \
-     "--timeout", "120", \
-     "--keep-alive", "5", \
-     "--access-logfile", "-", \
-     "--error-logfile", "-"]
+# Production: gunicorn with uvicorn workers (respect WEB_CONCURRENCY, fallback to 1 to fit in 512MB RAM)
+CMD gunicorn app.main:app \
+     --worker-class uvicorn.workers.UvicornWorker \
+     --workers ${WEB_CONCURRENCY:-1} \
+     --bind 0.0.0.0:8000 \
+     --timeout 120 \
+     --keep-alive 5 \
+     --access-logfile - \
+     --error-logfile -
