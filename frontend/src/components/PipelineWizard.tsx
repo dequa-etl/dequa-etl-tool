@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, ChevronUp, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info, MoreHorizontal, Bell, FileText, GitCompare, SlidersHorizontal, Undo, Redo, ZoomIn, ZoomOut, Maximize, Sparkles, CheckCircle2, Save, BarChart3, ToggleLeft, ToggleRight, CalendarDays, Hash, Type, User } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, ChevronUp, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info, MoreHorizontal, Bell, FileText, GitCompare, SlidersHorizontal, Undo, Redo, ZoomIn, ZoomOut, Maximize, Sparkles, CheckCircle2, Save, BarChart3, ToggleLeft, ToggleRight, CalendarDays, Hash, Type, User, Lock, Globe } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { deepLink } from '../utils/deepLink';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
@@ -36,6 +36,8 @@ interface Pipeline {
   created_at?: string | null;
   updated_at?: string | null;
   created_by?: string | null;
+  is_private?: boolean;
+  owner_user_id?: number | null;
 }
 
 interface Job {
@@ -676,6 +678,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [formatProfiles, setFormatProfiles] = useState<FormatProfile[]>([]);
   const [geImportResult, setGeImportResult] = useState<{ count: number; rules: any[] } | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [showPrivacyMode, setShowPrivacyMode] = useState(false);
+  const [bulkPrivacySaving, setBulkPrivacySaving] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [profilingColumn, setProfilingColumn] = useState<string | null>(null);
   const [columnProfile, setColumnProfile] = useState<any | null>(null);
@@ -863,7 +867,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     source_keys: '',
     source_watermark: '',
     target_keys: '',
-    target_watermark: ''
+    target_watermark: '',
+    is_private: false,
   });
   // Track the last-saved/loaded snapshot so we can detect unsaved changes
   const savedFormDataRef = useRef<typeof formData | null>(null);
@@ -899,6 +904,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const columnLoadCancelRef = useRef<number>(0);
 
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
+  const [columnTolerances, setColumnTolerances] = useState<Record<string, number>>({});
+  const [columnConditions, setColumnConditions] = useState<Record<string, string>>({});
+  const [fuzzySuggestions, setFuzzySuggestions] = useState<Array<{ source: string; target: string; score: number }>>([]);
+  const [showFuzzySuggestions, setShowFuzzySuggestions] = useState(false);
+  const [showColumnProfile, setShowColumnProfile] = useState(false);
+  const [columnProfileData, setColumnProfileData] = useState<{ src: any[]; tgt: any[] } | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(false);
   const [selectedSourceCol, setSelectedSourceCol] = useState<string | null>(null);
   const [selectedTargetCol, setSelectedTargetCol] = useState<string | null>(null);
   const [showMappingInfo, setShowMappingInfo] = useState(false);
@@ -1294,6 +1306,81 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       key_column_input: selectedKeys.length > 0 ? selectedKeys.join(', ') : (colsSrc[0] || 'id'),
       compare_column_input: compares.length > 0 ? compares.join(', ') : ''
     };
+  };
+
+  const fuzzyColScore = (a: string, b: string): number => {
+    const norm = (s: string) => s.toLowerCase().replace(/[_\s-]/g, '');
+    const na = norm(a); const nb = norm(b);
+    if (na === nb) return 1.0;
+    if (na.includes(nb) || nb.includes(na)) return 0.85;
+    const tokA = a.toLowerCase().split(/[_\s-]+/);
+    const tokB = b.toLowerCase().split(/[_\s-]+/);
+    const overlap = tokA.filter(t => tokB.includes(t)).length;
+    if (overlap > 0) return Math.min(0.8, 0.5 + overlap * 0.15);
+    const maxLen = Math.max(na.length, nb.length);
+    if (maxLen === 0) return 0;
+    let dist = 0;
+    const lenA = na.length; const lenB = nb.length;
+    const dp = Array.from({ length: lenA + 1 }, (_, i) => Array.from({ length: lenB + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
+    for (let i = 1; i <= lenA; i++) for (let j = 1; j <= lenB; j++) {
+      dp[i][j] = na[i-1] === nb[j-1] ? dp[i-1][j-1] : 1 + Math.min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1]);
+    }
+    dist = dp[lenA][lenB];
+    return Math.max(0, 1 - dist / maxLen);
+  };
+
+  const handleSmartSuggest = () => {
+    const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
+    const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
+    if (colsSrc.length === 0 || colsTgt.length === 0) {
+      toast.error('Load source and target columns first');
+      return;
+    }
+    const alreadyMapped = new Set(mappings.map(m => m.source));
+    const suggestions: Array<{ source: string; target: string; score: number }> = [];
+    colsSrc.forEach(src => {
+      if (alreadyMapped.has(src)) return;
+      let best = { target: '', score: 0 };
+      colsTgt.forEach(tgt => {
+        const s = fuzzyColScore(src, tgt);
+        if (s > best.score) best = { target: tgt, score: s };
+      });
+      if (best.score >= 0.5 && best.target) {
+        suggestions.push({ source: src, target: best.target, score: best.score });
+      }
+    });
+    suggestions.sort((a, b) => b.score - a.score);
+    setFuzzySuggestions(suggestions);
+    setShowFuzzySuggestions(true);
+  };
+
+  const handleLoadColumnProfile = async () => {
+    if (!formData.source_conn_id || !formData.target_conn_id || !formData.source_table || !formData.target_table) {
+      toast.error('Select connections and tables first');
+      return;
+    }
+    setLoadingProfile(true);
+    setShowColumnProfile(true);
+    try {
+      const [srcProfile, tgtProfile] = await Promise.all([
+        apiService.profileTableColumns(parseInt(formData.source_conn_id), formData.source_table),
+        apiService.profileTableColumns(parseInt(formData.target_conn_id), formData.target_table),
+      ]);
+      setColumnProfileData({ src: srcProfile.columns || [], tgt: tgtProfile.columns || [] });
+    } catch {
+      toast.error('Profile failed', 'Could not fetch column statistics.');
+      setShowColumnProfile(false);
+    } finally {
+      setLoadingProfile(false);
+    }
+  };
+
+  const acceptFuzzySuggestion = (suggestion: { source: string; target: string; score: number }) => {
+    const current = mappings.filter(m => m.source !== suggestion.source && m.target !== suggestion.target);
+    const isKey = ['id', 'pk', 'key', 'uuid', 'uid'].some(k => suggestion.source.toLowerCase() === k);
+    const updated = [...current, { source: suggestion.source, target: suggestion.target, isKey }];
+    syncInputsFromMappings(updated);
+    setFuzzySuggestions(prev => prev.filter(s => s.source !== suggestion.source));
   };
 
   const loadColumns = async () => {
@@ -2010,6 +2097,20 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         return col;
       }).join(', ')
       : (typeof pipe.compare_columns === 'string' ? pipe.compare_columns : '');
+    // Restore per-column tolerances and conditions
+    const restoredTolerances: Record<string, number> = {};
+    const restoredConditions: Record<string, string> = {};
+    if (Array.isArray(pipe.compare_columns)) {
+      pipe.compare_columns.forEach((col: any) => {
+        if (typeof col === 'object' && col !== null) {
+          const key = `${col.source}->${col.target}`;
+          if (col.tolerance > 0) restoredTolerances[key] = col.tolerance;
+          if (col.condition) restoredConditions[key] = col.condition;
+        }
+      });
+    }
+    setColumnTolerances(restoredTolerances);
+    setColumnConditions(restoredConditions);
 
     // File connections use filenames like "data.csv" — never split on '.' for them
     const srcConnEdit = connections.find(c => c.id === pipe.source_conn_id);
@@ -2049,7 +2150,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       source_keys: (pipe as any).source_keys || '',
       source_watermark: (pipe as any).source_watermark || '',
       target_keys: (pipe as any).target_keys || '',
-      target_watermark: (pipe as any).target_watermark || ''
+      target_watermark: (pipe as any).target_watermark || '',
+      is_private: (pipe as any).is_private || false,
     };
     setFormData(loadedForm);
     savedFormDataRef.current = loadedForm;
@@ -2221,8 +2323,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     // Build compare_columns: regular pairs + Shape-3 aggregation rules
     const baseCompareCols = formData.compare_column_input.split(',').map(s => {
       const parts = s.trim().split('->').map(p => p.trim());
-      if (parts.length === 2) return { source: parts[0], target: parts[1] };
-      return parts[0];
+      const src = parts.length === 2 ? parts[0] : parts[0];
+      const tgt = parts.length === 2 ? parts[1] : parts[0];
+      const key = `${src}->${tgt}`;
+      const tol = columnTolerances[key] ?? columnTolerances[src] ?? 0;
+      const cond = columnConditions[key] ?? columnConditions[src] ?? '';
+      if (tol > 0 || cond) return { source: src, target: tgt, ...(tol > 0 ? { tolerance: tol } : {}), ...(cond ? { condition: cond } : {}) };
+      if (src !== tgt) return { source: src, target: tgt };
+      return src;
     }).filter(Boolean);
     const compare_columns = [
       ...baseCompareCols,
@@ -2262,6 +2370,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       watermark_column: formData.is_incremental ? formData.watermark_column : null,
       last_watermark_value: formData.is_incremental ? formData.last_watermark_value : null,
       format_config: hasFormatConfig ? mergedFormatConfig : null,
+      is_private: formData.is_private,
     };
     const newTags = formTagInput.split(',').map(t => t.trim()).filter(Boolean);
     try {
@@ -2521,6 +2630,24 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         }
       }
     });
+  };
+
+  const handleBulkSetPrivacy = async (makePrivate: boolean) => {
+    if (isViewer || selectedIds.length === 0) return;
+    setBulkPrivacySaving(true);
+    try {
+      await Promise.all(selectedIds.map(id => apiService.updatePipeline(id, { is_private: makePrivate })));
+      setPipelines(prev => prev.map(p => selectedIds.includes(p.id) ? { ...p, is_private: makePrivate } : p));
+      toast.success(
+        makePrivate ? 'Made private' : 'Made public',
+        `${selectedIds.length} pipeline${selectedIds.length > 1 ? 's' : ''} ${makePrivate ? 'are now private' : 'are now visible to your whole tenant'}.`
+      );
+      setSelectedIds([]);
+    } catch (err: any) {
+      toast.error('Update failed', err?.message || 'Could not update pipeline visibility.');
+    } finally {
+      setBulkPrivacySaving(false);
+    }
   };
 
   const handleExportPipeline = (pipe: Pipeline) => {
@@ -2893,8 +3020,43 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   <span>Group Folders</span>
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => setShowPrivacyMode(v => !v)}
+                  title="Toggle Privacy Mode — show/edit pipeline visibility"
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all ${showPrivacyMode
+                      ? 'bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-950/20 dark:border-amber-800/50 dark:text-amber-400'
+                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
+                    }`}
+                >
+                  <Lock size={13} />
+                  <span>Privacy</span>
+                </button>
+
                 {!isViewer && (
                   <>
+                    {selectedIds.length > 0 && showPrivacyMode && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleBulkSetPrivacy(true)}
+                          disabled={bulkPrivacySaving}
+                          className="flex items-center gap-2 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-40 shadow-sm"
+                        >
+                          {bulkPrivacySaving ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />}
+                          Make Private ({selectedIds.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleBulkSetPrivacy(false)}
+                          disabled={bulkPrivacySaving}
+                          className="flex items-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-40 shadow-sm"
+                        >
+                          {bulkPrivacySaving ? <Loader2 size={14} className="animate-spin" /> : <Globe size={14} />}
+                          Make Public ({selectedIds.length})
+                        </button>
+                      </>
+                    )}
                     {selectedIds.length > 0 && (
                       <button
                         type="button"
@@ -3141,7 +3303,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         >
                           <Star size={13} fill={pinnedPipelineIds.includes(pipe.id) ? "currentColor" : "none"} />
                         </button>
-                        <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate" title={pipe.name}>{pipe.name}</h4>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate" title={pipe.name}>{pipe.name}</h4>
+                          {pipe.is_private && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-50 text-amber-600 dark:bg-amber-950/30 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50 shrink-0">
+                              <Lock size={8} />Private
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         {(() => {
@@ -3471,7 +3640,33 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         <Star size={13} fill={pinnedPipelineIds.includes(pipe.id) ? "currentColor" : "none"} />
                       </button>
                       <div>
-                        <div className="font-semibold text-slate-800 dark:text-slate-200 text-sm leading-snug">{pipe.name}</div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-semibold text-slate-800 dark:text-slate-200 text-sm leading-snug">{pipe.name}</span>
+                          {pipe.is_private && !showPrivacyMode && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-50 text-amber-600 dark:bg-amber-950/30 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50 shrink-0">
+                              <Lock size={8} />Private
+                            </span>
+                          )}
+                          {showPrivacyMode && !isViewer && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await apiService.updatePipeline(pipe.id, { is_private: !pipe.is_private });
+                                  setPipelines(prev => prev.map(p => p.id === pipe.id ? { ...p, is_private: !pipe.is_private } : p));
+                                } catch { toast.error('Update failed', 'Could not update pipeline visibility.'); }
+                              }}
+                              title={pipe.is_private ? 'Make public' : 'Make private'}
+                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold border transition-colors shrink-0 ${
+                                pipe.is_private
+                                  ? 'bg-amber-50 text-amber-600 border-amber-200 hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200'
+                                  : 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-amber-50 hover:text-amber-600 hover:border-amber-200'
+                              }`}
+                            >
+                              {pipe.is_private ? <><Lock size={8} />Private</> : <><Globe size={8} />Public</>}
+                            </button>
+                          )}
+                        </div>
                         <div className="text-[10px] text-slate-400 mt-0.5 truncate max-w-xs font-medium">{pipe.description || '—'}</div>
                       </div>
                     </div>
@@ -5521,6 +5716,41 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           placeholder="e.g. Validates order value reconciliation between Landing database and Aggregation data lake"
                           rows={2} className={inputCls + " resize-none"} />
                       </div>
+
+                      {/* ── Visibility toggle ── */}
+                      <div className="md:col-span-2">
+                        <label className={labelCls + " flex items-center gap-1.5"}>
+                          {formData.is_private ? <Lock size={11} className="text-amber-500" /> : <Globe size={11} className="text-emerald-500" />}
+                          Visibility
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setFormData(prev => ({ ...prev, is_private: !prev.is_private }))}
+                          className={`flex items-center gap-3 w-full px-4 py-3 rounded-xl border transition-all ${
+                            formData.is_private
+                              ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
+                              : 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+                          }`}
+                        >
+                          <div className={`p-1.5 rounded-lg ${formData.is_private ? 'bg-amber-100 dark:bg-amber-900/40' : 'bg-emerald-100 dark:bg-emerald-900/40'}`}>
+                            {formData.is_private ? <Lock size={14} /> : <Globe size={14} />}
+                          </div>
+                          <div className="flex-1 text-left">
+                            <div className="text-xs font-bold">
+                              {formData.is_private ? 'Private — only visible to you' : 'Shared — visible to everyone in your tenant'}
+                            </div>
+                            <div className="text-[10px] opacity-70 mt-0.5">
+                              {formData.is_private
+                                ? 'Admins can still see it. Click to make shared.'
+                                : 'Click to make this pipeline private to you only.'}
+                            </div>
+                          </div>
+                          <div className={`w-9 h-5 rounded-full transition-colors flex items-center px-0.5 ${formData.is_private ? 'bg-amber-400 dark:bg-amber-500 justify-end' : 'bg-emerald-400 dark:bg-emerald-500 justify-start'}`}>
+                            <div className="w-4 h-4 rounded-full bg-white shadow-sm" />
+                          </div>
+                        </button>
+                      </div>
+
                       <div className="md:col-span-2">
                         <label className={labelCls + " flex items-center gap-1.5"}>
                           <Tag size={11} className="text-blue-500" /> Category Tags
@@ -5984,6 +6214,20 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5">
                             <Sparkles size={12} /> Auto-Map
                           </button>
+                          <button type="button" onClick={handleSmartSuggest}
+                            className="bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5"
+                            title="Fuzzy-match unmapped columns using name similarity">
+                            <Sparkles size={12} /> Smart Suggest
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleLoadColumnProfile}
+                            className={`border rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5 ${showColumnProfile ? 'bg-teal-100 border-teal-200 text-teal-700' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'}`}
+                            title="Show column statistics for both tables"
+                          >
+                            {loadingProfile ? <Loader2 size={12} className="animate-spin" /> : <BarChart3 size={12} />}
+                            Column Profile
+                          </button>
                           <button type="button" onClick={handleAddMapping}
                             className={btnSecondary + " !px-3 !py-1.5 !text-xs"}>
                             <Plus size={12} /> Add Row
@@ -6037,7 +6281,114 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           </div>
                         </div>
                       )}
-                      
+
+                      {showFuzzySuggestions && fuzzySuggestions.length > 0 && (
+                        <div className="mt-4 border border-amber-200 dark:border-amber-800/50 rounded-xl overflow-hidden bg-amber-50/30 dark:bg-amber-950/10">
+                          <div className="flex items-center justify-between px-4 py-2.5 bg-amber-50 dark:bg-amber-950/20 border-b border-amber-200 dark:border-amber-800/40">
+                            <div className="flex items-center gap-2">
+                              <Sparkles size={13} className="text-amber-600" />
+                              <span className="text-xs font-bold text-amber-800 dark:text-amber-300">Smart Mapping Suggestions</span>
+                              <span className="text-[10px] bg-amber-200 dark:bg-amber-800/50 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-semibold">{fuzzySuggestions.length}</span>
+                            </div>
+                            <button onClick={() => setShowFuzzySuggestions(false)} className="p-1 rounded text-amber-400 hover:text-amber-600 transition-colors">
+                              <X size={13} />
+                            </button>
+                          </div>
+                          <div className="p-3 space-y-2">
+                            {fuzzySuggestions.map((s, i) => (
+                              <div key={i} className="flex items-center gap-3 p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-amber-100 dark:border-amber-900/40 shadow-sm">
+                                <div className="flex-1 flex items-center gap-2 min-w-0">
+                                  <span className="font-mono text-xs text-slate-700 dark:text-slate-300 truncate">{s.source}</span>
+                                  <span className="text-slate-300 dark:text-slate-600 text-xs">→</span>
+                                  <span className="font-mono text-xs text-slate-700 dark:text-slate-300 truncate">{s.target}</span>
+                                </div>
+                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 ${
+                                  s.score >= 0.9 ? 'bg-green-50 text-green-700 border-green-200' :
+                                  s.score >= 0.7 ? 'bg-amber-50 text-amber-700 border-amber-200' :
+                                  'bg-slate-50 text-slate-600 border-slate-200'
+                                }`}>
+                                  {Math.round(s.score * 100)}% match
+                                </span>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => acceptFuzzySuggestion(s)}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition-colors"
+                                  >
+                                    Accept
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setFuzzySuggestions(prev => prev.filter((_, j) => j !== i))}
+                                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400 text-[10px] font-bold transition-colors"
+                                  >
+                                    Skip
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {showFuzzySuggestions && fuzzySuggestions.length === 0 && (
+                        <div className="mt-2 px-4 py-2.5 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40 rounded-xl text-xs text-emerald-700 dark:text-emerald-400 font-semibold flex items-center gap-2">
+                          <CheckCircle2 size={13} /> All suggestions applied — no more matches found.
+                        </div>
+                      )}
+
+                      {showColumnProfile && (
+                        <div className="mt-4 border border-teal-200 dark:border-teal-800/50 rounded-xl overflow-hidden">
+                          <div className="flex items-center justify-between px-4 py-2.5 bg-teal-50 dark:bg-teal-950/20 border-b border-teal-200 dark:border-teal-800/40">
+                            <div className="flex items-center gap-2">
+                              <BarChart3 size={13} className="text-teal-600" />
+                              <span className="text-xs font-bold text-teal-800 dark:text-teal-300">Column Statistics</span>
+                            </div>
+                            <button onClick={() => setShowColumnProfile(false)} className="p-1 rounded text-teal-400 hover:text-teal-600 transition-colors">
+                              <X size={13} />
+                            </button>
+                          </div>
+                          {loadingProfile ? (
+                            <div className="flex items-center justify-center py-8 gap-2 text-sm text-slate-500">
+                              <Loader2 size={16} className="animate-spin text-teal-500" /> Loading statistics…
+                            </div>
+                          ) : columnProfileData ? (
+                            <div className="grid grid-cols-2 divide-x divide-teal-100 dark:divide-teal-900/50">
+                              {[{ label: formData.source_table || 'Source', cols: columnProfileData.src }, { label: formData.target_table || 'Target', cols: columnProfileData.tgt }].map(({ label, cols }) => (
+                                <div key={label} className="overflow-x-auto">
+                                  <div className="px-3 py-2 bg-teal-50/60 dark:bg-teal-950/10 border-b border-teal-100 dark:border-teal-900/40 text-[10px] font-bold text-teal-700 dark:text-teal-400 uppercase tracking-wider">{label}</div>
+                                  <table className="w-full text-[10px]">
+                                    <thead>
+                                      <tr className="bg-slate-50/50 dark:bg-slate-800/30 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                                        <th className="px-3 py-1.5 text-left">Column</th>
+                                        <th className="px-2 py-1.5 text-right">Distinct</th>
+                                        <th className="px-2 py-1.5 text-right">Null%</th>
+                                        <th className="px-2 py-1.5 text-right">Min</th>
+                                        <th className="px-2 py-1.5 text-right">Max</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-50 dark:divide-slate-800/40">
+                                      {cols.map((c: any) => (
+                                        <tr key={c.column} className="hover:bg-teal-50/30 transition-colors">
+                                          <td className="px-3 py-1.5 font-mono font-semibold text-slate-700 dark:text-slate-300">{c.column}</td>
+                                          <td className="px-2 py-1.5 text-right font-mono text-slate-500">{c.distinct ?? '—'}</td>
+                                          <td className="px-2 py-1.5 text-right">
+                                            <span className={`font-mono font-semibold ${c.null_pct > 10 ? 'text-amber-600' : 'text-slate-500'}`}>
+                                              {c.null_pct != null ? `${c.null_pct}%` : '—'}
+                                            </span>
+                                          </td>
+                                          <td className="px-2 py-1.5 text-right font-mono text-slate-400 truncate max-w-[80px]">{c.min ?? '—'}</td>
+                                          <td className="px-2 py-1.5 text-right font-mono text-slate-400 truncate max-w-[80px]">{c.max ?? '—'}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      )}
+
                       {showMappingInfo && (
                         <div className="mt-4 p-4 rounded-lg bg-blue-50/80 border border-blue-100 text-xs text-slate-600 leading-relaxed space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
                           <div>
@@ -6505,6 +6856,61 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       </div>
                     </div>
                   )}
+
+                  {/* ── Column Comparison Settings (Tolerance + Conditions) ── */}
+                  {(() => {
+                    const compareOnlyMappings = mappings.filter(m => !m.isKey);
+                    if (compareOnlyMappings.length === 0) return null;
+                    return (
+                      <div className={cardCls + " p-5 space-y-3"}>
+                        <div>
+                          <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 text-[10px] font-black">⚙</span>
+                            Column Comparison Settings
+                          </h3>
+                          <p className="text-xs text-slate-400 mt-0.5">Per-column tolerance (numeric rounding) and conditional comparison (only compare when SQL condition is true).</p>
+                        </div>
+                        <div className="space-y-2">
+                          {compareOnlyMappings.map((m) => {
+                            const key = m.source !== m.target ? `${m.source}->${m.target}` : m.source;
+                            const tol = columnTolerances[key] ?? 0;
+                            const cond = columnConditions[key] ?? '';
+                            const hasSettings = tol > 0 || !!cond;
+                            return (
+                              <div key={key} className={`p-3 rounded-lg border ${hasSettings ? 'bg-amber-50/30 dark:bg-amber-950/10 border-amber-200 dark:border-amber-800/40' : 'bg-slate-50 dark:bg-slate-900/50 border-slate-100 dark:border-slate-800'}`}>
+                                <div className="flex items-center gap-3 mb-2">
+                                  <span className="text-xs font-mono text-slate-700 dark:text-slate-300 flex-1 font-semibold truncate">
+                                    {m.source}{m.source !== m.target ? ` → ${m.target}` : ''}
+                                  </span>
+                                  {hasSettings && <span className="text-[9px] bg-amber-100 border border-amber-200 text-amber-700 px-1.5 py-0.5 rounded-full font-bold shrink-0">custom</span>}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-[10px] text-slate-500 font-semibold">Tolerance ±</span>
+                                    <input
+                                      type="number" min="0" step="0.001"
+                                      value={tol === 0 ? '' : tol} placeholder="0"
+                                      onChange={(e) => setColumnTolerances(prev => ({ ...prev, [key]: parseFloat(e.target.value) || 0 }))}
+                                      className="w-20 h-6 px-2 text-[11px] rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 focus:outline-none"
+                                    />
+                                  </div>
+                                  <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                                    <span className="text-[10px] text-slate-500 font-semibold shrink-0">Only when</span>
+                                    <input
+                                      type="text"
+                                      value={cond} placeholder="e.g. status = 'active'"
+                                      onChange={(e) => setColumnConditions(prev => ({ ...prev, [key]: e.target.value }))}
+                                      className="flex-1 h-6 px-2 text-[11px] rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 focus:outline-none"
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* ── Column Aggregation Rules ─────────────────────────── */}
                   <div className={cardCls + " p-5 space-y-4"}>

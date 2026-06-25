@@ -650,11 +650,21 @@ def _duckdb_full_recon(
     # Shape-3 items ({"sources":[...], "target":"...", "formula":"SUM"}) are
     # handled via virtual DuckDB views — skip them from the raw pairs list.
     pairs: list[tuple[str, str]] = []
+    tolerance_map: dict[tuple[str, str], float] = {}
+    condition_map: dict[tuple[str, str], str] = {}
     for item in compare_cols:
         if isinstance(item, str):
             pairs.append((item, item))
         elif isinstance(item, dict) and "sources" not in item:
-            pairs.append((item.get("source", ""), item.get("target", "")))
+            sc = item.get("source", "")
+            tc = item.get("target", "")
+            pairs.append((sc, tc))
+            tol = item.get("tolerance", 0)
+            if tol and float(tol) > 0:
+                tolerance_map[(sc, tc)] = float(tol)
+            cond = item.get("condition", "")
+            if cond and str(cond).strip():
+                condition_map[(sc, tc)] = str(cond).strip()
         # Shape-3: handled below via virtual view
 
     duck = duckdb.connect(":memory:")
@@ -766,8 +776,21 @@ def _duckdb_full_recon(
 
         # --- 3. Value mismatch detection -------------------------------------
         if pairs and pk:
+            def _mismatch_clause(sc: str, tc: str) -> str:
+                tol = tolerance_map.get((sc, tc), 0)
+                cond = condition_map.get((sc, tc), "")
+                if tol > 0:
+                    diff = (f'(s."{sc}" IS NOT NULL AND t."{tc}" IS NOT NULL AND '
+                            f'ABS(TRY_CAST(s."{sc}" AS DOUBLE) - TRY_CAST(t."{tc}" AS DOUBLE)) > {tol}) OR '
+                            f'(s."{sc}" IS NULL AND t."{tc}" IS NOT NULL) OR '
+                            f'(s."{sc}" IS NOT NULL AND t."{tc}" IS NULL)')
+                else:
+                    diff = f'(s."{sc}" IS DISTINCT FROM t."{tc}")'
+                if cond:
+                    return f'(({cond}) AND ({diff}))'
+                return diff
             where_parts = " OR ".join(
-                f'(s."{sc}" IS DISTINCT FROM t."{tc}")' for sc, tc in pairs if sc and tc
+                _mismatch_clause(sc, tc) for sc, tc in pairs if sc and tc
             )
             if where_parts:
                 mismatch_count = int(duck.execute(
@@ -1982,18 +2005,42 @@ def execute_validation_job(job_id: int, db: Session):
                         # Same-DB: Value reconciliation via push-down JOIN
                         if compare_cols:
                             log("Executing same-DB value reconciliation (push-down JOIN)...")
+                            samedb_tol_map: dict = {}
                             valid_pairs = []
                             for item in compare_cols:
                                 sc = item if isinstance(item, str) else item.get("source")
                                 tc = item if isinstance(item, str) else item.get("target")
                                 if sc in src_cols and tc in tgt_cols:
                                     valid_pairs.append((sc, tc))
-                            
+                                    tol = 0 if isinstance(item, str) else float(item.get("tolerance", 0) or 0)
+                                    if tol > 0:
+                                        samedb_tol_map[(sc, tc)] = tol
+
+                            # Build same-DB condition map
+                            samedb_cond_map: dict = {}
+                            for item in compare_cols:
+                                if isinstance(item, dict) and "sources" not in item:
+                                    sc_i = item.get("source", "")
+                                    tc_i = item.get("target", "")
+                                    cond_i = item.get("condition", "")
+                                    if cond_i and str(cond_i).strip():
+                                        samedb_cond_map[(sc_i, tc_i)] = str(cond_i).strip()
+
                             if valid_pairs:
                                 def distinct_clause(sc, tc):
                                     qsc = f"s.{qs(sc)}"
                                     qtc = f"t.{qt(tc)}"
-                                    return f"({qsc} <> {qtc} OR ({qsc} IS NULL AND {qtc} IS NOT NULL) OR ({qsc} IS NOT NULL AND {qtc} IS NULL))"
+                                    tol = samedb_tol_map.get((sc, tc), 0)
+                                    cond = samedb_cond_map.get((sc, tc), "")
+                                    if tol > 0:
+                                        diff = (f"(ABS(CAST({qsc} AS DECIMAL(28,10)) - CAST({qtc} AS DECIMAL(28,10))) > {tol} "
+                                                f"OR ({qsc} IS NULL AND {qtc} IS NOT NULL) "
+                                                f"OR ({qsc} IS NOT NULL AND {qtc} IS NULL))")
+                                    else:
+                                        diff = f"({qsc} <> {qtc} OR ({qsc} IS NULL AND {qtc} IS NOT NULL) OR ({qsc} IS NOT NULL AND {qtc} IS NULL))"
+                                    if cond:
+                                        return f"(({cond}) AND {diff})"
+                                    return diff
 
                                 where_parts = " OR ".join(distinct_clause(sc, tc) for sc, tc in valid_pairs)
                                 try:

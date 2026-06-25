@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter, Power, RotateCcw, Maximize2, Minimize2, EyeOff, Trash2, ShieldCheck, AlertCircle, Sparkles, Lock, Terminal, ChevronDown, ChevronUp } from 'lucide-react';
+import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter, Power, RotateCcw, Maximize2, Minimize2, EyeOff, Trash2, ShieldCheck, AlertCircle, Sparkles, Lock, Terminal, ChevronDown, ChevronUp, Download } from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
 
@@ -689,6 +689,17 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
             <h2 className="text-xl font-bold text-slate-900 dark:text-slate-200 mt-1 font-sans">{pipelineName}</h2>
           </div>
           <div className="flex items-center gap-2">
+            {job.results && job.results.length > 0 && job.status !== 'running' && job.status !== 'pending' && (
+              <button
+                type="button"
+                onClick={() => apiService.exportJobResults(job.id, 'csv')}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors text-xs font-semibold"
+                title="Download results as CSV"
+              >
+                <Download size={13} />
+                Results
+              </button>
+            )}
             {onRerun && job.status !== 'passed' && job.status !== 'running' && job.status !== 'pending' && (
               <button
                 type="button"

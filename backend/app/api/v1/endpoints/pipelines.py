@@ -1,7 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
 from typing import Any, Dict, List, Optional
+import csv, io, json as _json
 
 from app.database.session import get_db, SessionLocal
 from app.database import models
@@ -48,7 +51,11 @@ def create_pipeline(
     deps.require_tenant_access(pipeline.tenant_id, current_user)
     deps.enforce_pipeline_quota(db, pipeline.tenant_id)
 
-    db_pipeline = models.Pipeline(**pipeline.model_dump(), created_by=current_user.email)
+    db_pipeline = models.Pipeline(
+        **pipeline.model_dump(),
+        created_by=current_user.email,
+        owner_user_id=current_user.id,
+    )
     db.add(db_pipeline)
     db.commit()
     db.refresh(db_pipeline)
@@ -80,6 +87,14 @@ def get_pipelines(
         models.Pipeline.tenant_id == tenant_id,
         models.Pipeline.is_deleted == False,
     )
+    # Non-admins only see public pipelines + their own private ones
+    if current_user.role not in ("admin", "superadmin"):
+        base = base.filter(
+            or_(
+                models.Pipeline.is_private == False,
+                models.Pipeline.owner_user_id == current_user.id,
+            )
+        )
     total = base.count()
     items = base.offset(skip).limit(limit).all()
     return {"total": total, "items": items}
@@ -536,6 +551,386 @@ def get_pipeline_audit_logs(
 
 
 # ---------------------------------------------------------------------------
+# PIP-002: Pipeline Clone
+# ---------------------------------------------------------------------------
+
+@router.post("/{pipeline_id}/clone", response_model=schemas.PipelineResponse)
+def clone_pipeline(
+    pipeline_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """Duplicate a pipeline with all its column mappings, quality rules and format config."""
+    source = db.query(models.Pipeline).filter(
+        models.Pipeline.id == pipeline_id,
+        models.Pipeline.is_deleted == False,
+    ).first()
+    if not source:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    deps.require_resource_tenant(source.tenant_id, current_user)
+    deps.enforce_pipeline_quota(db, source.tenant_id)
+
+    clone = models.Pipeline(
+        tenant_id=source.tenant_id,
+        name=f"Copy of {source.name}",
+        description=source.description,
+        source_conn_id=source.source_conn_id,
+        target_conn_id=source.target_conn_id,
+        source_table=source.source_table,
+        target_table=source.target_table,
+        key_columns=source.key_columns,
+        compare_columns=source.compare_columns,
+        validation_rules=source.validation_rules,
+        format_config=source.format_config,
+        alert_threshold_percent=source.alert_threshold_percent,
+        checksum_mode=source.checksum_mode,
+        is_scheduled=False,
+        schedule_interval=source.schedule_interval,
+        is_incremental=source.is_incremental,
+        watermark_column=source.watermark_column,
+        folder=source.folder,
+        created_by=current_user.email,
+    )
+    db.add(clone)
+    db.commit()
+    db.refresh(clone)
+
+    db.add(models.PipelineAuditLog(
+        pipeline_id=clone.id,
+        tenant_id=clone.tenant_id,
+        action="clone",
+        changed_by=current_user.email,
+        changes={"cloned_from": pipeline_id, "name": clone.name},
+    ))
+    db.commit()
+    return clone
+
+
+# ---------------------------------------------------------------------------
+# PIP-003: Bulk Pipeline Run
+# ---------------------------------------------------------------------------
+
+class BulkRunRequest(BaseModel):
+    pipeline_ids: List[int]
+    tenant_id: int
+
+
+@router.post("/bulk-run")
+def bulk_run_pipelines(
+    payload: BulkRunRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """Trigger validation runs for multiple pipelines at once."""
+    deps.require_tenant_access(payload.tenant_id, current_user)
+    launched, errors = [], []
+    for pid in payload.pipeline_ids:
+        try:
+            deps.enforce_daily_job_quota(db, payload.tenant_id)
+            pipeline = db.query(models.Pipeline).filter(
+                models.Pipeline.id == pid,
+                models.Pipeline.tenant_id == payload.tenant_id,
+                models.Pipeline.is_deleted == False,
+            ).first()
+            if not pipeline:
+                errors.append({"pipeline_id": pid, "error": "Not found"})
+                continue
+            job = models.ValidationJob(pipeline_id=pid, tenant_id=payload.tenant_id, status="pending")
+            db.add(job)
+            db.commit()
+            db.refresh(job)
+            submit_job(_run_job, job.id)
+            launched.append({"pipeline_id": pid, "job_id": job.id})
+        except Exception as exc:
+            errors.append({"pipeline_id": pid, "error": str(exc)})
+    return {"launched": launched, "errors": errors, "total": len(launched)}
+
+
+# ---------------------------------------------------------------------------
+# PIP-004: Pipeline Export / Import
+# ---------------------------------------------------------------------------
+
+_EXPORT_VERSION = "1.0"
+_EXPORT_FIELDS = [
+    "name", "description", "source_table", "target_table",
+    "key_columns", "compare_columns", "validation_rules",
+    "format_config", "alert_threshold_percent", "checksum_mode",
+    "is_incremental", "watermark_column", "folder",
+]
+
+
+@router.get("/{pipeline_id}/export")
+def export_pipeline(
+    pipeline_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """Export pipeline configuration as a portable JSON file."""
+    pipeline = db.query(models.Pipeline).filter(
+        models.Pipeline.id == pipeline_id,
+        models.Pipeline.is_deleted == False,
+    ).first()
+    if not pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    deps.require_resource_tenant(pipeline.tenant_id, current_user)
+
+    payload = {"aegis_export_version": _EXPORT_VERSION}
+    for field in _EXPORT_FIELDS:
+        payload[field] = getattr(pipeline, field, None)
+
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in pipeline.name)
+    return JSONResponse(
+        content=payload,
+        headers={"Content-Disposition": f'attachment; filename="pipeline-{safe_name}.json"'},
+    )
+
+
+class PipelineImportRequest(BaseModel):
+    tenant_id: int
+    source_conn_id: int
+    target_conn_id: int
+    config: Dict[str, Any]
+
+
+@router.post("/import", response_model=schemas.PipelineResponse)
+def import_pipeline(
+    payload: PipelineImportRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """Create a pipeline from an exported JSON config."""
+    deps.require_tenant_access(payload.tenant_id, current_user)
+    deps.enforce_pipeline_quota(db, payload.tenant_id)
+
+    cfg = payload.config
+    if cfg.get("aegis_export_version") != _EXPORT_VERSION:
+        raise HTTPException(status_code=400, detail="Invalid or unsupported pipeline export format")
+
+    pipeline = models.Pipeline(
+        tenant_id=payload.tenant_id,
+        source_conn_id=payload.source_conn_id,
+        target_conn_id=payload.target_conn_id,
+        created_by=current_user.email,
+        **{f: cfg.get(f) for f in _EXPORT_FIELDS},
+    )
+    db.add(pipeline)
+    db.commit()
+    db.refresh(pipeline)
+
+    db.add(models.PipelineAuditLog(
+        pipeline_id=pipeline.id,
+        tenant_id=pipeline.tenant_id,
+        action="import",
+        changed_by=current_user.email,
+        changes={"name": pipeline.name},
+    ))
+    db.commit()
+    return pipeline
+
+
+# ---------------------------------------------------------------------------
+# REP-002: Export job results (CSV / JSON)
+# ---------------------------------------------------------------------------
+
+@router.get("/jobs/{job_id}/export")
+def export_job_results(
+    job_id: int,
+    format: str = "csv",
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_user_flexible),
+):
+    """Download a completed validation run as CSV or JSON."""
+    job = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    deps.require_tenant_access(job.tenant_id, current_user)
+
+    pipeline = db.query(models.Pipeline).filter(models.Pipeline.id == job.pipeline_id).first()
+    pipeline_name = pipeline.name if pipeline else f"pipeline_{job.pipeline_id}"
+
+    results = (
+        db.query(models.ValidationResult)
+        .filter(models.ValidationResult.job_id == job_id)
+        .all()
+    )
+
+    if format == "json":
+        data = {
+            "job_id": job_id,
+            "pipeline_name": pipeline_name,
+            "status": job.status,
+            "started_at": job.started_at.isoformat() if job.started_at else None,
+            "completed_at": job.completed_at.isoformat() if job.completed_at else None,
+            "metrics": [
+                {
+                    "metric": r.metric_name,
+                    "source": r.source_value,
+                    "target": r.target_value,
+                    "anomaly": r.is_anomaly,
+                }
+                for r in results
+            ],
+            "mismatch_samples": job.mismatch_samples or [],
+        }
+        safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in pipeline_name)
+        return JSONResponse(
+            content=data,
+            headers={"Content-Disposition": f'attachment; filename="job-{job_id}-{safe_name}.json"'},
+        )
+
+    # CSV
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["metric_name", "source_value", "target_value", "is_anomaly"])
+    for r in results:
+        writer.writerow([r.metric_name, r.source_value, r.target_value, r.is_anomaly])
+    output.seek(0)
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in pipeline_name)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="job-{job_id}-{safe_name}.csv"'},
+    )
+
+
+# ---------------------------------------------------------------------------
+# MON-004: Quality score history (pass-rate trend per pipeline)
+# ---------------------------------------------------------------------------
+
+@router.get("/{pipeline_id}/quality-history")
+def get_quality_history(
+    pipeline_id: int,
+    limit: int = 30,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """Return pass-rate trend data for the last N completed runs of a pipeline."""
+    pipeline = db.query(models.Pipeline).filter(models.Pipeline.id == pipeline_id).first()
+    if not pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    deps.require_resource_tenant(pipeline.tenant_id, current_user)
+
+    jobs = (
+        db.query(models.ValidationJob)
+        .filter(
+            models.ValidationJob.pipeline_id == pipeline_id,
+            models.ValidationJob.status.in_(["passed", "failed", "mismatch"]),
+        )
+        .order_by(models.ValidationJob.completed_at.desc())
+        .limit(limit)
+        .all()
+    )
+
+    history = []
+    for job in reversed(jobs):
+        results = (
+            db.query(models.ValidationResult)
+            .filter(models.ValidationResult.job_id == job.id)
+            .all()
+        )
+        total = len(results)
+        anomalies = sum(1 for r in results if r.is_anomaly)
+        score = round((total - anomalies) / total * 100, 1) if total > 0 else 100.0
+        history.append({
+            "job_id": job.id,
+            "run_at": job.completed_at.isoformat() if job.completed_at else None,
+            "status": job.status,
+            "score": score,
+            "total_checks": total,
+            "anomalies": anomalies,
+        })
+
+    current_score = history[-1]["score"] if history else None
+    return {"pipeline_id": pipeline_id, "current_score": current_score, "history": history}
+
+
+# ---------------------------------------------------------------------------
+# MON-005: Run comparison — diff two jobs side by side
+# ---------------------------------------------------------------------------
+
+@router.get("/jobs/compare")
+def compare_jobs(
+    job_a: int,
+    job_b: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """Compare metrics between two validation runs of the same pipeline."""
+    ja = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_a).first()
+    jb = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_b).first()
+    if not ja or not jb:
+        raise HTTPException(status_code=404, detail="One or both jobs not found")
+    if ja.pipeline_id != jb.pipeline_id:
+        raise HTTPException(status_code=400, detail="Jobs must belong to the same pipeline")
+    deps.require_tenant_access(ja.tenant_id, current_user)
+
+    def _load(job):
+        rows = db.query(models.ValidationResult).filter(models.ValidationResult.job_id == job.id).all()
+        return {r.metric_name: {"source": r.source_value, "target": r.target_value, "anomaly": r.is_anomaly} for r in rows}
+
+    metrics_a = _load(ja)
+    metrics_b = _load(jb)
+    all_keys = sorted(set(metrics_a) | set(metrics_b))
+
+    diff = []
+    for key in all_keys:
+        ma = metrics_a.get(key)
+        mb = metrics_b.get(key)
+        changed = ma != mb
+        diff.append({
+            "metric": key,
+            "job_a": ma,
+            "job_b": mb,
+            "changed": changed,
+            "new_anomaly": mb and mb.get("anomaly") and not (ma and ma.get("anomaly")),
+            "fixed": ma and ma.get("anomaly") and mb and not mb.get("anomaly"),
+        })
+
+    return {
+        "job_a": {"id": ja.id, "status": ja.status, "run_at": ja.completed_at.isoformat() if ja.completed_at else None},
+        "job_b": {"id": jb.id, "status": jb.status, "run_at": jb.completed_at.isoformat() if jb.completed_at else None},
+        "diff": diff,
+        "new_anomalies": sum(1 for d in diff if d["new_anomaly"]),
+        "fixed_anomalies": sum(1 for d in diff if d["fixed"]),
+        "unchanged": sum(1 for d in diff if not d["changed"]),
+    }
+
+
+# ---------------------------------------------------------------------------
+# DEV-002: CI/CD — poll a triggered job until terminal, return exit-code
+# ---------------------------------------------------------------------------
+
+@router.get("/{pipeline_id}/trigger/wait")
+def wait_for_pipeline_result(
+    pipeline_id: int,
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_user_flexible),
+):
+    """
+    Poll endpoint for CI/CD scripts: returns job status and a non-zero exit_code
+    when the job has finished. Use with the /trigger endpoint.
+    """
+    job = db.query(models.ValidationJob).filter(
+        models.ValidationJob.id == job_id,
+        models.ValidationJob.pipeline_id == pipeline_id,
+    ).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    deps.require_tenant_access(job.tenant_id, current_user)
+
+    terminal = job.status in ("passed", "failed", "mismatch", "cancelled")
+    exit_code = 0 if job.status == "passed" else (1 if terminal else None)
+    return {
+        "job_id": job_id,
+        "status": job.status,
+        "finished": terminal,
+        "exit_code": exit_code,
+        "anomalies": sum(1 for r in job.results if r.is_anomaly) if terminal else None,
+    }
+
+
+# ---------------------------------------------------------------------------
 # #107 — Great Expectations suite import
 # ---------------------------------------------------------------------------
 
@@ -573,6 +968,61 @@ def _ge_expectation_to_rule(exp: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if "regex" in kwargs:
         rule["pattern"] = kwargs["regex"]
     return rule
+
+
+@router.get("/connections/{conn_id}/profile")
+def profile_table_columns(
+    conn_id: int,
+    table: str,
+    columns: str = "",  # comma-separated; empty = all
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_user_flexible),
+):
+    """REP-003 — Return per-column profiling stats (null%, distinct, min, max, avg) for a table."""
+    conn = db.query(models.DataConnection).filter(models.DataConnection.id == conn_id).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_tenant_access(conn.tenant_id, current_user)
+
+    try:
+        from app.services.schema_extractor import get_sqlalchemy_url, ssh_tunnel_context
+        from sqlalchemy import create_engine, text as sa_text, inspect
+        url = get_sqlalchemy_url(conn)
+        col_list = [c.strip() for c in columns.split(",") if c.strip()] if columns.strip() else []
+
+        with ssh_tunnel_context(conn) as local_port:
+            if local_port:
+                url = url.replace(str(conn.port), str(local_port))
+            eng = create_engine(url, connect_args={"connect_timeout": 10})
+            with eng.connect() as c:
+                insp = inspect(eng)
+                all_cols = [col["name"] for col in insp.get_columns(table)]
+                target_cols = [col for col in (col_list or all_cols) if col in all_cols][:20]
+                total = c.execute(sa_text(f"SELECT COUNT(1) FROM {table}")).scalar() or 0
+                results = []
+                for col in target_cols:
+                    try:
+                        row = c.execute(sa_text(
+                            f"SELECT COUNT(DISTINCT {col}), COUNT(CASE WHEN {col} IS NULL THEN 1 END) FROM {table}"
+                        )).fetchone()
+                        distinct = int(row[0]) if row else 0
+                        nulls = int(row[1]) if row else 0
+                        null_pct = round(nulls / total * 100, 1) if total else 0
+                        # Numeric stats
+                        num_row = c.execute(sa_text(
+                            f"SELECT MIN({col}), MAX({col}), AVG(CAST({col} AS DECIMAL)) FROM {table}"
+                        )).fetchone()
+                        mn = str(num_row[0]) if num_row and num_row[0] is not None else None
+                        mx = str(num_row[1]) if num_row and num_row[1] is not None else None
+                        av = str(round(float(num_row[2]), 4)) if num_row and num_row[2] is not None else None
+                        results.append({"column": col, "distinct": distinct, "null_pct": null_pct,
+                                        "min": mn, "max": mx, "avg": av, "total_rows": total})
+                    except Exception:
+                        results.append({"column": col, "distinct": None, "null_pct": None,
+                                        "min": None, "max": None, "avg": None, "total_rows": total})
+        return {"table": table, "total_rows": total, "columns": results}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/import-ge-suite")

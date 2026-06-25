@@ -56,6 +56,8 @@ try:
                 ("format_config", "JSON"),
                 ("last_run_status", "VARCHAR"),
                 ("last_run_at", "TIMESTAMP"),
+                ("is_private", "BOOLEAN DEFAULT FALSE"),
+                ("owner_user_id", "INTEGER"),
             ]),
             ("validation_jobs", [
                 ("mismatch_samples", "JSON"),

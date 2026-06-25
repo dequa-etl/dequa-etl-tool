@@ -1975,6 +1975,113 @@ export const apiService = {
   },
 
 
+  // --- PIP-002: Clone pipeline ---
+  clonePipeline: async (pipelineId: number) => {
+    const res = await fetch(`${BASE_API_URL}/pipelines/${pipelineId}/clone`, {
+      method: "POST",
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "Failed to clone pipeline");
+    }
+    return res.json();
+  },
+
+  // --- PIP-003: Bulk run ---
+  bulkRunPipelines: async (pipelineIds: number[], tenantId: number = 1) => {
+    const res = await fetch(`${BASE_API_URL}/pipelines/bulk-run`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ pipeline_ids: pipelineIds, tenant_id: tenantId }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "Failed to start bulk run");
+    }
+    return res.json();
+  },
+
+  // --- PIP-004: Export / Import pipeline config ---
+  exportPipeline: (pipelineId: number) => {
+    const token = localStorage.getItem("token");
+    const url = `${BASE_API_URL}/pipelines/${pipelineId}/export`;
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `pipeline-${pipelineId}.json`;
+    // Fetch with auth then trigger download
+    fetch(url, { headers: getAuthHeaders() })
+      .then(r => r.blob())
+      .then(blob => {
+        const blobUrl = URL.createObjectURL(blob);
+        a.href = blobUrl;
+        a.click();
+        URL.revokeObjectURL(blobUrl);
+      });
+  },
+
+  importPipeline: async (tenantId: number, sourceConnId: number, targetConnId: number, config: object) => {
+    const res = await fetch(`${BASE_API_URL}/pipelines/import`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ tenant_id: tenantId, source_conn_id: sourceConnId, target_conn_id: targetConnId, config }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "Failed to import pipeline");
+    }
+    return res.json();
+  },
+
+  // --- REP-002: Export job results ---
+  exportJobResults: (jobId: number, format: "csv" | "json" = "csv") => {
+    const url = `${BASE_API_URL}/pipelines/jobs/${jobId}/export?format=${format}`;
+    fetch(url, { headers: getAuthHeaders() })
+      .then(r => r.blob())
+      .then(blob => {
+        const ext = format === "json" ? "json" : "csv";
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = `job-${jobId}-results.${ext}`;
+        a.click();
+        URL.revokeObjectURL(blobUrl);
+      });
+  },
+
+  // --- MON-004: Quality score history ---
+  getQualityHistory: async (pipelineId: number, limit = 30) => {
+    const res = await fetch(`${BASE_API_URL}/pipelines/${pipelineId}/quality-history?limit=${limit}`, {
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error("Failed to fetch quality history");
+    return res.json() as Promise<{
+      pipeline_id: number;
+      current_score: number | null;
+      history: { job_id: number; run_at: string | null; status: string; score: number; total_checks: number; anomalies: number }[];
+    }>;
+  },
+
+  // --- MON-005: Compare two runs ---
+  compareJobs: async (jobA: number, jobB: number) => {
+    const res = await fetch(`${BASE_API_URL}/pipelines/jobs/compare?job_a=${jobA}&job_b=${jobB}`, {
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error("Failed to compare jobs");
+    return res.json();
+  },
+
+  // --- REP-003: Column Profiling ---
+  profileTableColumns: async (connId: number, table: string, columns: string[] = []) => {
+    const params = new URLSearchParams({ table });
+    if (columns.length > 0) params.set("columns", columns.join(","));
+    const res = await fetch(`${BASE_API_URL}/pipelines/connections/${connId}/profile?${params}`, {
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error("Failed to profile table columns");
+    return res.json();
+  },
+
   // --- WebSocket Streaming ---
   getWSUrl: (_pipelineId: number) => {
     return `${BASE_WS_URL}/ai/ws/generate-pyspark-test`;

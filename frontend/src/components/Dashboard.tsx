@@ -5,7 +5,9 @@ import {
   BarChart3, Database, ChevronLeft, ChevronRight,
   Eye, Zap, Search, SlidersHorizontal, ArrowUpDown, ChevronDown,
   Bell, Clock, Droplets, ShieldAlert, Loader2, LayoutGrid,
-  Target, DollarSign, Flame, Shield, Info
+  Target, DollarSign, Flame, Shield, Info,
+  Copy, FileOutput, Upload, Square, CheckSquare, GitCompare, X,
+  Lock, Globe
 } from 'lucide-react';
 import { apiService, observabilityIntelligenceService, apiOrigin } from '../services/api';
 import { deepLink } from '../utils/deepLink';
@@ -29,6 +31,9 @@ interface Pipeline {
   status: string;
   is_scheduled?: boolean;
   schedule_interval?: string | null;
+  is_private?: boolean;
+  owner_user_id?: number | null;
+  created_by?: string | null;
 }
 
 interface Job {
@@ -164,6 +169,46 @@ const KpiCard: React.FC<{
   );
 };
 
+
+/* ── Quality Sparkline ───────────────────────────────────────────────────── */
+const QualitySparkline: React.FC<{ pipelineId: number; jobs: Job[] }> = ({ pipelineId, jobs }) => {
+  const recent = React.useMemo(() => {
+    return jobs
+      .filter(j => j.pipeline_id === pipelineId && j.status !== 'running' && j.status !== 'pending')
+      .sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime())
+      .slice(0, 15)
+      .reverse();
+  }, [pipelineId, jobs]);
+
+  if (recent.length < 2) return <div className="h-6" />;
+
+  const scores = recent.map(j => j.status === 'passed' ? 100 : 0);
+  const avgScore = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+  const W = 64; const H = 20;
+  const pts = scores.map((v, i) => ({
+    x: (i / (scores.length - 1)) * W,
+    y: H - (v / 100) * (H - 4) - 2,
+  }));
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) {
+    const cp = pts[i - 1];
+    const np = pts[i];
+    const mx = (cp.x + np.x) / 2;
+    d += ` C ${mx.toFixed(1)} ${cp.y.toFixed(1)}, ${mx.toFixed(1)} ${np.y.toFixed(1)}, ${np.x.toFixed(1)} ${np.y.toFixed(1)}`;
+  }
+  const color = avgScore >= 80 ? '#22c55e' : avgScore >= 50 ? '#f59e0b' : '#ef4444';
+  const lastPt = pts[pts.length - 1];
+
+  return (
+    <div className="flex items-center gap-1.5 mt-0.5" title={`${recent.length} recent runs — ${avgScore}% avg pass rate`}>
+      <svg width={W} height={H} className="overflow-visible flex-shrink-0">
+        <path d={d} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" opacity="0.8" />
+        <circle cx={lastPt.x} cy={lastPt.y} r="2.5" fill={color} />
+      </svg>
+      <span className="text-[9px] font-bold font-mono" style={{ color }}>{avgScore}%</span>
+    </div>
+  );
+};
 
 /* ── Status Badge ────────────────────────────────────────────────────────── */
 const StatusBadge: React.FC<{ job: Job }> = ({ job }) => {
@@ -556,6 +601,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   const [hoveredFreshnessSegment, setHoveredFreshnessSegment] = useState<'on_time' | 'late' | 'critical' | null>(null);
 
   const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null);
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [pipelineAction, setPipelineAction] = useState<{ type: 'clone' | 'export'; id: number } | null>(null);
+  const [selectedPipelines, setSelectedPipelines] = useState<Set<number>>(new Set());
+  const [bulkRunning, setBulkRunning] = useState(false);
+  const [showMineOnly, setShowMineOnly] = useState(false);
+  const importFileRef = useRef<HTMLInputElement>(null);
+  const [selectedJobIds, setSelectedJobIds] = useState<Set<number>>(new Set());
+  const [compareResult, setCompareResult] = useState<any>(null);
+  const [compareModalOpen, setCompareModalOpen] = useState(false);
+  const [compareLoading, setCompareLoading] = useState(false);
 
   const [isGridMode, setIsGridMode] = useState<boolean>(() => {
     return localStorage.getItem('aegis_dashboard_grid_mode') === 'true';
@@ -718,6 +773,134 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         } finally { setRunningAll(false); }
       }
     });
+  };
+
+  const handleClonePipeline = async (pipelineId: number, pipelineName: string) => {
+    setPipelineAction({ type: 'clone', id: pipelineId });
+    try {
+      await apiService.clonePipeline(pipelineId);
+      toast.success(`Pipeline "${pipelineName}" cloned`);
+      loadData();
+    } catch (err: any) {
+      toast.error('Clone failed', err?.message || 'Could not clone pipeline.');
+    } finally {
+      setPipelineAction(null);
+    }
+  };
+
+  const handleExportPipeline = (pipelineId: number, pipelineName: string) => {
+    setPipelineAction({ type: 'export', id: pipelineId });
+    try {
+      apiService.exportPipeline(pipelineId);
+      toast.success(`Exporting "${pipelineName}"…`);
+    } catch (err: any) {
+      toast.error('Export failed', err?.message || 'Could not export pipeline.');
+    } finally {
+      setTimeout(() => setPipelineAction(null), 1000);
+    }
+  };
+
+  const handleImportPipelineFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const config = JSON.parse(text);
+      await apiService.importPipeline(
+        1,
+        config.source_connection_id || 0,
+        config.target_connection_id || 0,
+        config
+      );
+      toast.success('Pipeline imported successfully');
+      loadData();
+    } catch (err: any) {
+      toast.error('Import failed', err?.message || 'Invalid pipeline export file.');
+    } finally {
+      if (importFileRef.current) importFileRef.current.value = '';
+    }
+  };
+
+  const handleBulkRun = () => {
+    if (selectedPipelines.size === 0) return;
+    setConfirmDialog({
+      isOpen: true,
+      title: `Run ${selectedPipelines.size} Pipeline${selectedPipelines.size !== 1 ? 's' : ''}`,
+      message: `Trigger validation runs for ${selectedPipelines.size} selected pipeline${selectedPipelines.size !== 1 ? 's' : ''}?`,
+      confirmText: 'Run Selected',
+      variant: 'warning',
+      onConfirm: async () => {
+        setConfirmDialog(p => ({ ...p, isOpen: false }));
+        setBulkRunning(true);
+        try {
+          await apiService.bulkRunPipelines(Array.from(selectedPipelines));
+          toast.success(`Started ${selectedPipelines.size} pipeline run${selectedPipelines.size !== 1 ? 's' : ''}`);
+          setSelectedPipelines(new Set());
+          loadData();
+        } catch (err: any) {
+          toast.error('Bulk run failed', err?.message || 'Could not start bulk run.');
+        } finally {
+          setBulkRunning(false);
+        }
+      }
+    });
+  };
+
+  const handlePublishPipeline = async (pipeline: Pipeline) => {
+    try {
+      await apiService.updatePipeline(pipeline.id, { is_private: false });
+      setPipelines(prev => prev.map(p => p.id === pipeline.id ? { ...p, is_private: false } : p));
+      toast.success('Pipeline published', `"${pipeline.name}" is now visible to your whole tenant.`);
+    } catch (err: any) {
+      toast.error('Publish failed', err?.message || 'Could not publish pipeline.');
+    }
+  };
+
+  const togglePipelineSelection = (pipelineId: number) => {
+    setSelectedPipelines(prev => {
+      const next = new Set(prev);
+      if (next.has(pipelineId)) next.delete(pipelineId); else next.add(pipelineId);
+      return next;
+    });
+  };
+
+  const toggleAllPipelines = () => {
+    if (selectedPipelines.size === pipelines.length) {
+      setSelectedPipelines(new Set());
+    } else {
+      setSelectedPipelines(new Set(pipelines.map(p => p.id)));
+    }
+  };
+
+  const toggleJobSelection = (jobId: number) => {
+    setSelectedJobIds(prev => {
+      const next = new Set(prev);
+      if (next.has(jobId)) {
+        next.delete(jobId);
+      } else if (next.size < 2) {
+        next.add(jobId);
+      } else {
+        next.clear();
+        next.add(jobId);
+      }
+      return next;
+    });
+  };
+
+  const handleCompareJobs = async () => {
+    const [jobA, jobB] = Array.from(selectedJobIds);
+    if (!jobA || !jobB) return;
+    setCompareLoading(true);
+    setCompareModalOpen(true);
+    try {
+      const result = await apiService.compareJobs(jobA, jobB);
+      setCompareResult(result);
+    } catch (err: any) {
+      toast.error('Compare failed', err?.message || 'Could not compare jobs.');
+      setCompareModalOpen(false);
+    } finally {
+      setCompareLoading(false);
+    }
   };
 
   const pipelineNameById = useMemo(() => {
@@ -2939,7 +3122,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
               <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Weekly run compliance · SLA threshold 95%</p>
             </div>
           </div>
-          {/* Legend pills */}
+          {/* Legend pills + Mine/All toggle */}
           <div className="flex items-center gap-2 flex-wrap justify-end select-none">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/40">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />Compliant ≥95%
@@ -2953,6 +3136,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
               <span className="h-1.5 w-1.5 rounded-full bg-slate-300 dark:bg-slate-600 shrink-0" />N/A
             </span>
+            <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden ml-1">
+              <button
+                onClick={() => setShowMineOnly(false)}
+                className={`px-2.5 py-1 text-[10px] font-bold transition-colors ${!showMineOnly ? 'bg-slate-700 text-white dark:bg-slate-200 dark:text-slate-800' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+              >All</button>
+              <button
+                onClick={() => setShowMineOnly(true)}
+                className={`px-2.5 py-1 text-[10px] font-bold transition-colors flex items-center gap-1 ${showMineOnly ? 'bg-slate-700 text-white dark:bg-slate-200 dark:text-slate-800' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+              ><Lock size={9} />Mine</button>
+            </div>
           </div>
         </div>
 
@@ -2969,17 +3162,26 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider select-none">
-                  <th className="px-4 py-3 pl-5">Pipeline Name</th>
+                  <th className="px-4 py-3 pl-5 w-8">
+                    <button onClick={toggleAllPipelines} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors" title="Select all">
+                      {selectedPipelines.size === pipelines.length && pipelines.length > 0
+                        ? <CheckSquare size={13} className="text-blue-500" />
+                        : <Square size={13} />
+                      }
+                    </button>
+                  </th>
+                  <th className="px-4 py-3">Pipeline Name</th>
                   <th className="px-4 py-3">Schedule</th>
                   <th className="px-4 py-3">Runs / Wk</th>
                   {weeks.map((w, idx) => (
                     <th key={idx} className="px-4 py-3 text-center">{w.label}</th>
                   ))}
-                  <th className="px-4 py-3 pr-5 text-right">SLA Status</th>
+                  <th className="px-4 py-3 text-right">SLA Status</th>
+                  <th className="px-4 py-3 pr-5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50 dark:divide-slate-800/60">
-                {pipelines.map(pipeline => {
+                {pipelines.filter(p => !showMineOnly || p.owner_user_id === currentUser?.id).map(pipeline => {
                   const isScheduled = !!pipeline.is_scheduled;
                   const expected = getExpectedRunsPerWeek(pipeline.schedule_interval);
                   const intervalLabel = getIntervalLabel(pipeline);
@@ -3021,10 +3223,27 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                     }
                   }
 
+                  const isSelected = selectedPipelines.has(pipeline.id);
+                  const isCloning = pipelineAction?.type === 'clone' && pipelineAction.id === pipeline.id;
+                  const isExportingPl = pipelineAction?.type === 'export' && pipelineAction.id === pipeline.id;
+
                   return (
-                    <tr key={pipeline.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/20 transition-colors">
-                      <td className="px-4 py-3.5 pl-5">
-                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">{pipeline.name}</span>
+                    <tr key={pipeline.id} className={`hover:bg-slate-50/60 dark:hover:bg-slate-800/20 transition-colors ${isSelected ? 'bg-blue-50/40 dark:bg-blue-950/10' : ''}`}>
+                      <td className="px-4 py-3.5 pl-5 w-8">
+                        <button onClick={() => togglePipelineSelection(pipeline.id)} className="text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 transition-colors">
+                          {isSelected ? <CheckSquare size={13} className="text-blue-500" /> : <Square size={13} />}
+                        </button>
+                      </td>
+                      <td className="px-4 py-3.5 min-w-[160px]">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">{pipeline.name}</span>
+                          {pipeline.is_private && (
+                            <span title="Private — visible only to you and admins" className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-50 text-amber-600 dark:bg-amber-950/30 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50">
+                              <Lock size={8} />Private
+                            </span>
+                          )}
+                        </div>
+                        <QualitySparkline pipelineId={pipeline.id} jobs={jobs} />
                       </td>
                       <td className="px-4 py-3.5">
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${isScheduled
@@ -3072,12 +3291,42 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                           </td>
                         );
                       })}
-                      <td className="px-4 py-3.5 pr-5 text-right">
+                      <td className="px-4 py-3.5 text-right">
                         <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-semibold border ${overallBadge}`}>
                           <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${overallDot}`} />
                           {overallScore !== null && <span className="font-mono font-bold">{overallScore}%</span>}
                           {overallStatus}
                         </span>
+                      </td>
+                      <td className="px-4 py-3.5 pr-5 text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          {pipeline.is_private && pipeline.owner_user_id === currentUser?.id && (
+                            <button
+                              onClick={() => handlePublishPipeline(pipeline)}
+                              disabled={!!pipelineAction}
+                              title="Publish — make visible to your whole tenant"
+                              className="p-1.5 rounded-lg text-amber-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:text-emerald-400 dark:hover:bg-emerald-950/20 disabled:opacity-40 transition-colors"
+                            >
+                              <Globe size={13} />
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleClonePipeline(pipeline.id, pipeline.name)}
+                            disabled={!!pipelineAction}
+                            title="Clone pipeline"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-blue-950/20 disabled:opacity-40 transition-colors"
+                          >
+                            {isCloning ? <Loader2 size={13} className="animate-spin" /> : <Copy size={13} />}
+                          </button>
+                          <button
+                            onClick={() => handleExportPipeline(pipeline.id, pipeline.name)}
+                            disabled={!!pipelineAction}
+                            title="Export pipeline config"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:text-emerald-400 dark:hover:bg-emerald-950/20 disabled:opacity-40 transition-colors"
+                          >
+                            {isExportingPl ? <Loader2 size={13} className="animate-spin" /> : <FileOutput size={13} />}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -3617,10 +3866,33 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           </div>
         ) : (
           <>
+            {selectedJobIds.size > 0 && (
+              <div className="flex items-center justify-between px-4 py-2.5 bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800/50 rounded-xl mb-2">
+                <span className="text-xs font-semibold text-blue-700 dark:text-blue-400">
+                  {selectedJobIds.size === 1 ? 'Select 1 more run to compare' : `2 runs selected — ready to compare`}
+                </span>
+                <div className="flex items-center gap-2">
+                  {selectedJobIds.size === 2 && (
+                    <button
+                      onClick={handleCompareJobs}
+                      disabled={compareLoading}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-60"
+                    >
+                      {compareLoading ? <Loader2 size={12} className="animate-spin" /> : <GitCompare size={12} />}
+                      Compare Runs
+                    </button>
+                  )}
+                  <button onClick={() => setSelectedJobIds(new Set())} className="p-1 rounded text-blue-400 hover:text-blue-600 transition-colors" title="Clear selection">
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="overflow-x-auto border border-slate-100 dark:border-slate-800 rounded-xl">
               <table className="w-full text-left border-collapse min-w-[850px]">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none">
+                    <th className="px-4 py-3 w-8" />
                     <th className="px-4 py-3">
                       <div className="flex items-center gap-1.5 cursor-pointer">
                         <span>Workflow / Project</span>
@@ -3663,7 +3935,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                     const mappingsCount = pipe ? (pipe.key_columns.length + pipe.compare_columns.length) : 6;
 
                     return (
-                      <tr key={job.id} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                      <tr key={job.id} className={`border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors ${selectedJobIds.has(job.id) ? 'bg-blue-50/40 dark:bg-blue-950/10' : ''}`}>
+                        <td className="px-4 py-3.5 w-8">
+                          <button
+                            onClick={() => toggleJobSelection(job.id)}
+                            className={`text-slate-400 hover:text-blue-500 transition-colors ${selectedJobIds.size === 2 && !selectedJobIds.has(job.id) ? 'opacity-30' : ''}`}
+                            title={selectedJobIds.size === 2 && !selectedJobIds.has(job.id) ? 'Clear selection to pick a different run' : 'Select for comparison'}
+                          >
+                            {selectedJobIds.has(job.id) ? <CheckSquare size={13} className="text-blue-500" /> : <Square size={13} />}
+                          </button>
+                        </td>
                         {/* Workflow / Project Name */}
                         <td className="px-4 py-3.5">
                           <div className="font-semibold text-slate-800 dark:text-slate-200 text-sm leading-snug">{getPipelineName(job.pipeline_id)}</div>
@@ -4497,14 +4778,34 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
         {/* Right: Action buttons */}
         <div className="flex items-center gap-2 flex-wrap">
-          <button onClick={handleExport} disabled={exporting !== null} className="btn-secondary text-xs py-2 disabled:opacity-60">
-            {exporting === 'csv' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-            {exporting === 'csv' ? 'Exporting…' : 'Export CSV'}
-          </button>
-          <button onClick={handleExportPDF} disabled={exporting !== null} className="btn-secondary text-xs py-2 disabled:opacity-60">
-            {exporting === 'pdf' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-            {exporting === 'pdf' ? 'Exporting…' : 'Export PDF'}
-          </button>
+          <div className="relative">
+            <button
+              onClick={() => setShowExportMenu(v => !v)}
+              onBlur={() => setTimeout(() => setShowExportMenu(false), 150)}
+              disabled={exporting !== null}
+              className="btn-secondary text-xs py-2 disabled:opacity-60 flex items-center gap-1.5"
+            >
+              {exporting !== null ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+              {exporting !== null ? 'Exporting…' : 'Export'}
+              <svg className={`w-3 h-3 transition-transform ${showExportMenu ? 'rotate-180' : ''}`} viewBox="0 0 12 12" fill="none"><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+            </button>
+            {showExportMenu && (
+              <div className="absolute right-0 top-full mt-1 z-40 w-36 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl overflow-hidden">
+                <button
+                  onMouseDown={() => { setShowExportMenu(false); handleExport(); }}
+                  className="w-full flex items-center gap-2 px-3 py-2.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <Download size={12} className="text-slate-400" />CSV
+                </button>
+                <button
+                  onMouseDown={() => { setShowExportMenu(false); handleExportPDF(); }}
+                  className="w-full flex items-center gap-2 px-3 py-2.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <Download size={12} className="text-slate-400" />PDF
+                </button>
+              </div>
+            )}
+          </div>
           <button onClick={onViewHistoryClick} className="btn-secondary text-xs py-2">
             <FileCheck size={14} /> View History
           </button>
@@ -4540,6 +4841,30 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             {runningAll ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />}
             {runningAll ? 'Running…' : 'Run All Pipelines'}
           </button>
+          {selectedPipelines.size > 0 && (
+            <button
+              onClick={handleBulkRun}
+              disabled={bulkRunning}
+              className="btn-primary text-xs py-2 disabled:opacity-50 bg-violet-600 hover:bg-violet-700 border-violet-700"
+            >
+              {bulkRunning ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+              {bulkRunning ? 'Running…' : `Run ${selectedPipelines.size} Selected`}
+            </button>
+          )}
+          <button
+            onClick={() => importFileRef.current?.click()}
+            className="btn-secondary text-xs py-2"
+            title="Import pipeline from JSON file"
+          >
+            <Upload size={14} /> Import Pipeline
+          </button>
+          <input
+            ref={importFileRef}
+            type="file"
+            accept=".json"
+            className="hidden"
+            onChange={handleImportPipelineFile}
+          />
           <button onClick={onCreatePipelineClick} className="btn-primary text-xs py-2">
             <Plus size={14} /> New Pipeline
           </button>
@@ -4731,6 +5056,88 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         onConfirm={confirmDialog.onConfirm}
         onCancel={() => setConfirmDialog(p => ({ ...p, isOpen: false }))}
       />
+
+      {/* Run Comparison Modal */}
+      {compareModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => { setCompareModalOpen(false); setCompareResult(null); }} />
+          <div className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <GitCompare size={16} className="text-blue-500" />
+                <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">Run Comparison</span>
+                {compareResult && (
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    Job #{Array.from(selectedJobIds)[0]} vs Job #{Array.from(selectedJobIds)[1]}
+                  </span>
+                )}
+              </div>
+              <button onClick={() => { setCompareModalOpen(false); setCompareResult(null); }} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-600 transition-colors">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="overflow-y-auto flex-1 p-5">
+              {compareLoading ? (
+                <div className="flex flex-col items-center justify-center py-16 gap-3">
+                  <Loader2 size={24} className="animate-spin text-blue-500" />
+                  <span className="text-sm text-slate-500">Loading comparison…</span>
+                </div>
+              ) : compareResult ? (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800/40 rounded-xl p-3 text-center">
+                      <div className="text-2xl font-black text-red-600 dark:text-red-400">{compareResult.new_anomalies ?? 0}</div>
+                      <div className="text-[10px] font-semibold text-red-500 uppercase tracking-wider mt-0.5">New Anomalies</div>
+                    </div>
+                    <div className="bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40 rounded-xl p-3 text-center">
+                      <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{compareResult.fixed_anomalies ?? 0}</div>
+                      <div className="text-[10px] font-semibold text-emerald-500 uppercase tracking-wider mt-0.5">Fixed</div>
+                    </div>
+                    <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-center">
+                      <div className="text-2xl font-black text-slate-600 dark:text-slate-300">{compareResult.unchanged ?? 0}</div>
+                      <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mt-0.5">Unchanged</div>
+                    </div>
+                  </div>
+                  {compareResult.diff && compareResult.diff.length > 0 && (
+                    <div className="border border-slate-100 dark:border-slate-800 rounded-xl overflow-hidden">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="bg-slate-50 dark:bg-slate-800/50 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            <th className="px-3 py-2.5">Metric</th>
+                            <th className="px-3 py-2.5">Job A</th>
+                            <th className="px-3 py-2.5">Job B</th>
+                            <th className="px-3 py-2.5">Change</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-50 dark:divide-slate-800/60">
+                          {compareResult.diff.map((row: any, i: number) => (
+                            <tr key={i} className={`${row.new_anomaly ? 'bg-red-50/50 dark:bg-red-950/10' : row.fixed ? 'bg-emerald-50/50 dark:bg-emerald-950/10' : ''}`}>
+                              <td className="px-3 py-2 font-mono text-slate-600 dark:text-slate-400 text-[10px]">{row.metric}</td>
+                              <td className="px-3 py-2 font-mono text-slate-700 dark:text-slate-300 text-[10px]">{row.job_a ?? '—'}</td>
+                              <td className="px-3 py-2 font-mono text-slate-700 dark:text-slate-300 text-[10px]">{row.job_b ?? '—'}</td>
+                              <td className="px-3 py-2">
+                                {row.new_anomaly ? (
+                                  <span className="text-[9px] font-bold text-red-600 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded-full">New anomaly</span>
+                                ) : row.fixed ? (
+                                  <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">Fixed</span>
+                                ) : row.changed ? (
+                                  <span className="text-[9px] font-bold text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">Changed</span>
+                                ) : (
+                                  <span className="text-[9px] text-slate-300">—</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

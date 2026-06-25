@@ -206,6 +206,10 @@ class Pipeline(TenantAwareBase):
     last_run_status = Column(String, nullable=True)
     last_run_at = Column(DateTime, nullable=True)
 
+    # Private pipeline — only visible to owner; admins see all
+    is_private = Column(Boolean, default=False, nullable=False, server_default="0")
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
     tenant = relationship("Tenant", back_populates="pipelines")
     jobs = relationship("ValidationJob", back_populates="pipeline")
 

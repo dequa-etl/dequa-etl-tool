@@ -76,6 +76,8 @@ class PipelineBase(BaseModel):
     dead_letter_table: Optional[str] = None
     # Phase 8: per-column format normalization rules
     format_config: Optional[Dict[str, Any]] = None
+    # Private visibility
+    is_private: Optional[bool] = False
 
 class PipelineCreate(PipelineBase):
     tenant_id: int
@@ -104,6 +106,7 @@ class PipelineUpdate(BaseModel):
     dead_letter_conn_id: Optional[int] = None
     dead_letter_table: Optional[str] = None
     format_config: Optional[Dict[str, Any]] = None
+    is_private: Optional[bool] = None
 
 class PipelineResponse(PipelineBase):
     id: int
@@ -111,6 +114,8 @@ class PipelineResponse(PipelineBase):
     status: str
     is_deleted: Optional[bool] = False
     is_paused: Optional[bool] = False   # persisted pause state
+    is_private: Optional[bool] = False
+    owner_user_id: Optional[int] = None
     last_run_status: Optional[str] = None
     last_run_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
