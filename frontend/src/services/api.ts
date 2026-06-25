@@ -2049,8 +2049,9 @@ export const apiService = {
       });
   },
 
-  downloadMismatchExport: (jobId: number, category: "value_mismatches" | "not_in_target" | "not_in_source"): Promise<void> => {
+  downloadMismatchExport: (jobId: number, category: "combined" | "value_mismatches" | "not_in_target" | "not_in_source"): Promise<void> => {
     const url = `${BASE_API_URL}/pipelines/jobs/${jobId}/download-mismatches?category=${category}`;
+    const filename = category === "combined" ? `job-${jobId}-exceptions.csv` : `job-${jobId}-${category}.csv`;
     return fetch(url, { headers: getAuthHeaders() })
       .then(r => {
         if (!r.ok) return r.json().then(e => { throw new Error(e.detail || "Download failed"); });
@@ -2060,7 +2061,7 @@ export const apiService = {
         const blobUrl = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = blobUrl;
-        a.download = `job-${jobId}-${category}.csv`;
+        a.download = filename;
         a.click();
         URL.revokeObjectURL(blobUrl);
       });

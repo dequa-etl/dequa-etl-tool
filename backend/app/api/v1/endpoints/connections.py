@@ -281,6 +281,151 @@ def _run_file_query(conn_details: dict, sql: str):
     return columns, rows
 
 
+def _run_cloud_storage_query(db_type: str, conn_details: dict, sql: str):
+    """Execute SQL against S3 / Azure Blob / GCS files using DuckDB in-memory.
+
+    Downloads up to 5 matching files into BytesIO, registers each as a DuckDB
+    view named after its filename, then runs the caller's SQL.
+    """
+    try:
+        import duckdb
+    except ImportError:
+        raise HTTPException(status_code=500, detail="DuckDB is not installed. Add 'duckdb' to requirements.txt.")
+
+    import pandas as pd
+    from io import BytesIO
+    from datetime import datetime as _dt
+
+    _CLOUD_EXTS = (".csv", ".json", ".jsonl", ".ndjson", ".parquet")
+
+    def _load_to_duckdb(db, fname: str, buf: BytesIO):
+        buf.seek(0)
+        ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+        if ext == "csv":
+            df = pd.read_csv(buf)
+        elif ext in ("json", "jsonl", "ndjson"):
+            df = pd.read_json(buf, lines=ext in ("jsonl", "ndjson"))
+        elif ext == "parquet":
+            import pyarrow.parquet as pq
+            df = pq.read_table(buf).to_pandas()
+        else:
+            return False
+        db.register(fname, df)
+        return True
+
+    duck = duckdb.connect(":memory:")
+
+    if db_type == "s3":
+        try:
+            import boto3
+        except ImportError:
+            raise HTTPException(status_code=500, detail="boto3 not installed. Add 'boto3>=1.34.0' to requirements.txt.")
+        bucket = conn_details.get("bucket") or conn_details.get("database", "")
+        region = conn_details.get("region", "us-east-1")
+        access_key = conn_details.get("access_key", "")
+        secret_key = conn_details.get("secret_key", "")
+        prefix = (conn_details.get("remote_path") or conn_details.get("folder_path") or "").lstrip("/")
+        s3_client = boto3.client(
+            "s3", region_name=region,
+            aws_access_key_id=access_key or None,
+            aws_secret_access_key=secret_key or None,
+        )
+        paginator = s3_client.get_paginator("list_objects_v2")
+        loaded = 0
+        for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+            for obj in page.get("Contents", []):
+                key = obj["Key"]
+                fname = key.split("/")[-1] if "/" in key else key
+                if not fname or not any(fname.lower().endswith(e) for e in _CLOUD_EXTS):
+                    continue
+                try:
+                    buf = BytesIO()
+                    s3_client.download_fileobj(bucket, key, buf)
+                    if _load_to_duckdb(duck, fname, buf):
+                        loaded += 1
+                except Exception as _e:
+                    print(f"[S3Query] Could not load {key}: {_e}")
+                if loaded >= 5:
+                    break
+            if loaded >= 5:
+                break
+
+    elif db_type == "azure_blob":
+        try:
+            from azure.storage.blob import BlobServiceClient
+        except ImportError:
+            raise HTTPException(status_code=500, detail="azure-storage-blob not installed. Add 'azure-storage-blob>=12.19.0' to requirements.txt.")
+        conn_str = conn_details.get("connection_string", "")
+        account = conn_details.get("storage_account", "")
+        account_key = conn_details.get("account_key", "")
+        container = conn_details.get("container") or conn_details.get("database", "")
+        prefix = (conn_details.get("remote_path") or "").lstrip("/")
+        if conn_str:
+            svc = BlobServiceClient.from_connection_string(conn_str)
+        elif account and account_key:
+            svc = BlobServiceClient(
+                account_url=f"https://{account}.blob.core.windows.net",
+                credential=account_key,
+            )
+        else:
+            raise HTTPException(status_code=400, detail="Azure Blob: provide connection_string or storage_account + account_key.")
+        cc = svc.get_container_client(container)
+        loaded = 0
+        for blob in cc.list_blobs(name_starts_with=prefix):
+            fname = blob.name.split("/")[-1] if "/" in blob.name else blob.name
+            if not fname or not any(fname.lower().endswith(e) for e in _CLOUD_EXTS):
+                continue
+            try:
+                buf = BytesIO(cc.download_blob(blob.name).readall())
+                if _load_to_duckdb(duck, fname, buf):
+                    loaded += 1
+            except Exception as _e:
+                print(f"[AzureBlobQuery] Could not load {blob.name}: {_e}")
+            if loaded >= 5:
+                break
+
+    elif db_type == "gcs":
+        try:
+            from google.cloud import storage as _gcs
+            from google.oauth2 import service_account as _sa
+        except ImportError:
+            raise HTTPException(status_code=500, detail="google-cloud-storage not installed. Add 'google-cloud-storage>=2.16.0' to requirements.txt.")
+        import json as _json
+        bucket_name = conn_details.get("bucket") or conn_details.get("database", "")
+        project_id = conn_details.get("project_id", "")
+        sa_json = conn_details.get("service_account_json", "")
+        prefix = (conn_details.get("remote_path") or "").lstrip("/")
+        if sa_json:
+            sa_info = _json.loads(sa_json) if isinstance(sa_json, str) else sa_json
+            creds = _sa.Credentials.from_service_account_info(sa_info)
+            gcs_client = _gcs.Client(project=project_id, credentials=creds)
+        else:
+            gcs_client = _gcs.Client(project=project_id)
+        loaded = 0
+        for blob in gcs_client.list_blobs(bucket_name, prefix=prefix):
+            fname = blob.name.split("/")[-1] if "/" in blob.name else blob.name
+            if not fname or not any(fname.lower().endswith(e) for e in _CLOUD_EXTS):
+                continue
+            try:
+                buf = BytesIO()
+                blob.download_to_file(buf)
+                if _load_to_duckdb(duck, fname, buf):
+                    loaded += 1
+            except Exception as _e:
+                print(f"[GCSQuery] Could not load {blob.name}: {_e}")
+            if loaded >= 5:
+                break
+
+    result = duck.execute(sql)
+    columns = [d[0] for d in result.description] if result.description else []
+    rows = [
+        {col: (str(val) if isinstance(val, (_dt, bytes)) else val)
+         for col, val in zip(columns, row)}
+        for row in result.fetchmany(200)
+    ]
+    return columns, rows
+
+
 @router.post("/test/{connection_id}/query")
 def run_connection_test_query(
     connection_id: int,
@@ -301,7 +446,22 @@ def run_connection_test_query(
 
     start = time.time()
 
-    # File connections are queried with DuckDB — no SQLAlchemy needed
+    # File and cloud-storage connections are queried with DuckDB — no SQLAlchemy needed
+    if conn.db_type.lower() in ('s3', 'azure_blob', 'gcs'):
+        try:
+            columns, rows = _run_cloud_storage_query(conn.db_type.lower(), conn.connection_details, sql)
+            return {
+                "status": "success",
+                "columns": columns,
+                "rows": rows,
+                "execution_time_ms": int((time.time() - start) * 1000),
+                "rows_affected": None,
+            }
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Cloud storage query failed: {str(e)}")
+
     if conn.db_type.lower() == 'file':
         try:
             columns, rows = _run_file_query(conn.connection_details, sql)

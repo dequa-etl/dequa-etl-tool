@@ -146,7 +146,7 @@ interface Job {
   progress_percent?: number;
   current_step?: string | null;
   estimated_duration_seconds?: number | null;
-  step_log?: { step: string; timestamp: string }[] | null;
+  step_log?: { step?: string; msg?: string; type?: string; timestamp: string }[] | null;
   has_value_mismatch_export?: boolean;
   has_not_in_target_export?: boolean;
   has_not_in_source_export?: boolean;
@@ -1424,41 +1424,19 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                 <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-900/50 uppercase tracking-wide font-sans">
                   Top 10 samples
                 </span>
-                <div className="ml-auto flex items-center gap-1.5 flex-wrap">
-                  {job.has_value_mismatch_export && (
+                {(job.has_value_mismatch_export || job.has_not_in_target_export || job.has_not_in_source_export) && (
+                  <div className="ml-auto flex items-center">
                     <button
-                      onClick={() => handleDownloadMismatch('value_mismatches')}
-                      disabled={downloadingCategory === 'value_mismatches'}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 hover:bg-rose-100 dark:hover:bg-rose-950/50 disabled:opacity-60 disabled:cursor-wait transition-colors font-sans"
-                      title="Download all value-mismatch rows as CSV"
+                      onClick={() => handleDownloadMismatch('combined')}
+                      disabled={!!downloadingCategory}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[10px] font-semibold bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-900/50 hover:bg-indigo-100 dark:hover:bg-indigo-950/50 disabled:opacity-60 disabled:cursor-wait transition-colors font-sans"
+                      title="Download all exceptions (value discrepancies, missing records, spurious records) as a single CSV"
                     >
                       <Download size={10} />
-                      {downloadingCategory === 'value_mismatches' ? 'Downloading…' : 'Value Mismatches'}
+                      {downloadingCategory === 'combined' ? 'Downloading…' : 'Download All Exceptions'}
                     </button>
-                  )}
-                  {job.has_not_in_target_export && (
-                    <button
-                      onClick={() => handleDownloadMismatch('not_in_target')}
-                      disabled={downloadingCategory === 'not_in_target'}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900/50 hover:bg-amber-100 dark:hover:bg-amber-950/50 disabled:opacity-60 disabled:cursor-wait transition-colors font-sans"
-                      title="Download all rows present in source but missing in target"
-                    >
-                      <Download size={10} />
-                      {downloadingCategory === 'not_in_target' ? 'Downloading…' : 'Not in Target'}
-                    </button>
-                  )}
-                  {job.has_not_in_source_export && (
-                    <button
-                      onClick={() => handleDownloadMismatch('not_in_source')}
-                      disabled={downloadingCategory === 'not_in_source'}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-violet-50 dark:bg-violet-950/30 text-violet-700 dark:text-violet-400 border border-violet-200 dark:border-violet-900/50 hover:bg-violet-100 dark:hover:bg-violet-950/50 disabled:opacity-60 disabled:cursor-wait transition-colors font-sans"
-                      title="Download all rows present in target but missing in source"
-                    >
-                      <Download size={10} />
-                      {downloadingCategory === 'not_in_source' ? 'Downloading…' : 'Not in Source'}
-                    </button>
-                  )}
-                </div>
+                  </div>
+                )}
               </h3>
               {job.mismatch_samples && job.mismatch_samples.length > 0 && (<>
               <div className="bg-white dark:bg-slate-800 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-card">

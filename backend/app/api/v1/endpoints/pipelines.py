@@ -800,50 +800,97 @@ def export_job_results(
 @router.get("/jobs/{job_id}/download-mismatches")
 def download_mismatch_file(
     job_id: int,
-    category: str = "value_mismatches",
+    category: str = "combined",
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_user_flexible),
 ):
     """
-    Stream a full mismatch CSV file for one of the three discrepancy categories:
-      - value_mismatches  : rows where compare-column values differ
-      - not_in_target     : rows present in source but absent in target
-      - not_in_source     : rows present in target but absent in source
+    Stream reconciliation break records as CSV.
+      - combined         : all three categories merged into one file (default)
+      - value_mismatches : rows where compare-column values differ
+      - not_in_target    : rows present in source but absent in target
+      - not_in_source    : rows present in target but absent in source
     """
     import os as _os
+    import io as _io
+    import csv as _csv
 
     job = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     deps.require_tenant_access(job.tenant_id, current_user)
 
+    pipeline = db.query(models.Pipeline).filter(models.Pipeline.id == job.pipeline_id).first()
+    pipeline_name = pipeline.name if pipeline else f"pipeline_{job.pipeline_id}"
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in pipeline_name)
+
     path_map = {
         "value_mismatches": job.export_value_mismatches,
         "not_in_target":    job.export_not_in_target,
         "not_in_source":    job.export_not_in_source,
     }
-    if category not in path_map:
-        raise HTTPException(status_code=400, detail=f"Unknown category '{category}'. Use value_mismatches, not_in_target, or not_in_source.")
 
-    file_path = path_map[category]
-    if not file_path or not _os.path.isfile(file_path):
-        raise HTTPException(status_code=404, detail="Export file not available for this job. Re-run the pipeline to generate it.")
+    VALID_CATEGORIES = set(path_map.keys()) | {"combined"}
+    if category not in VALID_CATEGORIES:
+        raise HTTPException(status_code=400, detail=f"Unknown category '{category}'. Use combined, value_mismatches, not_in_target, or not_in_source.")
 
-    pipeline = db.query(models.Pipeline).filter(models.Pipeline.id == job.pipeline_id).first()
-    pipeline_name = pipeline.name if pipeline else f"pipeline_{job.pipeline_id}"
-    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in pipeline_name)
-    filename = f"job-{job_id}-{safe_name}-{category}.csv"
+    # ── Single-category: stream the raw file directly ──────────────────────
+    if category != "combined":
+        file_path = path_map[category]
+        if not file_path or not _os.path.isfile(file_path):
+            raise HTTPException(status_code=404, detail="Export file not available for this job. Re-run the pipeline to generate it.")
 
-    def _stream():
-        with open(file_path, "rb") as f:
-            while True:
-                chunk = f.read(65536)
-                if not chunk:
-                    break
-                yield chunk
+        filename = f"job-{job_id}-{safe_name}-{category}.csv"
 
+        def _stream_file():
+            with open(file_path, "rb") as f:
+                while True:
+                    chunk = f.read(65536)
+                    if not chunk:
+                        break
+                    yield chunk
+
+        return StreamingResponse(
+            _stream_file(),
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    # ── Combined: merge all available category files, add a `break_type` column ──
+    LABEL = {
+        "value_mismatches": "Data Mismatch",
+        "not_in_target":    "Missing in Target",
+        "not_in_source":    "Extra in Target",
+    }
+
+    available = {k: v for k, v in path_map.items() if v and _os.path.isfile(v)}
+    if not available:
+        raise HTTPException(status_code=404, detail="No export files available for this job. Re-run the pipeline to generate them.")
+
+    def _stream_combined():
+        buf = _io.StringIO()
+        writer = None
+        for cat_key, file_path in available.items():
+            with open(file_path, newline="", encoding="utf-8") as fh:
+                reader = _csv.DictReader(fh)
+                if writer is None:
+                    fieldnames = ["break_type"] + (reader.fieldnames or [])
+                    writer = _csv.DictWriter(buf, fieldnames=fieldnames, extrasaction="ignore")
+                    writer.writeheader()
+                    yield buf.getvalue()
+                    buf.seek(0); buf.truncate()
+                for row in reader:
+                    row["break_type"] = LABEL[cat_key]
+                    writer.writerow(row)
+                    if buf.tell() > 65536:
+                        yield buf.getvalue()
+                        buf.seek(0); buf.truncate()
+        if buf.tell():
+            yield buf.getvalue()
+
+    filename = f"job-{job_id}-{safe_name}-exceptions.csv"
     return StreamingResponse(
-        _stream(),
+        _stream_combined(),
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

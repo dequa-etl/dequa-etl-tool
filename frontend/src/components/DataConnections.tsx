@@ -325,11 +325,12 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
 
   const handleOpenQueryRunner = async (conn: Connection) => {
     setQueryConnection(conn);
-    setSqlQuery(conn.db_type === 'sqlite'
-      ? 'SELECT * FROM sqlite_master LIMIT 5;'
-      : conn.db_type === 'file'
-      ? ''
-      : 'SELECT * FROM BRONZE_SALES LIMIT 5;'
+    setSqlQuery(
+      conn.db_type === 'sqlite' ? 'SELECT * FROM sqlite_master LIMIT 5;'
+      : conn.db_type === 'file' ? ''
+      : ['s3', 'azure_blob', 'gcs'].includes(conn.db_type)
+        ? '-- Click a file below to auto-fill, or query by filename:\nSELECT * FROM "your_file.csv" LIMIT 50;'
+        : 'SELECT * FROM BRONZE_SALES LIMIT 5;'
     );
     setQueryError('');
     setQuerySuccess('');
@@ -393,7 +394,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
   };
 
   const handlePillClick = (tableName: string) => {
-    setSqlQuery(`SELECT * FROM ${tableName} LIMIT 50;`);
+    const needsQuotes = ['s3', 'azure_blob', 'gcs', 'file'].includes(queryConnection?.db_type || '');
+    setSqlQuery(needsQuotes ? `SELECT * FROM "${tableName}" LIMIT 50;` : `SELECT * FROM ${tableName} LIMIT 50;`);
   };
 
   useEffect(() => {
@@ -2627,7 +2629,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
 
               {!isResultExpanded && (
                 <>
-                  {/* Available Tables / Uploaded Files */}
+                  {/* Available Tables / Uploaded Files / Cloud Files */}
                   {queryConnection.db_type === 'file' ? (
                     <div>
                       <div className="flex items-center justify-between mb-2">
@@ -2693,6 +2695,42 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                 className="shrink-0 p-0.5 rounded text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
                               >
                                 <Trash2 size={12} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : ['s3', 'azure_blob', 'gcs'].includes(queryConnection.db_type) ? (
+                    <div>
+                      <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+                        <FileText size={12} className="text-slate-400" />
+                        Cloud Files
+                        {connectionTables.length > 0 && (
+                          <span className="ml-1 px-1.5 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/40 text-sky-700 dark:text-sky-400 text-[10px] font-bold border border-sky-200 dark:border-sky-900/50">
+                            {connectionTables.length}
+                          </span>
+                        )}
+                      </h4>
+                      {tablesLoading ? (
+                        <div className="flex items-center gap-2 text-xs text-slate-500 py-2">
+                          <Loader2 size={12} className="animate-spin" />
+                          Listing files...
+                        </div>
+                      ) : connectionTables.length === 0 ? (
+                        <p className="text-xs text-slate-400 italic py-1">No files found in this bucket/container. Check your connection settings.</p>
+                      ) : (
+                        <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
+                          {connectionTables.map(f => (
+                            <div key={f} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-sky-50 dark:bg-sky-950/20 border border-sky-100 dark:border-sky-900/40">
+                              <FileText size={12} className="text-sky-600 shrink-0" />
+                              <button
+                                type="button"
+                                onClick={() => setSqlQuery(`SELECT * FROM "${f}" LIMIT 50;`)}
+                                title="Click to query this file"
+                                className="flex-1 text-left text-xs font-mono text-slate-700 dark:text-slate-200 hover:text-blue-600 truncate transition-colors"
+                              >
+                                {f}
                               </button>
                             </div>
                           ))}

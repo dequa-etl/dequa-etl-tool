@@ -64,6 +64,9 @@ try:
                 ("progress_percent", "INTEGER DEFAULT 0"),
                 ("current_step", "VARCHAR"),
                 ("estimated_duration_seconds", "INTEGER"),
+                ("export_not_in_target", "VARCHAR"),
+                ("export_not_in_source", "VARCHAR"),
+                ("export_value_mismatches", "VARCHAR"),
             ]),
             ("data_connections", [
                 ("is_deleted", "BOOLEAN DEFAULT FALSE"),

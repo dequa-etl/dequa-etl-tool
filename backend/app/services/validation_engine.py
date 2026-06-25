@@ -2448,6 +2448,18 @@ def execute_validation_job(job_id: int, db: Session):
                                                                           "type": "Orphan In Source"})
                                     except Exception:
                                         pass
+                                    try:
+                                        _os.makedirs(_MISMATCH_EXPORT_DIR, exist_ok=True)
+                                        _epath = _os.path.join(_MISMATCH_EXPORT_DIR, f"job_{job_id}_not_in_target.csv")
+                                        shared.execute(
+                                            f"COPY (SELECT s.\"{pk}\" AS primary_key, 'Present' AS source_status, "
+                                            f"'Missing' AS target_status FROM src_file s LEFT JOIN tgt_file t "
+                                            f"ON {jcond} WHERE t.\"{pk}\" IS NULL) "
+                                            f"TO '{_epath.replace(_os.sep, '/')}' (HEADER, DELIMITER ',')"
+                                        )
+                                        _job_mismatch_exports["not_in_target"] = _epath
+                                    except Exception as _ex:
+                                        log(f"Warning: could not write not_in_target export: {_ex}")
 
                                 if missing_src > 0:
                                     anomalies.append(f"Found {missing_src:,} orphan rows in Target not present in Source.")
@@ -2465,6 +2477,18 @@ def execute_validation_job(job_id: int, db: Session):
                                                                           "type": "Orphan In Target"})
                                     except Exception:
                                         pass
+                                    try:
+                                        _os.makedirs(_MISMATCH_EXPORT_DIR, exist_ok=True)
+                                        _epath = _os.path.join(_MISMATCH_EXPORT_DIR, f"job_{job_id}_not_in_source.csv")
+                                        shared.execute(
+                                            f"COPY (SELECT t.\"{pk}\" AS primary_key, 'Missing' AS source_status, "
+                                            f"'Present' AS target_status FROM tgt_file t LEFT JOIN src_file s "
+                                            f"ON {jcond} WHERE s.\"{pk}\" IS NULL) "
+                                            f"TO '{_epath.replace(_os.sep, '/')}' (HEADER, DELIMITER ',')"
+                                        )
+                                        _job_mismatch_exports["not_in_source"] = _epath
+                                    except Exception as _ex:
+                                        log(f"Warning: could not write not_in_source export: {_ex}")
 
                                 # Cross-file Value Reconciliation for compare_cols
                                 if compare_cols:
@@ -2525,7 +2549,17 @@ def execute_validation_job(job_id: int, db: Session):
                                             total_failed_rows += val_mismatch_cnt
                                             add_result(metric_name="value_mismatch_row_count",
                                                        source_value=str(val_mismatch_cnt), target_value="0", is_anomaly=True)
-                                                       
+                                            try:
+                                                _os.makedirs(_MISMATCH_EXPORT_DIR, exist_ok=True)
+                                                _epath = _os.path.join(_MISMATCH_EXPORT_DIR, f"job_{job_id}_value_mismatches.csv")
+                                                shared.execute(
+                                                    f"COPY ({mismatch_query}) "
+                                                    f"TO '{_epath.replace(_os.sep, '/')}' (HEADER, DELIMITER ',')"
+                                                )
+                                                _job_mismatch_exports["value_mismatches"] = _epath
+                                            except Exception as _ex:
+                                                log(f"Warning: could not write value_mismatches export: {_ex}")
+
                                             for row in val_mismatch_rows:
                                                 key_val = str(row[0])
                                                 for idx, src_name, tgt_name, match_type in valid_rules:
