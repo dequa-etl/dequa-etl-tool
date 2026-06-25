@@ -391,6 +391,83 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
         # Predefined endpoints for test runs
         return ["users", "posts", "todos", "comments"]
 
+    if db_type_lower == "s3":
+        try:
+            import boto3
+            kwargs = {
+                "aws_access_key_id": details.get("aws_access_key_id"),
+                "aws_secret_access_key": details.get("aws_secret_access_key"),
+                "region_name": details.get("aws_region", "us-east-1"),
+            }
+            if details.get("endpoint_url"):
+                kwargs["endpoint_url"] = details["endpoint_url"]
+            s3 = boto3.client("s3", **kwargs)
+            bucket = details.get("bucket_name", "")
+            prefix = details.get("prefix", "")
+            paginator = s3.get_paginator("list_objects_v2")
+            files = []
+            for page in paginator.paginate(Bucket=bucket, Prefix=prefix, PaginationConfig={"MaxItems": 200}):
+                for obj in page.get("Contents", []):
+                    key = obj["Key"]
+                    fname = key.split("/")[-1]
+                    ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+                    if ext in ("csv", "json", "jsonl", "ndjson", "parquet") and fname:
+                        files.append(key)
+            return files or [f"{bucket}/{prefix}*.csv (no files found)"]
+        except Exception as e:
+            print(f"[S3] fetch_tables failed: {e}")
+            return []
+
+    if db_type_lower == "azure_blob":
+        try:
+            from azure.storage.blob import BlobServiceClient
+            conn_str = details.get("connection_string")
+            if conn_str:
+                client = BlobServiceClient.from_connection_string(conn_str)
+            else:
+                account_name = details.get("account_name", "")
+                account_key = details.get("account_key", "")
+                client = BlobServiceClient(
+                    account_url=f"https://{account_name}.blob.core.windows.net",
+                    credential=account_key,
+                )
+            container_name = details.get("container_name", "")
+            container_client = client.get_container_client(container_name)
+            files = []
+            for blob in container_client.list_blobs(name_starts_with=details.get("prefix", "")):
+                fname = blob.name.split("/")[-1]
+                ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+                if ext in ("csv", "json", "jsonl", "ndjson", "parquet") and fname:
+                    files.append(blob.name)
+            return files or [f"{container_name}/*.csv (no files found)"]
+        except Exception as e:
+            print(f"[AzureBlob] fetch_tables failed: {e}")
+            return []
+
+    if db_type_lower == "gcs":
+        try:
+            import json as _json
+            from google.cloud import storage as gcs_storage
+            from google.oauth2 import service_account
+            creds_raw = details.get("credentials_json", "{}")
+            if isinstance(creds_raw, str):
+                creds_dict = _json.loads(creds_raw)
+            else:
+                creds_dict = creds_raw
+            credentials = service_account.Credentials.from_service_account_info(creds_dict)
+            client = gcs_storage.Client(project=details.get("project_id"), credentials=credentials)
+            bucket_name = details.get("bucket_name", "")
+            files = []
+            for blob in client.list_blobs(bucket_name, prefix=details.get("prefix", ""), max_results=200):
+                fname = blob.name.split("/")[-1]
+                ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+                if ext in ("csv", "json", "jsonl", "ndjson", "parquet") and fname:
+                    files.append(blob.name)
+            return files or [f"{bucket_name}/*.csv (no files found)"]
+        except Exception as e:
+            print(f"[GCS] fetch_tables failed: {e}")
+            return []
+
     if db_type_lower == "databricks":
         cached = get_cached_item("tables", db_type, details, schema)
         if cached is not None:
@@ -496,6 +573,78 @@ def fetch_columns(db_type: str, details: dict, table_name: str):
         except Exception as e:
             print(f"Failed to fetch columns from API {url}: {e}")
         return ["id", "name", "email", "role", "status"]
+
+    if db_type_lower in ("s3", "azure_blob", "gcs"):
+        try:
+            import io
+            import pandas as pd
+            ext = table_name.rsplit(".", 1)[-1].lower() if "." in table_name else ""
+            file_bytes = None
+
+            if db_type_lower == "s3":
+                import boto3
+                kwargs = {
+                    "aws_access_key_id": details.get("aws_access_key_id"),
+                    "aws_secret_access_key": details.get("aws_secret_access_key"),
+                    "region_name": details.get("aws_region", "us-east-1"),
+                }
+                if details.get("endpoint_url"):
+                    kwargs["endpoint_url"] = details["endpoint_url"]
+                s3 = boto3.client("s3", **kwargs)
+                bucket = details.get("bucket_name", "")
+                obj = s3.get_object(Bucket=bucket, Key=table_name, Range="bytes=0-16384")
+                file_bytes = obj["Body"].read()
+
+            elif db_type_lower == "azure_blob":
+                from azure.storage.blob import BlobServiceClient
+                conn_str = details.get("connection_string")
+                if conn_str:
+                    client = BlobServiceClient.from_connection_string(conn_str)
+                else:
+                    account_name = details.get("account_name", "")
+                    account_key = details.get("account_key", "")
+                    client = BlobServiceClient(
+                        account_url=f"https://{account_name}.blob.core.windows.net",
+                        credential=account_key,
+                    )
+                container_name = details.get("container_name", "")
+                blob_client = client.get_blob_client(container=container_name, blob=table_name)
+                file_bytes = blob_client.download_blob(offset=0, length=16384).readall()
+
+            elif db_type_lower == "gcs":
+                import json as _json
+                from google.cloud import storage as gcs_storage
+                from google.oauth2 import service_account
+                creds_raw = details.get("credentials_json", "{}")
+                if isinstance(creds_raw, str):
+                    creds_dict = _json.loads(creds_raw)
+                else:
+                    creds_dict = creds_raw
+                credentials = service_account.Credentials.from_service_account_info(creds_dict)
+                gcs_client = gcs_storage.Client(project=details.get("project_id"), credentials=credentials)
+                bucket_name = details.get("bucket_name", "")
+                blob = gcs_client.bucket(bucket_name).blob(table_name)
+                file_bytes = blob.download_as_bytes(start=0, end=16383)
+
+            if file_bytes is not None:
+                buf = io.BytesIO(file_bytes)
+                if ext == "csv":
+                    df = pd.read_csv(buf, nrows=1, on_bad_lines="skip")
+                elif ext in ("json", "jsonl", "ndjson"):
+                    try:
+                        df = pd.read_json(buf, nrows=1)
+                    except Exception:
+                        df = pd.read_json(buf, lines=True, nrows=1)
+                elif ext == "parquet":
+                    import pyarrow.parquet as pq
+                    pf = pq.ParquetFile(buf)
+                    df = pf.read_row_group(0).to_pandas().head(1)
+                else:
+                    return ["column1", "column2", "value"]
+                return list(df.columns)
+        except Exception as e:
+            print(f"[CloudStorage] fetch_columns failed for '{table_name}': {e}")
+        return ["column1", "column2", "value"]
 
     if db_type_lower == "databricks":
         cached = get_cached_item("columns", db_type, details, table_name)

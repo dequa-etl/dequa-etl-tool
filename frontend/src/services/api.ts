@@ -2049,6 +2049,23 @@ export const apiService = {
       });
   },
 
+  downloadMismatchExport: (jobId: number, category: "value_mismatches" | "not_in_target" | "not_in_source"): Promise<void> => {
+    const url = `${BASE_API_URL}/pipelines/jobs/${jobId}/download-mismatches?category=${category}`;
+    return fetch(url, { headers: getAuthHeaders() })
+      .then(r => {
+        if (!r.ok) return r.json().then(e => { throw new Error(e.detail || "Download failed"); });
+        return r.blob();
+      })
+      .then(blob => {
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = `job-${jobId}-${category}.csv`;
+        a.click();
+        URL.revokeObjectURL(blobUrl);
+      });
+  },
+
   // --- MON-004: Quality score history ---
   getQualityHistory: async (pipelineId: number, limit = 30) => {
     const res = await fetch(`${BASE_API_URL}/pipelines/${pipelineId}/quality-history?limit=${limit}`, {

@@ -838,7 +838,7 @@ export const CustomAgentBuilder: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                 {filteredAgents.map((agent) => (
-                  <tr key={agent.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition-colors">
+                  <tr key={agent.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                     <td className="px-4 py-3">
                       <input
                         type="checkbox"

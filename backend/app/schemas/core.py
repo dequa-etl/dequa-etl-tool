@@ -161,6 +161,9 @@ class ValidationJobResponse(ValidationJobBase):
     current_step: Optional[str] = None
     estimated_duration_seconds: Optional[int] = None
     step_log: Optional[List[Dict[str, Any]]] = None
+    has_not_in_target_export: Optional[bool] = False
+    has_not_in_source_export: Optional[bool] = False
+    has_value_mismatch_export: Optional[bool] = False
     class Config:
         from_attributes = True
 

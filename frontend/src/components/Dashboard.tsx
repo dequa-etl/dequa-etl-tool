@@ -3228,7 +3228,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                   const isExportingPl = pipelineAction?.type === 'export' && pipelineAction.id === pipeline.id;
 
                   return (
-                    <tr key={pipeline.id} className={`hover:bg-slate-50/60 dark:hover:bg-slate-800/20 transition-colors ${isSelected ? 'bg-blue-50/40 dark:bg-blue-950/10' : ''}`}>
+                    <tr key={pipeline.id} className={`hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors ${isSelected ? 'bg-blue-50/40 dark:bg-blue-950/10' : ''}`}>
                       <td className="px-4 py-3.5 pl-5 w-8">
                         <button onClick={() => togglePipelineSelection(pipeline.id)} className="text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 transition-colors">
                           {isSelected ? <CheckSquare size={13} className="text-blue-500" /> : <Square size={13} />}
@@ -4034,7 +4034,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                               disabled={isViewer || job.status === 'running' || job.status === 'pending'}
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 dark:border-slate-700 hover:border-blue-200 dark:hover:border-blue-700 rounded-xl text-[10px] font-bold uppercase text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition-all shadow-sm focus:outline-none shrink-0"
                             >
-                              <Play size={8} fill="currentColor" />
+                              <Play size={10} fill="currentColor" />
                               <span>Run Now</span>
                             </button>
 
@@ -4133,12 +4133,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     };
 
     const dimensions = [
-      { key: 'completeness', label: 'Completeness', val: data.dimensions.completeness, color: 'bg-gradient-to-r from-emerald-450 to-teal-500', dot: 'bg-emerald-500' },
-      { key: 'uniqueness', label: 'Uniqueness', val: data.dimensions.uniqueness, color: 'bg-gradient-to-r from-blue-455 to-indigo-500', dot: 'bg-blue-500' },
-      { key: 'consistency', label: 'Consistency', val: data.dimensions.consistency, color: 'bg-gradient-to-r from-indigo-455 to-violet-500', dot: 'bg-indigo-500' },
-      { key: 'validity', label: 'Validity', val: data.dimensions.validity, color: 'bg-gradient-to-r from-purple-455 to-fuchsia-500', dot: 'bg-purple-500' },
-      { key: 'timeliness', label: 'Timeliness', val: data.dimensions.timeliness, color: 'bg-gradient-to-r from-amber-455 to-orange-500', dot: 'bg-amber-500' },
-      { key: 'accuracy', label: 'Accuracy', val: data.dimensions.accuracy, color: 'bg-gradient-to-r from-rose-455 to-pink-500', dot: 'bg-rose-500' },
+      { key: 'completeness', label: 'Completeness', val: data.dimensions.completeness, color: 'bg-gradient-to-r from-emerald-400 to-teal-500', dot: 'bg-emerald-500' },
+      { key: 'uniqueness', label: 'Uniqueness', val: data.dimensions.uniqueness, color: 'bg-gradient-to-r from-blue-400 to-indigo-500', dot: 'bg-blue-500' },
+      { key: 'consistency', label: 'Consistency', val: data.dimensions.consistency, color: 'bg-gradient-to-r from-indigo-400 to-violet-500', dot: 'bg-indigo-500' },
+      { key: 'validity', label: 'Validity', val: data.dimensions.validity, color: 'bg-gradient-to-r from-purple-400 to-fuchsia-500', dot: 'bg-purple-500' },
+      { key: 'timeliness', label: 'Timeliness', val: data.dimensions.timeliness, color: 'bg-gradient-to-r from-amber-400 to-orange-500', dot: 'bg-amber-500' },
+      { key: 'accuracy', label: 'Accuracy', val: data.dimensions.accuracy, color: 'bg-gradient-to-r from-rose-400 to-pink-500', dot: 'bg-rose-500' },
     ];
 
     const pct = data.composite;
@@ -4242,7 +4242,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                         <span className={`h-1.5 w-1.5 rounded-full ${d.dot} opacity-80 group-hover:scale-125 transition-transform duration-200`} />
                         {d.label}
                       </span>
-                      <span className="font-mono text-slate-700 dark:text-slate-350">{d.val.toFixed(0)}%</span>
+                      <span className="font-mono text-slate-700 dark:text-slate-350">{d.val.toFixed(1)}%</span>
                     </div>
                     <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800/80 rounded-full mt-1.5 overflow-hidden shadow-inner border border-slate-200/10">
                       <div className={`h-full ${d.color} rounded-full transition-all duration-800`} style={{ width: `${d.val}%` }} />
@@ -4737,7 +4737,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       )}
 
       {/* ── Page header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4" style={fadeIn(0)}>
+      <div className="relative z-50 flex flex-col sm:flex-row sm:items-center justify-between gap-4" style={fadeIn(0)}>
         {/* Left: Icon + title + live status summary */}
         <div className="flex items-start gap-3.5">
           <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center shadow-md shadow-blue-500/20 shrink-0">

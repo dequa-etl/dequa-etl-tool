@@ -233,6 +233,22 @@ class ValidationJob(TenantAwareBase):
     current_step = Column(String, nullable=True)
     estimated_duration_seconds = Column(Integer, nullable=True)
     step_log = Column(JSON, nullable=True)
+    # Full mismatch export file paths (written during DuckDB full recon)
+    export_not_in_target = Column(String, nullable=True)
+    export_not_in_source = Column(String, nullable=True)
+    export_value_mismatches = Column(String, nullable=True)
+
+    @property
+    def has_not_in_target_export(self) -> bool:
+        return bool(self.export_not_in_target)
+
+    @property
+    def has_not_in_source_export(self) -> bool:
+        return bool(self.export_not_in_source)
+
+    @property
+    def has_value_mismatch_export(self) -> bool:
+        return bool(self.export_value_mismatches)
 
 class ValidationResult(TenantAwareBase):
     """

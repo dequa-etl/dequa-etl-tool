@@ -28,6 +28,7 @@ _FULL_RECON_ENGINE    = os.getenv("FULL_RECON_ENGINE", "duckdb").lower()
 _SPARK_ROW_THRESHOLD  = int(os.getenv("SPARK_ROW_THRESHOLD", "10000000"))   # 10M rows
 _FULL_RECON_CHUNK     = int(os.getenv("FULL_RECON_CHUNK",   "100000"))      # 100 K rows/chunk
 _MAX_MISMATCH_SAMPLES = 20   # row-level samples surfaced in validation results
+_MISMATCH_EXPORT_DIR = os.getenv("MISMATCH_EXPORT_DIR", "data/mismatch_exports")
 
 # ---------------------------------------------------------------------------
 # Job cancellation registry — process-local, thread-safe
@@ -518,6 +519,253 @@ class _DuckDBFileEngine:
             return []
 
 
+class _DuckDBS3Engine:
+    """
+    Validation engine for Amazon S3 (and S3-compatible stores like MinIO).
+    Downloads each matched file to an in-process buffer and registers it
+    as a DuckDB view so the reconciliation queries run entirely in DuckDB.
+    """
+
+    SUPPORTED_EXTS = {"csv", "json", "jsonl", "ndjson", "parquet"}
+
+    def __init__(self, connection_details: dict):
+        self._d = connection_details
+        self._duckdb_conn = None
+
+    def _build(self):
+        import io, boto3, duckdb, pandas as pd
+        import pyarrow.parquet as pq
+
+        kwargs = {
+            "aws_access_key_id": self._d.get("aws_access_key_id"),
+            "aws_secret_access_key": self._d.get("aws_secret_access_key"),
+            "region_name": self._d.get("aws_region", "us-east-1"),
+        }
+        if self._d.get("endpoint_url"):
+            kwargs["endpoint_url"] = self._d["endpoint_url"]
+
+        s3 = boto3.client("s3", **kwargs)
+        bucket = self._d.get("bucket_name", "")
+        prefix = self._d.get("prefix", "")
+
+        paginator = s3.get_paginator("list_objects_v2")
+        keys = []
+        for page in paginator.paginate(Bucket=bucket, Prefix=prefix, PaginationConfig={"MaxItems": 500}):
+            for obj in page.get("Contents", []):
+                key = obj["Key"]
+                ext = key.rsplit(".", 1)[-1].lower() if "." in key else ""
+                if ext in self.SUPPORTED_EXTS and key.split("/")[-1]:
+                    keys.append(key)
+
+        conn = duckdb.connect(":memory:")
+        for key in keys:
+            fname = key.split("/")[-1]
+            ext = key.rsplit(".", 1)[-1].lower()
+            try:
+                resp = s3.get_object(Bucket=bucket, Key=key)
+                data = resp["Body"].read()
+                buf = io.BytesIO(data)
+                if ext == "parquet":
+                    df = pq.read_table(buf).to_pandas()
+                    conn.register(fname, df)
+                elif ext == "csv":
+                    conn.execute(f'''CREATE OR REPLACE VIEW "{fname}" AS
+                        SELECT * FROM read_csv_auto('{key}', all_varchar=true)''')
+                    # Fallback to pandas if DuckDB S3 not configured
+                    try:
+                        conn.execute(f'SELECT 1 FROM "{fname}" LIMIT 1')
+                    except Exception:
+                        df = pd.read_csv(buf, dtype=str)
+                        conn.register(fname, df)
+                        conn.execute(f'CREATE OR REPLACE VIEW "{fname}" AS SELECT * FROM "{fname}"')
+                elif ext in ("json", "jsonl", "ndjson"):
+                    try:
+                        df = pd.read_json(buf)
+                    except Exception:
+                        buf.seek(0)
+                        df = pd.read_json(buf, lines=True)
+                    conn.register(fname, df)
+            except Exception as e:
+                print(f"[S3Engine] Could not load '{key}': {e}")
+        return conn
+
+    def _get(self):
+        if self._duckdb_conn is None:
+            self._duckdb_conn = self._build()
+        return self._duckdb_conn
+
+    @contextmanager
+    def connect(self):
+        yield _DuckDBSQLAdapter(self._get())
+
+    def get_columns(self, table_name: str) -> list:
+        conn = self._get()
+        try:
+            fname = table_name.split("/")[-1]
+            rows = conn.execute(f'DESCRIBE "{fname}"').fetchall()
+            return [r[0] for r in rows]
+        except Exception:
+            return []
+
+
+class _DuckDBAzureBlobEngine:
+    """
+    Validation engine for Azure Blob Storage.
+    Downloads each matched blob into memory and registers as a DuckDB view.
+    """
+
+    SUPPORTED_EXTS = {"csv", "json", "jsonl", "ndjson", "parquet"}
+
+    def __init__(self, connection_details: dict):
+        self._d = connection_details
+        self._duckdb_conn = None
+
+    def _make_client(self):
+        from azure.storage.blob import BlobServiceClient
+        conn_str = self._d.get("connection_string")
+        if conn_str:
+            return BlobServiceClient.from_connection_string(conn_str)
+        account_name = self._d.get("account_name", "")
+        account_key = self._d.get("account_key", "")
+        return BlobServiceClient(
+            account_url=f"https://{account_name}.blob.core.windows.net",
+            credential=account_key,
+        )
+
+    def _build(self):
+        import io, duckdb, pandas as pd
+        import pyarrow.parquet as pq
+
+        client = self._make_client()
+        container_name = self._d.get("container_name", "")
+        prefix = self._d.get("prefix", "")
+        container_client = client.get_container_client(container_name)
+
+        conn = duckdb.connect(":memory:")
+        for blob in container_client.list_blobs(name_starts_with=prefix):
+            bname = blob.name
+            fname = bname.split("/")[-1]
+            ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+            if ext not in self.SUPPORTED_EXTS or not fname:
+                continue
+            try:
+                data = container_client.download_blob(bname).readall()
+                buf = io.BytesIO(data)
+                if ext == "parquet":
+                    df = pq.read_table(buf).to_pandas()
+                    conn.register(fname, df)
+                elif ext == "csv":
+                    df = pd.read_csv(buf, dtype=str)
+                    conn.register(fname, df)
+                elif ext in ("json", "jsonl", "ndjson"):
+                    try:
+                        df = pd.read_json(buf)
+                    except Exception:
+                        buf.seek(0)
+                        df = pd.read_json(buf, lines=True)
+                    conn.register(fname, df)
+                conn.execute(f'CREATE OR REPLACE VIEW "{fname}" AS SELECT * FROM "{fname}"')
+            except Exception as e:
+                print(f"[AzureBlobEngine] Could not load '{bname}': {e}")
+        return conn
+
+    def _get(self):
+        if self._duckdb_conn is None:
+            self._duckdb_conn = self._build()
+        return self._duckdb_conn
+
+    @contextmanager
+    def connect(self):
+        yield _DuckDBSQLAdapter(self._get())
+
+    def get_columns(self, table_name: str) -> list:
+        conn = self._get()
+        try:
+            fname = table_name.split("/")[-1]
+            rows = conn.execute(f'DESCRIBE "{fname}"').fetchall()
+            return [r[0] for r in rows]
+        except Exception:
+            return []
+
+
+class _DuckDBGCSEngine:
+    """
+    Validation engine for Google Cloud Storage.
+    Downloads each matched blob into memory and registers as a DuckDB view.
+    """
+
+    SUPPORTED_EXTS = {"csv", "json", "jsonl", "ndjson", "parquet"}
+
+    def __init__(self, connection_details: dict):
+        self._d = connection_details
+        self._duckdb_conn = None
+
+    def _make_client(self):
+        import json as _json
+        from google.cloud import storage as gcs_storage
+        from google.oauth2 import service_account
+        creds_raw = self._d.get("credentials_json", "{}")
+        if isinstance(creds_raw, str):
+            creds_dict = _json.loads(creds_raw)
+        else:
+            creds_dict = creds_raw
+        credentials = service_account.Credentials.from_service_account_info(creds_dict)
+        return gcs_storage.Client(project=self._d.get("project_id"), credentials=credentials)
+
+    def _build(self):
+        import io, duckdb, pandas as pd
+        import pyarrow.parquet as pq
+
+        client = self._make_client()
+        bucket_name = self._d.get("bucket_name", "")
+        prefix = self._d.get("prefix", "")
+
+        conn = duckdb.connect(":memory:")
+        for blob in client.list_blobs(bucket_name, prefix=prefix, max_results=500):
+            fname = blob.name.split("/")[-1]
+            ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+            if ext not in self.SUPPORTED_EXTS or not fname:
+                continue
+            try:
+                data = blob.download_as_bytes()
+                buf = io.BytesIO(data)
+                if ext == "parquet":
+                    df = pq.read_table(buf).to_pandas()
+                    conn.register(fname, df)
+                elif ext == "csv":
+                    df = pd.read_csv(buf, dtype=str)
+                    conn.register(fname, df)
+                elif ext in ("json", "jsonl", "ndjson"):
+                    try:
+                        df = pd.read_json(buf)
+                    except Exception:
+                        buf.seek(0)
+                        df = pd.read_json(buf, lines=True)
+                    conn.register(fname, df)
+                conn.execute(f'CREATE OR REPLACE VIEW "{fname}" AS SELECT * FROM "{fname}"')
+            except Exception as e:
+                print(f"[GCSEngine] Could not load '{blob.name}': {e}")
+        return conn
+
+    def _get(self):
+        if self._duckdb_conn is None:
+            self._duckdb_conn = self._build()
+        return self._duckdb_conn
+
+    @contextmanager
+    def connect(self):
+        yield _DuckDBSQLAdapter(self._get())
+
+    def get_columns(self, table_name: str) -> list:
+        conn = self._get()
+        try:
+            fname = table_name.split("/")[-1]
+            rows = conn.execute(f'DESCRIBE "{fname}"').fetchall()
+            return [r[0] for r in rows]
+        except Exception:
+            return []
+
+
 # ---------------------------------------------------------------------------
 # Full row-level reconciliation helpers
 # ---------------------------------------------------------------------------
@@ -624,7 +872,8 @@ def _duckdb_full_recon(
     log, add_result, job_id: int,
     is_incremental: bool = False, watermark_col: str = None, watermark_val: str = None,
     format_config: dict = None,
-) -> int:
+    export_dir: str = None,
+):
     """
     Full row-level reconciliation using DuckDB as a neutral comparison engine.
 
@@ -640,9 +889,10 @@ def _duckdb_full_recon(
         import duckdb
     except ImportError:
         log("DuckDB not installed — falling back to aggregate-only checks.")
-        return 0
+        return 0, {}
 
     total_failed = 0
+    exports: dict = {}
     log(f"Full row-level reconciliation — DuckDB vectorised engine "
         f"(src={src_count:,} rows, tgt={tgt_count:,} rows, chunk={_FULL_RECON_CHUNK:,}) ...")
 
@@ -755,6 +1005,19 @@ def _duckdb_full_recon(
                         "source_value": "Present", "target_value": "Missing",
                         "type": "Orphan In Source",
                     })
+                if export_dir:
+                    try:
+                        os.makedirs(export_dir, exist_ok=True)
+                        _epath = os.path.join(export_dir, f"job_{job_id}_not_in_target.csv")
+                        duck.execute(
+                            f"COPY (SELECT s.\"{pk}\" AS primary_key, 'Present' AS source_status, "
+                            f"'Missing' AS target_status FROM \"{src_view}\" s LEFT JOIN \"{tgt_view}\" t "
+                            f"ON {join_cond} WHERE t.\"{pk}\" IS NULL) "
+                            f"TO '{_epath.replace(os.sep, '/')}' (HEADER, DELIMITER ',')"
+                        )
+                        exports["not_in_target"] = _epath
+                    except Exception as _ex:
+                        log(f"Warning: could not write not_in_target export: {_ex}")
 
             if missing_in_src > 0:
                 anomalies.append(f"Orphan rows: {missing_in_src:,} target rows have no matching source record.")
@@ -771,6 +1034,19 @@ def _duckdb_full_recon(
                         "source_value": "Missing", "target_value": "Present",
                         "type": "Orphan In Target",
                     })
+                if export_dir:
+                    try:
+                        os.makedirs(export_dir, exist_ok=True)
+                        _epath = os.path.join(export_dir, f"job_{job_id}_not_in_source.csv")
+                        duck.execute(
+                            f"COPY (SELECT t.\"{pk}\" AS primary_key, 'Missing' AS source_status, "
+                            f"'Present' AS target_status FROM \"{tgt_view}\" t LEFT JOIN \"{src_view}\" s "
+                            f"ON {join_cond} WHERE s.\"{pk}\" IS NULL) "
+                            f"TO '{_epath.replace(os.sep, '/')}' (HEADER, DELIMITER ',')"
+                        )
+                        exports["not_in_source"] = _epath
+                    except Exception as _ex:
+                        log(f"Warning: could not write not_in_source export: {_ex}")
 
             log(f"  Orphan check: {missing_in_tgt:,} missing in target, {missing_in_src:,} extra in target.")
 
@@ -825,6 +1101,23 @@ def _duckdb_full_recon(
                                 })
 
                     log(f"  Value mismatch: {mismatch_count:,} rows differ across compare columns.")
+                    if export_dir:
+                        try:
+                            os.makedirs(export_dir, exist_ok=True)
+                            _epath = os.path.join(export_dir, f"job_{job_id}_value_mismatches.csv")
+                            all_pairs = [(sc, tc) for sc, tc in pairs if sc and tc]
+                            _sel = ", ".join(
+                                f's."{sc}" AS src_{sc}, t."{tc}" AS tgt_{tc}' for sc, tc in all_pairs
+                            )
+                            duck.execute(
+                                f"COPY (SELECT s.\"{pk}\" AS primary_key, {_sel} "
+                                f"FROM \"{src_view}\" s JOIN \"{tgt_view}\" t ON {join_cond} "
+                                f"WHERE {where_parts}) "
+                                f"TO '{_epath.replace(os.sep, '/')}' (HEADER, DELIMITER ',')"
+                            )
+                            exports["value_mismatches"] = _epath
+                        except Exception as _ex:
+                            log(f"Warning: could not write value_mismatches export: {_ex}")
                 else:
                     log("  Value mismatch: 0 rows — all values match.")
                     add_result(metric_name="value_mismatch_row_count",
@@ -833,7 +1126,7 @@ def _duckdb_full_recon(
     finally:
         duck.close()
 
-    return total_failed
+    return total_failed, exports
 
 
 def _spark_full_recon(
@@ -996,6 +1289,15 @@ def _engine_ctx(db_conn: models.DataConnection):
         return
     if db_type == "file":
         yield _DuckDBFileEngine(db_conn.connection_details)
+        return
+    if db_type == "s3":
+        yield _DuckDBS3Engine(db_conn.connection_details)
+        return
+    if db_type == "azure_blob":
+        yield _DuckDBAzureBlobEngine(db_conn.connection_details)
+        return
+    if db_type == "gcs":
+        yield _DuckDBGCSEngine(db_conn.connection_details)
         return
     with ssh_tunnel_context(db_conn.db_type, db_conn.connection_details) as local_port:
         url = get_sqlalchemy_url(db_conn.db_type, db_conn.connection_details, local_port)
@@ -1189,9 +1491,10 @@ def execute_validation_job(job_id: int, db: Session):
     target_conn = db.query(models.DataConnection).filter(models.DataConnection.id == pipeline.target_conn_id).first()
 
 
-    anomalies        = []
-    logs             = []
-    mismatch_samples = []
+    anomalies           = []
+    logs                = []
+    mismatch_samples    = []
+    _job_mismatch_exports: dict = {}
     total_failed_rows = 0
     src_count        = 0
 
@@ -2279,7 +2582,7 @@ def execute_validation_job(job_id: int, db: Session):
                                 )
                             elif is_incremental:
                                 log(f"Cross-DB full reconciliation (Incremental) → DuckDB vectorised engine", level="engine")
-                                failed = _duckdb_full_recon(
+                                failed, _duckdb_exports = _duckdb_full_recon(
                                     src_eng, tgt_eng,
                                     src_table, tgt_table,
                                     src_type, tgt_type,
@@ -2291,7 +2594,9 @@ def execute_validation_job(job_id: int, db: Session):
                                     watermark_col=watermark_col,
                                     watermark_val=watermark_val,
                                     format_config=getattr(pipeline, "format_config", None) or {},
+                                    export_dir=_MISMATCH_EXPORT_DIR,
                                 )
+                                _job_mismatch_exports.update(_duckdb_exports)
                             else:
                                 log(f"Cross-DB full reconciliation → 3-tier hash engine "
                                     f"(src={src_type}, tgt={tgt_type}, rows≈{max(src_count, tgt_count):,})", level="engine")
@@ -2843,6 +3148,9 @@ def execute_validation_job(job_id: int, db: Session):
             ]
 
         job.mismatch_samples = mismatch_samples[:10]
+        job.export_not_in_target   = _job_mismatch_exports.get("not_in_target")
+        job.export_not_in_source   = _job_mismatch_exports.get("not_in_source")
+        job.export_value_mismatches = _job_mismatch_exports.get("value_mismatches")
 
         # E18: Unsupervised ML Monitors
         try:
@@ -2907,10 +3215,10 @@ def execute_validation_job(job_id: int, db: Session):
                             log("AI Root Cause Analysis timed out (90s). Using fallback diagnostic.")
                             ai_analysis = _build_fallback_analysis(anomalies, logs, pipeline)
                         except Exception as ai_err:
-                            log(f"CrewAI execution failed: {ai_err}. Generating fallback diagnostic.")
+                            log(_friendly_ai_error(ai_err))
                             ai_analysis = _build_fallback_analysis(anomalies, logs, pipeline)
                 except Exception as ai_err:
-                    log(f"CrewAI execution failed: {ai_err}. Generating fallback diagnostic.")
+                    log(_friendly_ai_error(ai_err))
                     ai_analysis = _build_fallback_analysis(anomalies, logs, pipeline)
 
             job.ai_root_cause_analysis = ai_analysis
@@ -3851,6 +4159,54 @@ LIMIT 50;""")
         lines.append("")
         
     return "\n".join(lines)
+
+
+def _friendly_ai_error(err: Exception) -> str:
+    msg = str(err)
+    msg_lower = msg.lower()
+
+    if "429" in msg or "resource_exhausted" in msg_lower or "quota" in msg_lower:
+        # Extract retry delay if present
+        import re
+        delay_match = re.search(r"retry[^\d]*(\d+)[\.\d]*s", msg, re.IGNORECASE)
+        retry_hint = f" Retry in ~{delay_match.group(1)}s." if delay_match else ""
+        # Extract model name if present
+        model_match = re.search(r'"model":\s*"([^"]+)"', msg)
+        model_hint = f" (model: {model_match.group(1)})" if model_match else ""
+        return (
+            f"⚠️  AI quota exceeded{model_hint}.{retry_hint} "
+            f"The free tier allows 20 requests/day. "
+            f"Falling back to deterministic diagnostic. "
+            f"To restore AI Root Cause Analysis, upgrade your API key or switch to a different provider in Settings → AI Providers."
+        )
+
+    if "401" in msg or "403" in msg or "invalid api key" in msg_lower or "api_key" in msg_lower:
+        return (
+            "⚠️  AI provider authentication failed — invalid or missing API key. "
+            "Falling back to deterministic diagnostic. "
+            "Update your key in Settings → AI Providers."
+        )
+
+    if "timeout" in msg_lower or "timed out" in msg_lower:
+        return (
+            "⚠️  AI Root Cause Analysis timed out (90s). "
+            "The AI provider may be overloaded. Falling back to deterministic diagnostic."
+        )
+
+    if "connection" in msg_lower or "network" in msg_lower or "unreachable" in msg_lower:
+        return (
+            "⚠️  Could not reach AI provider (network error). "
+            "Falling back to deterministic diagnostic. Check your provider URL in Settings → AI Providers."
+        )
+
+    # Generic fallback — strip the raw JSON noise, keep just the first meaningful line
+    first_line = msg.split("\n")[0].strip()
+    if len(first_line) > 200:
+        first_line = first_line[:200] + "…"
+    return (
+        f"⚠️  AI Root Cause Analysis unavailable: {first_line}. "
+        f"Falling back to deterministic diagnostic."
+    )
 
 
 def _build_fallback_analysis(anomalies: list, logs: list, pipeline) -> str:

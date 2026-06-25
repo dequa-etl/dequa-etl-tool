@@ -102,9 +102,9 @@ const STATUS_HEX: Record<string, string> = {
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { bg: string; text: string; icon: React.ReactNode }> = {
-    healthy:     { bg: 'bg-green-50 border border-green-200',  text: 'text-green-700',  icon: <CheckCircle size={12} /> },
-    degraded:    { bg: 'bg-amber-50 border border-amber-200',  text: 'text-amber-700',  icon: <AlertTriangle size={12} /> },
-    unreachable: { bg: 'bg-red-50   border border-red-200',    text: 'text-red-700',    icon: <XCircle size={12} /> },
+    healthy:     { bg: 'bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800',  text: 'text-green-700 dark:text-green-400',  icon: <CheckCircle size={12} /> },
+    degraded:    { bg: 'bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800',  text: 'text-amber-700 dark:text-amber-400',  icon: <AlertTriangle size={12} /> },
+    unreachable: { bg: 'bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800',          text: 'text-red-700 dark:text-red-400',      icon: <XCircle size={12} /> },
   };
   const s = map[status] ?? map.unreachable;
   return (
@@ -144,7 +144,7 @@ function SparklineChart({ values, color }: { values: number[]; color: string }) 
 
 function ProgressBar({ percent, colorClass }: { percent: number; colorClass: string }) {
   return (
-    <div className="bg-slate-200 rounded-full h-2 overflow-hidden">
+    <div className="bg-slate-200 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
       <div
         className={`h-full rounded-full transition-all duration-700 ${colorClass}`}
         style={{ width: `${Math.min(percent, 100)}%` }}
@@ -387,7 +387,7 @@ export const SystemHealth: React.FC = () => {
       value: overallHealthy ? 'All Systems Go' : 'Degraded',
       icon: <Activity size={18} />,
       accent: overallHealthy ? 'border-l-green-500' : 'border-l-red-500',
-      iconBg: overallHealthy ? 'bg-green-50 text-green-600' : 'bg-red-50 text-red-600',
+      iconBg: overallHealthy ? 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400' : 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400',
       valueColor: overallHealthy ? 'text-green-700' : 'text-red-700',
     },
     {
@@ -395,7 +395,7 @@ export const SystemHealth: React.FC = () => {
       value: `${healthyCount} / ${totalServices}`,
       icon: <Zap size={18} />,
       accent: healthyCount === totalServices ? 'border-l-green-500' : 'border-l-amber-500',
-      iconBg: healthyCount === totalServices ? 'bg-green-50 text-green-600' : 'bg-amber-50 text-amber-600',
+      iconBg: healthyCount === totalServices ? 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400' : 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400',
       valueColor: healthyCount === totalServices ? 'text-slate-800 dark:text-slate-200' : 'text-amber-700',
     },
     {
@@ -403,7 +403,7 @@ export const SystemHealth: React.FC = () => {
       value: avgLatency > 0 ? `${Math.round(avgLatency)}ms` : '—',
       icon: <Activity size={18} />,
       accent: avgLatency >= thresholds.latencyCrit ? 'border-l-red-500' : avgLatency >= thresholds.latencyWarn ? 'border-l-amber-500' : 'border-l-green-500',
-      iconBg: avgLatency >= thresholds.latencyCrit ? 'bg-red-50 text-red-600' : avgLatency >= thresholds.latencyWarn ? 'bg-amber-50 text-amber-600' : 'bg-green-50 text-green-600',
+      iconBg: avgLatency >= thresholds.latencyCrit ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400' : avgLatency >= thresholds.latencyWarn ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400' : 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400',
       valueColor: 'text-slate-800 dark:text-slate-200',
     },
     {
@@ -411,7 +411,7 @@ export const SystemHealth: React.FC = () => {
       value: metrics ? `${cpuPct}%` : '—',
       icon: <Cpu size={18} />,
       accent: cpuPct >= thresholds.cpuCrit ? 'border-l-red-500' : cpuPct >= thresholds.cpuWarn ? 'border-l-amber-500' : 'border-l-blue-500',
-      iconBg: cpuPct >= thresholds.cpuCrit ? 'bg-red-50 text-red-600' : cpuPct >= thresholds.cpuWarn ? 'bg-amber-50 text-amber-600' : 'bg-blue-50 text-blue-600',
+      iconBg: cpuPct >= thresholds.cpuCrit ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400' : cpuPct >= thresholds.cpuWarn ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400' : 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400',
       valueColor: 'text-slate-800 dark:text-slate-200',
     },
   ];
@@ -434,7 +434,7 @@ export const SystemHealth: React.FC = () => {
 
       {/* ── Critical Service Downtime Banner ──────────────────────────────── */}
       {unreachableServices.size > 0 && (
-        <div className="flex items-center justify-between gap-3 p-4 rounded-xl bg-red-50 border border-red-200 shadow-sm">
+        <div className="flex items-center justify-between gap-3 p-4 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 shadow-sm">
           <div className="flex items-center gap-3 min-w-0">
             <span className="h-2.5 w-2.5 rounded-full bg-red-500 animate-ping shrink-0" />
             <div className="min-w-0">
@@ -464,7 +464,7 @@ export const SystemHealth: React.FC = () => {
                 }
               }
             }}
-            className="shrink-0 px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 border border-red-300 text-red-700 text-xs font-semibold transition-colors"
+            className="shrink-0 px-3 py-1.5 rounded-lg bg-red-100 dark:bg-red-900/40 hover:bg-red-200 dark:hover:bg-red-900/60 border border-red-300 dark:border-red-700 text-red-700 dark:text-red-400 text-xs font-semibold transition-colors"
           >
             Trigger Push Probe
           </button>
@@ -571,7 +571,7 @@ export const SystemHealth: React.FC = () => {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 bg-slate-50 border border-slate-150"
+                        className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 bg-slate-50 dark:bg-slate-800 border border-slate-150 dark:border-slate-700"
                         style={{ color: STATUS_HEX[svc.status] ?? '#64748b' }}
                       >
                         {SERVICE_ICONS[svc.key] ? React.cloneElement(SERVICE_ICONS[svc.key] as React.ReactElement, { size: 14 }) : <Server size={14} />}
@@ -580,7 +580,7 @@ export const SystemHealth: React.FC = () => {
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">{svc.name}</span>
                           {svc.version && (
-                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-mono border border-slate-200">
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-mono border border-slate-200 dark:border-slate-700">
                               v{svc.version}
                             </span>
                           )}
@@ -686,7 +686,7 @@ export const SystemHealth: React.FC = () => {
                         </div>
                       )}
                       {/* "No Airflow needed" badge */}
-                      <div className="ml-auto flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-50 border border-green-200 text-green-700 text-[9px] font-bold uppercase tracking-wide">
+                      <div className="ml-auto flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 text-[9px] font-bold uppercase tracking-wide">
                         <CheckCircle size={8} /> No extra container
                       </div>
                     </div>
@@ -893,8 +893,8 @@ export const SystemHealth: React.FC = () => {
 
             {/* DB Tables tab */}
             {rightPanelTab === 'tables' && (
-              <div className="border border-slate-100 rounded-xl max-h-[440px] overflow-hidden flex flex-col">
-                <div className="bg-slate-50 border-b border-slate-100 px-4 py-2 flex items-center gap-2 shrink-0">
+              <div className="border border-slate-100 dark:border-slate-800 rounded-xl max-h-[440px] overflow-hidden flex flex-col">
+                <div className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 px-4 py-2 flex items-center gap-2 shrink-0">
                   <Table2 size={13} className="text-blue-500" />
                   <span className="text-xs font-semibold text-slate-700">Database Table Stats</span>
                 </div>
@@ -905,7 +905,7 @@ export const SystemHealth: React.FC = () => {
                 ) : (
                   <div className="flex-1 overflow-y-auto">
                     <table className="w-full text-left text-[11px]">
-                      <thead className="bg-slate-50 border-b border-slate-200 sticky top-0">
+                      <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 sticky top-0">
                         <tr>
                           <th className="px-3 py-2 text-slate-500 font-semibold uppercase tracking-wide">Table</th>
                           <th className="px-3 py-2 text-right text-slate-500 font-semibold uppercase tracking-wide">Rows</th>
@@ -914,7 +914,7 @@ export const SystemHealth: React.FC = () => {
                       </thead>
                       <tbody>
                         {tableStats.map((row, i) => (
-                          <tr key={i} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                          <tr key={i} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                             <td className="px-3 py-2 font-mono text-slate-700">{row.table}</td>
                             <td className="px-3 py-2 text-right font-mono font-semibold text-green-600">
                               {row.rows.toLocaleString()}

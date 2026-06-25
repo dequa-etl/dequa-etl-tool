@@ -147,6 +147,9 @@ interface Job {
   current_step?: string | null;
   estimated_duration_seconds?: number | null;
   step_log?: { step: string; timestamp: string }[] | null;
+  has_value_mismatch_export?: boolean;
+  has_not_in_target_export?: boolean;
+  has_not_in_source_export?: boolean;
 }
 
 interface DrawerProps {
@@ -174,6 +177,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
   const [reasonText, setReasonText] = React.useState('');
   const [diagnosing, setDiagnosing] = React.useState(false);
   const [aiRca, setAiRca] = React.useState<string | null>(null);
+  const [downloadingCategory, setDownloadingCategory] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (job) {
@@ -197,6 +201,18 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
       toast.error("AI Diagnosis Failed", err.message || "Failed to trigger automated root cause analysis.");
     } finally {
       setDiagnosing(false);
+    }
+  };
+
+  const handleDownloadMismatch = async (category: "value_mismatches" | "not_in_target" | "not_in_source") => {
+    if (!job) return;
+    setDownloadingCategory(category);
+    try {
+      await apiService.downloadMismatchExport(job.id, category);
+    } catch (err: any) {
+      toast.error("Download Failed", err.message || "Could not download mismatch file.");
+    } finally {
+      setDownloadingCategory(null);
     }
   };
 
@@ -357,7 +373,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {rows.map((rowCells, rowIdx) => (
-                  <tr key={rowIdx} className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
+                  <tr key={rowIdx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                     {rowCells.map((cell, cellIdx) => {
                       // Check if we can color validation status cell
                       let cellClass = "px-3 py-2 text-slate-650 dark:text-slate-300 whitespace-nowrap";
@@ -1081,7 +1097,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                             {keyMs.map((m, i) => {
                               const label = metricLabel(m.metric_name);
                               return (
-                                <tr key={i} className={`text-xs ${m.is_anomaly ? 'bg-red-50/60 dark:bg-red-950/10' : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'} transition-colors`}>
+                                <tr key={i} className={`text-xs ${m.is_anomaly ? 'bg-red-50/60 dark:bg-red-950/10' : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/30'} transition-colors`}>
                                   <td className="px-3 py-2.5 font-medium text-slate-700 dark:text-slate-300 capitalize">{label}</td>
                                   <td className="px-3 py-2.5 text-center font-mono font-semibold text-slate-600 dark:text-slate-400">{fmtNum(m.source_value)}</td>
                                   <td className="px-3 py-2.5 text-center font-mono font-semibold text-slate-600 dark:text-slate-400">{fmtNum(m.target_value)}</td>
@@ -1139,7 +1155,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                                 return (
                                   <tr key={i} className={`text-xs transition-colors ${m.is_anomaly
                                       ? 'bg-amber-50/70 dark:bg-amber-950/10 hover:bg-amber-50 dark:hover:bg-amber-950/20'
-                                      : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'
+                                      : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/30'
                                     }`}>
                                     <td className={`px-3 py-2.5 font-semibold max-w-[180px] truncate ${m.is_anomaly ? 'text-slate-800 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400'}`}
                                       title={aggColLabel(m.metric_name)}>
@@ -1262,7 +1278,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                               {/* Actual validation rules (row counts, custom rules, etc.) */}
                               {actualRuleMs.map((m, i) => (
-                                <tr key={`r-${i}`} className={`text-xs ${m.is_anomaly ? 'bg-red-50/60 dark:bg-red-950/10' : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'} transition-colors`}>
+                                <tr key={`r-${i}`} className={`text-xs ${m.is_anomaly ? 'bg-red-50/60 dark:bg-red-950/10' : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/30'} transition-colors`}>
                                   <td className="px-3 py-2.5 font-medium text-slate-700 dark:text-slate-300 capitalize">{metricLabel(m.metric_name)}</td>
                                   <td className="px-3 py-2.5 text-center font-mono text-slate-500 dark:text-slate-400">{m.source_value || '—'}</td>
                                   <td className="px-3 py-2.5 text-center font-mono text-slate-500 dark:text-slate-400">{m.target_value || '—'}</td>
@@ -1292,7 +1308,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                                   })();
                                   const isAnomaly = isKeyedStat && isSignificantDiff;
                                   return (
-                                    <tr key={`${colName}-${s.stat}`} className={`text-xs transition-colors ${isAnomaly ? 'bg-amber-50/70 dark:bg-amber-950/10' : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'}`}>
+                                    <tr key={`${colName}-${s.stat}`} className={`text-xs transition-colors ${isAnomaly ? 'bg-amber-50/70 dark:bg-amber-950/10' : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/30'}`}>
                                       <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">
                                         {isFirst && (
                                           <span className="font-semibold text-blue-600 dark:text-blue-400 text-[11px]">{colName}</span>
@@ -1401,14 +1417,50 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
           </div>
 
           {/* Side-by-Side Mismatched Data Samples Preview (#38) */}
-          {job.mismatch_samples && job.mismatch_samples.length > 0 && (
+          {((job.mismatch_samples && job.mismatch_samples.length > 0) || job.has_value_mismatch_export || job.has_not_in_target_export || job.has_not_in_source_export) && (
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-2">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-2 flex-wrap">
                 🔎 Discrepant Data Previews
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-50 text-indigo-600 border border-indigo-200 uppercase tracking-wide font-sans">
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-900/50 uppercase tracking-wide font-sans">
                   Top 10 samples
                 </span>
+                <div className="ml-auto flex items-center gap-1.5 flex-wrap">
+                  {job.has_value_mismatch_export && (
+                    <button
+                      onClick={() => handleDownloadMismatch('value_mismatches')}
+                      disabled={downloadingCategory === 'value_mismatches'}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 hover:bg-rose-100 dark:hover:bg-rose-950/50 disabled:opacity-60 disabled:cursor-wait transition-colors font-sans"
+                      title="Download all value-mismatch rows as CSV"
+                    >
+                      <Download size={10} />
+                      {downloadingCategory === 'value_mismatches' ? 'Downloading…' : 'Value Mismatches'}
+                    </button>
+                  )}
+                  {job.has_not_in_target_export && (
+                    <button
+                      onClick={() => handleDownloadMismatch('not_in_target')}
+                      disabled={downloadingCategory === 'not_in_target'}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900/50 hover:bg-amber-100 dark:hover:bg-amber-950/50 disabled:opacity-60 disabled:cursor-wait transition-colors font-sans"
+                      title="Download all rows present in source but missing in target"
+                    >
+                      <Download size={10} />
+                      {downloadingCategory === 'not_in_target' ? 'Downloading…' : 'Not in Target'}
+                    </button>
+                  )}
+                  {job.has_not_in_source_export && (
+                    <button
+                      onClick={() => handleDownloadMismatch('not_in_source')}
+                      disabled={downloadingCategory === 'not_in_source'}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-violet-50 dark:bg-violet-950/30 text-violet-700 dark:text-violet-400 border border-violet-200 dark:border-violet-900/50 hover:bg-violet-100 dark:hover:bg-violet-950/50 disabled:opacity-60 disabled:cursor-wait transition-colors font-sans"
+                      title="Download all rows present in target but missing in source"
+                    >
+                      <Download size={10} />
+                      {downloadingCategory === 'not_in_source' ? 'Downloading…' : 'Not in Source'}
+                    </button>
+                  )}
+                </div>
               </h3>
+              {job.mismatch_samples && job.mismatch_samples.length > 0 && (<>
               <div className="bg-white dark:bg-slate-800 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-card">
                 <div className="overflow-x-auto font-sans">
                   <table className="w-full text-left border-collapse text-xs">
@@ -1430,7 +1482,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                         const isPii = piiIndicators.some(indicator => colClean.includes(indicator));
                         const maskedKey = isEmail(String(sample.key)) ? maskValue(sample.key, 'email') : sample.key;
                         return (
-                          <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+                          <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                             <td className="p-3 font-semibold text-slate-600 dark:text-slate-400">{maskedKey}</td>
                             <td className="p-3 text-indigo-600 font-bold flex items-center gap-1.5">
                               {sample.column}
@@ -1474,6 +1526,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
               <p className="text-[10px] text-slate-500 dark:text-slate-400 italic mt-1.5 leading-normal">
                 💡 Red denotes Source values; Green denotes Destination values where value drift occurred.
               </p>
+              </>)}
 
               {/* Acknowledged Ignore Library */}
               <div className="mt-4 border-t border-slate-200 dark:border-slate-700/60 pt-4">
@@ -1509,7 +1562,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-sans">
                         {acknowledgedAnomalies.map((ack) => (
-                          <tr key={ack.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30 transition-colors">
+                          <tr key={ack.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                             <td className="p-2.5 font-mono font-semibold text-slate-700 dark:text-slate-350">{ack.key_value}</td>
                             <td className="p-2.5 font-sans">
                               {ack.column_name ? (

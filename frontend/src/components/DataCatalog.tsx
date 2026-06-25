@@ -1262,7 +1262,7 @@ export const DataCatalog: React.FC = () => {
                             const effectiveTag = getEffectiveTag(col);
                             const isOverridden = piiOverrides[col.name] !== undefined;
                             return (
-                              <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition-colors">
+                              <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                                 <td className="px-4 py-3 font-mono font-semibold text-slate-700 dark:text-slate-350">{col.name}</td>
                                 <td className="px-4 py-3">
                                   <div className="flex items-center gap-2">

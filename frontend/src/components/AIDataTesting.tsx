@@ -354,7 +354,7 @@ const ProfilerTool: React.FC<{ connections: any[]; pipelines: any[]; onLoading?:
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                   {profile.columns?.map((c: any) => (
-                    <tr key={c.name} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition-colors">
+                    <tr key={c.name} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                       <td className="px-4 py-3 font-mono font-semibold text-slate-700 dark:text-slate-200">
                         {c.name}
                         {c.pii_suspect && <span className="ml-2 inline-flex items-center text-[9px] text-rose-700 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 px-1.5 py-0.5 rounded font-sans font-bold uppercase tracking-wider">PII?</span>}
@@ -562,7 +562,7 @@ const DriftTool: React.FC<{ connections: any[]; onLoading?: (v: boolean) => void
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                 {report.results?.map((r: any) => (
-                  <tr key={r.column} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition-colors">
+                  <tr key={r.column} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                     <td className="px-4 py-3 font-mono font-semibold text-slate-700 dark:text-slate-200">{r.column}</td>
                     <td className="px-4 py-3 text-slate-500">{r.kind}</td>
                     <td className="px-4 py-3 text-slate-500 font-mono text-[11px]">{r.psi ?? '—'}</td>
@@ -1272,7 +1272,7 @@ const RuleEffectivenessTool: React.FC<{
                 </tr>
               ) : (
                 processedRules.map((rule: any, idx: number) => (
-                  <tr key={idx} className="hover:bg-slate-50/40 dark:hover:bg-slate-850/20 font-medium">
+                  <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors font-medium">
                     <td className="p-3 font-semibold text-slate-700 dark:text-slate-350">{rule.pipeline_name}</td>
                     <td className="p-3 font-mono text-[11px] text-blue-600 dark:text-blue-400">{rule.column}</td>
                     <td className="p-3 font-mono text-[11px] text-slate-500">{rule.rule_type}</td>

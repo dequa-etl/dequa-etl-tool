@@ -443,7 +443,7 @@ docker-compose up -d`} />
                 { role: 'Engineer',     color: 'text-blue-600',   perms: 'Create, update, and trigger validation runs for pipelines, connections, reports, and alerts. System Health and AI Agent Builder are hidden.' },
                 { role: 'Viewer',       color: 'text-slate-500',  perms: 'Read-only dashboard, lineage, and history views. Cannot run tests. Sensitive connections, alerts, system health, and agent builder screens are hidden.' },
               ].map(r => (
-                <tr key={r.role} className="border-b border-slate-100 last:border-0 hover:bg-slate-50">
+                <tr key={r.role} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                   <td className={`px-4 py-3 font-bold ${r.color}`}>{r.role}</td>
                   <td className="px-4 py-3 text-slate-500">{r.perms}</td>
                 </tr>
@@ -1008,7 +1008,7 @@ X-API-Key: <your-api-key>`} />
                 { method: 'GET',    color: 'text-blue-600',    path: '/system/health',               desc: 'System health status' },
                 { method: 'WS',     color: 'text-violet-600',  path: '/ai/ws/generate-pyspark-test', desc: 'AI script generation stream' },
               ].map(e => (
-                <tr key={e.path + e.method} className="border-b border-slate-100 last:border-0 hover:bg-slate-50">
+                <tr key={e.path + e.method} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                   <td className={`px-3 py-2.5 font-bold font-mono ${e.color}`}>{e.method}</td>
                   <td className="px-3 py-2.5 font-mono text-slate-600">{e.path}</td>
                   <td className="px-3 py-2.5 text-slate-400 hidden sm:table-cell">{e.desc}</td>
@@ -1314,7 +1314,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
                 ['Drift Warning','#f59e0b Amber',   'Dashed "marching ants" — data drift detected'],
                 ['Failing',      '#f43f5e Rose',    'Dashed "marching ants" — pipeline failure'],
               ].map(([state, color, anim]) => (
-                <tr key={state} className="hover:bg-slate-50">
+                <tr key={state} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                   <td className="px-3 py-2 font-semibold text-slate-700">{state}</td>
                   <td className="px-3 py-2 text-slate-500">{color}</td>
                   <td className="px-3 py-2 text-slate-500">{anim}</td>
@@ -1410,7 +1410,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
                 ['aegis_glossary_terms', 'All glossary terms including custom ones created in-app', 'Delete the key or clear site data'],
                 ['aegis_pii_overrides_{connId}_{table}', 'Manual PII tag overrides per connection and table', 'Rescan Schema resets auto-tags; clear browser storage resets overrides'],
               ].map(([key, stored, reset]) => (
-                <tr key={key} className="hover:bg-slate-50">
+                <tr key={key} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                   <td className="px-3 py-2 font-mono text-[10px] text-blue-700 bg-blue-50/40">{key}</td>
                   <td className="px-3 py-2 text-slate-500">{stored}</td>
                   <td className="px-3 py-2 text-slate-500">{reset}</td>

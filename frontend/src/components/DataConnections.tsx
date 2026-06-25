@@ -150,6 +150,31 @@ const renderDbBrandIcon = (dbType: string) => {
       </svg>
     );
   }
+  if (type === 's3') {
+    return (
+      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2L4 6v6c0 5.25 3.5 10.15 8 11.35C16.5 22.15 20 17.25 20 12V6l-8-4z" fill="#FF9900" fillOpacity="0.15" stroke="#FF9900" strokeWidth="1.5"/>
+        <circle cx="12" cy="12" r="2.5" fill="#FF9900"/>
+        <path d="M8 12h1.5M14.5 12H16M12 8v1.5M12 14.5V16" stroke="#FF9900" strokeWidth="1.5" strokeLinecap="round"/>
+      </svg>
+    );
+  }
+  if (type === 'azure_blob') {
+    return (
+      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
+        <path d="M6.5 19h11a3.5 3.5 0 000-7h-.5a5 5 0 00-9.8-1A3.5 3.5 0 006.5 19z" fill="#0078D4" fillOpacity="0.15" stroke="#0078D4" strokeWidth="1.5" strokeLinejoin="round"/>
+        <path d="M9 19v2M12 19v2M15 19v2" stroke="#0078D4" strokeWidth="1.5" strokeLinecap="round"/>
+      </svg>
+    );
+  }
+  if (type === 'gcs') {
+    return (
+      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
+        <path d="M6.5 19h11a3.5 3.5 0 000-7h-.5a5 5 0 00-9.8-1A3.5 3.5 0 006.5 19z" fill="#34A853" fillOpacity="0.15" stroke="#34A853" strokeWidth="1.5" strokeLinejoin="round"/>
+        <path d="M10 15l2 2 3-3" stroke="#34A853" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+      </svg>
+    );
+  }
   return <Database size={16} className="text-slate-500" />;
 };
 
@@ -243,6 +268,20 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
   const [formWarehouse, setFormWarehouse] = useState('');
   const [formRole, setFormRole] = useState('');
   const [formSchema, setFormSchema] = useState('');
+
+  // Cloud storage extra fields
+  const [formBucketName, setFormBucketName] = useState('');
+  const [formPrefix, setFormPrefix] = useState('');
+  const [formAwsKeyId, setFormAwsKeyId] = useState('');
+  const [formAwsSecret, setFormAwsSecret] = useState('');
+  const [formAwsRegion, setFormAwsRegion] = useState('us-east-1');
+  const [formEndpointUrl, setFormEndpointUrl] = useState('');
+  const [formAccountName, setFormAccountName] = useState('');
+  const [formAccountKey, setFormAccountKey] = useState('');
+  const [formConnectionStr, setFormConnectionStr] = useState('');
+  const [formContainerName, setFormContainerName] = useState('');
+  const [formProjectId, setFormProjectId] = useState('');
+  const [formGcsCredsJson, setFormGcsCredsJson] = useState('');
 
   const [showPasswordMap, setShowPasswordMap] = useState<Record<number, boolean>>({});
   const [lastTestedMap, setLastTestedMap] = useState<Record<number, { at: string; status: 'success' | 'error' }>>({});
@@ -683,6 +722,18 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
     setSshAccordionOpen(false);
     setPendingFiles([]);
     setIsDragOverFileZone(false);
+    setFormBucketName('');
+    setFormPrefix('');
+    setFormAwsKeyId('');
+    setFormAwsSecret('');
+    setFormAwsRegion('us-east-1');
+    setFormEndpointUrl('');
+    setFormAccountName('');
+    setFormAccountKey('');
+    setFormConnectionStr('');
+    setFormContainerName('');
+    setFormProjectId('');
+    setFormGcsCredsJson('');
     setError('');
     setSuccess('');
     setModalOpen(true);
@@ -715,6 +766,18 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
     setSshPassword(conn.connection_details?.ssh_password || '');
     setSshPkey(conn.connection_details?.ssh_pkey || '');
     setSshAccordionOpen(conn.connection_details?.ssh_enabled || false);
+    setFormBucketName(conn.connection_details.bucket_name || '');
+    setFormPrefix(conn.connection_details.prefix || '');
+    setFormAwsKeyId(conn.connection_details.aws_access_key_id || '');
+    setFormAwsSecret(conn.connection_details.aws_secret_access_key || '');
+    setFormAwsRegion(conn.connection_details.aws_region || 'us-east-1');
+    setFormEndpointUrl(conn.connection_details.endpoint_url || '');
+    setFormAccountName(conn.connection_details.account_name || '');
+    setFormAccountKey(conn.connection_details.account_key || '');
+    setFormConnectionStr(conn.connection_details.connection_string || '');
+    setFormContainerName(conn.connection_details.container_name || '');
+    setFormProjectId(conn.connection_details.project_id || '');
+    setFormGcsCredsJson(conn.connection_details.credentials_json || '');
     setPendingFiles([]);
     setIsDragOverFileZone(false);
     setError('');
@@ -745,6 +808,18 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
     setSshPassword(conn.connection_details?.ssh_password || '');
     setSshPkey(conn.connection_details?.ssh_pkey || '');
     setSshAccordionOpen(conn.connection_details?.ssh_enabled || false);
+    setFormBucketName(conn.connection_details?.bucket_name || '');
+    setFormPrefix(conn.connection_details?.prefix || '');
+    setFormAwsKeyId(conn.connection_details?.aws_access_key_id || '');
+    setFormAwsSecret(conn.connection_details?.aws_secret_access_key || '');
+    setFormAwsRegion(conn.connection_details?.aws_region || 'us-east-1');
+    setFormEndpointUrl(conn.connection_details?.endpoint_url || '');
+    setFormAccountName(conn.connection_details?.account_name || '');
+    setFormAccountKey(conn.connection_details?.account_key || '');
+    setFormConnectionStr(conn.connection_details?.connection_string || '');
+    setFormContainerName(conn.connection_details?.container_name || '');
+    setFormProjectId(conn.connection_details?.project_id || '');
+    setFormGcsCredsJson(conn.connection_details?.credentials_json || '');
     setPendingFiles([]);
     setIsDragOverFileZone(false);
     setError('');
@@ -780,6 +855,18 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
     setFormServiceName('');
     setFormWarehouse('');
     setFormSchema('');
+    setFormBucketName('');
+    setFormPrefix('');
+    setFormAwsKeyId('');
+    setFormAwsSecret('');
+    setFormAwsRegion('us-east-1');
+    setFormEndpointUrl('');
+    setFormAccountName('');
+    setFormAccountKey('');
+    setFormConnectionStr('');
+    setFormContainerName('');
+    setFormProjectId('');
+    setFormGcsCredsJson('');
 
     // Auto-populate default host/port for each type (fields were already reset above)
     if (newType === 'postgresql') {
@@ -807,6 +894,12 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
     } else if (newType === 'databricks') {
       setFormPort('443');
       setFormUsername('token');
+    } else if (newType === 's3') {
+      setFormAwsRegion('us-east-1');
+    } else if (newType === 'azure_blob') {
+      // no defaults needed
+    } else if (newType === 'gcs') {
+      // no defaults needed
     }
     // snowflake: host/port left empty for user to fill in account identifier
   };
@@ -838,6 +931,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
       connection_details.database = formDatabase || 'root';
       connection_details.data_key = formDatabase;
       if (formPassword) connection_details.token = formPassword;
+    } else if (formType === 's3' || formType === 'azure_blob' || formType === 'gcs') {
+      // Cloud storage connectors — no host/port/database
     } else {
       if (formHost) connection_details.host = formHost;
       if (formPort) connection_details.port = parseInt(formPort);
@@ -868,6 +963,29 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
           connection_details.ssh_pkey = sshPkey;
         }
       }
+    }
+
+    // Cloud storage field merges
+    if (formType === 's3') {
+      connection_details.bucket_name = formBucketName;
+      connection_details.aws_access_key_id = formAwsKeyId;
+      connection_details.aws_secret_access_key = formAwsSecret;
+      connection_details.aws_region = formAwsRegion;
+      if (formPrefix) connection_details.prefix = formPrefix;
+      if (formEndpointUrl) connection_details.endpoint_url = formEndpointUrl;
+    }
+    if (formType === 'azure_blob') {
+      connection_details.account_name = formAccountName;
+      connection_details.account_key = formAccountKey;
+      connection_details.container_name = formContainerName;
+      if (formConnectionStr) connection_details.connection_string = formConnectionStr;
+      if (formPrefix) connection_details.prefix = formPrefix;
+    }
+    if (formType === 'gcs') {
+      connection_details.project_id = formProjectId;
+      connection_details.credentials_json = formGcsCredsJson;
+      connection_details.bucket_name = formBucketName;
+      if (formPrefix) connection_details.prefix = formPrefix;
     }
 
     try {
@@ -931,6 +1049,18 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
       setSshPkey('');
       setSshAccordionOpen(false);
       setPendingFiles([]);
+      setFormBucketName('');
+      setFormPrefix('');
+      setFormAwsKeyId('');
+      setFormAwsSecret('');
+      setFormAwsRegion('us-east-1');
+      setFormEndpointUrl('');
+      setFormAccountName('');
+      setFormAccountKey('');
+      setFormConnectionStr('');
+      setFormContainerName('');
+      setFormProjectId('');
+      setFormGcsCredsJson('');
       setModalOpen(false);
       setIsEditingId(null);
 
@@ -946,33 +1076,39 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
     switch (dbType.toLowerCase()) {
       case 'postgresql':
       case 'postgres':
-        return 'bg-blue-50 text-blue-700 border-blue-200';
+        return 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800';
       case 'mysql':
-        return 'bg-sky-50 text-sky-700 border-sky-200';
+        return 'bg-sky-50 dark:bg-sky-900/30 text-sky-700 dark:text-sky-400 border-sky-200 dark:border-sky-800';
       case 'sqlite':
-        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        return 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800';
       case 'snowflake':
-        return 'bg-cyan-50 text-cyan-700 border-cyan-200';
+        return 'bg-cyan-50 dark:bg-cyan-900/30 text-cyan-700 dark:text-cyan-400 border-cyan-200 dark:border-cyan-800';
       case 'oracle':
-        return 'bg-rose-50 text-rose-700 border-rose-200';
+        return 'bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800';
       case 'bigquery':
-        return 'bg-purple-50 text-purple-700 border-purple-200';
+        return 'bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400 border-purple-200 dark:border-purple-800';
       case 'databricks':
-        return 'bg-amber-50 text-amber-700 border-amber-200';
+        return 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800';
       case 'mssql':
-        return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+        return 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800';
       case 'azure_synapse':
-        return 'bg-violet-50 text-violet-700 border-violet-200';
+        return 'bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-800';
       case 'dbt':
-        return 'bg-orange-50 text-orange-700 border-orange-200';
+        return 'bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-800';
       case 'sftp':
-        return 'bg-teal-50 text-teal-700 border-teal-200';
+        return 'bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-400 border-teal-200 dark:border-teal-800';
       case 'file':
-        return 'bg-amber-50 text-amber-700 border-amber-200';
+        return 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800';
       case 'api':
-        return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+        return 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800';
+      case 's3':
+        return 'bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-800';
+      case 'azure_blob':
+        return 'bg-sky-50 dark:bg-sky-900/30 text-sky-700 dark:text-sky-400 border-sky-200 dark:border-sky-800';
+      case 'gcs':
+        return 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 border-green-200 dark:border-green-800';
       default:
-        return 'bg-slate-50 text-slate-600 border-slate-200';
+        return 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700';
     }
   };
 
@@ -1189,7 +1325,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                     return (
                       <div key={conn.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card hover:border-slate-350 dark:hover:border-slate-700 hover:shadow-md transition-all flex flex-col">
                         {/* Card Header */}
-                        <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3">
+                        <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
                             {canModify && (
                               <input
@@ -1199,7 +1335,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                 className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0 mr-1"
                               />
                             )}
-                            <div className="h-9 w-9 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+                            <div className="h-9 w-9 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
                               {renderDbBrandIcon(conn.db_type)}
                             </div>
                             <div className="min-w-0">
@@ -1361,8 +1497,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                           {lastTested && (
                             <div className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border ${
                               lastTested.status === 'success'
-                                ? 'bg-green-50 border-green-200 text-green-700'
-                                : 'bg-red-50 border-red-200 text-red-700'
+                                ? 'bg-green-50 dark:bg-green-900/30 border-green-200 dark:border-green-800 text-green-700 dark:text-green-400'
+                                : 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-800 text-red-700 dark:text-red-400'
                             }`}>
                               <Clock size={11} />
                               <span>Tested at {new Date(lastTested.at).toLocaleTimeString()}</span>
@@ -1376,8 +1512,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                           {testResult && (
                             <div className={`p-2.5 rounded-lg text-xs border ${
                               testResult.status === 'success'
-                                ? 'bg-green-50 border-green-200 text-green-700'
-                                : 'bg-red-50 border-red-200 text-red-700 font-mono whitespace-pre-wrap overflow-x-auto'
+                                ? 'bg-green-50 dark:bg-green-900/30 border-green-200 dark:border-green-800 text-green-700 dark:text-green-400'
+                                : 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 font-mono whitespace-pre-wrap overflow-x-auto'
                             }`}>
                               <div className="flex items-center gap-1.5 font-semibold mb-0.5">
                                 {testResult.status === 'success' ? <Check size={12} /> : <ShieldAlert size={12} />}
@@ -1389,7 +1525,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                         </div>
 
                         {/* Card Footer */}
-                        <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/50 rounded-b-xl flex items-center gap-2">
+                        <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 rounded-b-xl flex items-center gap-2">
                           <button
                             onClick={() => handleTestConnection(conn.id)}
                             disabled={isTesting}
@@ -1537,7 +1673,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                               )}
                               <td className="px-4 py-3.5">
                                 <div className="flex items-center gap-3">
-                                  <div className="h-8 w-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+                                  <div className="h-8 w-8 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
                                     {renderDbBrandIcon(conn.db_type)}
                                   </div>
                                   <div>
@@ -1604,14 +1740,14 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                 {lastTested ? (
                                   <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${
                                     lastTested.status === 'success'
-                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                      : 'bg-rose-50 text-rose-700 border-rose-200/60'
+                                      ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                                      : 'bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 border-rose-200/60 dark:border-rose-800'
                                   }`}>
                                     {lastTested.status === 'success' ? <Check size={9} className="text-emerald-500 shrink-0" /> : <X size={9} className="text-red-500 shrink-0" />}
                                     {lastTested.status === 'success' ? 'Pass' : 'Fail'}
                                   </span>
                                 ) : (
-                                  <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">Not tested</span>
+                                  <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">Not tested</span>
                                 )}
                               </td>
                               <td className="px-4 py-3.5">
@@ -1858,11 +1994,16 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                           <option value="sftp">SFTP Endpoint</option>
                           <option value="file">Local File Storage (CSV/JSON/Excel)</option>
                           <option value="api">REST API Endpoint (JSON)</option>
+                          <optgroup label="Cloud Storage">
+                            <option value="s3">Amazon S3 (+ S3-Compatible)</option>
+                            <option value="azure_blob">Azure Blob Storage</option>
+                            <option value="gcs">Google Cloud Storage</option>
+                          </optgroup>
                         </select>
                       </>
                     )}
                   </div>
-                  {formType !== 'sqlite' && formType !== 'file' && formType !== 'api' && (
+                  {formType !== 'sqlite' && formType !== 'file' && formType !== 'api' && formType !== 's3' && formType !== 'azure_blob' && formType !== 'gcs' && (
                     <div>
                       <label className={labelCls}>Port</label>
                       <input
@@ -1876,7 +2017,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                   )}
                 </div>
 
-                {formType !== 'sqlite' && formType !== 'file' && (
+                {formType !== 'sqlite' && formType !== 'file' && formType !== 's3' && formType !== 'azure_blob' && formType !== 'gcs' && formType !== 'bigquery' && (
                   <div>
                     <label className={labelCls}>
                       {formType === 'api' ? 'API Base URL' : formType === 'snowflake' ? 'Account Identifier' : 'Hostname / Address'} <span className="text-red-500">*</span>
@@ -1938,6 +2079,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                   </div>
                 )}
 
+                {formType !== 's3' && formType !== 'azure_blob' && formType !== 'gcs' && formType !== 'sftp' && (
                 <div>
                   <label className={labelCls}>
                     {formType === 'sqlite'
@@ -1948,6 +2090,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                       ? 'Response Data Key (Optional)'
                       : formType === 'oracle'
                       ? 'Service Name'
+                      : formType === 'bigquery'
+                      ? 'Project ID / Dataset'
                       : 'Database Name'}
                     {formType !== 'api' && <span className="text-red-500"> *</span>}
                   </label>
@@ -1964,12 +2108,34 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                         ? 'e.g. users (optional key in JSON response)'
                         : formType === 'oracle'
                         ? 'e.g. ORCL'
+                        : formType === 'bigquery'
+                        ? 'e.g. my-project/my_dataset'
                         : 'e.g. production_db'
                     }
                     className={`${inputCls} font-mono`}
                     required={formType !== 'api'}
                   />
+                  {formType === 'bigquery' && (
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      Format: <code className="font-mono">project-id/dataset</code>. Credentials are read from the environment (<code>GOOGLE_APPLICATION_CREDENTIALS</code>) or use the service account key set in AI Providers settings.
+                    </p>
+                  )}
                 </div>
+                )}
+
+                {/* SFTP: optional remote path instead of Database Name */}
+                {formType === 'sftp' && (
+                  <div>
+                    <label className={labelCls}>Remote Path <span className="text-slate-400 font-normal">(optional)</span></label>
+                    <input
+                      type="text"
+                      value={formDatabase}
+                      onChange={(e) => setFormDatabase(e.target.value)}
+                      placeholder="e.g. /data/uploads  (leave blank for home directory)"
+                      className={`${inputCls} font-mono`}
+                    />
+                  </div>
+                )}
 
                 {/* File upload zone — only visible when type is "file" */}
                 {formType === 'file' && (
@@ -2035,7 +2201,123 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                   </div>
                 )}
 
-                {formType !== 'sqlite' && formType !== 'file' && (
+                {/* ── Amazon S3 ──────────────────────────────────────── */}
+                {formType === 's3' && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className={labelCls}>Bucket Name <span className="text-red-500">*</span></label>
+                        <input type="text" value={formBucketName} onChange={e => setFormBucketName(e.target.value)}
+                          placeholder="my-data-bucket" className={`${inputCls} font-mono`} required />
+                      </div>
+                      <div>
+                        <label className={labelCls}>AWS Region <span className="text-red-500">*</span></label>
+                        <input type="text" value={formAwsRegion} onChange={e => setFormAwsRegion(e.target.value)}
+                          placeholder="us-east-1" className={`${inputCls} font-mono`} required />
+                      </div>
+                    </div>
+                    <div>
+                      <label className={labelCls}>AWS Access Key ID <span className="text-red-500">*</span></label>
+                      <input type="text" value={formAwsKeyId} onChange={e => setFormAwsKeyId(e.target.value)}
+                        placeholder="AKIAIOSFODNN7EXAMPLE" className={`${inputCls} font-mono`} required />
+                    </div>
+                    <div>
+                      <label className={labelCls}>AWS Secret Access Key <span className="text-red-500">*</span></label>
+                      <input type="password" value={formAwsSecret} onChange={e => setFormAwsSecret(e.target.value)}
+                        placeholder="••••••••••••••••••••••••••••••••••••••••" className={`${inputCls} font-mono`} required />
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className={labelCls}>Prefix / Folder <span className="text-slate-400 font-normal">(optional)</span></label>
+                        <input type="text" value={formPrefix} onChange={e => setFormPrefix(e.target.value)}
+                          placeholder="data/reports/" className={`${inputCls} font-mono`} />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Endpoint URL <span className="text-slate-400 font-normal">(MinIO / S3-compatible)</span></label>
+                        <input type="text" value={formEndpointUrl} onChange={e => setFormEndpointUrl(e.target.value)}
+                          placeholder="http://minio:9000" className={`${inputCls} font-mono`} />
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                      Supported file types in bucket: <span className="font-mono">.csv · .json · .parquet · .jsonl</span>
+                    </p>
+                  </div>
+                )}
+
+                {/* ── Azure Blob Storage ──────────────────────────────── */}
+                {formType === 'azure_blob' && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className={labelCls}>Storage Account Name <span className="text-red-500">*</span></label>
+                        <input type="text" value={formAccountName} onChange={e => setFormAccountName(e.target.value)}
+                          placeholder="mystorageaccount" className={`${inputCls} font-mono`} required />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Container Name <span className="text-red-500">*</span></label>
+                        <input type="text" value={formContainerName} onChange={e => setFormContainerName(e.target.value)}
+                          placeholder="my-container" className={`${inputCls} font-mono`} required />
+                      </div>
+                    </div>
+                    <div>
+                      <label className={labelCls}>Account Key <span className="text-slate-400 font-normal">(or use Connection String below)</span></label>
+                      <input type="password" value={formAccountKey} onChange={e => setFormAccountKey(e.target.value)}
+                        placeholder="Base64-encoded storage account key" className={`${inputCls} font-mono`} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Connection String <span className="text-slate-400 font-normal">(alternative to Account Key)</span></label>
+                      <input type="password" value={formConnectionStr} onChange={e => setFormConnectionStr(e.target.value)}
+                        placeholder="DefaultEndpointsProtocol=https;AccountName=...;AccountKey=...;EndpointSuffix=core.windows.net" className={`${inputCls} font-mono text-[11px]`} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Prefix / Virtual Folder <span className="text-slate-400 font-normal">(optional)</span></label>
+                      <input type="text" value={formPrefix} onChange={e => setFormPrefix(e.target.value)}
+                        placeholder="staging/reports/" className={`${inputCls} font-mono`} />
+                    </div>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                      Supported file types in container: <span className="font-mono">.csv · .json · .parquet · .jsonl</span>
+                    </p>
+                  </div>
+                )}
+
+                {/* ── Google Cloud Storage ────────────────────────────── */}
+                {formType === 'gcs' && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className={labelCls}>GCP Project ID <span className="text-red-500">*</span></label>
+                        <input type="text" value={formProjectId} onChange={e => setFormProjectId(e.target.value)}
+                          placeholder="my-gcp-project" className={`${inputCls} font-mono`} required />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Bucket Name <span className="text-red-500">*</span></label>
+                        <input type="text" value={formBucketName} onChange={e => setFormBucketName(e.target.value)}
+                          placeholder="my-data-bucket" className={`${inputCls} font-mono`} required />
+                      </div>
+                    </div>
+                    <div>
+                      <label className={labelCls}>Service Account JSON <span className="text-red-500">*</span></label>
+                      <textarea
+                        value={formGcsCredsJson}
+                        onChange={e => setFormGcsCredsJson(e.target.value)}
+                        rows={5}
+                        placeholder={'{\n  "type": "service_account",\n  "project_id": "my-project",\n  "private_key_id": "...",\n  "private_key": "-----BEGIN RSA PRIVATE KEY-----\\n..."\n}'}
+                        className={`${inputCls} font-mono text-[11px] resize-none`}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Prefix / Folder <span className="text-slate-400 font-normal">(optional)</span></label>
+                      <input type="text" value={formPrefix} onChange={e => setFormPrefix(e.target.value)}
+                        placeholder="data/output/" className={`${inputCls} font-mono`} />
+                    </div>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                      Supported file types in bucket: <span className="font-mono">.csv · .json · .parquet · .jsonl</span>
+                    </p>
+                  </div>
+                )}
+
+                {formType !== 'sqlite' && formType !== 'file' && formType !== 's3' && formType !== 'azure_blob' && formType !== 'gcs' && (
                   <div className="grid grid-cols-2 gap-4">
                     {formType !== 'api' && (
                       <div>
@@ -2118,7 +2400,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                 )}
 
                 {/* SSH Tunnel Accordion */}
-                {formType !== 'sqlite' && formType !== 'dbt' && formType !== 'file' && formType !== 'api' && (
+                {formType !== 'sqlite' && formType !== 'dbt' && formType !== 'file' && formType !== 'api' && formType !== 's3' && formType !== 'azure_blob' && formType !== 'gcs' && formType !== 'sftp' && (
                   <div className="border border-slate-200 rounded-xl overflow-hidden">
                     <button
                       type="button"
@@ -2578,7 +2860,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                         </thead>
                         <tbody>
                           {queryResult.rows.map((row, index) => (
-                            <tr key={index} className="hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-100 dark:border-slate-800 transition-colors">
+                            <tr key={index} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 transition-colors">
                               {queryResult.columns.map(col => {
                                 const valStr = row[col] === null || row[col] === undefined ? '' : String(row[col]);
                                 const isLong = valStr.length > 25;

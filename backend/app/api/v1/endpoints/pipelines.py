@@ -794,6 +794,62 @@ def export_job_results(
 
 
 # ---------------------------------------------------------------------------
+# REP-003: Download mismatch / orphan records as CSV
+# ---------------------------------------------------------------------------
+
+@router.get("/jobs/{job_id}/download-mismatches")
+def download_mismatch_file(
+    job_id: int,
+    category: str = "value_mismatches",
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_user_flexible),
+):
+    """
+    Stream a full mismatch CSV file for one of the three discrepancy categories:
+      - value_mismatches  : rows where compare-column values differ
+      - not_in_target     : rows present in source but absent in target
+      - not_in_source     : rows present in target but absent in source
+    """
+    import os as _os
+
+    job = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    deps.require_tenant_access(job.tenant_id, current_user)
+
+    path_map = {
+        "value_mismatches": job.export_value_mismatches,
+        "not_in_target":    job.export_not_in_target,
+        "not_in_source":    job.export_not_in_source,
+    }
+    if category not in path_map:
+        raise HTTPException(status_code=400, detail=f"Unknown category '{category}'. Use value_mismatches, not_in_target, or not_in_source.")
+
+    file_path = path_map[category]
+    if not file_path or not _os.path.isfile(file_path):
+        raise HTTPException(status_code=404, detail="Export file not available for this job. Re-run the pipeline to generate it.")
+
+    pipeline = db.query(models.Pipeline).filter(models.Pipeline.id == job.pipeline_id).first()
+    pipeline_name = pipeline.name if pipeline else f"pipeline_{job.pipeline_id}"
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in pipeline_name)
+    filename = f"job-{job_id}-{safe_name}-{category}.csv"
+
+    def _stream():
+        with open(file_path, "rb") as f:
+            while True:
+                chunk = f.read(65536)
+                if not chunk:
+                    break
+                yield chunk
+
+    return StreamingResponse(
+        _stream(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+# ---------------------------------------------------------------------------
 # MON-004: Quality score history (pass-rate trend per pipeline)
 # ---------------------------------------------------------------------------
 
