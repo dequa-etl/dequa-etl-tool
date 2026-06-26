@@ -1361,13 +1361,13 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
 
                       // Map raw severity values → friendly labels + colours
                       const triggerMap: Record<string, { label: string; cls: string }> = {
-                        failed:    { label: 'Failure',   cls: 'bg-red-50 text-red-600 border-red-100' },
-                        error:     { label: 'Failure',   cls: 'bg-red-50 text-red-600 border-red-100' },
-                        passed:    { label: 'Success',   cls: 'bg-emerald-50 text-emerald-600 border-emerald-100' },
-                        info:      { label: 'Success',   cls: 'bg-emerald-50 text-emerald-600 border-emerald-100' },
-                        cancelled: { label: 'Cancelled', cls: 'bg-slate-100 text-slate-500 border-slate-200' },
-                        every_run: { label: 'Every Run', cls: 'bg-purple-50 text-purple-600 border-purple-100' },
-                        warning:   { label: 'Warning',   cls: 'bg-amber-50 text-amber-600 border-amber-100' },
+                        failed:    { label: 'Failure',   cls: 'bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 border-red-100 dark:border-red-800' },
+                        error:     { label: 'Failure',   cls: 'bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 border-red-100 dark:border-red-800' },
+                        passed:    { label: 'Success',   cls: 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-800' },
+                        info:      { label: 'Success',   cls: 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-800' },
+                        cancelled: { label: 'Cancelled', cls: 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700' },
+                        every_run: { label: 'Every Run', cls: 'bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 border-purple-100 dark:border-purple-800' },
+                        warning:   { label: 'Warning',   cls: 'bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 border-amber-100 dark:border-amber-800' },
                       };
 
                       // Deduplicate (error+failed both map to Failure)
@@ -1381,7 +1381,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                       );
 
                       return (
-                        <tr key={channel.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors group">
+                        <tr key={channel.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors group">
                           {!isViewer && (
                             <td className="px-5 py-4 w-10">
                               <input
@@ -1397,12 +1397,12 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                           <td className="px-5 py-4">
                             <div className="flex items-center gap-3">
                               <div className={`relative p-2 rounded-xl border shrink-0 ${
-                                channel.channel_type === 'slack'     ? 'bg-rose-50 border-rose-100' :
-                                channel.channel_type === 'teams'     ? 'bg-indigo-50 border-indigo-100' :
-                                channel.channel_type === 'email'     ? 'bg-blue-50 border-blue-100' :
-                                channel.channel_type === 'pagerduty' ? 'bg-emerald-50 border-emerald-100' :
-                                channel.channel_type === 'jira'      ? 'bg-sky-50 border-sky-100' :
-                                                                       'bg-slate-50 border-slate-100'
+                                channel.channel_type === 'slack'     ? 'bg-rose-50 dark:bg-rose-900/20 border-rose-100 dark:border-rose-900' :
+                                channel.channel_type === 'teams'     ? 'bg-indigo-50 dark:bg-indigo-900/20 border-indigo-100 dark:border-indigo-900' :
+                                channel.channel_type === 'email'     ? 'bg-blue-50 dark:bg-blue-900/20 border-blue-100 dark:border-blue-900' :
+                                channel.channel_type === 'pagerduty' ? 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-100 dark:border-emerald-900' :
+                                channel.channel_type === 'jira'      ? 'bg-sky-50 dark:bg-sky-900/20 border-sky-100 dark:border-sky-900' :
+                                                                       'bg-slate-50 dark:bg-slate-800 border-slate-100 dark:border-slate-700'
                               }`}>
                                 {channel.channel_type === 'slack'     && <SlackLogo className="w-6 h-6" />}
                                 {channel.channel_type === 'teams'     && <TeamsLogo className="w-6 h-6" />}
@@ -1411,7 +1411,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                                 {channel.channel_type === 'opsgenie'  && <OpsGenieLogo className="w-6 h-6" />}
                                 {channel.channel_type === 'jira'      && <JiraLogo className="w-6 h-6" />}
                                 {/* Active/inactive dot overlay */}
-                                <span className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${isActive ? 'bg-emerald-400' : 'bg-slate-300'}`} />
+                                <span className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-900 ${isActive ? 'bg-emerald-400' : 'bg-slate-300'}`} />
                               </div>
                               <div className="min-w-0">
                                 <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{channel.name}</p>
@@ -1566,12 +1566,12 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                             className="rounded border-slate-355 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0 mr-1"
                           />
                         )}
-                        <div className={`p-2 rounded-xl border shrink-0 ${channel.channel_type === 'slack' ? 'bg-rose-50 border-rose-100' :
-                          channel.channel_type === 'teams' ? 'bg-indigo-50 border-indigo-100' :
-                            channel.channel_type === 'email' ? 'bg-blue-50 border-blue-100' :
-                              channel.channel_type === 'pagerduty' ? 'bg-emerald-50 border-emerald-100' :
-                                channel.channel_type === 'jira' ? 'bg-sky-50 border-sky-100' :
-                                  'bg-slate-50 border-slate-100'
+                        <div className={`p-2 rounded-xl border shrink-0 ${channel.channel_type === 'slack' ? 'bg-rose-50 dark:bg-rose-900/20 border-rose-100 dark:border-rose-900' :
+                          channel.channel_type === 'teams' ? 'bg-indigo-50 dark:bg-indigo-900/20 border-indigo-100 dark:border-indigo-900' :
+                            channel.channel_type === 'email' ? 'bg-blue-50 dark:bg-blue-900/20 border-blue-100 dark:border-blue-900' :
+                              channel.channel_type === 'pagerduty' ? 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-100 dark:border-emerald-900' :
+                                channel.channel_type === 'jira' ? 'bg-sky-50 dark:bg-sky-900/20 border-sky-100 dark:border-sky-900' :
+                                  'bg-slate-50 dark:bg-slate-800 border-slate-100 dark:border-slate-700'
                           }`}>
                           {channel.channel_type === 'slack' && <SlackLogo className="w-7 h-7" />}
                           {channel.channel_type === 'teams' && <TeamsLogo className="w-7 h-7" />}
@@ -1673,10 +1673,10 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                               : s === 'cancelled' ? '⏹ Cancelled'
                               : s === 'every_run' ? '🔄 Every Run'
                               : s;
-                            const cls = s === 'failed' || s === 'error' ? 'bg-red-50 text-red-700'
-                              : s === 'passed' || s === 'info' ? 'bg-green-50 text-green-700'
-                              : s === 'every_run' ? 'bg-purple-50 text-purple-700'
-                              : 'bg-slate-100 text-slate-600';
+                            const cls = s === 'failed' || s === 'error' ? 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-400'
+                              : s === 'passed' || s === 'info' ? 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400'
+                              : s === 'every_run' ? 'bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400';
                             return (
                               <span key={s} className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${cls}`}>{label}</span>
                             );
@@ -1687,25 +1687,25 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
 
                     <div className="flex gap-1.5 flex-wrap mt-2.5">
                       {channel.channel_type !== 'email' && channel.max_retries !== undefined && channel.max_retries !== null && channel.max_retries > 0 && (
-                        <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                        <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800">
                           <RefreshCw size={9} />
                           {channel.max_retries}x retry
                         </span>
                       )}
                       {channel.channel_type !== 'email' && channel.payload_template && (
-                        <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                        <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800">
                           <Code2 size={9} />
                           custom payload
                         </span>
                       )}
                       {channel.channel_type === 'email' && channel.digest_mode && channel.digest_mode !== 'instant' && (
-                        <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                        <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800">
                           <Bell size={9} />
                           {channel.digest_mode} digest
                         </span>
                       )}
                       {channel.rate_limit_max && channel.rate_limit_window_hours && (
-                        <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+                        <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800">
                           <ShieldCheck size={9} />
                           rate limit: {channel.rate_limit_max}/{channel.rate_limit_window_hours}h
                         </span>
@@ -2048,10 +2048,10 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${feed.severity === 'error'
-                          ? 'bg-red-100 text-red-700 border border-red-200'
+                          ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800'
                           : feed.severity === 'warning'
-                            ? 'bg-amber-100 text-amber-700 border border-amber-200'
-                            : 'bg-blue-100 text-blue-700 border border-blue-200'
+                            ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800'
+                            : 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800'
                           }`}>
                           {feed.severity}
                         </span>
@@ -2145,10 +2145,10 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                       <tr key={feed.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 transition-colors duration-150">
                         <td className="px-5 py-3.5">
                           <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border flex items-center gap-1 w-fit ${feed.severity === 'error'
-                              ? 'bg-rose-50 border-rose-100 text-rose-600'
+                              ? 'bg-rose-50 dark:bg-rose-900/30 border-rose-100 dark:border-rose-800 text-rose-600 dark:text-rose-400'
                               : feed.severity === 'warning'
-                                ? 'bg-amber-50 border-amber-100 text-amber-600'
-                                : 'bg-emerald-50 border-emerald-100 text-emerald-600'
+                                ? 'bg-amber-50 dark:bg-amber-900/30 border-amber-100 dark:border-amber-800 text-amber-600 dark:text-amber-400'
+                                : 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-100 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400'
                             }`}>
                             {feed.severity === 'info' && <Check size={9} className="text-emerald-500 shrink-0" />}
                             {feed.severity}

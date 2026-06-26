@@ -1115,7 +1115,7 @@ export const DataLineage: React.FC = () => {
             <div
               ref={containerRef}
               id="lineage-graph-container"
-              className="relative rounded-xl border border-slate-200 shadow-sm overflow-hidden select-none"
+              className="relative rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden select-none"
               style={{
                 cursor: isDragging ? 'grabbing' : 'grab',
                 minHeight: '340px',
@@ -1397,7 +1397,7 @@ export const DataLineage: React.FC = () => {
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-100 text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
+                    <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
                       <th className="px-4 py-3">
                         <button
                           type="button"
@@ -1477,12 +1477,12 @@ export const DataLineage: React.FC = () => {
                       return (
                         <tr
                           key={node.pipeline.id}
-                          className="hover:bg-slate-50 border-b border-slate-100 cursor-pointer transition-colors"
+                          className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 cursor-pointer transition-colors"
                           onClick={() => { setViewMode('card'); setSelectedNode(node); }}
                         >
-                          <td className="px-4 py-3.5 text-slate-700">
+                          <td className="px-4 py-3.5 text-slate-700 dark:text-slate-300">
                             <div className="flex items-center gap-2">
-                              <span className="font-semibold text-slate-800 text-sm">{node.pipeline.name}</span>
+                              <span className="font-semibold text-slate-800 dark:text-slate-100 text-sm">{node.pipeline.name}</span>
                               {(() => {
                                 const dsCount = getDownstreamCount(node);
                                 return dsCount > 0 ? (
@@ -1494,28 +1494,30 @@ export const DataLineage: React.FC = () => {
                               })()}
                             </div>
                           </td>
-                          <td className="px-4 py-3.5 text-slate-700 text-sm">{node.sourceConnection?.name ?? '—'}</td>
+                          <td className="px-4 py-3.5 text-slate-700 dark:text-slate-300 text-sm">{node.sourceConnection?.name ?? '—'}</td>
                           <td className="px-4 py-3.5">
-                            <span className="font-mono text-xs text-indigo-600">{node.pipeline.source_table}</span>
+                            <span className="font-mono text-xs text-indigo-600 dark:text-indigo-400">{node.pipeline.source_table}</span>
                           </td>
-                          <td className="px-4 py-3.5 text-slate-700 text-sm">{node.targetConnection?.name ?? '—'}</td>
+                          <td className="px-4 py-3.5 text-slate-700 dark:text-slate-300 text-sm">{node.targetConnection?.name ?? '—'}</td>
                           <td className="px-4 py-3.5">
-                            <span className="font-mono text-xs text-green-600">{node.pipeline.target_table}</span>
+                            <span className="font-mono text-xs text-green-600 dark:text-emerald-400">{node.pipeline.target_table}</span>
                           </td>
                           <td className="px-4 py-3.5">
                             <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${
                               jobStatus === 'passed'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50'
                                 : jobStatus === 'failed'
-                                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                : 'bg-slate-100 text-slate-500 border-slate-200'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-400 dark:border-rose-900/50'
+                                : jobStatus === 'mismatch'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-900/50'
+                                : 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
                             }`}>
                               {jobStatus === 'passed' ? <Check size={9} className="text-emerald-500 shrink-0" /> : null}
                               {jobStatus === 'no_runs' ? 'No Runs' : jobStatus}
                             </span>
                           </td>
-                          <td className="px-4 py-3.5 text-slate-700">
-                            <span className="text-xs text-slate-500 font-mono">
+                          <td className="px-4 py-3.5 text-slate-700 dark:text-slate-300">
+                            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                               {node.lastJob ? new Date(node.lastJob.started_at).toLocaleString() : '—'}
                             </span>
                           </td>
@@ -1534,16 +1536,16 @@ export const DataLineage: React.FC = () => {
                                   type="button"
                                   disabled={runningPipelineId === node.pipeline.id}
                                   onClick={e => handleRunPipeline(node.pipeline.id, e)}
-                                  title="Execute Pipeline"
-                                  className={`h-7 w-7 rounded-full border transition-all flex items-center justify-center shrink-0 shadow-sm ${
+                                  title="Run Now"
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-[10px] font-bold uppercase transition-colors shadow-sm focus:outline-none shrink-0 ${
                                     runningPipelineId === node.pipeline.id
-                                      ? 'bg-slate-50 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 cursor-not-allowed'
-                                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-green-50 hover:border-green-300 text-slate-400 hover:text-green-600'
+                                      ? 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-green-50 dark:hover:bg-green-900/20 hover:border-green-300 dark:hover:border-green-700 hover:text-green-600 dark:hover:text-green-400'
                                   }`}
                                 >
                                   {runningPipelineId === node.pipeline.id
-                                    ? <Loader2 size={12} className="animate-spin text-green-500" />
-                                    : <Play size={10} className="fill-slate-800 text-slate-800" />}
+                                    ? <><Loader2 size={10} className="animate-spin shrink-0" /><span>Running</span></>
+                                    : <><Play size={10} className="fill-current shrink-0" /><span>Run Now</span></>}
                                 </button>
                               )}
                             </div>

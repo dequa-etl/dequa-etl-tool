@@ -5,7 +5,10 @@ from app.core.config import settings
 # Setup the SQLAlchemy Engine
 # connect_args={"check_same_thread": False} is needed only for SQLite
 engine = create_engine(
-    settings.DATABASE_URL, 
+    settings.DATABASE_URL,
+    pool_size=20,
+    max_overflow=40,
+    pool_recycle=3600,
     pool_pre_ping=True,
     connect_args={"check_same_thread": False} if "sqlite" in settings.DATABASE_URL else {}
 )

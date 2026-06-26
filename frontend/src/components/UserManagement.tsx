@@ -26,19 +26,19 @@ const getPasswordStrength = (pwd: string) => {
 
 function getRoleBadgeClass(role: string) {
   switch (role) {
-    case 'superadmin': return 'bg-indigo-50 text-indigo-700 border border-indigo-200';
-    case 'tenant_admin': return 'bg-blue-50 text-blue-700 border border-blue-200';
-    case 'data_engineer': return 'bg-teal-50 text-teal-700 border border-teal-200';
-    default: return 'bg-slate-100 text-slate-600 border border-slate-200';
+    case 'superadmin': return 'bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800';
+    case 'tenant_admin': return 'bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800';
+    case 'data_engineer': return 'bg-teal-50 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800';
+    default: return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700';
   }
 }
 
 function getAvatarClass(role: string) {
   switch (role) {
-    case 'superadmin': return 'bg-indigo-600';
-    case 'tenant_admin': return 'bg-blue-600';
-    case 'data_engineer': return 'bg-teal-600';
-    default: return 'bg-slate-400';
+    case 'superadmin': return 'bg-indigo-600 dark:bg-indigo-800';
+    case 'tenant_admin': return 'bg-blue-600 dark:bg-blue-800';
+    case 'data_engineer': return 'bg-teal-600 dark:bg-teal-800';
+    default: return 'bg-slate-400 dark:bg-slate-600';
   }
 }
 
@@ -436,7 +436,7 @@ export const UserManagement: React.FC = () => {
             sub: `${users.filter(u => u.status === 'active').length} active, ${users.filter(u => u.status === 'invited').length} invited`,
             accent: 'border-l-blue-500',
             icon: Users,
-            iconBg: 'bg-blue-50/50 border border-blue-100',
+            iconBg: 'bg-blue-50/50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800',
             iconColor: 'text-blue-600',
             glow: 'icon-glow-blue',
             trend: { dir: 'up' as const, text: `${users.filter(u => u.is_active).length} enabled` },
@@ -448,7 +448,7 @@ export const UserManagement: React.FC = () => {
             sub: 'Authorized active workspace members',
             accent: 'border-l-green-500',
             icon: Check,
-            iconBg: 'bg-green-50/50 border border-green-150',
+            iconBg: 'bg-green-50/50 dark:bg-green-900/20 border border-green-150 dark:border-green-800',
             iconColor: 'text-green-600',
             glow: 'icon-glow-green',
             trend: { dir: 'up' as const, text: 'Active now' },
@@ -460,7 +460,7 @@ export const UserManagement: React.FC = () => {
             sub: 'Outstanding invitations',
             accent: 'border-l-orange-500',
             icon: Mail,
-            iconBg: 'bg-orange-50/50 border border-orange-100',
+            iconBg: 'bg-orange-50/50 dark:bg-orange-900/20 border border-orange-100 dark:border-orange-800',
             iconColor: 'text-orange-500',
             glow: 'icon-glow-amber',
             trend: { dir: 'neutral' as const, text: `${users.filter(u => u.status === 'invited').length} pending` },
@@ -472,7 +472,7 @@ export const UserManagement: React.FC = () => {
             sub: 'With tenant admin privileges',
             accent: 'border-l-purple-500',
             icon: ShieldCheck,
-            iconBg: 'bg-purple-50/50 border border-purple-100',
+            iconBg: 'bg-purple-50/50 dark:bg-purple-900/20 border border-purple-100 dark:border-purple-800',
             iconColor: 'text-purple-600',
             glow: 'icon-glow-purple',
             trend: { dir: 'up' as const, text: 'Full access' },
@@ -702,13 +702,13 @@ export const UserManagement: React.FC = () => {
                         {user.role}
                       </span>
                       {user.status === 'invited' ? (
-                        <span className="rounded-full px-2 py-0.5 text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                        <span className="rounded-full px-2 py-0.5 text-[9px] font-bold bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800">
                           Invited
                         </span>
                       ) : (
                         <span className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${user.is_active
-                          ? 'bg-green-50 text-green-700 border border-green-200'
-                          : 'bg-slate-100 text-slate-500'
+                          ? 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 border border-green-200 dark:border-green-800'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                           }`}>
                           {user.is_active ? 'Active' : 'Inactive'}
                         </span>
@@ -719,7 +719,7 @@ export const UserManagement: React.FC = () => {
                       {user.last_login_at ? (
                         <>Last login: {new Date(user.last_login_at).toLocaleDateString()}</>
                       ) : user.status === 'invited' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+                        <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 font-semibold">
                           Awaiting first login
                         </span>
                       ) : (
@@ -829,7 +829,7 @@ export const UserManagement: React.FC = () => {
                               <div className="flex items-center gap-2">
                                 <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">{user.email}</span>
                                 {user.status === 'invited' && (
-                                  <span className="rounded-full px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold flex items-center gap-1">
+                                  <span className="rounded-full px-2 py-0.5 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 text-[9px] font-bold flex items-center gap-1">
                                     <Mail size={8} /> Invited
                                   </span>
                                 )}
@@ -847,7 +847,7 @@ export const UserManagement: React.FC = () => {
                                     {new Date(user.last_login_at).toLocaleDateString()}
                                   </span>
                                 ) : user.status === 'invited' ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-semibold">
+                                  <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 text-[9px] font-semibold">
                                     Awaiting first login
                                   </span>
                                 ) : (
@@ -953,7 +953,7 @@ export const UserManagement: React.FC = () => {
                   </select>
                   <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 </div>
-                <span className="mx-2 text-slate-200">|</span>
+                <span className="mx-2 text-slate-200 dark:text-slate-700">|</span>
                 <span>{(currentPage - 1) * itemsPerPage + 1}–{Math.min(currentPage * itemsPerPage, filteredUsers.length)} of {filteredUsers.length} users</span>
               </div>
 
@@ -998,7 +998,7 @@ export const UserManagement: React.FC = () => {
                   type="button"
                   onClick={handleRevokeAllSessions}
                   disabled={revokeAllLoading}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500 hover:bg-red-600 text-white text-xs font-semibold transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500 dark:bg-red-700 hover:bg-red-600 dark:hover:bg-red-600 text-white text-xs font-semibold transition-colors disabled:opacity-50"
                 >
                   {revokeAllLoading ? <Loader2 size={11} className="animate-spin" /> : <X size={11} />}
                   Revoke All
@@ -1063,7 +1063,7 @@ export const UserManagement: React.FC = () => {
                     </td>
                     <td className="px-4 py-3.5 text-right">
                       {session.isCurrent ? (
-                        <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-green-50 text-green-700 border border-green-200">
+                        <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 border border-green-200 dark:border-green-800">
                           Current
                         </span>
                       ) : (
@@ -1071,7 +1071,7 @@ export const UserManagement: React.FC = () => {
                           type="button"
                           onClick={() => handleRevokeSession(session.id, session.email)}
                           disabled={actionLoading === Number(session.id)}
-                          className="bg-red-500 hover:bg-red-600 text-white rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                          className="bg-red-500 dark:bg-red-700 hover:bg-red-600 dark:hover:bg-red-600 text-white rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5"
                         >
                           {actionLoading === Number(session.id)
                             ? <Loader2 size={11} className="animate-spin" />

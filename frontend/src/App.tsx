@@ -205,8 +205,10 @@ const App: React.FC = () => {
   // Mount the AI playground only after its first visit (it stays mounted after
   // that to preserve chat state) — saves its chunk + render cost at startup.
   const [playgroundVisited, setPlaygroundVisited] = useState(false);
+  const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set([activeTab as Tab]));
   useEffect(() => {
     if (activeTab === 'playground') setPlaygroundVisited(true);
+    setVisitedTabs(prev => { const next = new Set(prev); next.add(activeTab); return next; });
   }, [activeTab]);
   const [currentUser, setCurrentUser] = useState<any | null>(() => {
     try { return JSON.parse(localStorage.getItem('aegis_user') || 'null'); } catch { return null; }
@@ -1054,45 +1056,133 @@ const App: React.FC = () => {
               : 'overflow-y-auto overflow-x-hidden p-6'
           }`}
         >
-          {activeTab !== 'playground' && (
-            <div key={activeTab} className="animate-fade-in h-auto">
-              <TabErrorBoundary tabKey={activeTab}>
-              <Suspense fallback={<TabFallback />}>
-              {activeTab === 'dashboard' && <Dashboard onCreatePipelineClick={() => setActiveTab('pipelines')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} environment={environment} />}
-              {activeTab === 'history' && (
-                <ValidationHistory 
-                  currentUser={currentUser} 
-                  initialJobId={initialJobId}
-                  onClearInitialJob={() => setInitialJobId(null)}
-                  environment={environment}
-                />
-              )}
-              {activeTab === 'connections' && !isViewer && <DataConnections currentUser={currentUser} environment={environment} />}
-              {activeTab === 'pipelines' && (
-                <PipelineWizard
-                  currentUser={currentUser}
-                  onClose={() => { setActiveTab(returnToTab || 'dashboard'); setReturnToTab(null); }}
-                  initialPipelineId={initialPipelineId}
-                  onClearInitialPipeline={() => setInitialPipelineId(null)}
-                  environment={environment}
-                />
-              )}
-              {activeTab === 'alerts' && !isViewer && <AlertSettings currentUser={currentUser} environment={environment} />}
-              {activeTab === 'reports' && <ScheduledReports currentUser={currentUser} />}
-              {activeTab === 'health' && isAdmin && <SystemHealth />}
-              {activeTab === 'lineage' && <DataLineage />}
-              {activeTab === 'catalog' && <DataCatalog />}
-              {activeTab === 'docs' && <Documentation currentUser={currentUser} />}
-              {activeTab === 'management' && isAdmin && <UserManagement />}
-              {activeTab === 'llm-config' && isAdmin && <LLMProviderSettings currentUser={currentUser} />}
-              {activeTab === 'license' && isAdmin && <LicenseSettings currentUser={currentUser} />}
-              {activeTab === 'agents' && isAdmin && <CustomAgentBuilder />}
-              {activeTab === 'incidents' && <IncidentBoard environment={environment} />}
-              {activeTab === 'testing' && !isViewer && <AIDataTesting currentUser={currentUser} />}
-              {activeTab === 'marketplace' && <ValidationMarketplace />}
-              {activeTab === 'trends' && <TrendValidation />}
-              </Suspense>
-              </TabErrorBoundary>
+          {/* Keep-alive tab panels — each mounts on first visit and stays mounted,
+              hidden via display:none so in-progress work (AI profiling, runs, etc.)
+              continues in the background while the user navigates other pages. */}
+          {visitedTabs.has('dashboard') && (
+            <div style={{ display: activeTab === 'dashboard' ? 'block' : 'none' }} aria-hidden={activeTab !== 'dashboard'}>
+              <TabErrorBoundary tabKey="dashboard"><Suspense fallback={<TabFallback />}>
+                <Dashboard onCreatePipelineClick={() => setActiveTab('pipelines')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} environment={environment} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('history') && (
+            <div style={{ display: activeTab === 'history' ? 'block' : 'none' }} aria-hidden={activeTab !== 'history'}>
+              <TabErrorBoundary tabKey="history"><Suspense fallback={<TabFallback />}>
+                <ValidationHistory currentUser={currentUser} initialJobId={initialJobId} onClearInitialJob={() => setInitialJobId(null)} environment={environment} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('connections') && !isViewer && (
+            <div style={{ display: activeTab === 'connections' ? 'block' : 'none' }} aria-hidden={activeTab !== 'connections'}>
+              <TabErrorBoundary tabKey="connections"><Suspense fallback={<TabFallback />}>
+                <DataConnections currentUser={currentUser} environment={environment} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('pipelines') && (
+            <div style={{ display: activeTab === 'pipelines' ? 'block' : 'none' }} aria-hidden={activeTab !== 'pipelines'}>
+              <TabErrorBoundary tabKey="pipelines"><Suspense fallback={<TabFallback />}>
+                <PipelineWizard currentUser={currentUser} onClose={() => { setActiveTab(returnToTab || 'dashboard'); setReturnToTab(null); }} initialPipelineId={initialPipelineId} onClearInitialPipeline={() => setInitialPipelineId(null)} environment={environment} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('alerts') && !isViewer && (
+            <div style={{ display: activeTab === 'alerts' ? 'block' : 'none' }} aria-hidden={activeTab !== 'alerts'}>
+              <TabErrorBoundary tabKey="alerts"><Suspense fallback={<TabFallback />}>
+                <AlertSettings currentUser={currentUser} environment={environment} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('reports') && (
+            <div style={{ display: activeTab === 'reports' ? 'block' : 'none' }} aria-hidden={activeTab !== 'reports'}>
+              <TabErrorBoundary tabKey="reports"><Suspense fallback={<TabFallback />}>
+                <ScheduledReports currentUser={currentUser} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('health') && isAdmin && (
+            <div style={{ display: activeTab === 'health' ? 'block' : 'none' }} aria-hidden={activeTab !== 'health'}>
+              <TabErrorBoundary tabKey="health"><Suspense fallback={<TabFallback />}>
+                <SystemHealth />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('lineage') && (
+            <div style={{ display: activeTab === 'lineage' ? 'block' : 'none' }} aria-hidden={activeTab !== 'lineage'}>
+              <TabErrorBoundary tabKey="lineage"><Suspense fallback={<TabFallback />}>
+                <DataLineage />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('catalog') && (
+            <div style={{ display: activeTab === 'catalog' ? 'block' : 'none' }} aria-hidden={activeTab !== 'catalog'}>
+              <TabErrorBoundary tabKey="catalog"><Suspense fallback={<TabFallback />}>
+                <DataCatalog />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('docs') && (
+            <div style={{ display: activeTab === 'docs' ? 'block' : 'none' }} aria-hidden={activeTab !== 'docs'}>
+              <TabErrorBoundary tabKey="docs"><Suspense fallback={<TabFallback />}>
+                <Documentation currentUser={currentUser} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('management') && isAdmin && (
+            <div style={{ display: activeTab === 'management' ? 'block' : 'none' }} aria-hidden={activeTab !== 'management'}>
+              <TabErrorBoundary tabKey="management"><Suspense fallback={<TabFallback />}>
+                <UserManagement />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('llm-config') && isAdmin && (
+            <div style={{ display: activeTab === 'llm-config' ? 'block' : 'none' }} aria-hidden={activeTab !== 'llm-config'}>
+              <TabErrorBoundary tabKey="llm-config"><Suspense fallback={<TabFallback />}>
+                <LLMProviderSettings currentUser={currentUser} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('license') && isAdmin && (
+            <div style={{ display: activeTab === 'license' ? 'block' : 'none' }} aria-hidden={activeTab !== 'license'}>
+              <TabErrorBoundary tabKey="license"><Suspense fallback={<TabFallback />}>
+                <LicenseSettings currentUser={currentUser} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('agents') && isAdmin && (
+            <div style={{ display: activeTab === 'agents' ? 'block' : 'none' }} aria-hidden={activeTab !== 'agents'}>
+              <TabErrorBoundary tabKey="agents"><Suspense fallback={<TabFallback />}>
+                <CustomAgentBuilder />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('incidents') && (
+            <div style={{ display: activeTab === 'incidents' ? 'block' : 'none' }} aria-hidden={activeTab !== 'incidents'}>
+              <TabErrorBoundary tabKey="incidents"><Suspense fallback={<TabFallback />}>
+                <IncidentBoard environment={environment} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('testing') && !isViewer && (
+            <div style={{ display: activeTab === 'testing' ? 'block' : 'none' }} aria-hidden={activeTab !== 'testing'}>
+              <TabErrorBoundary tabKey="testing"><Suspense fallback={<TabFallback />}>
+                <AIDataTesting currentUser={currentUser} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('marketplace') && (
+            <div style={{ display: activeTab === 'marketplace' ? 'block' : 'none' }} aria-hidden={activeTab !== 'marketplace'}>
+              <TabErrorBoundary tabKey="marketplace"><Suspense fallback={<TabFallback />}>
+                <ValidationMarketplace />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('trends') && (
+            <div style={{ display: activeTab === 'trends' ? 'block' : 'none' }} aria-hidden={activeTab !== 'trends'}>
+              <TabErrorBoundary tabKey="trends"><Suspense fallback={<TabFallback />}>
+                <TrendValidation />
+              </Suspense></TabErrorBoundary>
             </div>
           )}
 

@@ -14,6 +14,27 @@ from app.agents.agents import build_custom_crewai_agent
 router = APIRouter()
 crew_engine = ETLAgentCrew()
 
+
+def _log_ai_usage(db: Session, tenant_id: int, usage: dict, call_type: str, job_id: int = None) -> None:
+    """Persist one AI API call record. Never raises — logging must not break the caller."""
+    try:
+        record = models.AIApiUsageLog(
+            tenant_id=tenant_id,
+            provider=usage.get("provider", "unknown"),
+            model=usage.get("model", "unknown"),
+            call_type=call_type,
+            prompt_tokens=usage.get("prompt_tokens", 0),
+            completion_tokens=usage.get("completion_tokens", 0),
+            total_tokens=usage.get("total_tokens", 0),
+            estimated_cost=usage.get("estimated_cost", 0.0),
+            job_id=job_id,
+        )
+        db.add(record)
+        db.commit()
+    except Exception:
+        pass
+
+
 def calculate_token_usage(prompt_text: str, completion_text: str, provider: str = None) -> dict:
     """
     Counts approximate character-to-token allocations (~3.8 char/token)
@@ -120,8 +141,9 @@ def generate_pyspark_test(
         )
         prompt_full = f"{source_context}\n{target_context}\n{req.business_requirements}"
         usage = calculate_token_usage(prompt_full, script, req.provider)
+        _log_ai_usage(db, current_user.tenant_id, usage, "generate_test")
         return {
-            "status": "success", 
+            "status": "success",
             "pyspark_script": script,
             "token_usage": usage
         }
@@ -667,6 +689,7 @@ def chat_with_assistant(
         )
         prompt_full = f"{req.context}\n{req.query}"
         usage = calculate_token_usage(prompt_full, response_text, provider_key)
+        _log_ai_usage(db, current_user.tenant_id, usage, "chat")
         return {
             "status": "success",
             "text": response_text,
@@ -677,6 +700,7 @@ def chat_with_assistant(
         response_text = get_fallback_chat_response(req.query, req.context)
         prompt_full = f"{req.context}\n{req.query}"
         usage = calculate_token_usage(prompt_full, response_text, req.provider)
+        _log_ai_usage(db, current_user.tenant_id, usage, "chat")
         return {
             "status": "success",
             "text": response_text,
@@ -890,7 +914,7 @@ def validate_data_samples_endpoint(
 
         prompt_full = f"Source Sample: {source_sample}\nTarget Sample: {target_sample}\nKeys: {req.key_columns}"
         usage = calculate_token_usage(prompt_full, report, provider_key)
-        
+        _log_ai_usage(db, current_user.tenant_id, usage, "validate_data")
         return {
             "status": "success",
             "text": report,
@@ -900,6 +924,7 @@ def validate_data_samples_endpoint(
         print(f"Data validation agent failed ({e}), falling back to local synthesizer...")
         report = get_fallback_validation_report(source_sample, target_sample, req.key_columns, req.compare_columns)
         usage = calculate_token_usage("", report, req.provider)
+        _log_ai_usage(db, current_user.tenant_id, usage, "validate_data")
         return {
             "status": "success",
             "text": report,
@@ -962,6 +987,7 @@ def generate_auto_documentation(
     db.commit()
     prompt_full = f"Generate documentation for table {req.table_name} columns: {req.columns}"
     usage = calculate_token_usage(prompt_full, str(results), req.provider)
+    _log_ai_usage(db, current_user.tenant_id, usage, "auto_document")
 
     return {
         "status": "success",
@@ -997,6 +1023,7 @@ def trigger_ai_diagnosis(
         
         prompt_full = f"Diagnose job {req.job_id} with anomalies."
         usage = calculate_token_usage(prompt_full, analysis, req.provider)
+        _log_ai_usage(db, current_user.tenant_id, usage, "diagnose", job_id=req.job_id)
 
         return {
             "status": "success",

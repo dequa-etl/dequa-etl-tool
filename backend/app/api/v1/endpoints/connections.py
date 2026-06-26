@@ -241,6 +241,150 @@ def test_saved_connection(
     return result
 
 
+_SFTP_EXTS = ('.csv', '.json', '.xlsx', '.xls')
+
+# ---------------------------------------------------------------------------
+# SFTP file cache — avoids re-downloading unchanged remote files on every query
+# Cache key: {uid}_{mtime}_{filename}  where uid = md5(conn_id:remote_path/fname)
+# ---------------------------------------------------------------------------
+import os as _os, hashlib as _hashlib, tempfile as _tempfile
+_SFTP_CACHE_DIR = _os.path.join(_tempfile.gettempdir(), "aegis_sftp_cache")
+_os.makedirs(_SFTP_CACHE_DIR, exist_ok=True)
+
+
+def _sftp_cache_path(conn_id, remote_path: str, fname: str, mtime: int) -> str:
+    uid = _hashlib.md5(f"{conn_id}:{remote_path}/{fname}".encode()).hexdigest()[:14]
+    return _os.path.join(_SFTP_CACHE_DIR, f"{uid}_{mtime}_{fname}")
+
+
+def _sftp_evict_stale(conn_id, remote_path: str, fname: str, current_mtime: int):
+    """Remove cached copies of fname whose mtime no longer matches."""
+    uid = _hashlib.md5(f"{conn_id}:{remote_path}/{fname}".encode()).hexdigest()[:14]
+    prefix = f"{uid}_"
+    keep = f"{uid}_{current_mtime}_{fname}"
+    for entry in _os.listdir(_SFTP_CACHE_DIR):
+        if entry.startswith(prefix) and entry != keep:
+            try:
+                _os.remove(_os.path.join(_SFTP_CACHE_DIR, entry))
+            except OSError:
+                pass
+
+
+def _sql_referenced_files(sql: str, candidates: list) -> list:
+    """
+    Return only candidates whose filename appears in the SQL text.
+    Falls back to all candidates when none match (bare SELECT * still works).
+    """
+    sql_lower = sql.lower()
+    matched = [f for f in candidates if f.lower() in sql_lower]
+    return matched if matched else candidates
+
+
+def _sftp_connect(conn_details: dict):
+    """Return an open (SSHClient, SFTPClient) pair from connection_details."""
+    import io, os, paramiko
+    in_docker = os.path.exists("/.dockerenv") or os.environ.get("RUNNING_IN_DOCKER", "").lower() in ("1", "true", "yes")
+    host = conn_details.get("host", "")
+    if in_docker and host in ("localhost", "127.0.0.1", "::1"):
+        host = "host.docker.internal"
+    pkey = None
+    if conn_details.get("ssh_pkey"):
+        pkey = paramiko.RSAKey.from_private_key(io.StringIO(conn_details["ssh_pkey"]))
+    client = paramiko.SSHClient()
+    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    client.connect(
+        hostname=host,
+        port=int(conn_details.get("port", 22)),
+        username=conn_details.get("username", ""),
+        password=conn_details.get("password") or None,
+        pkey=pkey,
+        timeout=15,
+    )
+    return client, client.open_sftp()
+
+
+def _list_sftp_files(conn_details: dict) -> list:
+    """Return filenames (csv/json/xlsx/xls) at the configured remote path."""
+    client, sftp = _sftp_connect(conn_details)
+    try:
+        remote_path = conn_details.get("database") or "."
+        entries = sftp.listdir(remote_path)
+        return [e for e in entries if e.lower().endswith(_SFTP_EXTS)]
+    finally:
+        sftp.close()
+        client.close()
+
+
+def _run_sftp_query(conn_details: dict, sql: str, conn_id=None):
+    """
+    Download SFTP files into DuckDB in-memory and execute SQL.
+
+    Optimisations vs. the naive version:
+    - Only downloads files actually referenced in the SQL (skips irrelevant files).
+    - Caches each file locally keyed by its remote mtime; re-downloads only when
+      the file has changed.  Repeated queries on unchanged data are near-instant.
+    """
+    try:
+        import duckdb
+    except ImportError:
+        raise HTTPException(status_code=500, detail="DuckDB is not installed.")
+
+    import io, pandas as pd, tempfile
+    from datetime import datetime
+
+    client, sftp = _sftp_connect(conn_details)
+    remote_path = (conn_details.get("database") or ".").rstrip("/") or "."
+    cache_key = conn_id or _hashlib.md5(str(conn_details).encode()).hexdigest()[:10]
+    db = duckdb.connect(":memory:")
+
+    try:
+        all_files = [f for f in sftp.listdir(remote_path) if f.lower().endswith(_SFTP_EXTS)]
+        files_to_load = _sql_referenced_files(sql, all_files)
+
+        for fname in files_to_load:
+            try:
+                stat = sftp.stat(f"{remote_path}/{fname}")
+                mtime = int(stat.st_mtime) if stat and stat.st_mtime else 0
+                cache_path = _sftp_cache_path(cache_key, remote_path, fname, mtime)
+
+                if _os.path.exists(cache_path):
+                    df = pd.read_pickle(cache_path)
+                else:
+                    buf = io.BytesIO()
+                    sftp.getfo(f"{remote_path}/{fname}", buf)
+                    buf.seek(0)
+                    if fname.lower().endswith(".csv"):
+                        df = pd.read_csv(buf)
+                    elif fname.lower().endswith(".json"):
+                        df = pd.read_json(buf)
+                    else:
+                        df = pd.read_excel(buf)
+
+                    # Atomic write then evict stale copies
+                    with tempfile.NamedTemporaryFile(
+                        dir=_SFTP_CACHE_DIR, delete=False, suffix=".tmp"
+                    ) as tf:
+                        df.to_pickle(tf.name)
+                    _os.replace(tf.name, cache_path)
+                    _sftp_evict_stale(cache_key, remote_path, fname, mtime)
+
+                db.register(fname, df)
+            except Exception as e:
+                print(f"[SFTPQuery] Could not load {fname}: {e}")
+    finally:
+        sftp.close()
+        client.close()
+
+    result = db.execute(sql)
+    columns = [d[0] for d in result.description] if result.description else []
+    rows = [
+        {col: (str(val) if isinstance(val, (datetime, bytes)) else val)
+         for col, val in zip(columns, row)}
+        for row in result.fetchmany(200)
+    ]
+    return columns, rows
+
+
 def _run_file_query(conn_details: dict, sql: str):
     """Execute SQL against CSV/JSON/Excel files using DuckDB in-memory."""
     try:
@@ -281,6 +425,151 @@ def _run_file_query(conn_details: dict, sql: str):
     return columns, rows
 
 
+def _run_cloud_storage_query(db_type: str, conn_details: dict, sql: str):
+    """Execute SQL against S3 / Azure Blob / GCS files using DuckDB in-memory.
+
+    Downloads up to 5 matching files into BytesIO, registers each as a DuckDB
+    view named after its filename, then runs the caller's SQL.
+    """
+    try:
+        import duckdb
+    except ImportError:
+        raise HTTPException(status_code=500, detail="DuckDB is not installed. Add 'duckdb' to requirements.txt.")
+
+    import pandas as pd
+    from io import BytesIO
+    from datetime import datetime as _dt
+
+    _CLOUD_EXTS = (".csv", ".json", ".jsonl", ".ndjson", ".parquet")
+
+    def _load_to_duckdb(db, fname: str, buf: BytesIO):
+        buf.seek(0)
+        ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+        if ext == "csv":
+            df = pd.read_csv(buf)
+        elif ext in ("json", "jsonl", "ndjson"):
+            df = pd.read_json(buf, lines=ext in ("jsonl", "ndjson"))
+        elif ext == "parquet":
+            import pyarrow.parquet as pq
+            df = pq.read_table(buf).to_pandas()
+        else:
+            return False
+        db.register(fname, df)
+        return True
+
+    duck = duckdb.connect(":memory:")
+
+    if db_type == "s3":
+        try:
+            import boto3
+        except ImportError:
+            raise HTTPException(status_code=500, detail="boto3 not installed. Add 'boto3>=1.34.0' to requirements.txt.")
+        bucket = conn_details.get("bucket") or conn_details.get("database", "")
+        region = conn_details.get("region", "us-east-1")
+        access_key = conn_details.get("access_key", "")
+        secret_key = conn_details.get("secret_key", "")
+        prefix = (conn_details.get("remote_path") or conn_details.get("folder_path") or "").lstrip("/")
+        s3_client = boto3.client(
+            "s3", region_name=region,
+            aws_access_key_id=access_key or None,
+            aws_secret_access_key=secret_key or None,
+        )
+        paginator = s3_client.get_paginator("list_objects_v2")
+        loaded = 0
+        for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+            for obj in page.get("Contents", []):
+                key = obj["Key"]
+                fname = key.split("/")[-1] if "/" in key else key
+                if not fname or not any(fname.lower().endswith(e) for e in _CLOUD_EXTS):
+                    continue
+                try:
+                    buf = BytesIO()
+                    s3_client.download_fileobj(bucket, key, buf)
+                    if _load_to_duckdb(duck, fname, buf):
+                        loaded += 1
+                except Exception as _e:
+                    print(f"[S3Query] Could not load {key}: {_e}")
+                if loaded >= 5:
+                    break
+            if loaded >= 5:
+                break
+
+    elif db_type == "azure_blob":
+        try:
+            from azure.storage.blob import BlobServiceClient
+        except ImportError:
+            raise HTTPException(status_code=500, detail="azure-storage-blob not installed. Add 'azure-storage-blob>=12.19.0' to requirements.txt.")
+        conn_str = conn_details.get("connection_string", "")
+        account = conn_details.get("storage_account", "")
+        account_key = conn_details.get("account_key", "")
+        container = conn_details.get("container") or conn_details.get("database", "")
+        prefix = (conn_details.get("remote_path") or "").lstrip("/")
+        if conn_str:
+            svc = BlobServiceClient.from_connection_string(conn_str)
+        elif account and account_key:
+            svc = BlobServiceClient(
+                account_url=f"https://{account}.blob.core.windows.net",
+                credential=account_key,
+            )
+        else:
+            raise HTTPException(status_code=400, detail="Azure Blob: provide connection_string or storage_account + account_key.")
+        cc = svc.get_container_client(container)
+        loaded = 0
+        for blob in cc.list_blobs(name_starts_with=prefix):
+            fname = blob.name.split("/")[-1] if "/" in blob.name else blob.name
+            if not fname or not any(fname.lower().endswith(e) for e in _CLOUD_EXTS):
+                continue
+            try:
+                buf = BytesIO(cc.download_blob(blob.name).readall())
+                if _load_to_duckdb(duck, fname, buf):
+                    loaded += 1
+            except Exception as _e:
+                print(f"[AzureBlobQuery] Could not load {blob.name}: {_e}")
+            if loaded >= 5:
+                break
+
+    elif db_type == "gcs":
+        try:
+            from google.cloud import storage as _gcs
+            from google.oauth2 import service_account as _sa
+        except ImportError:
+            raise HTTPException(status_code=500, detail="google-cloud-storage not installed. Add 'google-cloud-storage>=2.16.0' to requirements.txt.")
+        import json as _json
+        bucket_name = conn_details.get("bucket") or conn_details.get("database", "")
+        project_id = conn_details.get("project_id", "")
+        sa_json = conn_details.get("service_account_json", "")
+        prefix = (conn_details.get("remote_path") or "").lstrip("/")
+        if sa_json:
+            sa_info = _json.loads(sa_json) if isinstance(sa_json, str) else sa_json
+            creds = _sa.Credentials.from_service_account_info(sa_info)
+            gcs_client = _gcs.Client(project=project_id, credentials=creds)
+        else:
+            gcs_client = _gcs.Client(project=project_id)
+        loaded = 0
+        for blob in gcs_client.list_blobs(bucket_name, prefix=prefix):
+            fname = blob.name.split("/")[-1] if "/" in blob.name else blob.name
+            if not fname or not any(fname.lower().endswith(e) for e in _CLOUD_EXTS):
+                continue
+            try:
+                buf = BytesIO()
+                blob.download_to_file(buf)
+                if _load_to_duckdb(duck, fname, buf):
+                    loaded += 1
+            except Exception as _e:
+                print(f"[GCSQuery] Could not load {blob.name}: {_e}")
+            if loaded >= 5:
+                break
+
+    result = duck.execute(sql)
+    columns = [d[0] for d in result.description] if result.description else []
+    rows = [
+        {col: (str(val) if isinstance(val, (_dt, bytes)) else val)
+         for col, val in zip(columns, row)}
+        for row in result.fetchmany(200)
+    ]
+    return columns, rows
+
+
 @router.post("/test/{connection_id}/query")
 def run_connection_test_query(
     connection_id: int,
@@ -301,7 +590,37 @@ def run_connection_test_query(
 
     start = time.time()
 
-    # File connections are queried with DuckDB — no SQLAlchemy needed
+    # File and cloud-storage connections are queried with DuckDB — no SQLAlchemy needed
+    if conn.db_type.lower() in ('s3', 'azure_blob', 'gcs'):
+        try:
+            columns, rows = _run_cloud_storage_query(conn.db_type.lower(), conn.connection_details, sql)
+            return {
+                "status": "success",
+                "columns": columns,
+                "rows": rows,
+                "execution_time_ms": int((time.time() - start) * 1000),
+                "rows_affected": None,
+            }
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Cloud storage query failed: {str(e)}")
+
+    if conn.db_type.lower() == 'sftp':
+        try:
+            columns, rows = _run_sftp_query(conn.connection_details, sql, conn_id=conn.id)
+            return {
+                "status": "success",
+                "columns": columns,
+                "rows": rows,
+                "execution_time_ms": int((time.time() - start) * 1000),
+                "rows_affected": None,
+            }
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"SFTP query failed: {str(e)}")
+
     if conn.db_type.lower() == 'file':
         try:
             columns, rows = _run_file_query(conn.connection_details, sql)
@@ -632,9 +951,19 @@ def upload_file_to_connection(
             detail="Only Local File Storage connections accept file uploads."
         )
 
-    folder_path = conn.connection_details.get("folder_path", "test_files")
+    raw_folder = conn.connection_details.get("folder_path", "test_files")
+    # Resolve relative paths against /app/test_files base so they work in Docker
+    if not os.path.isabs(raw_folder):
+        base = os.environ.get("UPLOAD_BASE_DIR", os.path.join(os.getcwd(), "test_files"))
+        folder_path = base if raw_folder in ("test_files", "") else os.path.join(base, raw_folder)
+    else:
+        folder_path = raw_folder
     try:
-        os.makedirs(folder_path, exist_ok=True)
+        os.makedirs(folder_path, mode=0o777, exist_ok=True)
+        try:
+            os.chmod(folder_path, 0o777)
+        except Exception:
+            pass
         filename = os.path.basename(file.filename)
         dest = os.path.join(folder_path, filename)
         
@@ -661,17 +990,24 @@ def list_connection_files(
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(conn.tenant_id, current_user)
 
-    if conn.db_type.lower() != "file":
+    db_type = conn.db_type.lower()
+
+    if db_type == "sftp":
+        try:
+            return _list_sftp_files(conn.connection_details)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"SFTP file listing failed: {str(e)}")
+
+    if db_type != "file":
         raise HTTPException(
             status_code=400,
-            detail="Only Local File Storage connections support listing files."
+            detail="Only Local File Storage and SFTP connections support listing files."
         )
 
     folder_path = conn.connection_details.get("folder_path", "test_files")
     if not os.path.exists(folder_path):
         return []
     try:
-        # List files matching supported formats (csv, json, xlsx, xls)
         return [f for f in os.listdir(folder_path) if f.endswith(('.csv', '.json', '.xlsx', '.xls'))]
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to list files: {str(e)}")

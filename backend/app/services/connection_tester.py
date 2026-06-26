@@ -144,7 +144,110 @@ def test_database_connection(db_type: str, details: dict) -> dict:
 
     # ── SFTP ─────────────────────────────────────────────────────────────────
     if db_type_lower == "sftp":
-        return {"status": "success", "message": "SFTP connection configured (live test requires paramiko)."}
+        try:
+            import io, paramiko
+            in_docker = os.path.exists("/.dockerenv") or os.environ.get("RUNNING_IN_DOCKER", "").lower() in ("1", "true", "yes")
+            host = details.get("host", "")
+            if in_docker and host in ("localhost", "127.0.0.1", "::1"):
+                host = "host.docker.internal"
+            pkey = None
+            if details.get("ssh_pkey"):
+                pkey = paramiko.RSAKey.from_private_key(io.StringIO(details["ssh_pkey"]))
+            client = paramiko.SSHClient()
+            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+            client.connect(
+                hostname=host,
+                port=int(details.get("port", 22)),
+                username=details.get("username", ""),
+                password=details.get("password") or None,
+                pkey=pkey,
+                timeout=10,
+            )
+            sftp = client.open_sftp()
+            remote_path = (details.get("database") or ".").rstrip("/") or "."
+            try:
+                entries = sftp.listdir(remote_path)
+                _exts = ('.csv', '.json', '.xlsx', '.xls')
+                file_count = sum(1 for e in entries if e.lower().endswith(_exts))
+                msg = f"Connected to {host}:{details.get('port', 22)} — {file_count} supported file(s) found at '{remote_path}'."
+            except Exception as list_err:
+                msg = f"Connected to {host}:{details.get('port', 22)} (could not list '{remote_path}': {list_err})."
+            finally:
+                sftp.close()
+                client.close()
+            return {"status": "success", "message": msg}
+        except Exception as e:
+            return {"status": "error", "message": f"SFTP connection failed: {e}"}
+
+    # ── Amazon S3 ────────────────────────────────────────────────────────────
+    if db_type_lower == "s3":
+        try:
+            import boto3
+            from botocore.exceptions import ClientError, NoCredentialsError
+            kwargs = {
+                "aws_access_key_id": details.get("aws_access_key_id"),
+                "aws_secret_access_key": details.get("aws_secret_access_key"),
+                "region_name": details.get("aws_region", "us-east-1"),
+            }
+            if details.get("endpoint_url"):
+                kwargs["endpoint_url"] = details["endpoint_url"]
+            s3 = boto3.client("s3", **kwargs)
+            bucket = details.get("bucket_name", "")
+            prefix = details.get("prefix", "")
+            resp = s3.list_objects_v2(Bucket=bucket, Prefix=prefix, MaxKeys=5)
+            count = resp.get("KeyCount", 0)
+            return {"status": "success", "message": f"Connected to S3 bucket '{bucket}' — {count} object(s) found under prefix '{prefix or '/'}'."}
+        except ImportError:
+            return {"status": "error", "message": "boto3 is not installed. Add boto3 to requirements.txt and rebuild the container."}
+        except Exception as e:
+            return {"status": "error", "message": _friendly_error("s3", e)}
+
+    # ── Azure Blob Storage ───────────────────────────────────────────────────
+    if db_type_lower == "azure_blob":
+        try:
+            from azure.storage.blob import BlobServiceClient
+            conn_str = details.get("connection_string")
+            if conn_str:
+                client = BlobServiceClient.from_connection_string(conn_str)
+            else:
+                account_name = details.get("account_name", "")
+                account_key = details.get("account_key", "")
+                client = BlobServiceClient(
+                    account_url=f"https://{account_name}.blob.core.windows.net",
+                    credential=account_key,
+                )
+            container_name = details.get("container_name", "")
+            container_client = client.get_container_client(container_name)
+            blobs = list(container_client.list_blobs(
+                name_starts_with=details.get("prefix", ""),
+                results_per_page=5
+            ))[:5]
+            return {"status": "success", "message": f"Connected to Azure Blob container '{container_name}' — {len(blobs)} file(s) found."}
+        except ImportError:
+            return {"status": "error", "message": "azure-storage-blob is not installed. Add it to requirements.txt and rebuild the container."}
+        except Exception as e:
+            return {"status": "error", "message": _friendly_error("azure_blob", e)}
+
+    # ── Google Cloud Storage ─────────────────────────────────────────────────
+    if db_type_lower == "gcs":
+        try:
+            import json as _json
+            from google.cloud import storage as gcs_storage
+            from google.oauth2 import service_account
+            creds_raw = details.get("credentials_json", "{}")
+            if isinstance(creds_raw, str):
+                creds_dict = _json.loads(creds_raw)
+            else:
+                creds_dict = creds_raw
+            credentials = service_account.Credentials.from_service_account_info(creds_dict)
+            client = gcs_storage.Client(project=details.get("project_id"), credentials=credentials)
+            bucket_name = details.get("bucket_name", "")
+            blobs = list(client.list_blobs(bucket_name, prefix=details.get("prefix", ""), max_results=5))
+            return {"status": "success", "message": f"Connected to GCS bucket '{bucket_name}' — {len(blobs)} file(s) found."}
+        except ImportError:
+            return {"status": "error", "message": "google-cloud-storage is not installed. Add it to requirements.txt and rebuild the container."}
+        except Exception as e:
+            return {"status": "error", "message": _friendly_error("gcs", e)}
 
     # ── Databricks ───────────────────────────────────────────────────────────
     if db_type_lower == "databricks":

@@ -159,6 +159,10 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
   const [archiveDeleteConfirm, setArchiveDeleteConfirm] = useState<number | null>(null);
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
 
+  // Archive pagination
+  const ARCHIVE_PAGE_SIZE = 15;
+  const [archivePage, setArchivePage] = useState(1);
+
   // ── Data fetching ──────────────────────────────────────────────────────────
 
   const fetchIncidents = async () => {
@@ -591,11 +595,14 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
   };
 
   const toggleSelectAllArchived = () => {
-    if (selectedArchivedIds.size === filteredArchived.length) {
-      setSelectedArchivedIds(new Set());
-    } else {
-      setSelectedArchivedIds(new Set(filteredArchived.map(i => i.id)));
-    }
+    const pageIds = pagedArchived.map(i => i.id);
+    const allPageSelected = pageIds.every(id => selectedArchivedIds.has(id));
+    setSelectedArchivedIds(prev => {
+      const next = new Set(prev);
+      if (allPageSelected) pageIds.forEach(id => next.delete(id));
+      else pageIds.forEach(id => next.add(id));
+      return next;
+    });
   };
 
   // ── Badge/icon helpers ─────────────────────────────────────────────────────
@@ -642,7 +649,11 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
     return archivedIncidents.filter(i => i.title.toLowerCase().includes(term) || i.description.toLowerCase().includes(term));
   }, [archivedIncidents, archiveSearch]);
 
-  useEffect(() => { setSelectedArchivedIds(new Set()); }, [archiveSearch, archivedIncidents]);
+  const archiveTotalPages = Math.max(1, Math.ceil(filteredArchived.length / ARCHIVE_PAGE_SIZE));
+  const safeArchivePage = Math.min(archivePage, archiveTotalPages);
+  const pagedArchived = filteredArchived.slice((safeArchivePage - 1) * ARCHIVE_PAGE_SIZE, safeArchivePage * ARCHIVE_PAGE_SIZE);
+
+  useEffect(() => { setSelectedArchivedIds(new Set()); setArchivePage(1); }, [archiveSearch, archivedIncidents]);
 
   // Merged timeline (activity + comments)
   const mergedTimeline = useMemo(() => {
@@ -888,7 +899,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
                   <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40">
                     <th className="px-4 py-2.5 w-10">
                       <button onClick={toggleSelectAllArchived} className="flex items-center justify-center w-4 h-4 text-slate-400 hover:text-blue-600 transition-colors">
-                        {selectedArchivedIds.size === filteredArchived.length && filteredArchived.length > 0
+                        {pagedArchived.length > 0 && pagedArchived.every(i => selectedArchivedIds.has(i.id))
                           ? <CheckSquare size={14} className="text-blue-600" />
                           : <Square size={14} />}
                       </button>
@@ -899,7 +910,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredArchived.map((inc, idx) => {
+                  {pagedArchived.map((inc, idx) => {
                     const isChecked = selectedArchivedIds.has(inc.id);
                     return (
                       <tr key={inc.id}
@@ -949,6 +960,60 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
                   })}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {/* ── Pagination footer ── */}
+          {!archiveLoading && filteredArchived.length > ARCHIVE_PAGE_SIZE && (
+            <div className="flex items-center justify-between px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30">
+              <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                Showing {(safeArchivePage - 1) * ARCHIVE_PAGE_SIZE + 1}–{Math.min(safeArchivePage * ARCHIVE_PAGE_SIZE, filteredArchived.length)} of {filteredArchived.length}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setArchivePage(p => Math.max(1, p - 1))}
+                  disabled={safeArchivePage === 1}
+                  className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700/50 bg-white dark:bg-slate-950/50 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  ‹ Prev
+                </button>
+
+                {(() => {
+                  const pages: (number | '…')[] = [];
+                  if (archiveTotalPages <= 7) {
+                    for (let i = 1; i <= archiveTotalPages; i++) pages.push(i);
+                  } else {
+                    pages.push(1);
+                    if (safeArchivePage > 3) pages.push('…');
+                    for (let i = Math.max(2, safeArchivePage - 1); i <= Math.min(archiveTotalPages - 1, safeArchivePage + 1); i++) pages.push(i);
+                    if (safeArchivePage < archiveTotalPages - 2) pages.push('…');
+                    pages.push(archiveTotalPages);
+                  }
+                  return pages.map((p, i) =>
+                    p === '…' ? (
+                      <span key={`ellipsis-${i}`} className="px-1.5 text-xs text-slate-400">…</span>
+                    ) : (
+                      <button
+                        key={p}
+                        onClick={() => setArchivePage(p as number)}
+                        className={`w-8 h-7 text-xs font-semibold rounded-lg border transition-colors ${
+                          safeArchivePage === p
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-white dark:bg-slate-950/50 border-slate-200 dark:border-slate-700/50 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >{p}</button>
+                    )
+                  );
+                })()}
+
+                <button
+                  onClick={() => setArchivePage(p => Math.min(archiveTotalPages, p + 1))}
+                  disabled={safeArchivePage === archiveTotalPages}
+                  className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700/50 bg-white dark:bg-slate-950/50 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  Next ›
+                </button>
+              </div>
             </div>
           )}
         </div>

@@ -33,7 +33,7 @@ interface Job {
   progress_percent?: number;
   current_step?: string | null;
   estimated_duration_seconds?: number | null;
-  step_log?: { step: string; timestamp: string }[] | null;
+  step_log?: { step?: string; msg?: string; type?: string; timestamp: string }[] | null;
 }
 
 interface Props {
@@ -514,7 +514,8 @@ export const ValidationHistory: React.FC<Props> = ({
     return range;
   };
 
-  const getStepColorClass = (stepName: string) => {
+  const getStepColorClass = (stepName: string | undefined) => {
+    if (!stepName) return 'bg-slate-400';
     const s = stepName.toLowerCase();
     if (s.includes('init') || s.includes('connect')) return 'bg-indigo-500';
     if (s.includes('schema')) return 'bg-violet-500';
@@ -572,10 +573,26 @@ export const ValidationHistory: React.FC<Props> = ({
         <div className="divide-y divide-slate-100 dark:divide-slate-800">
           {pagedJobs.map(job => {
             const pipeName = getPipelineName(job.pipeline_id);
-            const jobStart  = new Date(job.started_at).getTime();
-            const jobEnd    = job.completed_at ? new Date(job.completed_at).getTime() : Date.now();
-            const totalMs   = Math.max(1, jobEnd - jobStart);
-            const durationSec = (totalMs / 1000).toFixed(1);
+            const jobStartMs  = new Date(job.started_at).getTime();
+            const jobEnd      = job.completed_at ? new Date(job.completed_at).getTime() : Date.now();
+            const actualDurationMs = Math.max(0, jobEnd - jobStartMs);
+
+            // Only phase entries (those with a `step` field) are drawn as bars.
+            // Log-message entries (`msg`-only) exist in the same array but are skipped.
+            const phaseSteps = (job.step_log || []).filter(e => !!e.step);
+
+            // Anchor bar width to the first phase entry so colored segments fill the
+            // full bar — avoids a large gray gap from pre-execution queue time.
+            const firstStepMs = phaseSteps.length > 0
+              ? new Date(phaseSteps[0].timestamp).getTime()
+              : jobStartMs;
+            const totalMs = Math.max(1, jobEnd - firstStepMs);
+
+            const durationDisplay = actualDurationMs < 1000
+              ? `${actualDurationMs}ms`
+              : actualDurationMs < 60000
+              ? `${(actualDurationMs / 1000).toFixed(1)}s`
+              : `${Math.floor(actualDurationMs / 60000)}m ${Math.round((actualDurationMs % 60000) / 1000)}s`;
 
             const isPassed   = job.status === 'passed';
             const isRunning  = job.status === 'running' || job.status === 'pending';
@@ -621,8 +638,8 @@ export const ValidationHistory: React.FC<Props> = ({
                 {/* Full-width step breakdown bar */}
                 <div className="pr-4 flex items-center">
                   <div className="w-full h-8 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 flex shadow-inner ring-1 ring-black/5">
-                    {job.step_log && job.step_log.length > 0 ? (
-                      job.step_log.map((logItem, idx, arr) => {
+                    {phaseSteps.length > 0 ? (
+                      phaseSteps.map((logItem, idx, arr) => {
                         const stepStart = new Date(logItem.timestamp).getTime();
                         const stepEnd   = idx + 1 < arr.length
                           ? new Date(arr[idx + 1].timestamp).getTime()
@@ -647,7 +664,7 @@ export const ValidationHistory: React.FC<Props> = ({
                           isRunning ? 'bg-blue-500 animate-pulse' :
                                       'bg-red-500'
                         }`}
-                        title={`#${job.id} · ${durationSec}s · ${job.status}`}
+                        title={`#${job.id} · ${durationDisplay} · ${job.status}`}
                       />
                     )}
                   </div>
@@ -656,7 +673,7 @@ export const ValidationHistory: React.FC<Props> = ({
                 {/* Duration */}
                 <div className="flex items-center justify-end">
                   <span className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
-                    {durationSec}s
+                    {durationDisplay}
                   </span>
                 </div>
 
@@ -672,6 +689,10 @@ export const ValidationHistory: React.FC<Props> = ({
                   {anomalyCount > 0 ? (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800">
                       {anomalyCount} issue{anomalyCount !== 1 ? 's' : ''}
+                    </span>
+                  ) : isPassed ? (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-500 dark:border-emerald-900/50">
+                      Clean
                     </span>
                   ) : (
                     <span className="text-[11px] text-slate-300 dark:text-slate-600">—</span>

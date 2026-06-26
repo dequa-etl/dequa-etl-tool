@@ -49,6 +49,8 @@ Both scripts accept the same options:
 # Run a full deploy using custom repo and auto-commit message
 ./scripts/deploy.sh --repo "mohanrajvelu/aegis-etl" -m "deploy: fix validation engine"
 
+sed -i 's/\r//' /mnt/d/AI-Agent/etl_agent_saas/scripts/deploy.sh && chmod +x /mnt/d/AI-Agent/etl_agent_saas/scripts/deploy.sh && ./scripts/deploy.sh --repo "mohanrajvelu/aegis-etl" -m "deploy: fix validation engine"
+
 # Deploy docker images without syncing Git
 ./scripts/deploy.sh --no-git
 ```

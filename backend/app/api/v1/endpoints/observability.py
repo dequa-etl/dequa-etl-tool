@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 from typing import List
 from datetime import datetime
@@ -29,19 +30,40 @@ def get_observability_summary(
         .all()
     )
 
-    result = []
-    for cfg in configs:
-        logs = (
+    # Collect all (connection_id, table_name) pairs from configs
+    conn_table_pairs = list({(cfg.connection_id, cfg.table_name) for cfg in configs})
+
+    # Fetch all relevant logs in one query, then group in Python (avoids N+1)
+    logs_by_key: dict = {}
+    if conn_table_pairs:
+        # Build an OR filter for each (connection_id, table_name) pair
+        from sqlalchemy import and_, or_, tuple_
+        pair_filter = or_(
+            *[
+                and_(
+                    models.TableRowCountLog.connection_id == conn_id,
+                    models.TableRowCountLog.table_name == tbl,
+                )
+                for conn_id, tbl in conn_table_pairs
+            ]
+        )
+        all_logs = (
             db.query(models.TableRowCountLog)
-            .filter(
-                models.TableRowCountLog.connection_id == cfg.connection_id,
-                models.TableRowCountLog.table_name == cfg.table_name,
-            )
+            .filter(pair_filter)
             .order_by(models.TableRowCountLog.measured_at.desc())
-            .limit(10)
             .all()
         )
-        logs_asc = list(reversed(logs))  # chronological order for sparkline
+        # Keep only the 10 most-recent logs per (connection_id, table_name)
+        for log in all_logs:
+            key = (log.connection_id, log.table_name)
+            bucket = logs_by_key.setdefault(key, [])
+            if len(bucket) < 10:
+                bucket.append(log)
+
+    result = []
+    for cfg in configs:
+        logs_desc = logs_by_key.get((cfg.connection_id, cfg.table_name), [])
+        logs_asc = list(reversed(logs_desc))  # chronological order for sparkline
         latest = logs_asc[-1].row_count if logs_asc else None
         avg = round(sum(l.row_count for l in logs_asc) / len(logs_asc), 1) if logs_asc else None
         change_pct = (
@@ -66,10 +88,12 @@ def get_observability_summary(
 
 @router.get("/", response_model=List[TableObservabilityConfigResponse])
 def get_observability_configs(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    return db.query(models.TableObservabilityConfig).filter(
-        models.DataConnection.tenant_id == current_user.tenant_id,
-        models.TableObservabilityConfig.connection_id == models.DataConnection.id
-    ).all()
+    return (
+        db.query(models.TableObservabilityConfig)
+        .join(models.DataConnection, models.TableObservabilityConfig.connection_id == models.DataConnection.id)
+        .filter(models.DataConnection.tenant_id == current_user.tenant_id)
+        .all()
+    )
 
 @router.post("/", response_model=TableObservabilityConfigResponse)
 def create_observability_config(

@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter, Power, RotateCcw, Maximize2, Minimize2, EyeOff, Trash2, ShieldCheck, AlertCircle, Sparkles, Lock, Terminal, ChevronDown, ChevronUp } from 'lucide-react';
+import { X, AlertTriangle, CheckCircle, Clock, Copy, Check, Database, Hash, GitCompare, ShieldAlert, Filter, Power, RotateCcw, Maximize2, Minimize2, EyeOff, Trash2, ShieldCheck, AlertCircle, Sparkles, Lock, Terminal, ChevronDown, ChevronUp, Download } from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
 
@@ -146,18 +146,222 @@ interface Job {
   progress_percent?: number;
   current_step?: string | null;
   estimated_duration_seconds?: number | null;
-  step_log?: { step: string; timestamp: string }[] | null;
+  step_log?: { step?: string; msg?: string; type?: string; timestamp: string }[] | null;
+  has_value_mismatch_export?: boolean;
+  has_not_in_target_export?: boolean;
+  has_not_in_source_export?: boolean;
 }
 
 interface DrawerProps {
   job: Job | null;
   pipelineName: string;
+  validationMode?: string;
   onClose: () => void;
   onRerun?: (job: Job) => void;
+  /** Optional callback the parent can supply for data refresh. If provided,
+   *  the drawer will invoke it on a 5-second poll interval while the job is
+   *  running, independently of the 1-second UI elapsed-timer tick. */
+  onRefresh?: () => void;
   liveLog?: { msg: string; ts: string }[];
 }
 
-export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, onClose, onRerun, liveLog = [] }) => {
+// ── Module-level helpers (defined outside the component so they are never
+//    re-created on each render and can be safely used inside useMemo hooks) ──
+
+/** Ultra-robust inline Markdown parser for AI Diagnostics report text. */
+const parseInlineMarkdown = (text: string): React.ReactNode[] => {
+  const regex = /(\*\*.*?\*\*|`.*?`|\*.*?\*)/g;
+  const parts = text.split(regex);
+
+  return parts.map((part, index) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return (
+        <strong key={index} className="font-bold text-slate-900 dark:text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return (
+        <code key={index} className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded font-mono text-xs text-indigo-600 dark:text-indigo-400 font-semibold">
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*')) {
+      return (
+        <em key={index} className="italic text-slate-800 dark:text-slate-250">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    return part;
+  });
+};
+
+const renderMarkdown = (text: string): React.ReactNode[] => {
+  const lines = text.split('\n');
+  const elements: React.ReactNode[] = [];
+
+  let currentTable: { headers: string[]; rows: string[][] } | null = null;
+  let inCodeBlock = false;
+  let codeBlockLines: string[] = [];
+  let codeBlockLang = '';
+
+  const flushTable = (keyIndex: number) => {
+    if (currentTable) {
+      const { headers, rows } = currentTable;
+      elements.push(
+        <div key={`table-${keyIndex}`} className="overflow-x-auto my-3 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-205 font-semibold">
+                {headers.map((cell, idx) => (
+                  <th key={idx} className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400 whitespace-nowrap">
+                    {parseInlineMarkdown(cell)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {rows.map((rowCells, rowIdx) => (
+                <tr key={rowIdx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                  {rowCells.map((cell, cellIdx) => {
+                    let cellClass = "px-3 py-2 text-slate-650 dark:text-slate-300 whitespace-nowrap";
+                    if (cell.includes('❌') || cell.toLowerCase().includes('fail') || cell.toLowerCase().includes('orphan')) {
+                      cellClass = "px-3 py-2 text-red-600 dark:text-red-400 font-semibold whitespace-nowrap";
+                    } else if (cell.includes('✅') || cell.toLowerCase().includes('pass') || cell.toLowerCase().includes('match')) {
+                      cellClass = "px-3 py-2 text-emerald-600 dark:text-emerald-400 font-semibold whitespace-nowrap";
+                    }
+                    return (
+                      <td key={cellIdx} className={cellClass}>
+                        {parseInlineMarkdown(cell)}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      currentTable = null;
+    }
+  };
+
+  const isTableLine = (l: string) => {
+    const trimmed = l.trim();
+    return trimmed.startsWith('|') && trimmed.endsWith('|');
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+    const line = rawLine.trim();
+
+    if (line.startsWith('```')) {
+      if (inCodeBlock) {
+        const codeContent = codeBlockLines.join('\n');
+        elements.push(
+          <CopyableCodeBlock key={`code-block-${i}`} code={codeContent} language={codeBlockLang} />
+        );
+        inCodeBlock = false;
+        codeBlockLines = [];
+        codeBlockLang = '';
+      } else {
+        inCodeBlock = true;
+        codeBlockLang = line.substring(3).trim();
+      }
+      continue;
+    }
+
+    if (inCodeBlock) { codeBlockLines.push(rawLine); continue; }
+
+    if (isTableLine(rawLine)) {
+      const cells = line.split('|').slice(1, -1).map(c => c.trim());
+      const isSeparator = cells.every(c => c.match(/^:?-+:?$/));
+      if (isSeparator) { continue; }
+      if (!currentTable) { currentTable = { headers: cells, rows: [] }; }
+      else { currentTable.rows.push(cells); }
+      continue;
+    }
+
+    if (line === '') {
+      let tableContinues = false;
+      for (let j = i + 1; j < lines.length; j++) {
+        if (lines[j].trim() !== '') { if (isTableLine(lines[j])) { tableContinues = true; } break; }
+      }
+      if (currentTable && tableContinues) { continue; }
+    }
+
+    flushTable(i);
+
+    if (line === '') { elements.push(<div key={i} className="h-2" />); continue; }
+
+    if (line.startsWith('### ')) {
+      elements.push(
+        <h3 key={i} className="text-sm font-bold uppercase tracking-wider text-indigo-950 dark:text-indigo-200 mt-5 mb-2 pb-1 flex items-center gap-2 border-b border-indigo-50 dark:border-indigo-900/40">
+          {parseInlineMarkdown(line.substring(4))}
+        </h3>
+      );
+      continue;
+    }
+    if (line.startsWith('#### ')) {
+      elements.push(
+        <h4 key={i} className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-405 mt-4 mb-1.5">
+          {parseInlineMarkdown(line.substring(5))}
+        </h4>
+      );
+      continue;
+    }
+
+    if (line.startsWith('- ') || line.startsWith('* ') || line.startsWith('• ')) {
+      elements.push(
+        <div key={i} className="flex items-start gap-2.5 my-1.5 pl-2">
+          <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400 shrink-0" />
+          <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed">
+            {parseInlineMarkdown(line.substring(2))}
+          </span>
+        </div>
+      );
+      continue;
+    }
+
+    const numberedMatch = line.match(/^(\d+)\.\s/);
+    if (numberedMatch) {
+      elements.push(
+        <div key={i} className="flex items-start gap-3 my-2.5 pl-2">
+          <span className="flex items-center justify-center h-5 w-5 rounded-md bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-150 dark:border-indigo-900/40 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5 select-none">
+            {numberedMatch[1]}
+          </span>
+          <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed">
+            {parseInlineMarkdown(line.substring(numberedMatch[0].length))}
+          </span>
+        </div>
+      );
+      continue;
+    }
+
+    if (line.startsWith('`') && line.endsWith('`') && line.length > 2) {
+      elements.push(
+        <pre key={i} className="bg-slate-50 dark:bg-slate-800/50 text-emerald-700 dark:text-emerald-400 p-2.5 rounded border border-slate-200 dark:border-slate-700 font-mono text-xs my-2 overflow-x-auto">
+          {line.replace(/`/g, '')}
+        </pre>
+      );
+      continue;
+    }
+
+    elements.push(
+      <p key={i} className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed mb-1.5">
+        {parseInlineMarkdown(rawLine)}
+      </p>
+    );
+  }
+
+  flushTable(lines.length);
+  return elements;
+};
+
+export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, validationMode, onClose, onRerun, onRefresh, liveLog = [] }) => {
   const [copied, setCopied] = React.useState(false);
   const [showMetrics, setShowMetrics] = React.useState(true);
   const [isExpanded, setIsExpanded] = React.useState(false);
@@ -174,6 +378,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
   const [reasonText, setReasonText] = React.useState('');
   const [diagnosing, setDiagnosing] = React.useState(false);
   const [aiRca, setAiRca] = React.useState<string | null>(null);
+  const [downloadingCategory, setDownloadingCategory] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (job) {
@@ -197,6 +402,18 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
       toast.error("AI Diagnosis Failed", err.message || "Failed to trigger automated root cause analysis.");
     } finally {
       setDiagnosing(false);
+    }
+  };
+
+  const handleDownloadMismatch = async (category: "combined" | "value_mismatches" | "not_in_target" | "not_in_source") => {
+    if (!job) return;
+    setDownloadingCategory(category);
+    try {
+      await apiService.downloadMismatchExport(job.id, category);
+    } catch (err: any) {
+      toast.error("Download Failed", err.message || "Could not download mismatch file.");
+    } finally {
+      setDownloadingCategory(null);
     }
   };
 
@@ -259,6 +476,8 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
     );
   };
 
+  // Fix 1 — UI tick: 1-second interval ONLY for the elapsed-timer display.
+  // This deliberately does NOT call any API fetch — it only increments secondsTick.
   React.useEffect(() => {
     if (!job || (job.status !== 'running' && job.status !== 'pending')) return;
     const interval = setInterval(() => {
@@ -266,6 +485,19 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
     }, 1000);
     return () => clearInterval(interval);
   }, [job]);
+
+  // Fix 1 — Data-polling interval: 5 seconds, decoupled from the 1-second UI tick.
+  // Only fires when the parent provides an onRefresh callback and the job is live.
+  // The parent (e.g. PipelineWizard) uses this to refresh job data without being
+  // tied to the faster UI counter above.
+  React.useEffect(() => {
+    if (!onRefresh) return;
+    if (!job || (job.status !== 'running' && job.status !== 'pending')) return;
+    const dataInterval = setInterval(() => {
+      onRefresh();
+    }, 5000);
+    return () => clearInterval(dataInterval);
+  }, [job, onRefresh]);
 
   // Auto-scroll step log to bottom when job data refreshes during a live run
   React.useEffect(() => {
@@ -289,6 +521,31 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
     return `~${Math.round(remaining)}s remaining`;
   };
 
+  // Must be before any early return — hooks must be called in the same order every render.
+  const parsedRcaSections = useMemo(() => {
+    if (!aiRca) return null;
+    const parsed = parseDiagnosis(aiRca);
+    const hasStructuredData = !!(parsed.explanation || parsed.fixActions);
+    return {
+      parsed,
+      hasStructuredData,
+      renderedExplanation: parsed.explanation
+        ? renderMarkdown(parsed.explanation.replace(/###\s*(Plain English Explanation|plain english explanation)\s*\n?/, ''))
+        : null,
+      renderedFixActions: parsed.fixActions
+        ? renderMarkdown(parsed.fixActions.replace(/###\s*(AI-Suggested Fix Actions|Suggested Fix Actions|AI Remediation Action Plan)\s*\n?/, ''))
+        : null,
+      renderedGeneralDiagnosis: parsed.generalDiagnosis
+        ? renderMarkdown(parsed.generalDiagnosis.replace(/###\s*(AI Root Cause Diagnosis|AI Root Cause Diagnosis)\s*\n?/, ''))
+        : null,
+      renderedMismatchedRecords: parsed.mismatchedRecords
+        ? renderMarkdown(parsed.mismatchedRecords)
+        : null,
+      renderedFallback: renderMarkdown(aiRca),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aiRca]);
+
   if (!job) return null;
 
   const handleCopy = () => {
@@ -299,247 +556,9 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
     }
   };
 
-  // Ultra-robust inline Markdown parser for beautiful AI Diagnostics reports
-  const parseInlineMarkdown = (text: string): React.ReactNode[] => {
-    // Regex to match **bold** or `code` or *italic*
-    const regex = /(\*\*.*?\*\*|`.*?`|\*.*?\*)/g;
-    const parts = text.split(regex);
+  // renderMarkdown is defined at module scope above the component.
+  // (old inline copy removed — do not re-add here)
 
-    return parts.map((part, index) => {
-      if (part.startsWith('**') && part.endsWith('**')) {
-        return (
-          <strong key={index} className="font-bold text-slate-900 dark:text-white">
-            {part.slice(2, -2)}
-          </strong>
-        );
-      }
-      if (part.startsWith('`') && part.endsWith('`')) {
-        return (
-          <code key={index} className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded font-mono text-xs text-indigo-600 dark:text-indigo-400 font-semibold">
-            {part.slice(1, -1)}
-          </code>
-        );
-      }
-      if (part.startsWith('*') && part.endsWith('*')) {
-        return (
-          <em key={index} className="italic text-slate-800 dark:text-slate-250">
-            {part.slice(1, -1)}
-          </em>
-        );
-      }
-      return part;
-    });
-  };
-
-  const renderMarkdown = (text: string) => {
-    const lines = text.split('\n');
-    const elements: React.ReactNode[] = [];
-
-    let currentTable: { headers: string[]; rows: string[][] } | null = null;
-    let inCodeBlock = false;
-    let codeBlockLines: string[] = [];
-    let codeBlockLang = '';
-
-    const flushTable = (keyIndex: number) => {
-      if (currentTable) {
-        const { headers, rows } = currentTable;
-        elements.push(
-          <div key={`table-${keyIndex}`} className="overflow-x-auto my-3 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-205 font-semibold">
-                  {headers.map((cell, idx) => (
-                    <th key={idx} className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400 whitespace-nowrap">
-                      {parseInlineMarkdown(cell)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {rows.map((rowCells, rowIdx) => (
-                  <tr key={rowIdx} className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
-                    {rowCells.map((cell, cellIdx) => {
-                      // Check if we can color validation status cell
-                      let cellClass = "px-3 py-2 text-slate-650 dark:text-slate-300 whitespace-nowrap";
-                      if (cell.includes('❌') || cell.toLowerCase().includes('fail') || cell.toLowerCase().includes('orphan')) {
-                        cellClass = "px-3 py-2 text-red-600 dark:text-red-400 font-semibold whitespace-nowrap";
-                      } else if (cell.includes('✅') || cell.toLowerCase().includes('pass') || cell.toLowerCase().includes('match')) {
-                        cellClass = "px-3 py-2 text-emerald-600 dark:text-emerald-400 font-semibold whitespace-nowrap";
-                      }
-
-                      return (
-                        <td key={cellIdx} className={cellClass}>
-                          {parseInlineMarkdown(cell)}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        );
-        currentTable = null;
-      }
-    };
-
-    const isTableLine = (l: string) => {
-      const trimmed = l.trim();
-      return trimmed.startsWith('|') && trimmed.endsWith('|');
-    };
-
-    for (let i = 0; i < lines.length; i++) {
-      const rawLine = lines[i];
-      const line = rawLine.trim();
-
-      // Check if it is a code block boundary
-      if (line.startsWith('```')) {
-        if (inCodeBlock) {
-          // Flush the code block
-          const codeContent = codeBlockLines.join('\n');
-          elements.push(
-            <CopyableCodeBlock
-              key={`code-block-${i}`}
-              code={codeContent}
-              language={codeBlockLang}
-            />
-          );
-          inCodeBlock = false;
-          codeBlockLines = [];
-          codeBlockLang = '';
-        } else {
-          inCodeBlock = true;
-          codeBlockLang = line.substring(3).trim();
-        }
-        continue;
-      }
-
-      if (inCodeBlock) {
-        codeBlockLines.push(rawLine);
-        continue;
-      }
-
-      // Check if it is a table line
-      if (isTableLine(rawLine)) {
-        const cells = line.split('|').slice(1, -1).map(c => c.trim());
-
-        // Is it the separator line? e.g. |---|---|
-        const isSeparator = cells.every(c => c.match(/^:?-+:?$/));
-
-        if (isSeparator) {
-          // Skip separator line, but make sure table is active
-          continue;
-        }
-
-        if (!currentTable) {
-          currentTable = { headers: cells, rows: [] };
-        } else {
-          currentTable.rows.push(cells);
-        }
-        continue;
-      }
-
-      // If it is an empty line, see if the table continues after it
-      if (line === '') {
-        let tableContinues = false;
-        for (let j = i + 1; j < lines.length; j++) {
-          if (lines[j].trim() !== '') {
-            if (isTableLine(lines[j])) {
-              tableContinues = true;
-            }
-            break;
-          }
-        }
-        if (currentTable && tableContinues) {
-          // Table continues! Keep it active and skip this empty line.
-          continue;
-        }
-      }
-
-      // Otherwise, flush the table if we were parsing one
-      flushTable(i);
-
-      // Empty lines
-      if (line === '') {
-        elements.push(<div key={i} className="h-2" />);
-        continue;
-      }
-
-      // Headers
-      if (line.startsWith('### ')) {
-        const headerText = line.substring(4);
-        elements.push(
-          <h3 key={i} className="text-sm font-bold uppercase tracking-wider text-indigo-950 dark:text-indigo-200 mt-5 mb-2 pb-1 flex items-center gap-2 border-b border-indigo-50 dark:border-indigo-900/40">
-            {parseInlineMarkdown(headerText)}
-          </h3>
-        );
-        continue;
-      }
-      if (line.startsWith('#### ')) {
-        const headerText = line.substring(5);
-        elements.push(
-          <h4 key={i} className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-405 mt-4 mb-1.5">
-            {parseInlineMarkdown(headerText)}
-          </h4>
-        );
-        continue;
-      }
-
-      // Bulleted lists (-, *, •)
-      if (line.startsWith('- ') || line.startsWith('* ') || line.startsWith('• ')) {
-        const bulletText = line.substring(2);
-        elements.push(
-          <div key={i} className="flex items-start gap-2.5 my-1.5 pl-2">
-            <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400 shrink-0" />
-            <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed">
-              {parseInlineMarkdown(bulletText)}
-            </span>
-          </div>
-        );
-        continue;
-      }
-
-      // Numbered lists (1., 2., etc.)
-      const numberedMatch = line.match(/^(\d+)\.\s/);
-      if (numberedMatch) {
-        const num = numberedMatch[1];
-        const numText = line.substring(numberedMatch[0].length);
-        elements.push(
-          <div key={i} className="flex items-start gap-3 my-2.5 pl-2">
-            <span className="flex items-center justify-center h-5 w-5 rounded-md bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-150 dark:border-indigo-900/40 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5 select-none">
-              {num}
-            </span>
-            <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed">
-              {parseInlineMarkdown(numText)}
-            </span>
-          </div>
-        );
-        continue;
-      }
-
-      // Code blocks (lines wrapped in backticks)
-      if (line.startsWith('`') && line.endsWith('`') && line.length > 2) {
-        elements.push(
-          <pre key={i} className="bg-slate-50 dark:bg-slate-800/50 text-emerald-700 dark:text-emerald-400 p-2.5 rounded border border-slate-200 dark:border-slate-700 font-mono text-xs my-2 overflow-x-auto">
-            {line.replace(/`/g, '')}
-          </pre>
-        );
-        continue;
-      }
-
-      // Standard Paragraph text
-      elements.push(
-        <p key={i} className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed mb-1.5">
-          {parseInlineMarkdown(rawLine)}
-        </p>
-      );
-    }
-
-    // Flush any remaining table at the end of the text
-    flushTable(lines.length);
-
-    return elements;
-  };
 
   const getDuration = (start: string, end: string | null) => {
     if (!end) return 'Running...';
@@ -613,6 +632,44 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
     return (d > 0 ? '+' : '') + d.toLocaleString();
   };
 
+  const MODE_KEY_MAP: Record<string, { key: string; label: string; color: string }> = {
+    full:           { key: 'full',           label: 'Full Comparison',  color: 'blue'   },
+    full_row_diff:  { key: 'full_row_diff',  label: 'Row-Level Diff',   color: 'indigo' },
+    aggregate_only: { key: 'aggregate_only', label: 'Aggregate Only',   color: 'violet' },
+    schema_only:    { key: 'schema_only',    label: 'Schema Only',      color: 'orange' },
+    row_count_only: { key: 'row_count_only', label: 'Row Count Only',   color: 'slate'  },
+  };
+
+  const detectMode = (results: Metric[]) => {
+    // If the pipeline's configured mode is known, trust it directly
+    if (validationMode && MODE_KEY_MAP[validationMode]) return MODE_KEY_MAP[validationMode];
+
+    const names = results.map(r => r.metric_name);
+    const hasSchema = names.some(n => n === 'schema_columns_count' || n.startsWith('schema_drift_'));
+    const hasOrphan = names.some(n => n.includes('orphan') || n.includes('missing_in_target'));
+    const hasAgg    = names.some(n => n.startsWith('agg_'));
+    const hasRowCnt = names.includes('row_count');
+    const hasRules  = names.some(n => n.startsWith('source_col_') || n.startsWith('target_col_'));
+
+    if (hasOrphan && hasRowCnt)  return { key: 'full',           label: 'Full Comparison',  color: 'blue'   };
+    if (hasOrphan && !hasRowCnt) return { key: 'full_row_diff',  label: 'Row-Level Diff',   color: 'indigo' };
+    if (hasAgg && !hasOrphan && !hasRowCnt) return { key: 'aggregate_only', label: 'Aggregate Only', color: 'violet' };
+    if (hasSchema && !hasOrphan && !hasAgg) return { key: 'schema_only',    label: 'Schema Only',    color: 'orange' };
+    if (hasRowCnt && !hasSchema && !hasOrphan && !hasAgg && !hasRules)
+                                 return { key: 'row_count_only', label: 'Row Count Only',   color: 'slate'  };
+    return                              { key: 'full',           label: 'Full Comparison',  color: 'blue'   };
+  };
+
+  const modeInfo = detectMode(job?.results || []);
+
+  const MODE_BADGE_STYLES: Record<string, string> = {
+    blue:   'bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/50',
+    indigo: 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/50',
+    violet: 'bg-violet-50 dark:bg-violet-950/30 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800/50',
+    orange: 'bg-orange-50 dark:bg-orange-950/30 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/50',
+    slate:  'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700',
+  };
+
   if (typeof document === 'undefined') return null;
 
   return createPortal(
@@ -647,6 +704,11 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                 return <span className={`h-2.5 w-2.5 rounded-full ${dotCls}`} />;
               })()}
               <span className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">Validation Diagnostics</span>
+              {job.results && job.results.length > 0 && (
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${MODE_BADGE_STYLES[modeInfo.color]}`}>
+                  {modeInfo.label}
+                </span>
+              )}
               {(job.status === 'running' || job.status === 'pending') && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-[10px] font-bold border border-red-200 dark:border-red-800/40">
                   <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
@@ -657,6 +719,17 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
             <h2 className="text-xl font-bold text-slate-900 dark:text-slate-200 mt-1 font-sans">{pipelineName}</h2>
           </div>
           <div className="flex items-center gap-2">
+            {job.results && job.results.length > 0 && job.status !== 'running' && job.status !== 'pending' && (
+              <button
+                type="button"
+                onClick={() => apiService.exportJobResults(job.id, 'csv')}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors text-xs font-semibold"
+                title="Download results as CSV"
+              >
+                <Download size={13} />
+                Results
+              </button>
+            )}
             {onRerun && job.status !== 'passed' && job.status !== 'running' && job.status !== 'pending' && (
               <button
                 type="button"
@@ -770,6 +843,109 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
             </div>
           </div>
 
+          {/* Exception Summary — shown whenever there are any breaks */}
+          {(() => {
+            const getVal = (name: string) => {
+              const m = job.results?.find((r: Metric) => r.metric_name === name);
+              if (!m) return 0;
+              const sv = parseInt(m.source_value || '0', 10);
+              const tv = parseInt(m.target_value || '0', 10);
+              return sv !== 0 ? sv : tv;
+            };
+            const missingInTgt  = getVal('missing_in_target_row_count');
+            const extraInTgt    = getVal('orphan_in_target_row_count');
+            const valueMismatch = getVal('value_mismatch_row_count');
+            const total = missingInTgt + extraInTgt + valueMismatch;
+            if (total === 0 && !job.has_not_in_target_export && !job.has_not_in_source_export && !job.has_value_mismatch_export) return null;
+            return (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-medium tracking-wide">
+                    Exception Summary — {total.toLocaleString()} record{total !== 1 ? 's' : ''} with breaks
+                  </span>
+                  {(job.has_value_mismatch_export || job.has_not_in_target_export || job.has_not_in_source_export) && (
+                    <button
+                      onClick={() => handleDownloadMismatch('combined')}
+                      disabled={!!downloadingCategory}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-60 disabled:cursor-wait transition-colors"
+                    >
+                      <Download size={10} />
+                      {downloadingCategory === 'combined' ? 'Downloading…' : 'Download All Exceptions'}
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-4">
+                  {/* Missing in Target */}
+                  <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3.5 rounded-xl shadow-card hover:shadow-elevated transition-shadow duration-200 flex flex-col gap-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${missingInTgt > 0 ? 'bg-red-50 dark:bg-red-950/30' : 'bg-emerald-50 dark:bg-emerald-950/30'}`}>
+                        <AlertTriangle size={14} className={missingInTgt > 0 ? 'text-red-500' : 'text-emerald-500'} />
+                      </div>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-medium leading-tight">Missing in Target</span>
+                    </div>
+                    <span className={`text-2xl font-bold tabular-nums pl-0.5 ${missingInTgt > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                      {missingInTgt.toLocaleString()}
+                    </span>
+                    {missingInTgt > 0 && job.has_not_in_target_export && (
+                      <button
+                        onClick={() => handleDownloadMismatch('not_in_target')}
+                        disabled={!!downloadingCategory}
+                        className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[10px] font-semibold bg-slate-50 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-600 disabled:opacity-60 disabled:cursor-wait transition-colors"
+                      >
+                        <Download size={9} />
+                        {downloadingCategory === 'not_in_target' ? 'Downloading…' : 'Download CSV'}
+                      </button>
+                    )}
+                  </div>
+                  {/* Extra in Target */}
+                  <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3.5 rounded-xl shadow-card hover:shadow-elevated transition-shadow duration-200 flex flex-col gap-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${extraInTgt > 0 ? 'bg-orange-50 dark:bg-orange-950/30' : 'bg-emerald-50 dark:bg-emerald-950/30'}`}>
+                        <AlertTriangle size={14} className={extraInTgt > 0 ? 'text-orange-500' : 'text-emerald-500'} />
+                      </div>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-medium leading-tight">Extra in Target</span>
+                    </div>
+                    <span className={`text-2xl font-bold tabular-nums pl-0.5 ${extraInTgt > 0 ? 'text-orange-600 dark:text-orange-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                      {extraInTgt.toLocaleString()}
+                    </span>
+                    {extraInTgt > 0 && job.has_not_in_source_export && (
+                      <button
+                        onClick={() => handleDownloadMismatch('not_in_source')}
+                        disabled={!!downloadingCategory}
+                        className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[10px] font-semibold bg-slate-50 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-600 disabled:opacity-60 disabled:cursor-wait transition-colors"
+                      >
+                        <Download size={9} />
+                        {downloadingCategory === 'not_in_source' ? 'Downloading…' : 'Download CSV'}
+                      </button>
+                    )}
+                  </div>
+                  {/* Value Mismatches */}
+                  <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3.5 rounded-xl shadow-card hover:shadow-elevated transition-shadow duration-200 flex flex-col gap-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${valueMismatch > 0 ? 'bg-violet-50 dark:bg-violet-950/30' : 'bg-emerald-50 dark:bg-emerald-950/30'}`}>
+                        <GitCompare size={14} className={valueMismatch > 0 ? 'text-violet-500' : 'text-emerald-500'} />
+                      </div>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-medium leading-tight">Value Mismatches</span>
+                    </div>
+                    <span className={`text-2xl font-bold tabular-nums pl-0.5 ${valueMismatch > 0 ? 'text-violet-600 dark:text-violet-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                      {valueMismatch.toLocaleString()}
+                    </span>
+                    {valueMismatch > 0 && job.has_value_mismatch_export && (
+                      <button
+                        onClick={() => handleDownloadMismatch('value_mismatches')}
+                        disabled={!!downloadingCategory}
+                        className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[10px] font-semibold bg-slate-50 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-600 disabled:opacity-60 disabled:cursor-wait transition-colors"
+                      >
+                        <Download size={9} />
+                        {downloadingCategory === 'value_mismatches' ? 'Downloading…' : 'Download CSV'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Real-time Job Progress & Duration Estimate */}
           {(job.status === 'running' || job.status === 'pending') && (
             <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/20 dark:to-indigo-950/20 rounded-xl border border-blue-100 dark:border-blue-900/40 p-5 space-y-4">
@@ -867,6 +1043,38 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
           {/* Log end sentinel — used by auto-scroll during live polling */}
           <div ref={logEndRef} />
 
+          {/* What was checked — mode-based summary strip */}
+          {job.results && job.results.length > 0 && (() => {
+            const names = (job.results || []).map((r: Metric) => r.metric_name);
+            const checks: { label: string; present: boolean; icon: string }[] = [
+              { label: 'Row Count',    present: names.includes('row_count'),                                                                  icon: '#' },
+              { label: 'Schema',       present: names.some(n => n === 'schema_columns_count' || n.startsWith('schema_drift_')),               icon: '≡' },
+              { label: 'Orphan Rows',  present: names.some(n => n.includes('orphan') || n.includes('missing_in_target')),                     icon: '⇄' },
+              { label: 'Aggregation',  present: names.some(n => n.startsWith('agg_')),                                                        icon: 'Σ' },
+              { label: 'Quality Rules',present: names.some(n => n.startsWith('source_col_') || n.startsWith('target_col_') || n.startsWith('source_key_') || n.startsWith('target_key_')), icon: '✦' },
+            ];
+            const activeCnt = checks.filter(c => c.present).length;
+            if (activeCnt === 0) return null;
+            return (
+              <div className={`flex flex-wrap items-center gap-2 px-3.5 py-2.5 rounded-xl border text-[11px] ${MODE_BADGE_STYLES[modeInfo.color]}`}>
+                <span className="font-bold uppercase tracking-wider text-[10px] shrink-0 pr-1 border-r border-current/20 mr-1">Checks</span>
+                {checks.map(c => (
+                  <span
+                    key={c.label}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold transition-opacity ${
+                      c.present
+                        ? 'opacity-100 bg-white/60 dark:bg-black/20 border-current/30'
+                        : 'opacity-35 bg-transparent border-current/10'
+                    }`}
+                  >
+                    <span className={c.present ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}>{c.present ? '✓' : '–'}</span>
+                    {c.label}
+                  </span>
+                ))}
+              </div>
+            );
+          })()}
+
           {/* Granular Reconciliation Results */}
           <div>
             <button
@@ -956,10 +1164,13 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
 
                   {/* ── Orphan / missing rows ──────────────────────────── */}
                   {orphanMs.length > 0 && (
-                    <div>
+                    <div className={modeInfo.key === 'full_row_diff' ? 'pl-2 border-l-2 border-indigo-400' : ''}>
                       <div className="flex items-center gap-2 mb-2">
-                        <GitCompare size={12} className="text-slate-400" />
+                        <GitCompare size={12} className={modeInfo.key === 'full_row_diff' ? 'text-indigo-400' : 'text-slate-400'} />
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Orphan Row Detection</span>
+                        {modeInfo.key === 'full_row_diff' && (
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-900/40 text-[9px] font-bold">Primary Focus</span>
+                        )}
                       </div>
                       <div className="space-y-1.5">
                         {orphanMs.map((m, i) => {
@@ -990,7 +1201,8 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Key Column Quality</span>
                       </div>
                       <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-                        <table className="w-full text-left border-collapse">
+                        <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse min-w-[480px]">
                           <thead>
                             <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[9px] uppercase font-bold tracking-wider text-slate-400">
                               <th className="px-3 py-2">Check</th>
@@ -1003,7 +1215,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                             {keyMs.map((m, i) => {
                               const label = metricLabel(m.metric_name);
                               return (
-                                <tr key={i} className={`text-xs ${m.is_anomaly ? 'bg-red-50/60 dark:bg-red-950/10' : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'} transition-colors`}>
+                                <tr key={i} className={`text-xs ${m.is_anomaly ? 'bg-red-50/60 dark:bg-red-950/10' : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/30'} transition-colors`}>
                                   <td className="px-3 py-2.5 font-medium text-slate-700 dark:text-slate-300 capitalize">{label}</td>
                                   <td className="px-3 py-2.5 text-center font-mono font-semibold text-slate-600 dark:text-slate-400">{fmtNum(m.source_value)}</td>
                                   <td className="px-3 py-2.5 text-center font-mono font-semibold text-slate-600 dark:text-slate-400">{fmtNum(m.target_value)}</td>
@@ -1013,20 +1225,24 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                             })}
                           </tbody>
                         </table>
+                        </div>
                       </div>
                     </div>
                   )}
 
                   {/* ── Column aggregate reconciliation ───────────────── */}
                   {aggMs.length > 0 && (
-                    <div>
+                    <div className={modeInfo.key === 'aggregate_only' ? 'pl-2 border-l-2 border-violet-400' : ''}>
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2">
-                          <Filter size={12} className="text-slate-400" />
+                          <Filter size={12} className={modeInfo.key === 'aggregate_only' ? 'text-violet-400' : 'text-slate-400'} />
                           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                             Column Aggregates
                           </span>
                           <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-[9px] font-bold text-slate-500">{aggMs.length}</span>
+                          {modeInfo.key === 'aggregate_only' && (
+                            <span className="px-1.5 py-0.5 rounded bg-violet-50 dark:bg-violet-950/30 text-violet-600 dark:text-violet-400 border border-violet-200 dark:border-violet-900/40 text-[9px] font-bold">Primary Focus</span>
+                          )}
                         </div>
                         {aggMs.some(m => m.is_anomaly) && (
                           <span className="text-[9px] font-semibold text-amber-600 flex items-center gap-1">
@@ -1058,7 +1274,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                                 return (
                                   <tr key={i} className={`text-xs transition-colors ${m.is_anomaly
                                       ? 'bg-amber-50/70 dark:bg-amber-950/10 hover:bg-amber-50 dark:hover:bg-amber-950/20'
-                                      : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'
+                                      : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/30'
                                     }`}>
                                     <td className={`px-3 py-2.5 font-semibold max-w-[180px] truncate ${m.is_anomaly ? 'text-slate-800 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400'}`}
                                       title={aggColLabel(m.metric_name)}>
@@ -1127,12 +1343,24 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                     // Merge source_col_X_stat + target_col_X_stat → single row per stat
                     type ProfileEntry = { colName: string; stat: string; src?: string; tgt?: string };
                     const profileMap = new Map<string, ProfileEntry>();
+                    // Known multi-part stat suffixes must be checked before simple lastIndexOf
+                    const KNOWN_STAT_SUFFIXES = ['avg_len', 'min', 'max', 'distinct', 'sum', 'nulls', 'mean'];
+                    const parseColStat = (metricName: string): { colName: string; stat: string } => {
+                      const rest = metricName.replace(/^(source|target)_col_/, '');
+                      for (const s of KNOWN_STAT_SUFFIXES) {
+                        const suffix = '_' + s;
+                        if (rest.endsWith(suffix)) {
+                          const col = rest.slice(0, rest.length - suffix.length);
+                          return { colName: col || rest, stat: s };
+                        }
+                      }
+                      const li = rest.lastIndexOf('_');
+                      return { colName: li > 0 ? rest.slice(0, li) : rest, stat: li > 0 ? rest.slice(li + 1) : 'value' };
+                    };
+
                     for (const m of profileMs) {
                       const isSrc = m.metric_name.startsWith('source_col_');
-                      const rest = m.metric_name.replace(/^(source|target)_col_/, '');
-                      const li = rest.lastIndexOf('_');
-                      const colName = li > 0 ? rest.slice(0, li) : rest;
-                      const stat = li > 0 ? rest.slice(li + 1) : 'value';
+                      const { colName, stat } = parseColStat(m.metric_name);
                       const key = `${colName}__${stat}`;
                       const ex = profileMap.get(key) || { colName, stat };
                       if (isSrc) ex.src = m.source_value;
@@ -1157,7 +1385,8 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Column Quality Rules</span>
                         </div>
                         <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-                          <table className="w-full text-left border-collapse">
+                          <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse min-w-[560px]">
                             <thead>
                               <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[9px] uppercase font-bold tracking-wider text-slate-400">
                                 <th className="px-3 py-2">Rule</th>
@@ -1169,7 +1398,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                               {/* Actual validation rules (row counts, custom rules, etc.) */}
                               {actualRuleMs.map((m, i) => (
-                                <tr key={`r-${i}`} className={`text-xs ${m.is_anomaly ? 'bg-red-50/60 dark:bg-red-950/10' : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'} transition-colors`}>
+                                <tr key={`r-${i}`} className={`text-xs ${m.is_anomaly ? 'bg-red-50/60 dark:bg-red-950/10' : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/30'} transition-colors`}>
                                   <td className="px-3 py-2.5 font-medium text-slate-700 dark:text-slate-300 capitalize">{metricLabel(m.metric_name)}</td>
                                   <td className="px-3 py-2.5 text-center font-mono text-slate-500 dark:text-slate-400">{m.source_value || '—'}</td>
                                   <td className="px-3 py-2.5 text-center font-mono text-slate-500 dark:text-slate-400">{m.target_value || '—'}</td>
@@ -1185,17 +1414,27 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                                   // Flag mismatch when both sides are present and values differ
                                   const bothPresent = srcVal !== null && tgtVal !== null;
                                   const isMismatch = bothPresent && srcVal !== tgtVal;
-                                  // For sum/avg_len treat numeric difference as anomaly
                                   const isKeyedStat = s.stat === 'sum' || s.stat === 'avg_len';
-                                  const isAnomaly = isKeyedStat && isMismatch;
+                                  // For numeric sums use relative tolerance to avoid floating-point noise
+                                  // (e.g. 1904264.8417999102 vs 1904264.841799906 = ~4e-9 relative diff)
+                                  const isSignificantDiff = (() => {
+                                    if (!isMismatch) return false;
+                                    if (s.stat !== 'sum') return isMismatch;
+                                    const sv = parseFloat(srcVal ?? '');
+                                    const tv = parseFloat(tgtVal ?? '');
+                                    if (isNaN(sv) || isNaN(tv)) return true;
+                                    const denom = Math.max(Math.abs(sv), Math.abs(tv), 1e-10);
+                                    return Math.abs(sv - tv) / denom > 1e-6; // >0.0001% difference
+                                  })();
+                                  const isAnomaly = isKeyedStat && isSignificantDiff;
                                   return (
-                                    <tr key={`${colName}-${s.stat}`} className={`text-xs transition-colors ${isAnomaly ? 'bg-amber-50/70 dark:bg-amber-950/10' : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'}`}>
+                                    <tr key={`${colName}-${s.stat}`} className={`text-xs transition-colors ${isAnomaly ? 'bg-amber-50/70 dark:bg-amber-950/10' : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/30'}`}>
                                       <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">
                                         {isFirst && (
                                           <span className="font-semibold text-blue-600 dark:text-blue-400 text-[11px]">{colName}</span>
                                         )}
-                                        {!isFirst && <span className="text-slate-300 dark:text-slate-600 pl-1 text-[10px]">·</span>}
-                                        <span className="ml-1.5 text-slate-500 dark:text-slate-400 font-normal">{statLabel[s.stat] ?? s.stat}</span>
+                                        <span className="text-slate-300 dark:text-slate-600 pl-1 text-[10px]">·</span>
+                                        <span className="ml-0.5 text-slate-500 dark:text-slate-400 font-normal">{statLabel[s.stat] ?? s.stat}</span>
                                         {isAnomaly && <span className="ml-1.5 text-[9px] font-bold text-amber-600 dark:text-amber-400 uppercase">drift</span>}
                                       </td>
                                       <td className={`px-3 py-2.5 text-center font-mono ${isAnomaly ? 'text-amber-700 dark:text-amber-400 font-semibold' : 'text-slate-600 dark:text-slate-300'}`}>{srcVal ?? <span className="text-slate-300 dark:text-slate-600">—</span>}</td>
@@ -1207,6 +1446,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                               )}
                             </tbody>
                           </table>
+                          </div>
                         </div>
                       </div>
                     );
@@ -1229,10 +1469,13 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                     );
 
                     return (
-                      <div>
+                      <div className={modeInfo.key === 'schema_only' ? 'pl-2 border-l-2 border-orange-400' : ''}>
                         <div className="flex items-center gap-2 mb-2">
                           <AlertCircle size={12} className="text-orange-400" />
                           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Schema Drift Detected</span>
+                          {modeInfo.key === 'schema_only' && (
+                            <span className="px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-950/30 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-900/40 text-[9px] font-bold">Primary Focus</span>
+                          )}
                           <span className="px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-950/30 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-900/40 text-[9px] font-bold">{driftMs.length} issue{driftMs.length > 1 ? 's' : ''}</span>
                         </div>
                         <div className="space-y-1.5">
@@ -1255,7 +1498,8 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                               <div className="px-3 py-1.5 bg-orange-50 dark:bg-orange-950/30 border-b border-orange-200 dark:border-orange-900/40 flex items-center gap-2">
                                 <span className="text-[9px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">🟠 Type-changed columns</span>
                               </div>
-                              <table className="w-full text-left border-collapse">
+                              <div className="overflow-x-auto">
+                              <table className="w-full text-left border-collapse min-w-[400px]">
                                 <thead>
                                   <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[9px] uppercase font-bold tracking-wider text-slate-400">
                                     <th className="px-3 py-2">Column</th>
@@ -1278,6 +1522,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                                   })}
                                 </tbody>
                               </table>
+                              </div>
                             </div>
                           )}
                         </div>
@@ -1295,14 +1540,28 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
           </div>
 
           {/* Side-by-Side Mismatched Data Samples Preview (#38) */}
-          {job.mismatch_samples && job.mismatch_samples.length > 0 && (
+          {((job.mismatch_samples && job.mismatch_samples.length > 0) || job.has_value_mismatch_export || job.has_not_in_target_export || job.has_not_in_source_export) && (
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-2">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-2 flex-wrap">
                 🔎 Discrepant Data Previews
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-50 text-indigo-600 border border-indigo-200 uppercase tracking-wide font-sans">
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-900/50 uppercase tracking-wide font-sans">
                   Top 10 samples
                 </span>
+                {(job.has_value_mismatch_export || job.has_not_in_target_export || job.has_not_in_source_export) && (
+                  <div className="ml-auto flex items-center">
+                    <button
+                      onClick={() => handleDownloadMismatch('combined')}
+                      disabled={!!downloadingCategory}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[10px] font-semibold bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-900/50 hover:bg-indigo-100 dark:hover:bg-indigo-950/50 disabled:opacity-60 disabled:cursor-wait transition-colors font-sans"
+                      title="Download all exceptions (value discrepancies, missing records, spurious records) as a single CSV"
+                    >
+                      <Download size={10} />
+                      {downloadingCategory === 'combined' ? 'Downloading…' : 'Download All Exceptions'}
+                    </button>
+                  </div>
+                )}
               </h3>
+              {job.mismatch_samples && job.mismatch_samples.length > 0 && (<>
               <div className="bg-white dark:bg-slate-800 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-card">
                 <div className="overflow-x-auto font-sans">
                   <table className="w-full text-left border-collapse text-xs">
@@ -1324,7 +1583,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                         const isPii = piiIndicators.some(indicator => colClean.includes(indicator));
                         const maskedKey = isEmail(String(sample.key)) ? maskValue(sample.key, 'email') : sample.key;
                         return (
-                          <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+                          <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                             <td className="p-3 font-semibold text-slate-600 dark:text-slate-400">{maskedKey}</td>
                             <td className="p-3 text-indigo-600 font-bold flex items-center gap-1.5">
                               {sample.column}
@@ -1368,6 +1627,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
               <p className="text-[10px] text-slate-500 dark:text-slate-400 italic mt-1.5 leading-normal">
                 💡 Red denotes Source values; Green denotes Destination values where value drift occurred.
               </p>
+              </>)}
 
               {/* Acknowledged Ignore Library */}
               <div className="mt-4 border-t border-slate-200 dark:border-slate-700/60 pt-4">
@@ -1403,7 +1663,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-sans">
                         {acknowledgedAnomalies.map((ack) => (
-                          <tr key={ack.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30 transition-colors">
+                          <tr key={ack.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                             <td className="p-2.5 font-mono font-semibold text-slate-700 dark:text-slate-350">{ack.key_value}</td>
                             <td className="p-2.5 font-sans">
                               {ack.column_name ? (
@@ -1471,87 +1731,84 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
             </div>
           )}
 
-          {/* AI Root Cause Analysis Reports */}
-          {aiRca && (() => {
-            const parsed = parseDiagnosis(aiRca);
-            const hasStructuredData = !!(parsed.explanation || parsed.fixActions);
-            return (
-              <div className="space-y-4 font-sans">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-450">AI Remediation Diagnosis</h3>
-                  <button
-                    onClick={handleCopy}
-                    className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-all font-medium border border-slate-200 dark:border-slate-700 cursor-pointer"
-                  >
-                    {copied ? <Check size={13} className="text-brand-emerald" /> : <Copy size={13} />}
-                    {copied ? 'Copied!' : 'Copy Diagnosis'}
-                  </button>
-                </div>
-
-                {hasStructuredData ? (
-                  <div className="space-y-4">
-                    {/* 1. Plain English Explanation Alert Box */}
-                    {parsed.explanation && (
-                      <div className="bg-indigo-50/45 dark:bg-indigo-950/15 border border-indigo-100 dark:border-indigo-900/40 p-6 rounded-2xl shadow-sm space-y-2">
-                        <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-400">
-                          <Sparkles size={15} className="animate-pulse" />
-                          <span className="text-xs font-bold uppercase tracking-wider">What Went Wrong (Plain English)</span>
-                        </div>
-                        <div className="text-slate-750 dark:text-slate-300 text-xs leading-relaxed space-y-1.5">
-                          {renderMarkdown(parsed.explanation.replace(/###\s*(Plain English Explanation|plain english explanation)\s*\n?/, ''))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* 2. suggested SQL fixes (with copyable code blocks) */}
-                    {parsed.fixActions && (
-                      <div className="space-y-2">
-                        <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-450 dark:text-slate-500">AI-Suggested Remediation Actions</h4>
-                        <div className="bg-white dark:bg-slate-900/10 p-6 rounded-2xl border border-slate-200 dark:border-slate-800/80 shadow-sm text-xs text-slate-750 dark:text-slate-300">
-                          {renderMarkdown(parsed.fixActions.replace(/###\s*(AI-Suggested Fix Actions|Suggested Fix Actions|AI Remediation Action Plan)\s*\n?/, ''))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* 3. Technical Diagnosis (if present) */}
-                    {(parsed.generalDiagnosis || parsed.mismatchedRecords) && (
-                      <div className="space-y-2">
-                        <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-450 dark:text-slate-500">Technical Root Cause Details</h4>
-                        <div className="bg-slate-50 dark:bg-slate-800/20 p-6 rounded-2xl border border-slate-200 dark:border-slate-800/60 shadow-inner space-y-3">
-                          {parsed.generalDiagnosis && (
-                            <div className="text-xs text-slate-650 dark:text-slate-350 space-y-1.5">
-                              {renderMarkdown(parsed.generalDiagnosis.replace(/###\s*(AI Root Cause Diagnosis|AI Root Cause Diagnosis)\s*\n?/, ''))}
-                            </div>
-                          )}
-                          {parsed.mismatchedRecords && (
-                            <div className="text-xs space-y-1.5">
-                              {renderMarkdown(parsed.mismatchedRecords)}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  /* Fallback to legacy/unstructured flat rendering if not partitioned */
-                  <div className="ai-remediation-box p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-elevated bg-white dark:bg-slate-900">
-                    <div className="flex gap-3 mb-4 border-b border-indigo-100 dark:border-indigo-850 pb-3">
-                      <div className="h-8 w-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center border border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400 font-bold">
-                        AI
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold uppercase tracking-wider">CrewAI Analyzer Expert</span>
-                        <span className="text-slate-500 dark:text-slate-400 block text-xs">Diagnostic reports generated successfully.</span>
-                      </div>
-                    </div>
-                    <div className="space-y-2 prose prose-slate dark:prose-invert max-w-none text-xs text-slate-750 dark:text-slate-300">
-                      {renderMarkdown(aiRca)}
-                    </div>
-                  </div>
-                )}
+          {/* AI Root Cause Analysis Reports — uses memoized parsedRcaSections so
+               renderMarkdown only reruns when aiRca changes, not on every 1-second tick */}
+          {aiRca && parsedRcaSections && (
+            <div className="space-y-4 font-sans">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-450">AI Remediation Diagnosis</h3>
+                <button
+                  onClick={handleCopy}
+                  className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-all font-medium border border-slate-200 dark:border-slate-700 cursor-pointer"
+                >
+                  {copied ? <Check size={13} className="text-brand-emerald" /> : <Copy size={13} />}
+                  {copied ? 'Copied!' : 'Copy Diagnosis'}
+                </button>
               </div>
-            );
-          })()}
+
+              {parsedRcaSections.hasStructuredData ? (
+                <div className="space-y-4">
+                  {/* 1. Plain English Explanation Alert Box */}
+                  {parsedRcaSections.renderedExplanation && (
+                    <div className="bg-indigo-50/45 dark:bg-indigo-950/15 border border-indigo-100 dark:border-indigo-900/40 p-6 rounded-2xl shadow-sm space-y-2">
+                      <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-400">
+                        <Sparkles size={15} className="animate-pulse" />
+                        <span className="text-xs font-bold uppercase tracking-wider">What Went Wrong (Plain English)</span>
+                      </div>
+                      <div className="text-slate-750 dark:text-slate-300 text-xs leading-relaxed space-y-1.5">
+                        {parsedRcaSections.renderedExplanation}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 2. Suggested SQL fixes (with copyable code blocks) */}
+                  {parsedRcaSections.renderedFixActions && (
+                    <div className="space-y-2">
+                      <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-450 dark:text-slate-500">AI-Suggested Remediation Actions</h4>
+                      <div className="bg-white dark:bg-slate-900/10 p-6 rounded-2xl border border-slate-200 dark:border-slate-800/80 shadow-sm text-xs text-slate-750 dark:text-slate-300">
+                        {parsedRcaSections.renderedFixActions}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 3. Technical Diagnosis (if present) */}
+                  {(parsedRcaSections.renderedGeneralDiagnosis || parsedRcaSections.renderedMismatchedRecords) && (
+                    <div className="space-y-2">
+                      <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-450 dark:text-slate-500">Technical Root Cause Details</h4>
+                      <div className="bg-slate-50 dark:bg-slate-800/20 p-6 rounded-2xl border border-slate-200 dark:border-slate-800/60 shadow-inner space-y-3">
+                        {parsedRcaSections.renderedGeneralDiagnosis && (
+                          <div className="text-xs text-slate-650 dark:text-slate-350 space-y-1.5">
+                            {parsedRcaSections.renderedGeneralDiagnosis}
+                          </div>
+                        )}
+                        {parsedRcaSections.renderedMismatchedRecords && (
+                          <div className="text-xs space-y-1.5">
+                            {parsedRcaSections.renderedMismatchedRecords}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                /* Fallback to legacy/unstructured flat rendering if not partitioned */
+                <div className="ai-remediation-box p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-elevated bg-white dark:bg-slate-900">
+                  <div className="flex gap-3 mb-4 border-b border-indigo-100 dark:border-indigo-850 pb-3">
+                    <div className="h-8 w-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center border border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400 font-bold">
+                      AI
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold uppercase tracking-wider">CrewAI Analyzer Expert</span>
+                      <span className="text-slate-500 dark:text-slate-400 block text-xs">Diagnostic reports generated successfully.</span>
+                    </div>
+                  </div>
+                  <div className="space-y-2 prose prose-slate dark:prose-invert max-w-none text-xs text-slate-750 dark:text-slate-300">
+                    {parsedRcaSections.renderedFallback}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Acknowledge Reason Dialog Modal */}
           {ackModalOpen && selectedSample && (
