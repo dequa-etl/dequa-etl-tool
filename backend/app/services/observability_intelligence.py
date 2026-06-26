@@ -1,128 +1,143 @@
 import math
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
-from sqlalchemy import text
+from sqlalchemy import text, func, and_
 from sqlalchemy.orm import Session
 from app.database import models
 from app.services.coverage_scorer import score_pipeline_coverage
 from app.services.anomaly_detection import AnomalyDetector
 
-def calculate_dqs_for_pipeline(db: Session, pipeline: models.Pipeline) -> Dict[str, Any]:
+
+def calculate_dqs_for_pipeline(
+    db: Session,
+    pipeline: models.Pipeline,
+    *,
+    preloaded_job=None,
+    preloaded_results: Optional[List] = None,
+    preloaded_freshness: Optional[Dict] = None,
+) -> Dict[str, Any]:
     """
     P12-1 to P12-4: Calculates the 6-dimension Composite Data Quality Score (DQS) for a single pipeline.
-    Dimensions: Completeness, Uniqueness, Validity, Consistency, Timeliness, Accuracy.
+
+    When called from calculate_fleet_dqs the pre-loaded keyword args supply data that was
+    batch-fetched once for all pipelines, avoiding N×M individual queries.
+    When called standalone (e.g. single-pipeline detail) all three default to None and
+    the function falls back to individual DB queries exactly as before.
     """
-    # Fetch the latest completed validation job
-    latest_job = db.query(models.ValidationJob).filter(
-        models.ValidationJob.pipeline_id == pipeline.id,
-        models.ValidationJob.status.in_(["passed", "failed"])
-    ).order_by(models.ValidationJob.started_at.desc()).first()
+    use_preload = preloaded_job is not None or preloaded_results is not None
+    cached = preloaded_results or []
+
+    if use_preload:
+        latest_job = preloaded_job
+    else:
+        latest_job = db.query(models.ValidationJob).filter(
+            models.ValidationJob.pipeline_id == pipeline.id,
+            models.ValidationJob.status.in_(["passed", "failed"])
+        ).order_by(models.ValidationJob.started_at.desc()).first()
 
     rules = pipeline.validation_rules or []
-    
+
+    def _first(metric_contains: str, anomaly=None):
+        """Return first matching result — from pre-loaded cache or live DB."""
+        if use_preload:
+            for r in cached:
+                if metric_contains in r.metric_name:
+                    if anomaly is None or r.is_anomaly == anomaly:
+                        return r
+            return None
+        if latest_job is None:
+            return None
+        q = db.query(models.ValidationResult).filter(
+            models.ValidationResult.job_id == latest_job.id,
+            models.ValidationResult.metric_name.like(f"%{metric_contains}%"),
+        )
+        if anomaly is not None:
+            q = q.filter(models.ValidationResult.is_anomaly == anomaly)
+        return q.first()
+
+    def _exact(metric_name: str):
+        """Exact metric_name match — from cache or DB."""
+        if use_preload:
+            return next((r for r in cached if r.metric_name == metric_name), None)
+        if latest_job is None:
+            return None
+        return db.query(models.ValidationResult).filter(
+            models.ValidationResult.job_id == latest_job.id,
+            models.ValidationResult.metric_name == metric_name,
+        ).first()
+
+    def _all(metric_contains: str):
+        """All matching results — from cache or DB."""
+        if use_preload:
+            return [r for r in cached if metric_contains in r.metric_name]
+        if latest_job is None:
+            return []
+        return db.query(models.ValidationResult).filter(
+            models.ValidationResult.job_id == latest_job.id,
+            models.ValidationResult.metric_name.like(f"%{metric_contains}%"),
+        ).all()
+
     # 1. Completeness Score (P12-2)
-    # Check if we have not_null rules. If we do, check their pass rates in the latest job.
     null_rules = [r for r in rules if r.get("rule") == "not_null"]
     if null_rules and latest_job:
-        failed_nulls = 0
-        for nr in null_rules:
-            # check results for this column
-            col = nr.get("column")
-            res = db.query(models.ValidationResult).filter(
-                models.ValidationResult.job_id == latest_job.id,
-                models.ValidationResult.metric_name.like(f"null_count_{col}%"),
-                models.ValidationResult.is_anomaly == True
-            ).first()
-            if res:
-                failed_nulls += 1
+        failed_nulls = sum(
+            1 for nr in null_rules
+            if _first(f"null_count_{nr.get('column')}", anomaly=True)
+        )
         completeness = round(100.0 - (failed_nulls / len(null_rules)) * 100.0, 1)
     else:
-        # Default completeness: if we have a job, look at its actual null values from results
-        if latest_job:
-            null_results = db.query(models.ValidationResult).filter(
-                models.ValidationResult.job_id == latest_job.id,
-                models.ValidationResult.metric_name.like("null_count_%")
-            ).all()
-            if null_results:
-                total_nulls = sum(1 for r in null_results if r.is_anomaly)
-                completeness = round(max(0.0, 100.0 - (total_nulls / len(null_results)) * 100.0), 1)
-            else:
-                completeness = 100.0
+        null_results = _all("null_count_") if latest_job else []
+        if null_results:
+            total_nulls = sum(1 for r in null_results if r.is_anomaly)
+            completeness = round(max(0.0, 100.0 - (total_nulls / len(null_results)) * 100.0), 1)
         else:
             completeness = 100.0
 
     # 2. Uniqueness Rate (P12-3)
     unique_rules = [r for r in rules if r.get("rule") == "unique"]
     if unique_rules and latest_job:
-        failed_uniques = 0
-        for ur in unique_rules:
-            col = ur.get("column")
-            res = db.query(models.ValidationResult).filter(
-                models.ValidationResult.job_id == latest_job.id,
-                models.ValidationResult.metric_name.like(f"distinct_{col}%"),
-                models.ValidationResult.is_anomaly == True
-            ).first()
-            if res:
-                failed_uniques += 1
+        failed_uniques = sum(
+            1 for ur in unique_rules
+            if _first(f"distinct_{ur.get('column')}", anomaly=True)
+        )
         uniqueness = round(100.0 - (failed_uniques / len(unique_rules)) * 100.0, 1)
     else:
         uniqueness = 100.0
 
     # 3. Consistency Score (P12-4)
-    # Referential integrity / Foreign keys
     fk_rules = [r for r in rules if r.get("rule") == "referential_integrity"]
     if fk_rules and latest_job:
-        failed_fks = 0
-        for fkr in fk_rules:
-            col = fkr.get("column")
-            res = db.query(models.ValidationResult).filter(
-                models.ValidationResult.job_id == latest_job.id,
-                models.ValidationResult.metric_name.like(f"referential_integrity_{col}%"),
-                models.ValidationResult.is_anomaly == True
-            ).first()
-            if res:
-                failed_fks += 1
+        failed_fks = sum(
+            1 for fkr in fk_rules
+            if _first(f"referential_integrity_{fkr.get('column')}", anomaly=True)
+        )
         consistency = round(100.0 - (failed_fks / len(fk_rules)) * 100.0, 1)
     else:
         consistency = 100.0
 
     # 4. Validity
-    # Range checks, regex and accepted values
     val_rules = [r for r in rules if r.get("rule") in ["min_value", "max_value", "accepted_values", "regex"]]
     if val_rules and latest_job:
-        failed_vals = 0
-        for vr in val_rules:
-            col = vr.get("column")
-            rule_type = vr.get("rule")
-            res = db.query(models.ValidationResult).filter(
-                models.ValidationResult.job_id == latest_job.id,
-                models.ValidationResult.metric_name.like(f"%_{col}%"),
-                models.ValidationResult.is_anomaly == True
-            ).first()
-            if res:
-                failed_vals += 1
+        failed_vals = sum(
+            1 for vr in val_rules
+            if _first(f"_{vr.get('column')}", anomaly=True)
+        )
         validity = round(100.0 - (failed_vals / len(val_rules)) * 100.0, 1)
     else:
         validity = 100.0
 
     # 5. Timeliness
-    # Freshness check
     timeliness = 100.0
-    forecast = AnomalyDetector.forecast_freshness(db, pipeline.id)
+    forecast = preloaded_freshness if preloaded_freshness is not None else AnomalyDetector.forecast_freshness(db, pipeline.id)
     if forecast.get("status") == "overdue":
         timeliness = 0.0
     elif forecast.get("status") == "at_risk":
         timeliness = 50.0
 
     # 6. Accuracy
-    # Value match rate (if no run, default 100.0)
     accuracy = 100.0
     if latest_job:
-        # Check if we have row count mismatch
-        rc_result = db.query(models.ValidationResult).filter(
-            models.ValidationResult.job_id == latest_job.id,
-            models.ValidationResult.metric_name == "row_count"
-        ).first()
+        rc_result = _exact("row_count")
         if rc_result:
             try:
                 s_val = float(rc_result.source_value)
@@ -131,12 +146,10 @@ def calculate_dqs_for_pipeline(db: Session, pipeline: models.Pipeline) -> Dict[s
                     accuracy = round(max(0.0, min(100.0, (1.0 - abs(s_val - t_val) / max(s_val, t_val)) * 100.0)), 1)
             except (ValueError, TypeError):
                 pass
-        
-        # If the job passed, ensure it is high
         if latest_job.status == "passed" and accuracy == 100.0:
             accuracy = 100.0
         elif latest_job.status == "failed" and accuracy == 100.0:
-            accuracy = 92.5 # default penalty for failed run with no row mismatch
+            accuracy = 92.5
 
     composite = round((completeness + uniqueness + validity + consistency + timeliness + accuracy) / 6.0, 1)
 
@@ -155,7 +168,15 @@ def calculate_dqs_for_pipeline(db: Session, pipeline: models.Pipeline) -> Dict[s
     }
 
 def calculate_fleet_dqs(db: Session, tenant_id: int) -> Dict[str, Any]:
-    """Aggregates DQS metrics across all pipelines for a tenant."""
+    """
+    Aggregates DQS metrics across all pipelines for a tenant.
+
+    Uses 3 queries total regardless of pipeline count:
+      1. All pipelines for tenant
+      2. Latest completed job per pipeline (subquery)
+      3. All ValidationResults for those jobs (batch)
+      4. All ValidationJobs for freshness forecast (batch, ≤40 per pipeline)
+    """
     pipelines = db.query(models.Pipeline).filter(
         models.Pipeline.tenant_id == tenant_id,
         models.Pipeline.is_deleted == False
@@ -171,11 +192,78 @@ def calculate_fleet_dqs(db: Session, tenant_id: int) -> Dict[str, Any]:
             "pipeline_scores": []
         }
 
+    pipeline_ids = [p.id for p in pipelines]
+
+    # ── Query 2: latest completed job per pipeline ──────────────────────────
+    latest_subq = (
+        db.query(
+            models.ValidationJob.pipeline_id,
+            func.max(models.ValidationJob.started_at).label("max_started"),
+        )
+        .filter(
+            models.ValidationJob.pipeline_id.in_(pipeline_ids),
+            models.ValidationJob.status.in_(["passed", "failed"]),
+        )
+        .group_by(models.ValidationJob.pipeline_id)
+        .subquery()
+    )
+    latest_jobs = db.query(models.ValidationJob).join(
+        latest_subq,
+        and_(
+            models.ValidationJob.pipeline_id == latest_subq.c.pipeline_id,
+            models.ValidationJob.started_at == latest_subq.c.max_started,
+        ),
+    ).all()
+    latest_job_by_pipeline = {j.pipeline_id: j for j in latest_jobs}
+
+    # ── Query 3: all ValidationResults for those jobs ───────────────────────
+    job_ids = [j.id for j in latest_jobs]
+    all_results = (
+        db.query(models.ValidationResult)
+        .filter(models.ValidationResult.job_id.in_(job_ids))
+        .all()
+        if job_ids else []
+    )
+    results_by_job: Dict[int, List] = {}
+    for r in all_results:
+        results_by_job.setdefault(r.job_id, []).append(r)
+
+    # ── Query 4: freshness jobs for all pipelines (≤40 per pipeline) ────────
+    freshness_jobs_raw = (
+        db.query(models.ValidationJob)
+        .filter(
+            models.ValidationJob.pipeline_id.in_(pipeline_ids),
+            models.ValidationJob.started_at.isnot(None),
+        )
+        .order_by(models.ValidationJob.started_at.desc())
+        .limit(40 * len(pipeline_ids))
+        .all()
+    )
+    freshness_jobs_by_pipeline: Dict[int, List] = {}
+    for j in freshness_jobs_raw:
+        bucket = freshness_jobs_by_pipeline.setdefault(j.pipeline_id, [])
+        if len(bucket) < 40:
+            bucket.append(j)
+
+    freshness_by_pipeline = {
+        p_id: AnomalyDetector._compute_freshness_from_jobs(jobs, p_id)
+        for p_id, jobs in freshness_jobs_by_pipeline.items()
+    }
+
+    # ── Score each pipeline using pre-loaded data ───────────────────────────
     pipeline_scores = []
     comp_sum = uniq_sum = cons_sum = val_sum = time_sum = acc_sum = 0.0
 
     for p in pipelines:
-        score = calculate_dqs_for_pipeline(db, p)
+        job = latest_job_by_pipeline.get(p.id)
+        results = results_by_job.get(job.id, []) if job else []
+        freshness = freshness_by_pipeline.get(p.id)
+        score = calculate_dqs_for_pipeline(
+            db, p,
+            preloaded_job=job,
+            preloaded_results=results,
+            preloaded_freshness=freshness,
+        )
         pipeline_scores.append(score)
         dims = score["dimensions"]
         comp_sum += dims["completeness"]
@@ -192,14 +280,14 @@ def calculate_fleet_dqs(db: Session, tenant_id: int) -> Dict[str, Any]:
         "consistency": round(cons_sum / n, 1),
         "validity": round(val_sum / n, 1),
         "timeliness": round(time_sum / n, 1),
-        "accuracy": round(acc_sum / n, 1)
+        "accuracy": round(acc_sum / n, 1),
     }
     composite = round(sum(dimensions.values()) / 6.0, 1)
 
     return {
         "composite": composite,
         "dimensions": dimensions,
-        "pipeline_scores": pipeline_scores
+        "pipeline_scores": pipeline_scores,
     }
 
 def calculate_sre_metrics(db: Session, tenant_id: int) -> Dict[str, Any]:
@@ -213,17 +301,23 @@ def calculate_sre_metrics(db: Session, tenant_id: int) -> Dict[str, Any]:
         models.ValidationJob.status == "failed"
     ).order_by(models.ValidationJob.completed_at.desc()).limit(30).all()
 
+    # Batch-fetch incidents for all failed jobs in one query (eliminates N+1)
+    failed_job_ids = [j.id for j in failed_jobs if j.completed_at]
+    incidents_batch = (
+        db.query(models.Incident)
+        .filter(models.Incident.job_id.in_(failed_job_ids))
+        .all()
+        if failed_job_ids else []
+    )
+    incident_by_job = {inc.job_id: inc for inc in incidents_batch}
+
     mttd_values = []
     for job in failed_jobs:
         if not job.completed_at:
             continue
-        # Find incident matching this job
-        incident = db.query(models.Incident).filter(
-            models.Incident.job_id == job.id
-        ).first()
+        incident = incident_by_job.get(job.id)
         if incident:
             diff = (incident.created_at - job.completed_at).total_seconds() / 60.0
-            # Guard against clock drift or manual edits: limit between 0 and 120 mins
             mttd_values.append(max(0.1, min(diff, 120.0)))
 
     mttd_mins = round(statistics_mean(mttd_values, 4.2), 1)
@@ -261,10 +355,30 @@ def calculate_sre_metrics(db: Session, tenant_id: int) -> Dict[str, Any]:
         models.Pipeline.is_deleted == False
     ).all()
 
+    # Batch-fetch freshness jobs for all scheduled pipelines (eliminates N+1)
+    sched_ids = [p.id for p in scheduled_pipelines]
+    sched_jobs_raw = (
+        db.query(models.ValidationJob)
+        .filter(
+            models.ValidationJob.pipeline_id.in_(sched_ids),
+            models.ValidationJob.started_at.isnot(None),
+        )
+        .order_by(models.ValidationJob.started_at.desc())
+        .limit(40 * max(len(sched_ids), 1))
+        .all()
+        if sched_ids else []
+    )
+    sched_jobs_by_pipeline: Dict[int, List] = {}
+    for j in sched_jobs_raw:
+        bucket = sched_jobs_by_pipeline.setdefault(j.pipeline_id, [])
+        if len(bucket) < 40:
+            bucket.append(j)
+
     compliant = 0
     sla_details = []
     for p in scheduled_pipelines:
-        f = AnomalyDetector.forecast_freshness(db, p.id)
+        pipeline_jobs = sched_jobs_by_pipeline.get(p.id, [])
+        f = AnomalyDetector._compute_freshness_from_jobs(pipeline_jobs, p.id)
         is_compliant = f.get("status") != "overdue"
         if is_compliant:
             compliant += 1

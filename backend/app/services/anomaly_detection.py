@@ -221,6 +221,11 @@ class AnomalyDetector:
             models.ValidationJob.pipeline_id == pipeline_id,
             models.ValidationJob.started_at.isnot(None)
         ).order_by(models.ValidationJob.started_at.desc()).limit(40).all()
+        return AnomalyDetector._compute_freshness_from_jobs(jobs, pipeline_id)
+
+    @staticmethod
+    def _compute_freshness_from_jobs(jobs: list, pipeline_id: int) -> Dict[str, Any]:
+        """Pure computation — no DB access. Accepts pre-loaded jobs list."""
 
         if len(jobs) < 3:
             return {

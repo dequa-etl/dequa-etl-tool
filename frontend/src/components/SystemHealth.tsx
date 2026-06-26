@@ -63,6 +63,18 @@ interface TableStat {
   size_kb: number;
 }
 
+interface AiUsageBucket { calls: number; tokens: number; cost: number; }
+interface AiUsageDay    { date: string; calls: number; tokens: number; cost: number; }
+interface AiUsageBreakdown { provider?: string; call_type?: string; calls: number; tokens: number; cost: number; }
+interface AiUsageData {
+  all_time:    AiUsageBucket;
+  today:       AiUsageBucket;
+  this_month:  AiUsageBucket;
+  daily_series: AiUsageDay[];
+  by_provider:  AiUsageBreakdown[];
+  by_call_type: AiUsageBreakdown[];
+}
+
 interface Thresholds {
   cpuWarn: number;
   cpuCrit: number;
@@ -224,7 +236,8 @@ export const SystemHealth: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
-  const [rightPanelTab, setRightPanelTab] = useState<'events' | 'logs' | 'tables' | 'digest' | 'slack'>('events');
+  const [rightPanelTab, setRightPanelTab] = useState<'events' | 'logs' | 'tables' | 'digest' | 'slack' | 'ai_usage'>('events');
+  const [aiUsage, setAiUsage] = useState<AiUsageData | null>(null);
   const [showThresholds, setShowThresholds] = useState(false);
   const [thresholds, setThresholds] = useState<Thresholds>(() => {
     try {
@@ -326,6 +339,10 @@ export const SystemHealth: React.FC = () => {
 
       if (logsData?.length) setBackendLogs(logsData);
       if (statsData?.length) setTableStats(statsData);
+      try {
+        const usageData = await apiService.getAiUsage();
+        if (usageData) setAiUsage(usageData);
+      } catch { /* non-critical */ }
     } catch (err) {
       pushEvent('System', 'Health probe failed', 'error');
 
@@ -796,6 +813,7 @@ export const SystemHealth: React.FC = () => {
               { key: 'events', label: 'Events' },
               { key: 'logs', label: 'Logs' },
               { key: 'tables', label: 'DB Tables' },
+              { key: 'ai_usage', label: 'AI Usage' },
               { key: 'digest', label: 'Digest' },
               { key: 'slack', label: 'Slack Bot' }
             ] as const).map(tab => (
@@ -1002,6 +1020,127 @@ export const SystemHealth: React.FC = () => {
                 <p className="text-[10px] text-slate-400 leading-normal text-center bg-slate-50/50 p-2 rounded border border-dashed">
                   Sent to recipients configured in <strong>Alerts &rarr; SMTP Settings</strong>.
                 </p>
+              </div>
+            )}
+
+            {/* AI Usage Tab */}
+            {rightPanelTab === 'ai_usage' && (
+              <div className="max-h-[440px] overflow-y-auto space-y-4 pr-1">
+                {/* Header */}
+                <div className="flex items-center gap-3">
+                  <div className="h-9 w-9 rounded-lg bg-violet-50 border border-violet-100 flex items-center justify-center shrink-0">
+                    <Bot size={17} className="text-violet-500" />
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">AI API Usage</h3>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">Token consumption and estimated cost per AI call type</p>
+                  </div>
+                </div>
+
+                {!aiUsage ? (
+                  <div className="flex items-center justify-center h-24 text-slate-400 text-xs italic">Loading usage data…</div>
+                ) : (
+                  <>
+                    {/* KPI cards: This Month / Today / All Time */}
+                    <div className="grid grid-cols-3 gap-2">
+                      {([
+                        { label: 'This Month',  data: aiUsage.this_month, color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-50 dark:bg-violet-950/30' },
+                        { label: 'Today',       data: aiUsage.today,      color: 'text-blue-600 dark:text-blue-400',   bg: 'bg-blue-50 dark:bg-blue-950/30' },
+                        { label: 'All Time',    data: aiUsage.all_time,   color: 'text-slate-700 dark:text-slate-300', bg: 'bg-slate-50 dark:bg-slate-800/50' },
+                      ]).map(card => (
+                        <div key={card.label} className={`rounded-lg p-3 ${card.bg} border border-slate-200 dark:border-slate-700`}>
+                          <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">{card.label}</p>
+                          <p className={`text-lg font-bold ${card.color}`}>{card.data.calls.toLocaleString()}</p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">calls</p>
+                          <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mt-1">{card.data.tokens.toLocaleString()} tok</p>
+                          {card.data.cost > 0 && (
+                            <p className="text-[10px] text-emerald-600 dark:text-emerald-400">${card.data.cost.toFixed(4)}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Daily call bar chart (last 30 days) */}
+                    {aiUsage.daily_series.length > 0 && (() => {
+                      const maxCalls = Math.max(...aiUsage.daily_series.map(d => d.calls), 1);
+                      const W = 340, H = 60, barW = Math.max(2, Math.floor((W - 4) / aiUsage.daily_series.length) - 1);
+                      return (
+                        <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-3 border border-slate-200 dark:border-slate-700">
+                          <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-2">Daily API Calls — last 30 days</p>
+                          <svg viewBox={`0 0 ${W} ${H}`} className="w-full" preserveAspectRatio="none" style={{ height: 60 }}>
+                            {aiUsage.daily_series.map((d, i) => {
+                              const barH = Math.max(2, Math.round((d.calls / maxCalls) * (H - 4)));
+                              const x = 2 + i * (barW + 1);
+                              return (
+                                <rect
+                                  key={d.date}
+                                  x={x} y={H - barH - 2}
+                                  width={barW} height={barH}
+                                  rx="1"
+                                  fill="#8b5cf6"
+                                  fillOpacity={d.calls > 0 ? 0.75 : 0.15}
+                                />
+                              );
+                            })}
+                          </svg>
+                          <div className="flex justify-between text-[9px] text-slate-400 mt-1">
+                            <span>{aiUsage.daily_series[0]?.date}</span>
+                            <span>{aiUsage.daily_series[aiUsage.daily_series.length - 1]?.date}</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* By provider */}
+                    {aiUsage.by_provider.length > 0 && (
+                      <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-3 border border-slate-200 dark:border-slate-700">
+                        <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-2">By Provider</p>
+                        <div className="space-y-1.5">
+                          {aiUsage.by_provider.map(row => {
+                            const maxCalls = Math.max(...aiUsage.by_provider.map(r => r.calls), 1);
+                            return (
+                              <div key={row.provider} className="flex items-center gap-2">
+                                <span className="text-[10px] font-medium text-slate-600 dark:text-slate-300 w-20 shrink-0 capitalize">{row.provider}</span>
+                                <div className="flex-1 bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
+                                  <div className="h-full bg-violet-400 rounded-full" style={{ width: `${(row.calls / maxCalls) * 100}%` }} />
+                                </div>
+                                <span className="text-[10px] text-slate-500 w-8 text-right shrink-0">{row.calls}</span>
+                                {row.cost > 0 && <span className="text-[10px] text-emerald-600 dark:text-emerald-400 w-14 text-right shrink-0">${row.cost.toFixed(4)}</span>}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* By call type */}
+                    {aiUsage.by_call_type.length > 0 && (
+                      <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-3 border border-slate-200 dark:border-slate-700">
+                        <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-2">By Call Type</p>
+                        <div className="space-y-1.5">
+                          {aiUsage.by_call_type.map(row => {
+                            const maxCalls = Math.max(...aiUsage.by_call_type.map(r => r.calls), 1);
+                            const label = (row.call_type || '').replace(/_/g, ' ');
+                            return (
+                              <div key={row.call_type} className="flex items-center gap-2">
+                                <span className="text-[10px] font-medium text-slate-600 dark:text-slate-300 w-24 shrink-0 capitalize">{label}</span>
+                                <div className="flex-1 bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
+                                  <div className="h-full bg-blue-400 rounded-full" style={{ width: `${(row.calls / maxCalls) * 100}%` }} />
+                                </div>
+                                <span className="text-[10px] text-slate-500 w-8 text-right shrink-0">{row.calls}</span>
+                                <span className="text-[10px] text-slate-400 w-16 text-right shrink-0">{row.tokens.toLocaleString()} tok</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {aiUsage.all_time.calls === 0 && (
+                      <p className="text-center text-xs text-slate-400 italic py-4">No AI API calls recorded yet. Run a diagnosis or chat query to start tracking.</p>
+                    )}
+                  </>
+                )}
               </div>
             )}
 

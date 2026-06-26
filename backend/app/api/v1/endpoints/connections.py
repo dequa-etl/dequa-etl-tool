@@ -241,6 +241,150 @@ def test_saved_connection(
     return result
 
 
+_SFTP_EXTS = ('.csv', '.json', '.xlsx', '.xls')
+
+# ---------------------------------------------------------------------------
+# SFTP file cache — avoids re-downloading unchanged remote files on every query
+# Cache key: {uid}_{mtime}_{filename}  where uid = md5(conn_id:remote_path/fname)
+# ---------------------------------------------------------------------------
+import os as _os, hashlib as _hashlib, tempfile as _tempfile
+_SFTP_CACHE_DIR = _os.path.join(_tempfile.gettempdir(), "aegis_sftp_cache")
+_os.makedirs(_SFTP_CACHE_DIR, exist_ok=True)
+
+
+def _sftp_cache_path(conn_id, remote_path: str, fname: str, mtime: int) -> str:
+    uid = _hashlib.md5(f"{conn_id}:{remote_path}/{fname}".encode()).hexdigest()[:14]
+    return _os.path.join(_SFTP_CACHE_DIR, f"{uid}_{mtime}_{fname}")
+
+
+def _sftp_evict_stale(conn_id, remote_path: str, fname: str, current_mtime: int):
+    """Remove cached copies of fname whose mtime no longer matches."""
+    uid = _hashlib.md5(f"{conn_id}:{remote_path}/{fname}".encode()).hexdigest()[:14]
+    prefix = f"{uid}_"
+    keep = f"{uid}_{current_mtime}_{fname}"
+    for entry in _os.listdir(_SFTP_CACHE_DIR):
+        if entry.startswith(prefix) and entry != keep:
+            try:
+                _os.remove(_os.path.join(_SFTP_CACHE_DIR, entry))
+            except OSError:
+                pass
+
+
+def _sql_referenced_files(sql: str, candidates: list) -> list:
+    """
+    Return only candidates whose filename appears in the SQL text.
+    Falls back to all candidates when none match (bare SELECT * still works).
+    """
+    sql_lower = sql.lower()
+    matched = [f for f in candidates if f.lower() in sql_lower]
+    return matched if matched else candidates
+
+
+def _sftp_connect(conn_details: dict):
+    """Return an open (SSHClient, SFTPClient) pair from connection_details."""
+    import io, os, paramiko
+    in_docker = os.path.exists("/.dockerenv") or os.environ.get("RUNNING_IN_DOCKER", "").lower() in ("1", "true", "yes")
+    host = conn_details.get("host", "")
+    if in_docker and host in ("localhost", "127.0.0.1", "::1"):
+        host = "host.docker.internal"
+    pkey = None
+    if conn_details.get("ssh_pkey"):
+        pkey = paramiko.RSAKey.from_private_key(io.StringIO(conn_details["ssh_pkey"]))
+    client = paramiko.SSHClient()
+    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    client.connect(
+        hostname=host,
+        port=int(conn_details.get("port", 22)),
+        username=conn_details.get("username", ""),
+        password=conn_details.get("password") or None,
+        pkey=pkey,
+        timeout=15,
+    )
+    return client, client.open_sftp()
+
+
+def _list_sftp_files(conn_details: dict) -> list:
+    """Return filenames (csv/json/xlsx/xls) at the configured remote path."""
+    client, sftp = _sftp_connect(conn_details)
+    try:
+        remote_path = conn_details.get("database") or "."
+        entries = sftp.listdir(remote_path)
+        return [e for e in entries if e.lower().endswith(_SFTP_EXTS)]
+    finally:
+        sftp.close()
+        client.close()
+
+
+def _run_sftp_query(conn_details: dict, sql: str, conn_id=None):
+    """
+    Download SFTP files into DuckDB in-memory and execute SQL.
+
+    Optimisations vs. the naive version:
+    - Only downloads files actually referenced in the SQL (skips irrelevant files).
+    - Caches each file locally keyed by its remote mtime; re-downloads only when
+      the file has changed.  Repeated queries on unchanged data are near-instant.
+    """
+    try:
+        import duckdb
+    except ImportError:
+        raise HTTPException(status_code=500, detail="DuckDB is not installed.")
+
+    import io, pandas as pd, tempfile
+    from datetime import datetime
+
+    client, sftp = _sftp_connect(conn_details)
+    remote_path = (conn_details.get("database") or ".").rstrip("/") or "."
+    cache_key = conn_id or _hashlib.md5(str(conn_details).encode()).hexdigest()[:10]
+    db = duckdb.connect(":memory:")
+
+    try:
+        all_files = [f for f in sftp.listdir(remote_path) if f.lower().endswith(_SFTP_EXTS)]
+        files_to_load = _sql_referenced_files(sql, all_files)
+
+        for fname in files_to_load:
+            try:
+                stat = sftp.stat(f"{remote_path}/{fname}")
+                mtime = int(stat.st_mtime) if stat and stat.st_mtime else 0
+                cache_path = _sftp_cache_path(cache_key, remote_path, fname, mtime)
+
+                if _os.path.exists(cache_path):
+                    df = pd.read_pickle(cache_path)
+                else:
+                    buf = io.BytesIO()
+                    sftp.getfo(f"{remote_path}/{fname}", buf)
+                    buf.seek(0)
+                    if fname.lower().endswith(".csv"):
+                        df = pd.read_csv(buf)
+                    elif fname.lower().endswith(".json"):
+                        df = pd.read_json(buf)
+                    else:
+                        df = pd.read_excel(buf)
+
+                    # Atomic write then evict stale copies
+                    with tempfile.NamedTemporaryFile(
+                        dir=_SFTP_CACHE_DIR, delete=False, suffix=".tmp"
+                    ) as tf:
+                        df.to_pickle(tf.name)
+                    _os.replace(tf.name, cache_path)
+                    _sftp_evict_stale(cache_key, remote_path, fname, mtime)
+
+                db.register(fname, df)
+            except Exception as e:
+                print(f"[SFTPQuery] Could not load {fname}: {e}")
+    finally:
+        sftp.close()
+        client.close()
+
+    result = db.execute(sql)
+    columns = [d[0] for d in result.description] if result.description else []
+    rows = [
+        {col: (str(val) if isinstance(val, (datetime, bytes)) else val)
+         for col, val in zip(columns, row)}
+        for row in result.fetchmany(200)
+    ]
+    return columns, rows
+
+
 def _run_file_query(conn_details: dict, sql: str):
     """Execute SQL against CSV/JSON/Excel files using DuckDB in-memory."""
     try:
@@ -461,6 +605,21 @@ def run_connection_test_query(
             raise
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Cloud storage query failed: {str(e)}")
+
+    if conn.db_type.lower() == 'sftp':
+        try:
+            columns, rows = _run_sftp_query(conn.connection_details, sql, conn_id=conn.id)
+            return {
+                "status": "success",
+                "columns": columns,
+                "rows": rows,
+                "execution_time_ms": int((time.time() - start) * 1000),
+                "rows_affected": None,
+            }
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"SFTP query failed: {str(e)}")
 
     if conn.db_type.lower() == 'file':
         try:
@@ -831,17 +990,24 @@ def list_connection_files(
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(conn.tenant_id, current_user)
 
-    if conn.db_type.lower() != "file":
+    db_type = conn.db_type.lower()
+
+    if db_type == "sftp":
+        try:
+            return _list_sftp_files(conn.connection_details)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"SFTP file listing failed: {str(e)}")
+
+    if db_type != "file":
         raise HTTPException(
             status_code=400,
-            detail="Only Local File Storage connections support listing files."
+            detail="Only Local File Storage and SFTP connections support listing files."
         )
 
     folder_path = conn.connection_details.get("folder_path", "test_files")
     if not os.path.exists(folder_path):
         return []
     try:
-        # List files matching supported formats (csv, json, xlsx, xls)
         return [f for f in os.listdir(folder_path) if f.endswith(('.csv', '.json', '.xlsx', '.xls'))]
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to list files: {str(e)}")

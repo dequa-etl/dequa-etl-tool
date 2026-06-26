@@ -561,6 +561,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [quickScheduleSaving, setQuickScheduleSaving] = useState(false);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [selectedPipelineName, setSelectedPipelineName] = useState<string>('');
+  const [selectedPipelineMode, setSelectedPipelineMode] = useState<string | undefined>(undefined);
   const [jobLogs, setJobLogs] = useState<Record<number, { msg: string; ts: string }[]>>({});
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const prevStatusRef = useRef<string | null>(null);
@@ -735,6 +736,16 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [activeNode, setActiveNode] = useState<keyof typeof NODE_STEP | null>(null);
   const openNode = (n: keyof typeof NODE_STEP) => { pushToHistory(formData, mappings); setError(''); setActiveNode(n); setStep(NODE_STEP[n]); document.body.dataset.rightPanel = '1'; };
   const closeNode = () => { setActiveNode(null); setStep(0); delete document.body.dataset.rightPanel; setWatermarkPickerOpen(false); };
+
+  const closeValidationStrategyNode = () => {
+    closeNode();
+    if (editingPipelineId) {
+      const merged = { ...formatConfig, validation_mode: validationMode, tolerance: formData.tolerance || 0 };
+      apiService.updatePipeline(editingPipelineId, { format_config: merged })
+        .then(() => toast.success('Validation strategy saved'))
+        .catch(() => toast.error('Failed to save validation strategy'));
+    }
+  };
 
   const autoArrangeNodes = () => {
     let xOffset = 630;
@@ -1459,7 +1470,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     const keys = formData.key_column_input.split(',').map(s => s.trim()).filter(Boolean);
     const comparesStr = formData.compare_column_input.split(',').map(s => s.trim()).filter(Boolean);
     const newMappings: ColumnMapping[] = [];
-    keys.forEach(k => { newMappings.push({ source: k, target: k, isKey: true }); });
+    keys.forEach(k => {
+      const parts = k.split('->').map(p => p.trim());
+      newMappings.push({ source: parts[0], target: parts.length === 2 ? parts[1] : parts[0], isKey: true });
+    });
     comparesStr.forEach(c => {
       const parts = c.split('->').map(p => p.trim());
       if (parts.length === 2) {
@@ -1475,7 +1489,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   }, [formData.key_column_input, formData.compare_column_input]);
 
   const syncInputsFromMappings = (updatedMappings: ColumnMapping[]) => {
-    const keys = updatedMappings.filter(m => m.isKey).map(m => m.source);
+    const keys = updatedMappings.filter(m => m.isKey).map(m =>
+      (m.target && m.target !== m.source) ? `${m.source} -> ${m.target}` : m.source
+    );
     const compares = updatedMappings.filter(m => !m.isKey).map(m => {
       if (m.source === m.target || !m.target) return m.source;
       return `${m.source} -> ${m.target}`;
@@ -1618,8 +1634,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         const comparesStr = mapping.compare_column_input.split(',').map(s => s.trim()).filter(Boolean);
 
         keys.forEach(k => {
-          newMappings.push({ source: k, target: k, isKey: true });
-          confidenceMap[`${k}->${k}`] = { confidence: 1.0, reason: 'Exact Join Key Match (Local)' };
+          const kParts = k.split('->').map(p => p.trim());
+          const kSrc = kParts[0];
+          const kTgt = kParts.length === 2 ? kParts[1] : kParts[0];
+          newMappings.push({ source: kSrc, target: kTgt, isKey: true });
+          confidenceMap[`${kSrc}->${kTgt}`] = { confidence: 1.0, reason: 'Exact Join Key Match (Local)' };
         });
 
         comparesStr.forEach(c => {
@@ -2087,7 +2106,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const handleEditClick = (pipe: Pipeline) => {
     if (isViewer) return;
     const key_columns_str = Array.isArray(pipe.key_columns)
-      ? pipe.key_columns.join(', ')
+      ? pipe.key_columns.map((k: any) =>
+          typeof k === 'object' && k !== null && k.source && k.target
+            ? `${k.source} -> ${k.target}` : String(k)
+        ).join(', ')
       : (typeof pipe.key_columns === 'string' ? pipe.key_columns : '');
     const compare_columns_str = Array.isArray(pipe.compare_columns)
       ? pipe.compare_columns.map((col: any) => {
@@ -2319,7 +2341,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       if (cronError) { setError(cronError); return; }
     }
     setLoading(true); setError('');
-    const key_columns = formData.key_column_input.split(',').map(s => s.trim()).filter(Boolean);
+    const key_columns = formData.key_column_input.split(',').map(s => {
+      const parts = s.trim().split('->').map(p => p.trim());
+      return parts.length === 2 ? { source: parts[0], target: parts[1] } : parts[0];
+    }).filter(Boolean);
     // Build compare_columns: regular pairs + Shape-3 aggregation rules
     const baseCompareCols = formData.compare_column_input.split(',').map(s => {
       const parts = s.trim().split('->').map(p => p.trim());
@@ -2504,9 +2529,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     }
   };
 
-  const handleViewJobDetails = (job: Job, pipelineName: string) => {
+  const handleViewJobDetails = (job: Job, pipelineName: string, pipelineMode?: string) => {
     setSelectedJob(job);
     setSelectedPipelineName(pipelineName);
+    setSelectedPipelineMode(pipelineMode);
   };
 
   // Poll selectedJob while running so the drawer reflects completion
@@ -2574,7 +2600,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
   const handleClonePipeline = (pipe: Pipeline) => {
     if (isViewer) return;
-    const key_columns_str = Array.isArray(pipe.key_columns) ? pipe.key_columns.join(', ') : '';
+    const key_columns_str = Array.isArray(pipe.key_columns)
+      ? pipe.key_columns.map((k: any) =>
+          typeof k === 'object' && k !== null && k.source && k.target
+            ? `${k.source} -> ${k.target}` : String(k)
+        ).join(', ')
+      : '';
     const compare_columns_str = Array.isArray(pipe.compare_columns)
       ? pipe.compare_columns.map((col: any) =>
         typeof col === 'object' && col.source && col.target ? `${col.source} -> ${col.target}` : col
@@ -3435,7 +3466,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   <div className="flex flex-col gap-3 mt-4 pt-3 border-t border-slate-100">
                     <div className="flex items-center gap-2 flex-wrap">
                       {lastJob ? (
-                        <button type="button" onClick={() => handleViewJobDetails(lastJob, pipe.name)}
+                        <button type="button" onClick={() => handleViewJobDetails(lastJob, pipe.name, (pipe.format_config as any)?.validation_mode)}
                           className="flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-700 font-semibold transition-colors px-2 py-1 bg-blue-50 hover:bg-blue-100 rounded-md">
                           <Eye size={12} /> Diagnostics
                         </button>
@@ -3935,7 +3966,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             <button type="button" onClick={() => { handleViewHistory(pipe.id); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left">
                               <History size={13} className="text-slate-400 shrink-0" /> Run History
                             </button>
-                            <button type="button" onClick={() => { if (lastJob) handleViewJobDetails(lastJob, pipe.name); setActiveMenuPipelineId(null); }} disabled={!lastJob} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left disabled:opacity-50 disabled:cursor-not-allowed">
+                            <button type="button" onClick={() => { if (lastJob) handleViewJobDetails(lastJob, pipe.name, (pipe.format_config as any)?.validation_mode); setActiveMenuPipelineId(null); }} disabled={!lastJob} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left disabled:opacity-50 disabled:cursor-not-allowed">
                               <Eye size={13} className="text-slate-400 shrink-0" /> Audit Logs
                             </button>
 
@@ -4191,7 +4222,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
               </div>
 
               {/* Template 4: Data Aggregation Profiler */}
-              <div 
+              <div
                 onClick={() => {
                   setValidationMode('aggregate_only');
                   setShowTemplateModal(false);
@@ -4205,6 +4236,23 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                 </div>
                 <h3 className="font-bold text-slate-800 text-lg mb-2">Data Aggregation Profiler</h3>
                 <p className="text-sm text-slate-500 leading-relaxed">Aggregate metrics (Min, Max, Sum, Length) and validate by grouped timeframes.</p>
+              </div>
+
+              {/* Template 5: Full Row Diff */}
+              <div
+                onClick={() => {
+                  setValidationMode('full_row_diff');
+                  setShowTemplateModal(false);
+                  setMode('create');
+                  toast.success('Loaded Full Row Diff template');
+                }}
+                className="bg-white border-2 border-transparent hover:border-violet-500 rounded-xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer group"
+              >
+                <div className="w-12 h-12 bg-violet-50 text-violet-600 rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                  <GitCompare size={24} />
+                </div>
+                <h3 className="font-bold text-slate-800 text-lg mb-2">Full Row Diff</h3>
+                <p className="text-sm text-slate-500 leading-relaxed">Row-level value comparison only — no row count or schema checks.</p>
               </div>
             </div>
             
@@ -6235,6 +6283,27 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         </div>
                       </div>
 
+                      {validationMode === 'full' && !formData.key_column_input.trim() && (
+                        <div className="mt-3 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+                          <AlertTriangle size={15} className="text-amber-500 mt-0.5 shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs font-semibold text-amber-800">No primary key configured</p>
+                            <p className="text-xs text-amber-700 mt-0.5">
+                              Row-level comparison (orphan detection &amp; value mismatches) requires at least one key column to join source and target rows.
+                              Mark a column as <span className="font-semibold">KEY</span> in the mapping grid, or switch to{' '}
+                              <button
+                                type="button"
+                                className="underline font-semibold hover:text-amber-900"
+                                onClick={() => setValidationMode('full_row_diff')}
+                              >
+                                Full Row Diff
+                              </button>
+                              {' '}to compare entire rows without a key.
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
                       {showDataPreview && (
                         <div className="mt-4 border border-violet-200 rounded-xl overflow-hidden bg-white shadow-sm animate-in fade-in slide-in-from-top-2">
                           <div className="bg-violet-50 px-4 py-2 border-b border-violet-100 flex items-center gap-2">
@@ -7658,7 +7727,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   title="Validation Strategy"
                   subtitle="Configure validation strategy and mismatch tolerance"
                   icon={<SlidersHorizontal size={16} className="text-blue-600" />}
-                  onClose={closeNode}
+                  onClose={closeValidationStrategyNode}
                 >
                 {(!formData.source_conn_id || !formData.target_conn_id) ? (
                     <div className="flex flex-col items-center justify-center h-48 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800 p-6 mt-2">
@@ -7679,11 +7748,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                       {([
-                        { value: 'full', label: 'Full Validation', desc: 'Schema + Row Count + Aggregates + Row-Level Diff', icon: '🔍', color: 'blue' },
-                        { value: 'row_count_only', label: 'Row Count Only', desc: 'Fast count comparison, no column checks', icon: '🔢', color: 'teal' },
-                        { value: 'aggregate_only', label: 'Aggregate Compare', desc: 'SUM/COUNT/MIN/MAX per column, no row diff', icon: '📊', color: 'indigo' },
+                        { value: 'full', label: 'Full Data Comparison', desc: 'Schema + Row Count + Aggregates + Row-Level Diff', icon: '🔍', color: 'blue' },
+                        { value: 'row_count_only', label: 'Quick Row Count Audit', desc: 'Fast count comparison, no column checks', icon: '🔢', color: 'teal' },
+                        { value: 'aggregate_only', label: 'Data Aggregation Profiler', desc: 'SUM/COUNT/MIN/MAX per column, no row diff', icon: '📊', color: 'indigo' },
                         { value: 'full_row_diff', label: 'Full Row Diff', desc: 'Row-level value comparison only (no count check)', icon: '⚖️', color: 'violet' },
-                        { value: 'schema_only', label: 'Schema Only', desc: 'Column presence and type drift detection', icon: '🏗️', color: 'amber' },
+                        { value: 'schema_only', label: 'Schema Drift Monitor', desc: 'Column presence and type drift detection', icon: '🏗️', color: 'amber' },
                       ] as const).map(opt => {
                         const isActive = validationMode === opt.value;
                         const colorMap: Record<string, string> = {
@@ -8633,6 +8702,7 @@ done`;
       <AIDiagnosticsDrawer
         job={selectedJob}
         pipelineName={selectedPipelineName}
+        validationMode={selectedPipelineMode}
         liveLog={selectedJob ? (jobLogs[selectedJob.id] || []) : []}
         onClose={() => setSelectedJob(null)}
       />

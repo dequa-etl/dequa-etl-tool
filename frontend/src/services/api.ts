@@ -2262,6 +2262,36 @@ export const apiService = {
     }));
   },
 
+  // ── AI API Usage Statistics ───────────────────────────────────────────────
+  getAiUsage: async () => {
+    if (isSimulated) {
+      return {
+        all_time:   { calls: 42, tokens: 86400, cost: 0.025 },
+        today:      { calls: 3,  tokens: 6200,  cost: 0.002 },
+        this_month: { calls: 28, tokens: 57300, cost: 0.018 },
+        daily_series: Array.from({ length: 14 }, (_, i) => ({
+          date: new Date(Date.now() - (13 - i) * 86400000).toISOString().slice(0, 10),
+          calls: Math.floor(Math.random() * 6),
+          tokens: Math.floor(Math.random() * 12000),
+          cost: +(Math.random() * 0.004).toFixed(6),
+        })),
+        by_provider: [
+          { provider: 'gemini', calls: 25, tokens: 51000, cost: 0.015 },
+          { provider: 'ollama', calls: 17, tokens: 35400, cost: 0.0 },
+        ],
+        by_call_type: [
+          { call_type: 'diagnose',      calls: 18, tokens: 36000, cost: 0.011 },
+          { call_type: 'chat',          calls: 12, tokens: 24600, cost: 0.008 },
+          { call_type: 'generate_test', calls: 7,  tokens: 14300, cost: 0.004 },
+          { call_type: 'auto_document', calls: 5,  tokens: 11500, cost: 0.002 },
+        ],
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/system/ai-usage`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch AI usage stats');
+    return res.json();
+  },
+
   // ── #104 — Weekly Digest Trigger ──────────────────────────────────────────
   triggerWeeklyDigest: async () => {
     if (isSimulated) {

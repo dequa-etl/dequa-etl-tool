@@ -751,6 +751,7 @@ def export_job_results(
     results = (
         db.query(models.ValidationResult)
         .filter(models.ValidationResult.job_id == job_id)
+        .limit(10_000)
         .all()
     )
 
@@ -924,13 +925,20 @@ def get_quality_history(
         .all()
     )
 
+    # Batch-load all ValidationResults for these jobs in a single query (avoids N+1)
+    job_ids = [j.id for j in jobs]
+    all_results = (
+        db.query(models.ValidationResult)
+        .filter(models.ValidationResult.job_id.in_(job_ids))
+        .all()
+    )
+    results_by_job: dict = {}
+    for r in all_results:
+        results_by_job.setdefault(r.job_id, []).append(r)
+
     history = []
     for job in reversed(jobs):
-        results = (
-            db.query(models.ValidationResult)
-            .filter(models.ValidationResult.job_id == job.id)
-            .all()
-        )
+        results = results_by_job.get(job.id, [])
         total = len(results)
         anomalies = sum(1 for r in results if r.is_anomaly)
         score = round((total - anomalies) / total * 100, 1) if total > 0 else 100.0
@@ -1087,18 +1095,59 @@ def profile_table_columns(
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_tenant_access(conn.tenant_id, current_user)
 
+    col_list = [c.strip() for c in columns.split(",") if c.strip()] if columns.strip() else []
+    db_type = (conn.db_type or "").lower()
+
+    # ── File connections: profile with DuckDB ─────────────────────────────
+    if db_type == "file":
+        try:
+            import duckdb, os as _os
+            details = conn.connection_details or {}
+            folder = details.get("folder_path") or details.get("file_path") or "test_files"
+            if not _os.path.isabs(folder):
+                folder = _os.path.join("/app", folder)
+            file_path = _os.path.join(folder, table)
+            duck = duckdb.connect()
+            duck.execute(f"CREATE OR REPLACE VIEW _prof AS SELECT * FROM read_csv_auto('{file_path}', header=true)")
+            all_cols = [r[0] for r in duck.execute("DESCRIBE _prof").fetchall()]
+            target_cols = [c for c in (col_list or all_cols) if c in all_cols][:20]
+            total = duck.execute("SELECT COUNT(1) FROM _prof").fetchone()[0] or 0
+            results = []
+            for col in target_cols:
+                try:
+                    row = duck.execute(
+                        f'SELECT COUNT(DISTINCT "{col}"), COUNT(*) FILTER (WHERE "{col}" IS NULL) FROM _prof'
+                    ).fetchone()
+                    distinct = int(row[0]) if row else 0
+                    null_pct = round(int(row[1]) / total * 100, 1) if total else 0
+                    num_row = duck.execute(
+                        f'SELECT MIN("{col}"), MAX("{col}"), AVG(TRY_CAST("{col}" AS DOUBLE)) FROM _prof'
+                    ).fetchone()
+                    mn = str(num_row[0]) if num_row and num_row[0] is not None else None
+                    mx = str(num_row[1]) if num_row and num_row[1] is not None else None
+                    av = str(round(float(num_row[2]), 4)) if num_row and num_row[2] is not None else None
+                    results.append({"column": col, "distinct": distinct, "null_pct": null_pct,
+                                    "min": mn, "max": mx, "avg": av, "total_rows": total})
+                except Exception:
+                    results.append({"column": col, "distinct": None, "null_pct": None,
+                                    "min": None, "max": None, "avg": None, "total_rows": total})
+            duck.close()
+            return {"table": table, "total_rows": total, "columns": results}
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+    # ── Database connections: profile with SQLAlchemy ──────────────────────
     try:
         from app.services.schema_extractor import get_sqlalchemy_url, ssh_tunnel_context
-        from sqlalchemy import create_engine, text as sa_text, inspect
-        url = get_sqlalchemy_url(conn)
-        col_list = [c.strip() for c in columns.split(",") if c.strip()] if columns.strip() else []
+        from sqlalchemy import create_engine, text as sa_text, inspect as sa_inspect
 
-        with ssh_tunnel_context(conn) as local_port:
-            if local_port:
-                url = url.replace(str(conn.port), str(local_port))
+        with ssh_tunnel_context(db_type, conn.connection_details) as local_port:
+            url = get_sqlalchemy_url(db_type, conn.connection_details, local_port)
+            if not url:
+                raise HTTPException(status_code=400, detail="Cannot build connection URL for this connection type.")
             eng = create_engine(url, connect_args={"connect_timeout": 10})
             with eng.connect() as c:
-                insp = inspect(eng)
+                insp = sa_inspect(eng)
                 all_cols = [col["name"] for col in insp.get_columns(table)]
                 target_cols = [col for col in (col_list or all_cols) if col in all_cols][:20]
                 total = c.execute(sa_text(f"SELECT COUNT(1) FROM {table}")).scalar() or 0
@@ -1111,7 +1160,6 @@ def profile_table_columns(
                         distinct = int(row[0]) if row else 0
                         nulls = int(row[1]) if row else 0
                         null_pct = round(nulls / total * 100, 1) if total else 0
-                        # Numeric stats
                         num_row = c.execute(sa_text(
                             f"SELECT MIN({col}), MAX({col}), AVG(CAST({col} AS DECIMAL)) FROM {table}"
                         )).fetchone()
@@ -1124,6 +1172,8 @@ def profile_table_columns(
                         results.append({"column": col, "distinct": None, "null_pct": None,
                                         "min": None, "max": None, "avg": None, "total_rows": total})
         return {"table": table, "total_rows": total, "columns": results}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

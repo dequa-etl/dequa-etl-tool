@@ -219,7 +219,7 @@ class ValidationJob(TenantAwareBase):
     """
     __tablename__ = "validation_jobs"
     id = Column(Integer, primary_key=True, index=True)
-    pipeline_id = Column(Integer, ForeignKey("pipelines.id"))
+    pipeline_id = Column(Integer, ForeignKey("pipelines.id"), index=True)
     status = Column(String, default="pending") # pending, running, failed, passed
     ai_root_cause_analysis = Column(String) # Populated by the Root Cause Agent
     started_at = Column(DateTime, default=datetime.utcnow)
@@ -256,7 +256,7 @@ class ValidationResult(TenantAwareBase):
     """
     __tablename__ = "validation_results"
     id = Column(Integer, primary_key=True, index=True)
-    job_id = Column(Integer, ForeignKey("validation_jobs.id"), nullable=False)
+    job_id = Column(Integer, ForeignKey("validation_jobs.id"), nullable=False, index=True)
     metric_name = Column(String, nullable=False) # e.g., 'row_count', 'schema_mismatch', 'data_diff'
     source_value = Column(String, nullable=True)
     target_value = Column(String, nullable=True)
@@ -270,7 +270,7 @@ class AIInsight(TenantAwareBase):
     """
     __tablename__ = "ai_insights"
     id = Column(Integer, primary_key=True, index=True)
-    job_id = Column(Integer, ForeignKey("validation_jobs.id"), nullable=False)
+    job_id = Column(Integer, ForeignKey("validation_jobs.id"), nullable=False, index=True)
     insight_type = Column(String, nullable=False) # e.g., 'root_cause', 'recommendation'
     description = Column(String, nullable=False)
     recommended_action = Column(String, nullable=True)
@@ -354,7 +354,7 @@ class PipelineAuditLog(TenantAwareBase):
     """
     __tablename__ = "pipeline_audit_logs"
     id = Column(Integer, primary_key=True, index=True)
-    pipeline_id = Column(Integer, ForeignKey("pipelines.id", ondelete="CASCADE"), nullable=False)
+    pipeline_id = Column(Integer, ForeignKey("pipelines.id", ondelete="CASCADE"), nullable=False, index=True)
     action = Column(String, nullable=False) # "create", "update", "delete"
     changed_by = Column(String, nullable=False) # user email
     changes = Column(JSON, nullable=True) # change diff packet
@@ -469,7 +469,7 @@ class Incident(TenantAwareBase):
     __tablename__ = "incidents"
     id = Column(Integer, primary_key=True, index=True)
     pipeline_id = Column(Integer, ForeignKey("pipelines.id", ondelete="CASCADE"), nullable=False, index=True)
-    job_id = Column(Integer, ForeignKey("validation_jobs.id", ondelete="SET NULL"), nullable=True)
+    job_id = Column(Integer, ForeignKey("validation_jobs.id", ondelete="SET NULL"), nullable=True, index=True)
     title = Column(String, nullable=False)
     description = Column(Text, nullable=False)
     status = Column(String, default="open", nullable=False) # open, investigating, resolved, false_positive
@@ -561,3 +561,19 @@ class LLMProviderConfig(TenantAwareBase):
     is_default = Column(Boolean, default=False, nullable=False)
 
     tenant = relationship("Tenant", back_populates="llm_provider_configs")
+
+
+class AIApiUsageLog(Base):
+    """Per-call log of every AI API invocation — provider, tokens, and estimated cost."""
+    __tablename__ = "ai_api_usage_logs"
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider = Column(String, nullable=False, index=True)
+    model = Column(String, nullable=True)
+    call_type = Column(String, nullable=False, index=True)  # diagnose, chat, generate_test, validate_data, auto_document
+    prompt_tokens = Column(Integer, nullable=False, default=0)
+    completion_tokens = Column(Integer, nullable=False, default=0)
+    total_tokens = Column(Integer, nullable=False, default=0)
+    estimated_cost = Column(Float, nullable=False, default=0.0)
+    job_id = Column(Integer, ForeignKey("validation_jobs.id", ondelete="SET NULL"), nullable=True, index=True)
+    called_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)

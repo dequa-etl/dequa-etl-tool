@@ -381,11 +381,40 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
                 ])
                 df_sample.to_csv(os.path.join(folder, "customers.csv"), index=False)
                 df_sample.to_json(os.path.join(folder, "orders.json"), orient="records", indent=2)
-            
+
             return [f for f in os.listdir(folder) if f.endswith(('.csv', '.json', '.xlsx', '.xls'))]
         except Exception as e:
             print(f"Failed to fetch tables for file connection: {e}")
             return ["customers.csv", "orders.json"]
+
+    if db_type_lower == "sftp":
+        try:
+            import io, paramiko
+            _sftp_exts = ('.csv', '.json', '.xlsx', '.xls')
+            in_docker = os.path.exists("/.dockerenv") or os.environ.get("RUNNING_IN_DOCKER", "").lower() in ("1", "true", "yes")
+            host = details.get("host", "")
+            if in_docker and host in ("localhost", "127.0.0.1", "::1"):
+                host = "host.docker.internal"
+            pkey = None
+            if details.get("ssh_pkey"):
+                pkey = paramiko.RSAKey.from_private_key(io.StringIO(details["ssh_pkey"]))
+            client = paramiko.SSHClient()
+            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+            client.connect(hostname=host, port=int(details.get("port", 22)),
+                           username=details.get("username", ""),
+                           password=details.get("password") or None,
+                           pkey=pkey, timeout=15)
+            sftp = client.open_sftp()
+            try:
+                remote_path = (details.get("database") or ".").rstrip("/") or "."
+                entries = sftp.listdir(remote_path)
+                return [e for e in entries if e.lower().endswith(_sftp_exts)]
+            finally:
+                sftp.close()
+                client.close()
+        except Exception as e:
+            print(f"Failed to list SFTP files: {e}")
+            return []
             
     if db_type_lower == "api":
         # Predefined endpoints for test runs
@@ -557,7 +586,44 @@ def fetch_columns(db_type: str, details: dict, table_name: str):
         except Exception as e:
             print(f"Failed to read file headers for columns: {e}")
         return ["id", "name", "email", "role", "status"]
-        
+
+    if db_type_lower == "sftp":
+        try:
+            import io, paramiko, pandas as pd
+            in_docker = os.path.exists("/.dockerenv") or os.environ.get("RUNNING_IN_DOCKER", "").lower() in ("1", "true", "yes")
+            host = details.get("host", "")
+            if in_docker and host in ("localhost", "127.0.0.1", "::1"):
+                host = "host.docker.internal"
+            pkey = None
+            if details.get("ssh_pkey"):
+                pkey = paramiko.RSAKey.from_private_key(io.StringIO(details["ssh_pkey"]))
+            client = paramiko.SSHClient()
+            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+            client.connect(hostname=host, port=int(details.get("port", 22)),
+                           username=details.get("username", ""),
+                           password=details.get("password") or None,
+                           pkey=pkey, timeout=15)
+            sftp = client.open_sftp()
+            try:
+                remote_path = (details.get("database") or ".").rstrip("/") or "."
+                buf = io.BytesIO()
+                sftp.getfo(f"{remote_path}/{table_name}", buf)
+                buf.seek(0)
+                ext = table_name.rsplit(".", 1)[-1].lower() if "." in table_name else ""
+                if ext == "csv":
+                    df = pd.read_csv(buf, nrows=1)
+                elif ext == "json":
+                    df = pd.read_json(buf, nrows=1)
+                else:
+                    df = pd.read_excel(buf, nrows=1)
+                return list(df.columns)
+            finally:
+                sftp.close()
+                client.close()
+        except Exception as e:
+            print(f"Failed to fetch SFTP columns for '{table_name}': {e}")
+        return []
+
     if db_type_lower == "api":
         base_url = details.get("base_url", "https://jsonplaceholder.typicode.com").rstrip("/")
         url = f"{base_url}/{table_name.lstrip('/')}"
@@ -720,6 +786,57 @@ def fetch_columns_with_types(db_type: str, details: dict, table_name: str) -> li
         except Exception as e:
             print(f"Failed to read file headers with types: {e}")
         return [{"name": n, "data_type": "VARCHAR"} for n in ["id", "name", "email", "role", "status"]]
+
+    if db_type_lower == "sftp":
+        try:
+            import io, paramiko, pandas as pd
+            in_docker = os.path.exists("/.dockerenv") or os.environ.get("RUNNING_IN_DOCKER", "").lower() in ("1", "true", "yes")
+            host = details.get("host", "")
+            if in_docker and host in ("localhost", "127.0.0.1", "::1"):
+                host = "host.docker.internal"
+            pkey = None
+            if details.get("ssh_pkey"):
+                pkey = paramiko.RSAKey.from_private_key(io.StringIO(details["ssh_pkey"]))
+            client = paramiko.SSHClient()
+            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+            client.connect(hostname=host, port=int(details.get("port", 22)),
+                           username=details.get("username", ""),
+                           password=details.get("password") or None,
+                           pkey=pkey, timeout=15)
+            sftp = client.open_sftp()
+            try:
+                remote_path = (details.get("database") or ".").rstrip("/") or "."
+                buf = io.BytesIO()
+                sftp.getfo(f"{remote_path}/{table_name}", buf)
+                buf.seek(0)
+                ext = table_name.rsplit(".", 1)[-1].lower() if "." in table_name else ""
+                if ext == "csv":
+                    df = pd.read_csv(buf, nrows=1)
+                elif ext == "json":
+                    df = pd.read_json(buf, nrows=1)
+                else:
+                    df = pd.read_excel(buf, nrows=1)
+                _dtype_map = [
+                    ('datetime64', 'TIMESTAMP'), ('datetime', 'TIMESTAMP'),
+                    ('int64', 'INTEGER'), ('int32', 'INTEGER'), ('float64', 'FLOAT'), ('float32', 'FLOAT'),
+                    ('bool', 'BOOLEAN'),
+                ]
+                result = []
+                for col, dtype in df.dtypes.items():
+                    dtype_str = str(dtype).lower()
+                    mapped = 'VARCHAR'
+                    for k, v in _dtype_map:
+                        if k in dtype_str:
+                            mapped = v
+                            break
+                    result.append({"name": col, "data_type": mapped})
+                return result
+            finally:
+                sftp.close()
+                client.close()
+        except Exception as e:
+            print(f"Failed to fetch SFTP column types for '{table_name}': {e}")
+        return []
 
     if db_type_lower == "api":
         base_url = details.get("base_url", "https://jsonplaceholder.typicode.com").rstrip("/")

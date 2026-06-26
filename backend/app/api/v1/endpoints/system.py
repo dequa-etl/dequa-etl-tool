@@ -373,6 +373,96 @@ def get_db_stats(db: Session = Depends(get_db), _current_user: models.User = Dep
         return []
 
 
+@router.get("/ai-usage", summary="AI API usage statistics for the current tenant")
+def get_ai_usage(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_user),
+):
+    """
+    Returns aggregate and time-series AI API usage (calls, tokens, cost) for the
+    System Health dashboard. Scoped to the caller's tenant.
+    """
+    from sqlalchemy import func
+    from datetime import timedelta
+
+    tid = current_user.tenant_id
+
+    def _row(q):
+        r = q.first()
+        return int(r[0] or 0), int(r[1] or 0), round(float(r[2] or 0), 6)
+
+    base = db.query(
+        func.count(models.AIApiUsageLog.id),
+        func.sum(models.AIApiUsageLog.total_tokens),
+        func.sum(models.AIApiUsageLog.estimated_cost),
+    ).filter(models.AIApiUsageLog.tenant_id == tid)
+
+    calls_all, tokens_all, cost_all = _row(base)
+
+    today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    month_start = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+    calls_today, tokens_today, cost_today = _row(
+        base.filter(models.AIApiUsageLog.called_at >= today_start)
+    )
+    calls_month, tokens_month, cost_month = _row(
+        base.filter(models.AIApiUsageLog.called_at >= month_start)
+    )
+
+    thirty_ago = datetime.utcnow() - timedelta(days=30)
+
+    daily = db.execute(text("""
+        SELECT DATE(called_at) AS day,
+               COUNT(*)                    AS calls,
+               COALESCE(SUM(total_tokens), 0) AS tokens,
+               COALESCE(SUM(estimated_cost), 0.0) AS cost
+        FROM ai_api_usage_logs
+        WHERE tenant_id = :tid AND called_at >= :since
+        GROUP BY DATE(called_at)
+        ORDER BY day ASC
+    """), {"tid": tid, "since": thirty_ago}).fetchall()
+
+    by_provider = db.execute(text("""
+        SELECT provider,
+               COUNT(*) AS calls,
+               COALESCE(SUM(total_tokens), 0) AS tokens,
+               COALESCE(SUM(estimated_cost), 0.0) AS cost
+        FROM ai_api_usage_logs
+        WHERE tenant_id = :tid
+        GROUP BY provider
+        ORDER BY calls DESC
+    """), {"tid": tid}).fetchall()
+
+    by_type = db.execute(text("""
+        SELECT call_type,
+               COUNT(*) AS calls,
+               COALESCE(SUM(total_tokens), 0) AS tokens,
+               COALESCE(SUM(estimated_cost), 0.0) AS cost
+        FROM ai_api_usage_logs
+        WHERE tenant_id = :tid
+        GROUP BY call_type
+        ORDER BY calls DESC
+    """), {"tid": tid}).fetchall()
+
+    return {
+        "all_time":   {"calls": calls_all,   "tokens": tokens_all,   "cost": cost_all},
+        "today":      {"calls": calls_today,  "tokens": tokens_today,  "cost": cost_today},
+        "this_month": {"calls": calls_month,  "tokens": tokens_month,  "cost": cost_month},
+        "daily_series": [
+            {"date": str(r[0]), "calls": int(r[1]), "tokens": int(r[2]), "cost": round(float(r[3]), 6)}
+            for r in daily
+        ],
+        "by_provider": [
+            {"provider": r[0], "calls": int(r[1]), "tokens": int(r[2]), "cost": round(float(r[3]), 6)}
+            for r in by_provider
+        ],
+        "by_call_type": [
+            {"call_type": r[0], "calls": int(r[1]), "tokens": int(r[2]), "cost": round(float(r[3]), 6)}
+            for r in by_type
+        ],
+    }
+
+
 @router.post("/digest/trigger", summary="Trigger weekly pipeline health digest email")
 def trigger_digest(background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: models.User = Depends(deps.require_admin)):
     """

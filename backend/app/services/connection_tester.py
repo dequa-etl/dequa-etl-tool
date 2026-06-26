@@ -144,7 +144,40 @@ def test_database_connection(db_type: str, details: dict) -> dict:
 
     # ── SFTP ─────────────────────────────────────────────────────────────────
     if db_type_lower == "sftp":
-        return {"status": "success", "message": "SFTP connection configured (live test requires paramiko)."}
+        try:
+            import io, paramiko
+            in_docker = os.path.exists("/.dockerenv") or os.environ.get("RUNNING_IN_DOCKER", "").lower() in ("1", "true", "yes")
+            host = details.get("host", "")
+            if in_docker and host in ("localhost", "127.0.0.1", "::1"):
+                host = "host.docker.internal"
+            pkey = None
+            if details.get("ssh_pkey"):
+                pkey = paramiko.RSAKey.from_private_key(io.StringIO(details["ssh_pkey"]))
+            client = paramiko.SSHClient()
+            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+            client.connect(
+                hostname=host,
+                port=int(details.get("port", 22)),
+                username=details.get("username", ""),
+                password=details.get("password") or None,
+                pkey=pkey,
+                timeout=10,
+            )
+            sftp = client.open_sftp()
+            remote_path = (details.get("database") or ".").rstrip("/") or "."
+            try:
+                entries = sftp.listdir(remote_path)
+                _exts = ('.csv', '.json', '.xlsx', '.xls')
+                file_count = sum(1 for e in entries if e.lower().endswith(_exts))
+                msg = f"Connected to {host}:{details.get('port', 22)} — {file_count} supported file(s) found at '{remote_path}'."
+            except Exception as list_err:
+                msg = f"Connected to {host}:{details.get('port', 22)} (could not list '{remote_path}': {list_err})."
+            finally:
+                sftp.close()
+                client.close()
+            return {"status": "success", "message": msg}
+        except Exception as e:
+            return {"status": "error", "message": f"SFTP connection failed: {e}"}
 
     # ── Amazon S3 ────────────────────────────────────────────────────────────
     if db_type_lower == "s3":

@@ -1,9 +1,9 @@
 from datetime import datetime, timedelta
 import json
+import threading
 import requests
-from sqlalchemy import text
+from sqlalchemy import text, create_engine
 from sqlalchemy.orm import Session
-from sqlalchemy import create_engine
 import pandas as pd
 
 from app.database.models import TableObservabilityConfig, TableRowCountLog, Incident, NotificationChannel, DataConnection, AlertFeed
@@ -13,6 +13,11 @@ from app.core.config import settings
 
 # Minimum minutes between repeated alerts for the same config (prevents spam)
 _ALERT_COOLDOWN_MINUTES = 60
+
+# Engine cache: connection_id -> SQLAlchemy engine
+# Avoids creating a new engine (+ pool) on every row-count measurement call.
+_engine_cache: dict = {}
+_engine_cache_lock = threading.Lock()
 
 def _build_table_ref(db_type: str, table_name: str) -> str:
     """Return a safely-quoted table reference, handling schema.table notation."""
@@ -24,7 +29,12 @@ def _build_table_ref(db_type: str, table_name: str) -> str:
 
 
 def measure_table_row_count(db: Session, config: TableObservabilityConfig) -> int:
-    """Connects to the target database and runs COUNT(1) on the configured table."""
+    """Connects to the target database and runs COUNT(1) on the configured table.
+
+    Engines are cached by connection_id so repeated calls (e.g. scheduled runs on
+    many tables for the same connection) reuse the same pool instead of creating a
+    new engine — and a new connection-pool handshake — every time.
+    """
     conn_model = db.query(DataConnection).filter(DataConnection.id == config.connection_id).first()
     if not conn_model:
         raise Exception("Connection not found")
@@ -35,12 +45,20 @@ def measure_table_row_count(db: Session, config: TableObservabilityConfig) -> in
     try:
         with ssh_tunnel_context(db_type, details) as local_port:
             db_url = get_sqlalchemy_url(db_type, details, local_port)
-            engine = create_engine(db_url)
+            cache_key = (config.connection_id, local_port)
+            with _engine_cache_lock:
+                engine = _engine_cache.get(cache_key)
+                if engine is None:
+                    engine = create_engine(db_url, pool_size=2, max_overflow=3, pool_recycle=1800)
+                    _engine_cache[cache_key] = engine
             table_ref = _build_table_ref(db_type, config.table_name)
             with engine.connect() as conn:
                 result = conn.execute(text(f"SELECT COUNT(1) FROM {table_ref}")).scalar()
                 return int(result) if result is not None else 0
     except Exception as e:
+        # Evict stale engine so the next call gets a fresh one
+        with _engine_cache_lock:
+            _engine_cache.pop((config.connection_id, None), None)
         raise Exception(f"Failed to measure row count for {config.table_name}: {str(e)}")
 
 def _is_rate_limited(config: TableObservabilityConfig) -> bool:

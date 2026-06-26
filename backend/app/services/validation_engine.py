@@ -766,6 +766,98 @@ class _DuckDBGCSEngine:
             return []
 
 
+class _DuckDBSFTPEngine:
+    """
+    Validation engine for SFTP connections.
+    Downloads supported files from the remote path via paramiko and registers
+    them as DuckDB views using the same interface as _DuckDBFileEngine.
+    """
+
+    SUPPORTED_EXTS = {"csv", "json", "xlsx", "xls"}
+
+    def __init__(self, connection_details: dict):
+        self._d = connection_details
+        self._duckdb_conn = None
+
+    def _resolve_host(self, host: str) -> str:
+        import os
+        in_docker = os.path.exists("/.dockerenv") or os.environ.get("RUNNING_IN_DOCKER", "").lower() in ("1", "true", "yes")
+        if in_docker and host in ("localhost", "127.0.0.1", "::1"):
+            return "host.docker.internal"
+        return host
+
+    def _build(self):
+        import io, duckdb, paramiko, pandas as pd
+        d = self._d
+        host = self._resolve_host(d.get("host", ""))
+        port = int(d.get("port", 22))
+        username = d.get("username", "")
+        password = d.get("password") or None
+        remote_path = (d.get("database") or ".").rstrip("/") or "."
+
+        pkey = None
+        if d.get("ssh_pkey"):
+            pkey = paramiko.RSAKey.from_private_key(io.StringIO(d["ssh_pkey"]))
+
+        client = paramiko.SSHClient()
+        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        client.connect(hostname=host, port=port, username=username,
+                       password=password, pkey=pkey, timeout=30)
+        sftp = client.open_sftp()
+
+        conn = duckdb.connect(":memory:")
+        try:
+            entries = sftp.listdir(remote_path)
+            files = [e for e in entries if (e.rsplit(".", 1)[-1].lower() if "." in e else "") in self.SUPPORTED_EXTS]
+            has_excel = any(e.lower().endswith((".xlsx", ".xls")) for e in files)
+            if has_excel:
+                try:
+                    conn.execute("INSTALL excel; LOAD excel;")
+                except Exception:
+                    pass
+            for fname in files:
+                ext = fname.rsplit(".", 1)[-1].lower()
+                try:
+                    buf = io.BytesIO()
+                    sftp.getfo(f"{remote_path}/{fname}", buf)
+                    buf.seek(0)
+                    if ext == "csv":
+                        df = pd.read_csv(buf, dtype=str)
+                    elif ext == "json":
+                        try:
+                            df = pd.read_json(buf)
+                        except Exception:
+                            buf.seek(0)
+                            df = pd.read_json(buf, lines=True)
+                    else:
+                        df = pd.read_excel(buf)
+                    conn.register(fname, df)
+                except Exception as e:
+                    print(f"[SFTPEngine] Could not load '{fname}': {e}")
+        finally:
+            sftp.close()
+            client.close()
+
+        return conn
+
+    def _get(self):
+        if self._duckdb_conn is None:
+            self._duckdb_conn = self._build()
+        return self._duckdb_conn
+
+    @contextmanager
+    def connect(self):
+        yield _DuckDBSQLAdapter(self._get())
+
+    def get_columns(self, table_name: str) -> list:
+        conn = self._get()
+        try:
+            rows = conn.execute(f'DESCRIBE "{table_name}"').fetchall()
+            return [r[0] for r in rows]
+        except Exception:
+            return []
+
+
 # ---------------------------------------------------------------------------
 # Full row-level reconciliation helpers
 # ---------------------------------------------------------------------------
@@ -1010,14 +1102,18 @@ def _duckdb_full_recon(
                         os.makedirs(export_dir, exist_ok=True)
                         _epath = os.path.join(export_dir, f"job_{job_id}_not_in_target.csv")
                         duck.execute(
-                            f"COPY (SELECT s.\"{pk}\" AS primary_key, 'Present' AS source_status, "
-                            f"'Missing' AS target_status FROM \"{src_view}\" s LEFT JOIN \"{tgt_view}\" t "
+                            f"COPY (SELECT s.\"{pk}\", 'Row Ingestion' AS column, "
+                            f"'Present' AS source_value, 'Missing' AS target_value "
+                            f"FROM \"{src_view}\" s LEFT JOIN \"{tgt_view}\" t "
                             f"ON {join_cond} WHERE t.\"{pk}\" IS NULL) "
                             f"TO '{_epath.replace(os.sep, '/')}' (HEADER, DELIMITER ',')"
                         )
                         exports["not_in_target"] = _epath
                     except Exception as _ex:
                         log(f"Warning: could not write not_in_target export: {_ex}")
+            else:
+                add_result(metric_name="missing_in_target_row_count",
+                           source_value="0", target_value="0", is_anomaly=False)
 
             if missing_in_src > 0:
                 anomalies.append(f"Orphan rows: {missing_in_src:,} target rows have no matching source record.")
@@ -1039,14 +1135,18 @@ def _duckdb_full_recon(
                         os.makedirs(export_dir, exist_ok=True)
                         _epath = os.path.join(export_dir, f"job_{job_id}_not_in_source.csv")
                         duck.execute(
-                            f"COPY (SELECT t.\"{pk}\" AS primary_key, 'Missing' AS source_status, "
-                            f"'Present' AS target_status FROM \"{tgt_view}\" t LEFT JOIN \"{src_view}\" s "
+                            f"COPY (SELECT t.\"{pk}\", 'Row Ingestion' AS column, "
+                            f"'Missing' AS source_value, 'Present' AS target_value "
+                            f"FROM \"{tgt_view}\" t LEFT JOIN \"{src_view}\" s "
                             f"ON {join_cond} WHERE s.\"{pk}\" IS NULL) "
                             f"TO '{_epath.replace(os.sep, '/')}' (HEADER, DELIMITER ',')"
                         )
                         exports["not_in_source"] = _epath
                     except Exception as _ex:
                         log(f"Warning: could not write not_in_source export: {_ex}")
+            else:
+                add_result(metric_name="orphan_in_target_row_count",
+                           source_value="0", target_value="0", is_anomaly=False)
 
             log(f"  Orphan check: {missing_in_tgt:,} missing in target, {missing_in_src:,} extra in target.")
 
@@ -1110,7 +1210,7 @@ def _duckdb_full_recon(
                                 f's."{sc}" AS src_{sc}, t."{tc}" AS tgt_{tc}' for sc, tc in all_pairs
                             )
                             duck.execute(
-                                f"COPY (SELECT s.\"{pk}\" AS primary_key, {_sel} "
+                                f"COPY (SELECT s.\"{pk}\", {_sel} "
                                 f"FROM \"{src_view}\" s JOIN \"{tgt_view}\" t ON {join_cond} "
                                 f"WHERE {where_parts}) "
                                 f"TO '{_epath.replace(os.sep, '/')}' (HEADER, DELIMITER ',')"
@@ -1290,6 +1390,9 @@ def _engine_ctx(db_conn: models.DataConnection):
     if db_type == "file":
         yield _DuckDBFileEngine(db_conn.connection_details)
         return
+    if db_type == "sftp":
+        yield _DuckDBSFTPEngine(db_conn.connection_details)
+        return
     if db_type == "s3":
         yield _DuckDBS3Engine(db_conn.connection_details)
         return
@@ -1334,7 +1437,7 @@ def _fetchmany(engine, sql: str, n: int = 5) -> list:
 
 
 def _col_names(engine, table_name: str) -> list:
-    if isinstance(engine, _DuckDBFileEngine):
+    if isinstance(engine, (_DuckDBFileEngine, _DuckDBSFTPEngine)):
         return engine.get_columns(table_name)
     if isinstance(engine, _DatabricksEngineAdapter):
         try:
@@ -1367,7 +1470,7 @@ def _col_schema(engine, table_name: str) -> dict:
     Falls back gracefully for DuckDB/Databricks engines where introspection
     via SQLAlchemy inspect is not directly available.
     """
-    if isinstance(engine, (_DuckDBFileEngine, _DatabricksEngineAdapter)):
+    if isinstance(engine, (_DuckDBFileEngine, _DuckDBSFTPEngine, _DatabricksEngineAdapter)):
         # These engines expose column names only; return an empty type map.
         # Type-change detection will be skipped (names-only drift still works).
         return {}
@@ -1563,7 +1666,25 @@ def execute_validation_job(job_id: int, db: Session):
             except Exception as e:
                 raise ValueError(f"SLA Contract Validation Failed (Parse Error): {e}")
 
-        key_cols    = pipeline.key_columns or []
+        # Normalize key_columns: each entry is either a string (same name on both sides)
+        # or {"source": "id", "target": "cust_id"} for asymmetric PK names.
+        # key_cols     — list of source-side column names (used for schema checks, display)
+        # key_src_cols — list of source PK names  (for src-side queries / exports)
+        # key_tgt_cols — list of target PK names  (for tgt-side queries / exports)
+        _raw_keys = pipeline.key_columns or []
+        key_cols = []
+        key_src_cols = []
+        key_tgt_cols = []
+        for _k in _raw_keys:
+            if isinstance(_k, dict):
+                _s = _k.get("source") or _k.get("src") or ""
+                _t = _k.get("target") or _k.get("tgt") or _s
+            else:
+                _s = str(_k)
+                _t = str(_k)
+            key_cols.append(_s)      # source name (display / schema validation)
+            key_src_cols.append(_s)
+            key_tgt_cols.append(_t)
         compare_cols = pipeline.compare_columns or []
         src_table   = pipeline.source_table
         tgt_table   = pipeline.target_table
@@ -2064,9 +2185,9 @@ def execute_validation_job(job_id: int, db: Session):
                 update_progress(75, "Reconciling column aggregates")
                 # Batched: one query per side for all compare columns (COUNT/DISTINCT/MIN/MAX),
                 # plus one batched SUM query per side (skipped silently for non-numeric cols).
+                same_db = (source_conn.id == target_conn.id)
                 if compare_cols:
                     log("Executing Column Aggregate Reconciliation (batched push-down)...")
-                    same_db = (source_conn.id == target_conn.id)
 
                     valid_pairs = []
                     for item in compare_cols:
@@ -2250,569 +2371,638 @@ def execute_validation_job(job_id: int, db: Session):
                         except Exception as _agg_err:
                             log(f"  Aggregation check {agg_sources}→{agg_target} failed: {_agg_err}")
 
-                    # Same-DB: orphan detection via LEFT JOIN push-down
-                    update_progress(90, "Running row-level comparison & diagnostics")
-                    log(f"Running row-level comparison (key columns: {key_cols})...")
-                    if same_db and key_cols and not getattr(pipeline, "checksum_mode", False):
-                        log("Executing orphan row detection (same-DB LEFT JOIN push-down)...", level="engine")
-                        join_cond = " AND ".join(f"s.{qs(k)} = t.{qt(k)}" for k in key_cols)
-                        pk = key_cols[0]
-                        try:
-                            missing_in_tgt = _scalar(src_eng,
-                                run_db_query_src(f"SELECT COUNT(1) FROM {qts(src_table)} s LEFT JOIN {qtt(tgt_table)} t ON {join_cond} WHERE t.{qt(pk)} IS NULL", alias="s"))
-                            missing_in_src = _scalar(tgt_eng,
-                                run_db_query_tgt(f"SELECT COUNT(1) FROM {qtt(tgt_table)} t LEFT JOIN {qts(src_table)} s ON {join_cond} WHERE s.{qs(pk)} IS NULL", alias="t"))
+                # Same-DB: orphan detection via LEFT JOIN push-down
+                update_progress(90, "Running row-level comparison & diagnostics")
+                log(f"Running row-level comparison (key columns: {key_cols})...")
+                if same_db and key_cols and not getattr(pipeline, "checksum_mode", False):
+                    log("Executing orphan row detection (same-DB LEFT JOIN push-down)...", level="engine")
+                    join_cond = " AND ".join(f"s.{qs(sk)} = t.{qt(tk)}" for sk, tk in zip(key_src_cols, key_tgt_cols))
+                    pk = key_src_cols[0]
+                    tgt_pk = key_tgt_cols[0]
+                    try:
+                        missing_in_tgt = _scalar(src_eng,
+                            run_db_query_src(f"SELECT COUNT(1) FROM {qts(src_table)} s LEFT JOIN {qtt(tgt_table)} t ON {join_cond} WHERE t.{qt(tgt_pk)} IS NULL", alias="s"))
+                        missing_in_src = _scalar(tgt_eng,
+                            run_db_query_tgt(f"SELECT COUNT(1) FROM {qtt(tgt_table)} t LEFT JOIN {qts(src_table)} s ON {join_cond} WHERE s.{qs(pk)} IS NULL", alias="t"))
 
-                            if missing_in_tgt > 0:
-                                anomalies.append(f"Found {missing_in_tgt:,} rows in Source missing from Target.")
-                                total_failed_rows += missing_in_tgt
-                                add_result(
-                                    metric_name="missing_in_target_row_count",
-                                    source_value=str(missing_in_tgt), target_value="0", is_anomaly=True,
-                                )
+                        if missing_in_tgt > 0:
+                            anomalies.append(f"Found {missing_in_tgt:,} rows in Source missing from Target.")
+                            total_failed_rows += missing_in_tgt
+                            add_result(
+                                metric_name="missing_in_target_row_count",
+                                source_value=str(missing_in_tgt), target_value="0", is_anomaly=True,
+                            )
+                            try:
+                                samples = _fetchmany(src_eng,
+                                    run_db_query_src(f"SELECT s.{qs(pk)} FROM {qts(src_table)} s LEFT JOIN {qtt(tgt_table)} t ON {join_cond} WHERE t.{qt(tgt_pk)} IS NULL LIMIT 25", alias="s"))
+                                for r in samples[:5]:
+                                    if len(mismatch_samples) < 10:
+                                        mismatch_samples.append({
+                                            "key": str(r[0]), "column": "Row Ingestion",
+                                            "source_value": "Present", "target_value": "Missing",
+                                            "type": "Orphan In Source",
+                                        })
+                            except Exception:
+                                pass
+                            if _MISMATCH_EXPORT_DIR:
                                 try:
-                                    samples = _fetchmany(src_eng,
-                                        run_db_query_src(f"SELECT s.{qs(pk)} FROM {qts(src_table)} s LEFT JOIN {qtt(tgt_table)} t ON {join_cond} WHERE t.{qt(pk)} IS NULL LIMIT 5", alias="s"))
-                                    for r in samples[:3]:
-                                        if len(mismatch_samples) < 10:
-                                            mismatch_samples.append({
-                                                "key": str(r[0]), "column": "Row Ingestion",
-                                                "source_value": "Present", "target_value": "Missing",
-                                                "type": "Orphan In Source",
-                                            })
-                                except Exception:
-                                    pass
+                                    import csv as _csv, os as _os
+                                    _os.makedirs(_MISMATCH_EXPORT_DIR, exist_ok=True)
+                                    _epath = _os.path.join(_MISMATCH_EXPORT_DIR, f"job_{job_id}_not_in_target.csv")
+                                    all_rows = _fetchmany(src_eng,
+                                        run_db_query_src(f"SELECT s.{qs(pk)} FROM {qts(src_table)} s LEFT JOIN {qtt(tgt_table)} t ON {join_cond} WHERE t.{qt(tgt_pk)} IS NULL", alias="s"),
+                                        n=_FULL_RECON_CHUNK)
+                                    with open(_epath, "w", newline="", encoding="utf-8") as _f:
+                                        _w = _csv.writer(_f)
+                                        _w.writerow([pk, "column", "source_value", "target_value"])
+                                        for r in all_rows:
+                                            _w.writerow([r[0], "Row Ingestion", "Present", "Missing"])
+                                    _job_mismatch_exports["not_in_target"] = _epath
+                                    log(f"Export: {missing_in_tgt:,} missing-in-target rows saved → {_epath}")
+                                except Exception as _ex:
+                                    log(f"Warning: could not write not_in_target export: {_ex}")
+                        else:
+                            add_result(metric_name="missing_in_target_row_count",
+                                       source_value="0", target_value="0", is_anomaly=False)
 
-                            if missing_in_src > 0:
-                                anomalies.append(f"Found {missing_in_src:,} orphan rows in Target not present in Source.")
-                                total_failed_rows += missing_in_src
-                                add_result(
-                                    metric_name="orphan_in_target_row_count",
-                                    source_value="0", target_value=str(missing_in_src), is_anomaly=True,
-                                )
+                        if missing_in_src > 0:
+                            anomalies.append(f"Found {missing_in_src:,} orphan rows in Target not present in Source.")
+                            total_failed_rows += missing_in_src
+                            add_result(
+                                metric_name="orphan_in_target_row_count",
+                                source_value="0", target_value=str(missing_in_src), is_anomaly=True,
+                            )
+                            try:
+                                samples = _fetchmany(tgt_eng,
+                                    run_db_query_tgt(f"SELECT t.{qt(tgt_pk)} FROM {qtt(tgt_table)} t LEFT JOIN {qts(src_table)} s ON {join_cond} WHERE s.{qs(pk)} IS NULL LIMIT 25", alias="t"))
+                                for r in samples[:5]:
+                                    if len(mismatch_samples) < 10:
+                                        mismatch_samples.append({
+                                            "key": str(r[0]), "column": "Row Ingestion",
+                                            "source_value": "Missing", "target_value": "Present",
+                                            "type": "Orphan In Target",
+                                        })
+                            except Exception:
+                                pass
+                            if _MISMATCH_EXPORT_DIR:
                                 try:
-                                    samples = _fetchmany(tgt_eng,
-                                        run_db_query_tgt(f"SELECT t.{qt(pk)} FROM {qtt(tgt_table)} t LEFT JOIN {qts(src_table)} s ON {join_cond} WHERE s.{qs(pk)} IS NULL LIMIT 5", alias="t"))
-                                    for r in samples[:3]:
-                                        if len(mismatch_samples) < 10:
-                                            mismatch_samples.append({
-                                                "key": str(r[0]), "column": "Row Ingestion",
-                                                "source_value": "Missing", "target_value": "Present",
-                                                "type": "Orphan In Target",
-                                            })
-                                except Exception:
-                                    pass
-                        except Exception as e:
-                            log(f"Orphan detection query failed: {e}")
+                                    import csv as _csv, os as _os
+                                    _os.makedirs(_MISMATCH_EXPORT_DIR, exist_ok=True)
+                                    _epath = _os.path.join(_MISMATCH_EXPORT_DIR, f"job_{job_id}_not_in_source.csv")
+                                    all_rows = _fetchmany(tgt_eng,
+                                        run_db_query_tgt(f"SELECT t.{qt(tgt_pk)} FROM {qtt(tgt_table)} t LEFT JOIN {qts(src_table)} s ON {join_cond} WHERE s.{qs(pk)} IS NULL", alias="t"),
+                                        n=_FULL_RECON_CHUNK)
+                                    with open(_epath, "w", newline="", encoding="utf-8") as _f:
+                                        _w = _csv.writer(_f)
+                                        _w.writerow([tgt_pk, "column", "source_value", "target_value"])
+                                        for r in all_rows:
+                                            _w.writerow([r[0], "Row Ingestion", "Missing", "Present"])
+                                    _job_mismatch_exports["not_in_source"] = _epath
+                                    log(f"Export: {missing_in_src:,} extra-in-target rows saved → {_epath}")
+                                except Exception as _ex:
+                                    log(f"Warning: could not write not_in_source export: {_ex}")
+                        else:
+                            add_result(metric_name="orphan_in_target_row_count",
+                                       source_value="0", target_value="0", is_anomaly=False)
+                    except Exception as e:
+                        log(f"Orphan detection query failed: {e}")
 
-                        # Same-DB: Value reconciliation via push-down JOIN
-                        if compare_cols:
-                            log("Executing same-DB value reconciliation (push-down JOIN)...")
-                            samedb_tol_map: dict = {}
-                            valid_pairs = []
-                            for item in compare_cols:
-                                sc = item if isinstance(item, str) else item.get("source")
-                                tc = item if isinstance(item, str) else item.get("target")
-                                if sc in src_cols and tc in tgt_cols:
-                                    valid_pairs.append((sc, tc))
-                                    tol = 0 if isinstance(item, str) else float(item.get("tolerance", 0) or 0)
-                                    if tol > 0:
-                                        samedb_tol_map[(sc, tc)] = tol
+                    # Same-DB: Value reconciliation via push-down JOIN
+                    if compare_cols:
+                        log("Executing same-DB value reconciliation (push-down JOIN)...")
+                        samedb_tol_map: dict = {}
+                        valid_pairs = []
+                        for item in compare_cols:
+                            sc = item if isinstance(item, str) else item.get("source")
+                            tc = item if isinstance(item, str) else item.get("target")
+                            if sc in src_cols and tc in tgt_cols:
+                                valid_pairs.append((sc, tc))
+                                tol = 0 if isinstance(item, str) else float(item.get("tolerance", 0) or 0)
+                                if tol > 0:
+                                    samedb_tol_map[(sc, tc)] = tol
 
-                            # Build same-DB condition map
-                            samedb_cond_map: dict = {}
-                            for item in compare_cols:
-                                if isinstance(item, dict) and "sources" not in item:
-                                    sc_i = item.get("source", "")
-                                    tc_i = item.get("target", "")
-                                    cond_i = item.get("condition", "")
-                                    if cond_i and str(cond_i).strip():
-                                        samedb_cond_map[(sc_i, tc_i)] = str(cond_i).strip()
+                        # Build same-DB condition map
+                        samedb_cond_map: dict = {}
+                        for item in compare_cols:
+                            if isinstance(item, dict) and "sources" not in item:
+                                sc_i = item.get("source", "")
+                                tc_i = item.get("target", "")
+                                cond_i = item.get("condition", "")
+                                if cond_i and str(cond_i).strip():
+                                    samedb_cond_map[(sc_i, tc_i)] = str(cond_i).strip()
 
-                            if valid_pairs:
-                                def distinct_clause(sc, tc):
-                                    qsc = f"s.{qs(sc)}"
-                                    qtc = f"t.{qt(tc)}"
-                                    tol = samedb_tol_map.get((sc, tc), 0)
-                                    cond = samedb_cond_map.get((sc, tc), "")
-                                    if tol > 0:
-                                        diff = (f"(ABS(CAST({qsc} AS DECIMAL(28,10)) - CAST({qtc} AS DECIMAL(28,10))) > {tol} "
-                                                f"OR ({qsc} IS NULL AND {qtc} IS NOT NULL) "
-                                                f"OR ({qsc} IS NOT NULL AND {qtc} IS NULL))")
-                                    else:
-                                        diff = f"({qsc} <> {qtc} OR ({qsc} IS NULL AND {qtc} IS NOT NULL) OR ({qsc} IS NOT NULL AND {qtc} IS NULL))"
-                                    if cond:
-                                        return f"(({cond}) AND {diff})"
-                                    return diff
+                        if valid_pairs:
+                            def distinct_clause(sc, tc):
+                                qsc = f"s.{qs(sc)}"
+                                qtc = f"t.{qt(tc)}"
+                                tol = samedb_tol_map.get((sc, tc), 0)
+                                cond = samedb_cond_map.get((sc, tc), "")
+                                if tol > 0:
+                                    diff = (f"(ABS(CAST({qsc} AS DECIMAL(28,10)) - CAST({qtc} AS DECIMAL(28,10))) > {tol} "
+                                            f"OR ({qsc} IS NULL AND {qtc} IS NOT NULL) "
+                                            f"OR ({qsc} IS NOT NULL AND {qtc} IS NULL))")
+                                else:
+                                    diff = f"({qsc} <> {qtc} OR ({qsc} IS NULL AND {qtc} IS NOT NULL) OR ({qsc} IS NOT NULL AND {qtc} IS NULL))"
+                                if cond:
+                                    return f"(({cond}) AND {diff})"
+                                return diff
 
-                                where_parts = " OR ".join(distinct_clause(sc, tc) for sc, tc in valid_pairs)
-                                try:
-                                    mismatch_count = _scalar(src_eng,
-                                        run_db_query_src(f"SELECT COUNT(1) FROM {qts(src_table)} s JOIN {qtt(tgt_table)} t ON {join_cond} WHERE {where_parts}", alias="s"))
+                            where_parts = " OR ".join(distinct_clause(sc, tc) for sc, tc in valid_pairs)
+                            try:
+                                mismatch_count = _scalar(src_eng,
+                                    run_db_query_src(f"SELECT COUNT(1) FROM {qts(src_table)} s JOIN {qtt(tgt_table)} t ON {join_cond} WHERE {where_parts}", alias="s"))
                                     
-                                    if mismatch_count > 0:
-                                        anomalies.append(f"Value mismatches: {mismatch_count:,} rows have different values in compare columns.")
-                                        total_failed_rows += mismatch_count
-                                        add_result(metric_name="value_mismatch_row_count",
-                                                   source_value=str(mismatch_count), target_value="0", is_anomaly=True)
+                                if mismatch_count > 0:
+                                    anomalies.append(f"Value mismatches: {mismatch_count:,} rows have different values in compare columns.")
+                                    total_failed_rows += mismatch_count
+                                    add_result(metric_name="value_mismatch_row_count",
+                                               source_value=str(mismatch_count), target_value="0", is_anomaly=True)
                                         
-                                        # Fetch sample mismatched rows (all compare columns)
-                                        select_cols = ", ".join(
-                                            f"s.{qs(sc)} as src_{sc}, t.{qt(tc)} as tgt_{tc}" for sc, tc in valid_pairs
+                                    # Fetch sample mismatched rows (all compare columns)
+                                    select_cols = ", ".join(
+                                        f"s.{qs(sc)} as src_{sc}, t.{qt(tc)} as tgt_{tc}" for sc, tc in valid_pairs
+                                    )
+                                    try:
+                                        sample_rows = _fetchmany(src_eng,
+                                            run_db_query_src(f"SELECT s.{qs(pk)}, {select_cols} FROM {qts(src_table)} s JOIN {qtt(tgt_table)} t ON {join_cond} WHERE {where_parts} LIMIT 25", alias="s"),
+                                            n=25
                                         )
+                                        for row in sample_rows:
+                                            key_val = str(row[0])
+                                            for idx, (sc, tc) in enumerate(valid_pairs):
+                                                sv = str(row[idx * 2 + 1])
+                                                tv = str(row[idx * 2 + 2])
+                                                if sv != tv and len(mismatch_samples) < 25:
+                                                    mismatch_samples.append({
+                                                        "key": key_val, "column": sc,
+                                                        "source_value": sv, "target_value": tv,
+                                                        "type": "Value Mismatch",
+                                                    })
+                                    except Exception as sample_err:
+                                        log(f"Failed to fetch same-DB mismatch samples: {sample_err}")
+
+                                    if _MISMATCH_EXPORT_DIR:
                                         try:
-                                            sample_rows = _fetchmany(src_eng,
-                                                run_db_query_src(f"SELECT s.{qs(pk)}, {select_cols} FROM {qts(src_table)} s JOIN {qtt(tgt_table)} t ON {join_cond} WHERE {where_parts} LIMIT 25", alias="s"),
-                                                n=25
+                                            import csv as _csv, os as _os
+                                            _os.makedirs(_MISMATCH_EXPORT_DIR, exist_ok=True)
+                                            _epath = _os.path.join(_MISMATCH_EXPORT_DIR, f"job_{job_id}_value_mismatches.csv")
+                                            select_all = ", ".join(
+                                                f"s.{qs(sc)} as src_{sc}, t.{qt(tc)} as tgt_{tc}" for sc, tc in valid_pairs
                                             )
-                                            for row in sample_rows:
-                                                key_val = str(row[0])
-                                                for idx, (sc, tc) in enumerate(valid_pairs):
-                                                    sv = str(row[idx * 2 + 1])
-                                                    tv = str(row[idx * 2 + 2])
-                                                    if sv != tv and len(mismatch_samples) < 25:
-                                                        mismatch_samples.append({
-                                                            "key": key_val, "column": sc,
-                                                            "source_value": sv, "target_value": tv,
-                                                            "type": "Value Mismatch",
-                                                        })
-                                        except Exception as sample_err:
-                                            log(f"Failed to fetch same-DB mismatch samples: {sample_err}")
+                                            all_mm = _fetchmany(src_eng,
+                                                run_db_query_src(f"SELECT s.{qs(pk)}, {select_all} FROM {qts(src_table)} s JOIN {qtt(tgt_table)} t ON {join_cond} WHERE {where_parts}", alias="s"),
+                                                n=_FULL_RECON_CHUNK)
+                                            with open(_epath, "w", newline="", encoding="utf-8") as _f:
+                                                _w = _csv.writer(_f)
+                                                hdrs = [pk] + [f"src_{sc}" for sc, _ in valid_pairs] + [f"tgt_{tc}" for _, tc in valid_pairs]
+                                                _w.writerow(hdrs)
+                                                for row in all_mm:
+                                                    _w.writerow(list(row))
+                                            _job_mismatch_exports["value_mismatches"] = _epath
+                                            log(f"Export: {mismatch_count:,} value-mismatch rows saved → {_epath}")
+                                        except Exception as _ex:
+                                            log(f"Warning: could not write value_mismatches export: {_ex}")
+                                else:
+                                    log("Same-DB value reconciliation: 0 mismatches found.")
+                                    add_result(metric_name="value_mismatch_row_count",
+                                               source_value="0", target_value="0", is_anomaly=False)
+                            except Exception as val_err:
+                                log(f"Same-DB value reconciliation query failed: {val_err}")
+
+                elif (not same_db or getattr(pipeline, "checksum_mode", False)) and key_cols:
+                    # File+File cross-connection: use a shared DuckDB session for orphan detection
+                    if src_type == "file" and tgt_type == "file":
+                        log("Cross-file orphan detection via shared DuckDB LEFT JOIN (no row transfer)...")
+                        try:
+                            import duckdb as _ddb, os as _os
+                            shared = _ddb.connect(":memory:")
+                            _src_ext = src_table.rsplit(".", 1)[-1].lower() if "." in src_table else ""
+                            _tgt_ext = tgt_table.rsplit(".", 1)[-1].lower() if "." in tgt_table else ""
+                            if _src_ext in ("xlsx", "xls") or _tgt_ext in ("xlsx", "xls"):
+                                try:
+                                    shared.execute("INSTALL excel; LOAD excel;")
+                                except Exception:
+                                    pass
+
+                            def _fpath(conn, tname):
+                                folder = conn.connection_details.get("folder_path") or conn.connection_details.get("database") or "test_files"
+                                return _os.path.abspath(_os.path.join(folder, tname)).replace("\\", "/")
+
+                            def _reader(fpath, fname):
+                                ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else "csv"
+                                if ext == "csv":    return f"read_csv_auto('{fpath}')"
+                                if ext == "json":   return f"read_json_auto('{fpath}')"
+                                return f"read_excel('{fpath}')"
+
+                            src_filter = ""
+                            tgt_filter = ""
+                            if is_incremental and watermark_col:
+                                wm_col_lower = watermark_col.lower()
+                                if wm_col_lower in [c.lower() for c in src_cols]:
+                                    src_filter = f" WHERE \"{watermark_col}\" > '{watermark_val}'"
+                                if wm_col_lower in [c.lower() for c in tgt_cols]:
+                                    tgt_filter = f" WHERE \"{watermark_col}\" > '{watermark_val}'"
+
+                            shared.execute(f"CREATE VIEW src_file AS SELECT * FROM {_reader(_fpath(source_conn, src_table), src_table)}{src_filter}")
+                            shared.execute(f"CREATE VIEW tgt_file AS SELECT * FROM {_reader(_fpath(target_conn, tgt_table), tgt_table)}{tgt_filter}")
+
+                            pk = key_src_cols[0]
+                            tgt_pk = key_tgt_cols[0]
+                            jcond = " AND ".join(f's."{sk}" = t."{tk}"' for sk, tk in zip(key_src_cols, key_tgt_cols))
+
+                            missing_tgt = int(shared.execute(
+                                f'SELECT COUNT(1) FROM src_file s LEFT JOIN tgt_file t ON {jcond} WHERE t."{tgt_pk}" IS NULL'
+                            ).fetchone()[0] or 0)
+                            missing_src = int(shared.execute(
+                                f'SELECT COUNT(1) FROM tgt_file t LEFT JOIN src_file s ON {jcond} WHERE s."{pk}" IS NULL'
+                            ).fetchone()[0] or 0)
+
+                            if missing_tgt > 0:
+                                anomalies.append(f"Found {missing_tgt:,} rows in Source missing from Target.")
+                                total_failed_rows += missing_tgt
+                                add_result(metric_name="missing_in_target_row_count",
+                                           source_value=str(missing_tgt), target_value="0", is_anomaly=True)
+                                try:
+                                    samps = shared.execute(
+                                        f'SELECT s."{pk}" FROM src_file s LEFT JOIN tgt_file t ON {jcond} WHERE t."{tgt_pk}" IS NULL LIMIT 5'
+                                    ).fetchall()
+                                    for r in samps[:3]:
+                                        if len(mismatch_samples) < 10:
+                                            mismatch_samples.append({"key": str(r[0]), "column": "Row Ingestion",
+                                                                      "source_value": "Present", "target_value": "Missing",
+                                                                      "type": "Orphan In Source"})
+                                except Exception:
+                                    pass
+                                try:
+                                    os.makedirs(_MISMATCH_EXPORT_DIR, exist_ok=True)
+                                    _epath = os.path.join(_MISMATCH_EXPORT_DIR, f"job_{job_id}_not_in_target.csv")
+                                    shared.execute(
+                                        f"COPY (SELECT s.\"{pk}\", 'Row Ingestion' AS column, "
+                                        f"'Present' AS source_value, 'Missing' AS target_value "
+                                        f"FROM src_file s LEFT JOIN tgt_file t "
+                                        f"ON {jcond} WHERE t.\"{tgt_pk}\" IS NULL) "
+                                        f"TO '{_epath.replace(os.sep, '/')}' (HEADER, DELIMITER ',')"
+                                    )
+                                    _job_mismatch_exports["not_in_target"] = _epath
+                                except Exception as _ex:
+                                    log(f"Warning: could not write not_in_target export: {_ex}")
+
+                            if missing_src > 0:
+                                anomalies.append(f"Found {missing_src:,} orphan rows in Target not present in Source.")
+                                total_failed_rows += missing_src
+                                add_result(metric_name="orphan_in_target_row_count",
+                                           source_value="0", target_value=str(missing_src), is_anomaly=True)
+                                try:
+                                    samps = shared.execute(
+                                        f'SELECT t."{tgt_pk}" FROM tgt_file t LEFT JOIN src_file s ON {jcond} WHERE s."{pk}" IS NULL LIMIT 5'
+                                    ).fetchall()
+                                    for r in samps[:3]:
+                                        if len(mismatch_samples) < 10:
+                                            mismatch_samples.append({"key": str(r[0]), "column": "Row Ingestion",
+                                                                      "source_value": "Missing", "target_value": "Present",
+                                                                      "type": "Orphan In Target"})
+                                except Exception:
+                                    pass
+                                try:
+                                    os.makedirs(_MISMATCH_EXPORT_DIR, exist_ok=True)
+                                    _epath = os.path.join(_MISMATCH_EXPORT_DIR, f"job_{job_id}_not_in_source.csv")
+                                    shared.execute(
+                                        f"COPY (SELECT t.\"{tgt_pk}\", 'Row Ingestion' AS column, "
+                                        f"'Missing' AS source_value, 'Present' AS target_value "
+                                        f"FROM tgt_file t LEFT JOIN src_file s "
+                                        f"ON {jcond} WHERE s.\"{pk}\" IS NULL) "
+                                        f"TO '{_epath.replace(os.sep, '/')}' (HEADER, DELIMITER ',')"
+                                    )
+                                    _job_mismatch_exports["not_in_source"] = _epath
+                                except Exception as _ex:
+                                    log(f"Warning: could not write not_in_source export: {_ex}")
+
+                            # Cross-file Value Reconciliation for compare_cols
+                            if compare_cols:
+                                log("Cross-file value reconciliation (shared DuckDB JOIN)...")
+                                valid_rules = []
+                                select_exprs = []
+                                cond_exprs = []
+                                    
+                                for idx, item in enumerate(compare_cols):
+                                    if isinstance(item, dict) and "sources" in item:
+                                        # Shape-3 Aggregation comparison
+                                        sources = item["sources"]
+                                        target  = item["target"]
+                                        formula = item.get("formula", "SUM").upper()
+                                            
+                                        v_sources = [s for s in sources if s in src_cols]
+                                        if not v_sources or target not in tgt_cols:
+                                            continue
+                                                
+                                        if formula == "SUM":
+                                            s_expr = " + ".join(f'COALESCE(TRY_CAST(s."{s}" AS DOUBLE), 0)' for s in v_sources)
+                                        else:
+                                            s_expr = " + ".join(f'COALESCE(TRY_CAST(s."{s}" AS DOUBLE), 0)' for s in v_sources)
+                                                
+                                        t_expr = f'COALESCE(TRY_CAST(t."{target}" AS DOUBLE), 0)'
+                                            
+                                        select_exprs.append(f'({s_expr}) AS src_val_{idx}')
+                                        select_exprs.append(f'({t_expr}) AS tgt_val_{idx}')
+                                        cond_exprs.append(f'ROUND({s_expr}, 4) IS DISTINCT FROM ROUND({t_expr}, 4)')
+                                        valid_rules.append((idx, "+".join(v_sources), target, "Shape-3 Aggregation"))
                                     else:
-                                        log("Same-DB value reconciliation: 0 mismatches found.")
+                                        # Standard 1-to-1 comparison
+                                        sc = item if isinstance(item, str) else item.get("source")
+                                        tc = item if isinstance(item, str) else item.get("target")
+                                        if sc in src_cols and tc in tgt_cols:
+                                            select_exprs.append(f's."{sc}" AS "src_{sc}"')
+                                            select_exprs.append(f't."{tc}" AS "tgt_{tc}"')
+                                                
+                                            cond = (
+                                                f'CASE WHEN TRY_CAST(s."{sc}" AS DOUBLE) IS NOT NULL AND TRY_CAST(t."{tc}" AS DOUBLE) IS NOT NULL '
+                                                f'THEN ROUND(TRY_CAST(s."{sc}" AS DOUBLE), 4) IS DISTINCT FROM ROUND(TRY_CAST(t."{tc}" AS DOUBLE), 4) '
+                                                f'ELSE s."{sc}" IS DISTINCT FROM t."{tc}" END'
+                                            )
+                                            cond_exprs.append(cond)
+                                            valid_rules.append((idx, sc, tc, "Value Mismatch"))
+                                                
+                                if valid_rules and cond_exprs:
+                                    where_clause = " OR ".join(cond_exprs)
+                                    select_clause = ", ".join([f's."{pk}"'] + select_exprs)
+                                        
+                                    mismatch_query = f'SELECT {select_clause} FROM src_file s JOIN tgt_file t ON {jcond} WHERE {where_clause}'
+                                        
+                                    val_mismatch_rows = shared.execute(mismatch_query).fetchall()
+                                    val_mismatch_cnt = len(val_mismatch_rows)
+                                        
+                                    if val_mismatch_cnt > 0:
+                                        anomalies.append(f"Value mismatches: {val_mismatch_cnt:,} rows have different values in compare columns.")
+                                        total_failed_rows += val_mismatch_cnt
+                                        add_result(metric_name="value_mismatch_row_count",
+                                                   source_value=str(val_mismatch_cnt), target_value="0", is_anomaly=True)
+                                        try:
+                                            os.makedirs(_MISMATCH_EXPORT_DIR, exist_ok=True)
+                                            _epath = os.path.join(_MISMATCH_EXPORT_DIR, f"job_{job_id}_value_mismatches.csv")
+                                            shared.execute(
+                                                f"COPY ({mismatch_query}) "
+                                                f"TO '{_epath.replace(os.sep, '/')}' (HEADER, DELIMITER ',')"
+                                            )
+                                            _job_mismatch_exports["value_mismatches"] = _epath
+                                        except Exception as _ex:
+                                            log(f"Warning: could not write value_mismatches export: {_ex}")
+
+                                        for row in val_mismatch_rows:
+                                            key_val = str(row[0])
+                                            for idx, src_name, tgt_name, match_type in valid_rules:
+                                                sv = row[1 + idx * 2]
+                                                tv = row[2 + idx * 2]
+                                                    
+                                                is_mismatch = False
+                                                try:
+                                                    if sv is not None and tv is not None:
+                                                        is_mismatch = round(float(sv), 4) != round(float(tv), 4)
+                                                    else:
+                                                        is_mismatch = sv != tv
+                                                except (ValueError, TypeError):
+                                                    is_mismatch = str(sv).strip() != str(tv).strip()
+                                                        
+                                                if is_mismatch and len(mismatch_samples) < 25:
+                                                    mismatch_samples.append({
+                                                        "key": key_val, "column": src_name,
+                                                        "source_value": str(sv) if sv is not None else "NULL",
+                                                        "target_value": str(tv) if tv is not None else "NULL",
+                                                        "type": match_type,
+                                                    })
+                                    else:
+                                        log("Cross-file value reconciliation: 0 mismatches found.")
                                         add_result(metric_name="value_mismatch_row_count",
                                                    source_value="0", target_value="0", is_anomaly=False)
-                                except Exception as val_err:
-                                    log(f"Same-DB value reconciliation query failed: {val_err}")
+                        except Exception as e:
+                            log(f"Cross-file orphan or value reconciliation failed: {e}")
+                    else:
+                        # Cross-DB full row-level reconciliation via 3-tier hash engine.
+                        # Tier 1 (fingerprint) requires zero row transfer when tables match.
+                        # Only mismatched partitions are streamed in Tier 3.
+                        # Falls back to PySpark when FULL_RECON_ENGINE=spark and table > threshold.
+                        use_spark = (
+                            _FULL_RECON_ENGINE == "spark"
+                            or (
+                                _FULL_RECON_ENGINE == "auto"
+                                and max(src_count, tgt_count) >= _SPARK_ROW_THRESHOLD
+                            )
+                        )
+                        if use_spark:
+                            log(f"Cross-DB full reconciliation → PySpark engine "
+                                f"({max(src_count, tgt_count):,} rows ≥ threshold {_SPARK_ROW_THRESHOLD:,})", level="engine")
+                            failed = _spark_full_recon(
+                                source_conn, target_conn,
+                                src_table, tgt_table,
+                                key_cols, compare_cols,
+                                src_count, tgt_count,
+                                anomalies, mismatch_samples,
+                                log, add_result, job_id,
+                                is_incremental=is_incremental,
+                                watermark_col=watermark_col,
+                                watermark_val=watermark_val,
+                            )
+                        elif is_incremental:
+                            log(f"Cross-DB full reconciliation (Incremental) → DuckDB vectorised engine", level="engine")
+                            failed, _duckdb_exports = _duckdb_full_recon(
+                                src_eng, tgt_eng,
+                                src_table, tgt_table,
+                                src_type, tgt_type,
+                                key_src_cols, compare_cols,
+                                src_count, tgt_count,
+                                anomalies, mismatch_samples,
+                                log, add_result, job_id,
+                                is_incremental=is_incremental,
+                                watermark_col=watermark_col,
+                                watermark_val=watermark_val,
+                                format_config=getattr(pipeline, "format_config", None) or {},
+                                export_dir=_MISMATCH_EXPORT_DIR,
+                            )
+                            _job_mismatch_exports.update(_duckdb_exports)
+                        else:
+                            log(f"Cross-DB full reconciliation → 3-tier hash engine "
+                                f"(src={src_type}, tgt={tgt_type}, rows≈{max(src_count, tgt_count):,})", level="engine")
+                            from app.services.hash_recon import run_tiered_hash_recon
+                            failed, _hash_exports = run_tiered_hash_recon(
+                                src_eng, tgt_eng,
+                                src_table, tgt_table,
+                                src_type, tgt_type,
+                                source_conn.connection_details,
+                                target_conn.connection_details,
+                                key_src_cols, compare_cols,
+                                src_count, tgt_count,
+                                src_cols, tgt_cols,
+                                anomalies, mismatch_samples,
+                                log, add_result, job_id,
+                                checksum_mode=getattr(pipeline, "checksum_mode", False),
+                                key_tgt_cols=key_tgt_cols,
+                                export_dir=_MISMATCH_EXPORT_DIR,
+                            )
+                            _job_mismatch_exports.update(_hash_exports)
+                        total_failed_rows += failed
 
-                    elif (not same_db or getattr(pipeline, "checksum_mode", False)) and key_cols:
-                        # File+File cross-connection: use a shared DuckDB session for orphan detection
-                        if src_type == "file" and tgt_type == "file":
-                            log("Cross-file orphan detection via shared DuckDB LEFT JOIN (no row transfer)...")
-                            try:
-                                import duckdb as _ddb, os as _os
-                                shared = _ddb.connect(":memory:")
-                                _src_ext = src_table.rsplit(".", 1)[-1].lower() if "." in src_table else ""
-                                _tgt_ext = tgt_table.rsplit(".", 1)[-1].lower() if "." in tgt_table else ""
-                                if _src_ext in ("xlsx", "xls") or _tgt_ext in ("xlsx", "xls"):
-                                    try:
-                                        shared.execute("INSTALL excel; LOAD excel;")
-                                    except Exception:
-                                        pass
+                elif validation_mode == "full_row_diff" and not key_cols:
+                    # Full Row Diff without key columns — use EXCEPT set comparison.
+                    # File sources: DuckDB reads files natively (fast, ~4 s for 10 M rows).
+                    # DB sources: stream both tables into DuckDB then EXCEPT.
+                    update_progress(90, "Running keyless full row EXCEPT comparison")
+                    log("Full Row Diff (keyless): comparing all rows via EXCEPT set operations...")
+                    try:
+                        import duckdb as _ddb, os as _os
+                        duck = _ddb.connect(":memory:")
 
-                                def _fpath(conn, tname):
-                                    folder = conn.connection_details.get("folder_path") or conn.connection_details.get("database") or "test_files"
+                        common_cols = [c for c in src_cols if c in tgt_cols]
+                        if not common_cols:
+                            log("No common columns found between source and target — skipping keyless diff.")
+                        else:
+                            col_sel = ", ".join(f'"{c}"' for c in common_cols)
+
+                            if src_type == "file" and tgt_type == "file":
+                                # Fast native-file path — no row transfer at all
+                                def _fp(conn, tname):
+                                    folder = conn.connection_details.get("folder_path") or "test_files"
                                     return _os.path.abspath(_os.path.join(folder, tname)).replace("\\", "/")
 
                                 def _reader(fpath, fname):
                                     ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else "csv"
-                                    if ext == "csv":    return f"read_csv_auto('{fpath}')"
-                                    if ext == "json":   return f"read_json_auto('{fpath}')"
-                                    return f"read_excel('{fpath}')"
+                                    if ext in ("xlsx", "xls"):
+                                        try:
+                                            duck.execute("INSTALL excel; LOAD excel;")
+                                        except Exception:
+                                            pass
+                                        return f"read_excel('{fpath}')"
+                                    if ext == "json":
+                                        return f"read_json_auto('{fpath}')"
+                                    return f"read_csv_auto('{fpath}', all_varchar=false)"
 
-                                src_filter = ""
-                                tgt_filter = ""
-                                if is_incremental and watermark_col:
-                                    wm_col_lower = watermark_col.lower()
-                                    if wm_col_lower in [c.lower() for c in src_cols]:
-                                        src_filter = f" WHERE \"{watermark_col}\" > '{watermark_val}'"
-                                    if wm_col_lower in [c.lower() for c in tgt_cols]:
-                                        tgt_filter = f" WHERE \"{watermark_col}\" > '{watermark_val}'"
+                                duck.execute(f"CREATE VIEW src_ex AS SELECT {col_sel} FROM {_reader(_fp(source_conn, src_table), src_table)}")
+                                duck.execute(f"CREATE VIEW tgt_ex AS SELECT {col_sel} FROM {_reader(_fp(target_conn, tgt_table), tgt_table)}")
+                            elif same_db:
+                                # Same-DB: push EXCEPT down to the database directly
+                                try:
+                                    only_src_count = _scalar(src_eng,
+                                        f"SELECT COUNT(1) FROM ({run_db_query_src(f'SELECT {col_sel} FROM {qts(src_table)}')} "
+                                        f"EXCEPT "
+                                        f"{run_db_query_tgt(f'SELECT {col_sel} FROM {qtt(tgt_table)}')})")
+                                    only_tgt_count = _scalar(tgt_eng,
+                                        f"SELECT COUNT(1) FROM ({run_db_query_tgt(f'SELECT {col_sel} FROM {qtt(tgt_table)}')} "
+                                        f"EXCEPT "
+                                        f"{run_db_query_src(f'SELECT {col_sel} FROM {qts(src_table)}')})")
+                                    if only_src_count > 0:
+                                        anomalies.append(f"Full Row Diff: {only_src_count:,} source rows have no matching row in target.")
+                                        total_failed_rows += only_src_count
+                                        add_result(metric_name="missing_in_target_row_count",
+                                                   source_value=str(only_src_count), target_value="0", is_anomaly=True)
+                                    else:
+                                        add_result(metric_name="missing_in_target_row_count",
+                                                   source_value="0", target_value="0", is_anomaly=False)
+                                    if only_tgt_count > 0:
+                                        anomalies.append(f"Full Row Diff: {only_tgt_count:,} target rows have no matching row in source.")
+                                        total_failed_rows += only_tgt_count
+                                        add_result(metric_name="orphan_in_target_row_count",
+                                                   source_value="0", target_value=str(only_tgt_count), is_anomaly=True)
+                                    else:
+                                        add_result(metric_name="orphan_in_target_row_count",
+                                                   source_value="0", target_value="0", is_anomaly=False)
+                                    log(f"Same-DB keyless diff: {only_src_count:,} missing in target, {only_tgt_count:,} extra in target.")
+                                except Exception as _same_db_err:
+                                    log(f"Same-DB EXCEPT push-down failed (DB may not support EXCEPT): {_same_db_err}. "
+                                        "Add key columns to enable row-level diff for this connection type.")
+                                duck = None  # skip the file-based EXCEPT below
+                            else:
+                                # Cross-DB: stream both tables into DuckDB then EXCEPT
+                                log("Cross-DB keyless diff: streaming tables into DuckDB for EXCEPT comparison...")
+                                for view_name, eng, tbl, ttype, cols in [
+                                    ("src_ex", src_eng, src_table, src_type, src_cols),
+                                    ("tgt_ex", tgt_eng, tgt_table, tgt_type, tgt_cols),
+                                ]:
+                                    qfn = (lambda c: _q(c, ttype))
+                                    qtfn = (lambda t: _qt(t, ttype))
+                                    col_types = ", ".join(f'"{c}" VARCHAR' for c in common_cols)
+                                    duck.execute(f"CREATE TABLE {view_name} ({col_types})")
+                                    offset = 0
+                                    col_list = ", ".join(qfn(c) for c in common_cols)
+                                    while True:
+                                        _check_cancel(job_id)
+                                        chunk = _fetchmany(eng,
+                                            f"SELECT {col_list} FROM {qtfn(tbl)} LIMIT {_FULL_RECON_CHUNK} OFFSET {offset}",
+                                            n=_FULL_RECON_CHUNK)
+                                        if not chunk:
+                                            break
+                                        duck.executemany(
+                                            f"INSERT INTO {view_name} VALUES ({','.join(['?'] * len(common_cols))})",
+                                            [[str(v) if v is not None else None for v in row] for row in chunk]
+                                        )
+                                        offset += len(chunk)
+                                        if len(chunk) < _FULL_RECON_CHUNK:
+                                            break
+                                    log(f"  Streamed {offset:,} rows into DuckDB ({view_name})")
 
-                                shared.execute(f"CREATE VIEW src_file AS SELECT * FROM {_reader(_fpath(source_conn, src_table), src_table)}{src_filter}")
-                                shared.execute(f"CREATE VIEW tgt_file AS SELECT * FROM {_reader(_fpath(target_conn, tgt_table), tgt_table)}{tgt_filter}")
-
-                                pk = key_cols[0]
-                                jcond = " AND ".join(f's."{k}" = t."{k}"' for k in key_cols)
-
-                                missing_tgt = int(shared.execute(
-                                    f'SELECT COUNT(1) FROM src_file s LEFT JOIN tgt_file t ON {jcond} WHERE t."{pk}" IS NULL'
+                            if duck is not None:
+                                _check_cancel(job_id)
+                                only_in_src = int(duck.execute(
+                                    "SELECT COUNT(1) FROM (SELECT * FROM src_ex EXCEPT SELECT * FROM tgt_ex)"
                                 ).fetchone()[0] or 0)
-                                missing_src = int(shared.execute(
-                                    f'SELECT COUNT(1) FROM tgt_file t LEFT JOIN src_file s ON {jcond} WHERE s."{pk}" IS NULL'
+                                only_in_tgt = int(duck.execute(
+                                    "SELECT COUNT(1) FROM (SELECT * FROM tgt_ex EXCEPT SELECT * FROM src_ex)"
                                 ).fetchone()[0] or 0)
 
-                                if missing_tgt > 0:
-                                    anomalies.append(f"Found {missing_tgt:,} rows in Source missing from Target.")
-                                    total_failed_rows += missing_tgt
+                                log(f"Keyless row diff result: {only_in_src:,} rows only in source, {only_in_tgt:,} rows only in target.")
+
+                                if only_in_src > 0:
+                                    anomalies.append(f"Full Row Diff: {only_in_src:,} source rows have no matching row in target.")
+                                    total_failed_rows += only_in_src
                                     add_result(metric_name="missing_in_target_row_count",
-                                               source_value=str(missing_tgt), target_value="0", is_anomaly=True)
+                                               source_value=str(only_in_src), target_value="0", is_anomaly=True)
                                     try:
-                                        samps = shared.execute(
-                                            f'SELECT s."{pk}" FROM src_file s LEFT JOIN tgt_file t ON {jcond} WHERE t."{pk}" IS NULL LIMIT 5'
+                                        samp = duck.execute(
+                                            f"SELECT * FROM src_ex EXCEPT SELECT * FROM tgt_ex LIMIT {_MAX_MISMATCH_SAMPLES}"
                                         ).fetchall()
-                                        for r in samps[:3]:
-                                            if len(mismatch_samples) < 10:
-                                                mismatch_samples.append({"key": str(r[0]), "column": "Row Ingestion",
-                                                                          "source_value": "Present", "target_value": "Missing",
-                                                                          "type": "Orphan In Source"})
+                                        for row in samp[:5]:
+                                            if len(mismatch_samples) < _MAX_MISMATCH_SAMPLES:
+                                                mismatch_samples.append({
+                                                    "key": str(row[0]) if row else "?",
+                                                    "column": "All Columns",
+                                                    "source_value": str(list(row)),
+                                                    "target_value": "No matching row",
+                                                    "type": "Missing In Target",
+                                                })
                                     except Exception:
                                         pass
-                                    try:
-                                        _os.makedirs(_MISMATCH_EXPORT_DIR, exist_ok=True)
-                                        _epath = _os.path.join(_MISMATCH_EXPORT_DIR, f"job_{job_id}_not_in_target.csv")
-                                        shared.execute(
-                                            f"COPY (SELECT s.\"{pk}\" AS primary_key, 'Present' AS source_status, "
-                                            f"'Missing' AS target_status FROM src_file s LEFT JOIN tgt_file t "
-                                            f"ON {jcond} WHERE t.\"{pk}\" IS NULL) "
-                                            f"TO '{_epath.replace(_os.sep, '/')}' (HEADER, DELIMITER ',')"
-                                        )
-                                        _job_mismatch_exports["not_in_target"] = _epath
-                                    except Exception as _ex:
-                                        log(f"Warning: could not write not_in_target export: {_ex}")
-
-                                if missing_src > 0:
-                                    anomalies.append(f"Found {missing_src:,} orphan rows in Target not present in Source.")
-                                    total_failed_rows += missing_src
-                                    add_result(metric_name="orphan_in_target_row_count",
-                                               source_value="0", target_value=str(missing_src), is_anomaly=True)
-                                    try:
-                                        samps = shared.execute(
-                                            f'SELECT t."{pk}" FROM tgt_file t LEFT JOIN src_file s ON {jcond} WHERE s."{pk}" IS NULL LIMIT 5'
-                                        ).fetchall()
-                                        for r in samps[:3]:
-                                            if len(mismatch_samples) < 10:
-                                                mismatch_samples.append({"key": str(r[0]), "column": "Row Ingestion",
-                                                                          "source_value": "Missing", "target_value": "Present",
-                                                                          "type": "Orphan In Target"})
-                                    except Exception:
-                                        pass
-                                    try:
-                                        _os.makedirs(_MISMATCH_EXPORT_DIR, exist_ok=True)
-                                        _epath = _os.path.join(_MISMATCH_EXPORT_DIR, f"job_{job_id}_not_in_source.csv")
-                                        shared.execute(
-                                            f"COPY (SELECT t.\"{pk}\" AS primary_key, 'Missing' AS source_status, "
-                                            f"'Present' AS target_status FROM tgt_file t LEFT JOIN src_file s "
-                                            f"ON {jcond} WHERE s.\"{pk}\" IS NULL) "
-                                            f"TO '{_epath.replace(_os.sep, '/')}' (HEADER, DELIMITER ',')"
-                                        )
-                                        _job_mismatch_exports["not_in_source"] = _epath
-                                    except Exception as _ex:
-                                        log(f"Warning: could not write not_in_source export: {_ex}")
-
-                                # Cross-file Value Reconciliation for compare_cols
-                                if compare_cols:
-                                    log("Cross-file value reconciliation (shared DuckDB JOIN)...")
-                                    valid_rules = []
-                                    select_exprs = []
-                                    cond_exprs = []
-                                    
-                                    for idx, item in enumerate(compare_cols):
-                                        if isinstance(item, dict) and "sources" in item:
-                                            # Shape-3 Aggregation comparison
-                                            sources = item["sources"]
-                                            target  = item["target"]
-                                            formula = item.get("formula", "SUM").upper()
-                                            
-                                            v_sources = [s for s in sources if s in src_cols]
-                                            if not v_sources or target not in tgt_cols:
-                                                continue
-                                                
-                                            if formula == "SUM":
-                                                s_expr = " + ".join(f'COALESCE(TRY_CAST(s."{s}" AS DOUBLE), 0)' for s in v_sources)
-                                            else:
-                                                s_expr = " + ".join(f'COALESCE(TRY_CAST(s."{s}" AS DOUBLE), 0)' for s in v_sources)
-                                                
-                                            t_expr = f'COALESCE(TRY_CAST(t."{target}" AS DOUBLE), 0)'
-                                            
-                                            select_exprs.append(f'({s_expr}) AS src_val_{idx}')
-                                            select_exprs.append(f'({t_expr}) AS tgt_val_{idx}')
-                                            cond_exprs.append(f'ROUND({s_expr}, 4) IS DISTINCT FROM ROUND({t_expr}, 4)')
-                                            valid_rules.append((idx, "+".join(v_sources), target, "Shape-3 Aggregation"))
-                                        else:
-                                            # Standard 1-to-1 comparison
-                                            sc = item if isinstance(item, str) else item.get("source")
-                                            tc = item if isinstance(item, str) else item.get("target")
-                                            if sc in src_cols and tc in tgt_cols:
-                                                select_exprs.append(f's."{sc}" AS src_val_{idx}')
-                                                select_exprs.append(f't."{tc}" AS tgt_val_{idx}')
-                                                
-                                                cond = (
-                                                    f'CASE WHEN TRY_CAST(s."{sc}" AS DOUBLE) IS NOT NULL AND TRY_CAST(t."{tc}" AS DOUBLE) IS NOT NULL '
-                                                    f'THEN ROUND(TRY_CAST(s."{sc}" AS DOUBLE), 4) IS DISTINCT FROM ROUND(TRY_CAST(t."{tc}" AS DOUBLE), 4) '
-                                                    f'ELSE s."{sc}" IS DISTINCT FROM t."{tc}" END'
-                                                )
-                                                cond_exprs.append(cond)
-                                                valid_rules.append((idx, sc, tc, "Value Mismatch"))
-                                                
-                                    if valid_rules and cond_exprs:
-                                        where_clause = " OR ".join(cond_exprs)
-                                        select_clause = ", ".join([f's."{pk}"'] + select_exprs)
-                                        
-                                        mismatch_query = f'SELECT {select_clause} FROM src_file s JOIN tgt_file t ON {jcond} WHERE {where_clause}'
-                                        
-                                        val_mismatch_rows = shared.execute(mismatch_query).fetchall()
-                                        val_mismatch_cnt = len(val_mismatch_rows)
-                                        
-                                        if val_mismatch_cnt > 0:
-                                            anomalies.append(f"Value mismatches: {val_mismatch_cnt:,} rows have different values in compare columns.")
-                                            total_failed_rows += val_mismatch_cnt
-                                            add_result(metric_name="value_mismatch_row_count",
-                                                       source_value=str(val_mismatch_cnt), target_value="0", is_anomaly=True)
-                                            try:
-                                                _os.makedirs(_MISMATCH_EXPORT_DIR, exist_ok=True)
-                                                _epath = _os.path.join(_MISMATCH_EXPORT_DIR, f"job_{job_id}_value_mismatches.csv")
-                                                shared.execute(
-                                                    f"COPY ({mismatch_query}) "
-                                                    f"TO '{_epath.replace(_os.sep, '/')}' (HEADER, DELIMITER ',')"
-                                                )
-                                                _job_mismatch_exports["value_mismatches"] = _epath
-                                            except Exception as _ex:
-                                                log(f"Warning: could not write value_mismatches export: {_ex}")
-
-                                            for row in val_mismatch_rows:
-                                                key_val = str(row[0])
-                                                for idx, src_name, tgt_name, match_type in valid_rules:
-                                                    sv = row[1 + idx * 2]
-                                                    tv = row[2 + idx * 2]
-                                                    
-                                                    is_mismatch = False
-                                                    try:
-                                                        if sv is not None and tv is not None:
-                                                            is_mismatch = round(float(sv), 4) != round(float(tv), 4)
-                                                        else:
-                                                            is_mismatch = sv != tv
-                                                    except (ValueError, TypeError):
-                                                        is_mismatch = str(sv).strip() != str(tv).strip()
-                                                        
-                                                    if is_mismatch and len(mismatch_samples) < 25:
-                                                        mismatch_samples.append({
-                                                            "key": key_val, "column": src_name,
-                                                            "source_value": str(sv) if sv is not None else "NULL",
-                                                            "target_value": str(tv) if tv is not None else "NULL",
-                                                            "type": match_type,
-                                                        })
-                                        else:
-                                            log("Cross-file value reconciliation: 0 mismatches found.")
-                                            add_result(metric_name="value_mismatch_row_count",
-                                                       source_value="0", target_value="0", is_anomaly=False)
-                            except Exception as e:
-                                log(f"Cross-file orphan or value reconciliation failed: {e}")
-                        else:
-                            # Cross-DB full row-level reconciliation via 3-tier hash engine.
-                            # Tier 1 (fingerprint) requires zero row transfer when tables match.
-                            # Only mismatched partitions are streamed in Tier 3.
-                            # Falls back to PySpark when FULL_RECON_ENGINE=spark and table > threshold.
-                            use_spark = (
-                                _FULL_RECON_ENGINE == "spark"
-                                or (
-                                    _FULL_RECON_ENGINE == "auto"
-                                    and max(src_count, tgt_count) >= _SPARK_ROW_THRESHOLD
-                                )
-                            )
-                            if use_spark:
-                                log(f"Cross-DB full reconciliation → PySpark engine "
-                                    f"({max(src_count, tgt_count):,} rows ≥ threshold {_SPARK_ROW_THRESHOLD:,})", level="engine")
-                                failed = _spark_full_recon(
-                                    source_conn, target_conn,
-                                    src_table, tgt_table,
-                                    key_cols, compare_cols,
-                                    src_count, tgt_count,
-                                    anomalies, mismatch_samples,
-                                    log, add_result, job_id,
-                                    is_incremental=is_incremental,
-                                    watermark_col=watermark_col,
-                                    watermark_val=watermark_val,
-                                )
-                            elif is_incremental:
-                                log(f"Cross-DB full reconciliation (Incremental) → DuckDB vectorised engine", level="engine")
-                                failed, _duckdb_exports = _duckdb_full_recon(
-                                    src_eng, tgt_eng,
-                                    src_table, tgt_table,
-                                    src_type, tgt_type,
-                                    key_cols, compare_cols,
-                                    src_count, tgt_count,
-                                    anomalies, mismatch_samples,
-                                    log, add_result, job_id,
-                                    is_incremental=is_incremental,
-                                    watermark_col=watermark_col,
-                                    watermark_val=watermark_val,
-                                    format_config=getattr(pipeline, "format_config", None) or {},
-                                    export_dir=_MISMATCH_EXPORT_DIR,
-                                )
-                                _job_mismatch_exports.update(_duckdb_exports)
-                            else:
-                                log(f"Cross-DB full reconciliation → 3-tier hash engine "
-                                    f"(src={src_type}, tgt={tgt_type}, rows≈{max(src_count, tgt_count):,})", level="engine")
-                                from app.services.hash_recon import run_tiered_hash_recon
-                                failed = run_tiered_hash_recon(
-                                    src_eng, tgt_eng,
-                                    src_table, tgt_table,
-                                    src_type, tgt_type,
-                                    source_conn.connection_details,
-                                    target_conn.connection_details,
-                                    key_cols, compare_cols,
-                                    src_count, tgt_count,
-                                    src_cols, tgt_cols,
-                                    anomalies, mismatch_samples,
-                                    log, add_result, job_id,
-                                    checksum_mode=getattr(pipeline, "checksum_mode", False),
-                                )
-                            total_failed_rows += failed
-
-                    elif validation_mode == "full_row_diff" and not key_cols:
-                        # Full Row Diff without key columns — use EXCEPT set comparison.
-                        # File sources: DuckDB reads files natively (fast, ~4 s for 10 M rows).
-                        # DB sources: stream both tables into DuckDB then EXCEPT.
-                        update_progress(90, "Running keyless full row EXCEPT comparison")
-                        log("Full Row Diff (keyless): comparing all rows via EXCEPT set operations...")
-                        try:
-                            import duckdb as _ddb, os as _os
-                            duck = _ddb.connect(":memory:")
-
-                            common_cols = [c for c in src_cols if c in tgt_cols]
-                            if not common_cols:
-                                log("No common columns found between source and target — skipping keyless diff.")
-                            else:
-                                col_sel = ", ".join(f'"{c}"' for c in common_cols)
-
-                                if src_type == "file" and tgt_type == "file":
-                                    # Fast native-file path — no row transfer at all
-                                    def _fp(conn, tname):
-                                        folder = conn.connection_details.get("folder_path") or "test_files"
-                                        return _os.path.abspath(_os.path.join(folder, tname)).replace("\\", "/")
-
-                                    def _reader(fpath, fname):
-                                        ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else "csv"
-                                        if ext in ("xlsx", "xls"):
-                                            try:
-                                                duck.execute("INSTALL excel; LOAD excel;")
-                                            except Exception:
-                                                pass
-                                            return f"read_excel('{fpath}')"
-                                        if ext == "json":
-                                            return f"read_json_auto('{fpath}')"
-                                        return f"read_csv_auto('{fpath}', all_varchar=false)"
-
-                                    duck.execute(f"CREATE VIEW src_ex AS SELECT {col_sel} FROM {_reader(_fp(source_conn, src_table), src_table)}")
-                                    duck.execute(f"CREATE VIEW tgt_ex AS SELECT {col_sel} FROM {_reader(_fp(target_conn, tgt_table), tgt_table)}")
-                                elif same_db:
-                                    # Same-DB: push EXCEPT down to the database directly
-                                    try:
-                                        only_src_count = _scalar(src_eng,
-                                            f"SELECT COUNT(1) FROM ({run_db_query_src(f'SELECT {col_sel} FROM {qts(src_table)}')} "
-                                            f"EXCEPT "
-                                            f"{run_db_query_tgt(f'SELECT {col_sel} FROM {qtt(tgt_table)}')})")
-                                        only_tgt_count = _scalar(tgt_eng,
-                                            f"SELECT COUNT(1) FROM ({run_db_query_tgt(f'SELECT {col_sel} FROM {qtt(tgt_table)}')} "
-                                            f"EXCEPT "
-                                            f"{run_db_query_src(f'SELECT {col_sel} FROM {qts(src_table)}')})")
-                                        if only_src_count > 0:
-                                            anomalies.append(f"Full Row Diff: {only_src_count:,} source rows have no matching row in target.")
-                                            total_failed_rows += only_src_count
-                                            add_result(metric_name="missing_in_target_row_count",
-                                                       source_value=str(only_src_count), target_value="0", is_anomaly=True)
-                                        else:
-                                            add_result(metric_name="missing_in_target_row_count",
-                                                       source_value="0", target_value="0", is_anomaly=False)
-                                        if only_tgt_count > 0:
-                                            anomalies.append(f"Full Row Diff: {only_tgt_count:,} target rows have no matching row in source.")
-                                            total_failed_rows += only_tgt_count
-                                            add_result(metric_name="orphan_in_target_row_count",
-                                                       source_value="0", target_value=str(only_tgt_count), is_anomaly=True)
-                                        else:
-                                            add_result(metric_name="orphan_in_target_row_count",
-                                                       source_value="0", target_value="0", is_anomaly=False)
-                                        log(f"Same-DB keyless diff: {only_src_count:,} missing in target, {only_tgt_count:,} extra in target.")
-                                    except Exception as _same_db_err:
-                                        log(f"Same-DB EXCEPT push-down failed (DB may not support EXCEPT): {_same_db_err}. "
-                                            "Add key columns to enable row-level diff for this connection type.")
-                                    duck = None  # skip the file-based EXCEPT below
                                 else:
-                                    # Cross-DB: stream both tables into DuckDB then EXCEPT
-                                    log("Cross-DB keyless diff: streaming tables into DuckDB for EXCEPT comparison...")
-                                    for view_name, eng, tbl, ttype, cols in [
-                                        ("src_ex", src_eng, src_table, src_type, src_cols),
-                                        ("tgt_ex", tgt_eng, tgt_table, tgt_type, tgt_cols),
-                                    ]:
-                                        qfn = (lambda c: _q(c, ttype))
-                                        qtfn = (lambda t: _qt(t, ttype))
-                                        col_types = ", ".join(f'"{c}" VARCHAR' for c in common_cols)
-                                        duck.execute(f"CREATE TABLE {view_name} ({col_types})")
-                                        offset = 0
-                                        col_list = ", ".join(qfn(c) for c in common_cols)
-                                        while True:
-                                            _check_cancel(job_id)
-                                            chunk = _fetchmany(eng,
-                                                f"SELECT {col_list} FROM {qtfn(tbl)} LIMIT {_FULL_RECON_CHUNK} OFFSET {offset}",
-                                                n=_FULL_RECON_CHUNK)
-                                            if not chunk:
-                                                break
-                                            duck.executemany(
-                                                f"INSERT INTO {view_name} VALUES ({','.join(['?'] * len(common_cols))})",
-                                                [[str(v) if v is not None else None for v in row] for row in chunk]
-                                            )
-                                            offset += len(chunk)
-                                            if len(chunk) < _FULL_RECON_CHUNK:
-                                                break
-                                        log(f"  Streamed {offset:,} rows into DuckDB ({view_name})")
+                                    add_result(metric_name="missing_in_target_row_count",
+                                               source_value="0", target_value="0", is_anomaly=False)
 
-                                if duck is not None:
-                                    _check_cancel(job_id)
-                                    only_in_src = int(duck.execute(
-                                        "SELECT COUNT(1) FROM (SELECT * FROM src_ex EXCEPT SELECT * FROM tgt_ex)"
-                                    ).fetchone()[0] or 0)
-                                    only_in_tgt = int(duck.execute(
-                                        "SELECT COUNT(1) FROM (SELECT * FROM tgt_ex EXCEPT SELECT * FROM src_ex)"
-                                    ).fetchone()[0] or 0)
+                                if only_in_tgt > 0:
+                                    anomalies.append(f"Full Row Diff: {only_in_tgt:,} target rows have no matching row in source.")
+                                    total_failed_rows += only_in_tgt
+                                    add_result(metric_name="orphan_in_target_row_count",
+                                               source_value="0", target_value=str(only_in_tgt), is_anomaly=True)
+                                    try:
+                                        samp = duck.execute(
+                                            f"SELECT * FROM tgt_ex EXCEPT SELECT * FROM src_ex LIMIT {_MAX_MISMATCH_SAMPLES}"
+                                        ).fetchall()
+                                        for row in samp[:5]:
+                                            if len(mismatch_samples) < _MAX_MISMATCH_SAMPLES:
+                                                mismatch_samples.append({
+                                                    "key": str(row[0]) if row else "?",
+                                                    "column": "All Columns",
+                                                    "source_value": "No matching row",
+                                                    "target_value": str(list(row)),
+                                                    "type": "Orphan In Target",
+                                                })
+                                    except Exception:
+                                        pass
+                                else:
+                                    add_result(metric_name="orphan_in_target_row_count",
+                                               source_value="0", target_value="0", is_anomaly=False)
 
-                                    log(f"Keyless row diff result: {only_in_src:,} rows only in source, {only_in_tgt:,} rows only in target.")
+                                if only_in_src == 0 and only_in_tgt == 0:
+                                    log("Full Row Diff (keyless): All rows match perfectly.")
+                                    add_result(metric_name="value_mismatch_row_count",
+                                               source_value="0", target_value="0", is_anomaly=False)
 
-                                    if only_in_src > 0:
-                                        anomalies.append(f"Full Row Diff: {only_in_src:,} source rows have no matching row in target.")
-                                        total_failed_rows += only_in_src
-                                        add_result(metric_name="missing_in_target_row_count",
-                                                   source_value=str(only_in_src), target_value="0", is_anomaly=True)
-                                        try:
-                                            samp = duck.execute(
-                                                f"SELECT * FROM src_ex EXCEPT SELECT * FROM tgt_ex LIMIT {_MAX_MISMATCH_SAMPLES}"
-                                            ).fetchall()
-                                            for row in samp[:5]:
-                                                if len(mismatch_samples) < _MAX_MISMATCH_SAMPLES:
-                                                    mismatch_samples.append({
-                                                        "key": str(row[0]) if row else "?",
-                                                        "column": "All Columns",
-                                                        "source_value": str(list(row)),
-                                                        "target_value": "No matching row",
-                                                        "type": "Missing In Target",
-                                                    })
-                                        except Exception:
-                                            pass
-                                    else:
-                                        add_result(metric_name="missing_in_target_row_count",
-                                                   source_value="0", target_value="0", is_anomaly=False)
-
-                                    if only_in_tgt > 0:
-                                        anomalies.append(f"Full Row Diff: {only_in_tgt:,} target rows have no matching row in source.")
-                                        total_failed_rows += only_in_tgt
-                                        add_result(metric_name="orphan_in_target_row_count",
-                                                   source_value="0", target_value=str(only_in_tgt), is_anomaly=True)
-                                        try:
-                                            samp = duck.execute(
-                                                f"SELECT * FROM tgt_ex EXCEPT SELECT * FROM src_ex LIMIT {_MAX_MISMATCH_SAMPLES}"
-                                            ).fetchall()
-                                            for row in samp[:5]:
-                                                if len(mismatch_samples) < _MAX_MISMATCH_SAMPLES:
-                                                    mismatch_samples.append({
-                                                        "key": str(row[0]) if row else "?",
-                                                        "column": "All Columns",
-                                                        "source_value": "No matching row",
-                                                        "target_value": str(list(row)),
-                                                        "type": "Orphan In Target",
-                                                    })
-                                        except Exception:
-                                            pass
-                                    else:
-                                        add_result(metric_name="orphan_in_target_row_count",
-                                                   source_value="0", target_value="0", is_anomaly=False)
-
-                                    if only_in_src == 0 and only_in_tgt == 0:
-                                        log("Full Row Diff (keyless): All rows match perfectly.")
-                                        add_result(metric_name="value_mismatch_row_count",
-                                                   source_value="0", target_value="0", is_anomaly=False)
-
-                        except Exception as _keyless_err:
-                            log(f"Full Row Diff (keyless) failed: {_keyless_err}")
+                    except Exception as _keyless_err:
+                        log(f"Full Row Diff (keyless) failed: {_keyless_err}")
 
                 _check_cancel(job_id)
 

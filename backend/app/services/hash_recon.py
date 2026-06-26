@@ -397,12 +397,18 @@ def run_tiered_hash_recon(
     job_id: int,
     n_partitions: int = _N_PARTITIONS,
     checksum_mode: bool = False,
-) -> int:
+    key_tgt_cols: list = None,
+    export_dir: str = None,
+) -> tuple:
     """
     Full 3-tier hash-based cross-DB row-level reconciliation.
 
-    Returns the total number of mismatched rows found.
+    Returns (total_failed: int, exports: dict) where exports maps
+    "not_in_target" / "not_in_source" / "value_mismatches" to file paths.
     """
+    import csv as _csv, io as _io
+
+    exports: dict = {}
 
     # Resolve compare column pairs
     pairs: list[tuple[str, str]] = []
@@ -412,8 +418,10 @@ def run_tiered_hash_recon(
         elif isinstance(item, dict):
             pairs.append((item.get("source", ""), item.get("target", "")))
 
+    _key_tgt = key_tgt_cols if key_tgt_cols else key_cols
+
     src_hash_cols = key_cols + [sc for sc, _ in pairs if sc]
-    tgt_hash_cols = key_cols + [tc for _, tc in pairs if tc]
+    tgt_hash_cols = _key_tgt + [tc for _, tc in pairs if tc]
 
     # Filter to columns that actually exist
     src_hash_cols = [c for c in src_hash_cols if c in src_schema_cols]
@@ -424,6 +432,7 @@ def run_tiered_hash_recon(
         return 0
 
     pk = key_cols[0] if key_cols else src_hash_cols[0]
+    tgt_pk = _key_tgt[0] if _key_tgt else tgt_hash_cols[0]
 
     log(f"  Hash recon columns  source={src_hash_cols}  target={tgt_hash_cols}")
 
@@ -464,7 +473,7 @@ def run_tiered_hash_recon(
 
         except Exception as e:
             log(f"  [Tier 1] Fingerprint query failed: {e} — falling back to aggregate checks only.")
-            return 0
+            return 0, exports
 
         log(f"  [Tier 1] src_fingerprint={src_fp}  tgt_fingerprint={tgt_fp}")
 
@@ -472,7 +481,7 @@ def run_tiered_hash_recon(
             log("  [Tier 1] ✅ Fingerprints match — tables are IDENTICAL. Zero row transfer needed.")
             add_result(metric_name="hash_fingerprint_match",
                        source_value=str(src_fp), target_value=str(tgt_fp), is_anomaly=False)
-            return 0
+            return 0, exports
 
         log(f"  [Tier 1] ❌ Fingerprints differ — proceeding to Tier 2 partition analysis…")
         add_result(metric_name="hash_fingerprint_match",
@@ -487,7 +496,7 @@ def run_tiered_hash_recon(
                 "target_value": str(tgt_fp),
                 "type": "Checksum Mismatch",
             })
-            return max(1, abs(src_count - tgt_count))
+            return max(1, abs(src_count - tgt_count)), exports
 
         # ── Tier 2: Partition-level hashes ───────────────────────────────────────
         log(f"  [Tier 2] Computing partition hashes ({n_partitions} buckets)…")
@@ -500,7 +509,7 @@ def run_tiered_hash_recon(
         except Exception as e:
             log(f"  [Tier 2] Partition query failed: {e} — skipping to aggregate summary.")
             anomalies.append(f"Full row comparison detected fingerprint mismatch but partition analysis failed: {e}")
-            return 0
+            return 0, exports
 
         all_pids = set(src_parts.keys()) | set(tgt_parts.keys())
         bad_pids = [
@@ -512,7 +521,7 @@ def run_tiered_hash_recon(
 
         if not bad_pids:
             log("  [Tier 2] No mismatched partitions found (hash collision unlikely — treating as clean).")
-            return 0
+            return 0, exports
 
     # ── Tier 3: Row-level hash streaming (bad partitions only) ───────────────
     bypass_filter = cross_db or (len(bad_pids) == n_partitions)
@@ -527,13 +536,13 @@ def run_tiered_hash_recon(
             None if cross_db else src_part_expr, 
             src_hash_expr, bad_pids, bypass_filter=bypass_filter)
         tgt_pairs = _tier3_stream_key_hashes(
-            tgt_engine, tgt_table, tgt_type, pk, 
-            None if cross_db else tgt_part_expr, 
+            tgt_engine, tgt_table, tgt_type, tgt_pk,
+            None if cross_db else tgt_part_expr,
             tgt_hash_expr, bad_pids, bypass_filter=bypass_filter)
     except Exception as e:
         log(f"  [Tier 3] Row hash streaming failed: {e}")
         anomalies.append(f"Row-level hash streaming failed for {len(bad_pids)} partition(s): {e}")
-        return 0
+        return 0, exports
 
     log(f"  [Tier 3] Streamed {len(src_pairs):,} source pairs, {len(tgt_pairs):,} target pairs. "
         f"Comparing in DuckDB…")
@@ -557,6 +566,18 @@ def run_tiered_hash_recon(
                 "source_value": "Present", "target_value": "Missing",
                 "type": "Orphan In Source",
             })
+        if export_dir:
+            try:
+                os.makedirs(export_dir, exist_ok=True)
+                _epath = os.path.join(export_dir, f"job_{job_id}_not_in_target.csv")
+                with open(_epath, "w", newline="", encoding="utf-8") as _f:
+                    _w = _csv.writer(_f)
+                    _w.writerow([pk, "column", "source_value", "target_value"])
+                    for k in orphan_src:
+                        _w.writerow([k, "Row Ingestion", "Present", "Missing"])
+                exports["not_in_target"] = _epath
+            except Exception as _ex:
+                log(f"Warning: could not write not_in_target export: {_ex}")
 
     # Record orphan-in-target
     if orphan_tgt:
@@ -572,6 +593,18 @@ def run_tiered_hash_recon(
                 "source_value": "Missing", "target_value": "Present",
                 "type": "Orphan In Target",
             })
+        if export_dir:
+            try:
+                os.makedirs(export_dir, exist_ok=True)
+                _epath = os.path.join(export_dir, f"job_{job_id}_not_in_source.csv")
+                with open(_epath, "w", newline="", encoding="utf-8") as _f:
+                    _w = _csv.writer(_f)
+                    _w.writerow([tgt_pk, "column", "source_value", "target_value"])
+                    for k in orphan_tgt:
+                        _w.writerow([k, "Row Ingestion", "Missing", "Present"])
+                exports["not_in_source"] = _epath
+            except Exception as _ex:
+                log(f"Warning: could not write not_in_source export: {_ex}")
 
     # Record value mismatches + fetch sample rows
     if value_diff:
@@ -588,10 +621,10 @@ def run_tiered_hash_recon(
                 src_engine, src_table, src_type, pk,
                 value_diff, src_schema_cols)
             tgt_rows = _fetch_mismatched_rows(
-                tgt_engine, tgt_table, tgt_type, pk,
+                tgt_engine, tgt_table, tgt_type, tgt_pk,
                 value_diff, tgt_schema_cols)
 
-            tgt_idx = {str(r.get(pk)): r for r in tgt_rows}
+            tgt_idx = {str(r.get(tgt_pk)): r for r in tgt_rows}
             for src_row in src_rows[:_MAX_SAMPLES]:
                 key_val = str(src_row.get(pk, "?"))
                 tgt_row = tgt_idx.get(key_val, {})
@@ -604,6 +637,25 @@ def run_tiered_hash_recon(
                             "source_value": sv, "target_value": tv,
                             "type": "Value Mismatch",
                         })
+
+            if export_dir and pairs:
+                try:
+                    os.makedirs(export_dir, exist_ok=True)
+                    _epath = os.path.join(export_dir, f"job_{job_id}_value_mismatches.csv")
+                    with open(_epath, "w", newline="", encoding="utf-8") as _f:
+                        _w = _csv.writer(_f)
+                        hdrs = [pk] + [f"src_{sc}" for sc, _ in pairs] + [f"tgt_{tc}" for _, tc in pairs]
+                        _w.writerow(hdrs)
+                        for src_row in src_rows:
+                            key_val = str(src_row.get(pk, ""))
+                            tgt_row = tgt_idx.get(key_val, {})
+                            row = [key_val]
+                            row += [str(src_row.get(sc, "")) for sc, _ in pairs]
+                            row += [str(tgt_row.get(tc, "")) for _, tc in pairs]
+                            _w.writerow(row)
+                    exports["value_mismatches"] = _epath
+                except Exception as _ex:
+                    log(f"Warning: could not write value_mismatches export: {_ex}")
         except Exception as e:
             log(f"  [Tier 3] Could not fetch sample mismatch rows: {e}")
 
@@ -612,4 +664,4 @@ def run_tiered_hash_recon(
         add_result(metric_name="value_mismatch_row_count",
                    source_value="0", target_value="0", is_anomaly=False)
 
-    return total_failed
+    return total_failed, exports
