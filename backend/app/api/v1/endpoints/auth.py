@@ -94,6 +94,8 @@ def _clear_failed_attempts(user: models.User, db: Session) -> None:
     db.commit()
 
 
+import secrets
+
 def _send_reset_email(to_email: str, reset_url: str) -> None:
     """Best-effort SMTP send — logs on failure, never crashes the endpoint."""
     try:
@@ -114,6 +116,50 @@ def _send_reset_email(to_email: str, reset_url: str) -> None:
         logger.info("Password reset email sent to %s", to_email)
     except Exception as e:
         logger.error("Failed to send password reset email to %s: %s", to_email, e)
+
+
+def _send_verification_email(to_email: str, token: str) -> None:
+    """Best-effort SMTP verification send — logs on failure, never crashes the endpoint."""
+    try:
+        verify_url = f"{settings.FRONTEND_URL}/verify-email?token={token}"
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = "Welcome to Aegis ETL — Please Verify Your Email"
+        msg["From"] = settings.SMTP_FROM_EMAIL
+        msg["To"] = to_email
+        
+        body = f"""
+        <html>
+          <body style="font-family: sans-serif; color: #334155; padding: 24px; max-width: 600px; margin: auto;">
+            <div style="text-align: center; margin-bottom: 24px;">
+              <h1 style="color: #4f46e5; margin: 0; font-size: 24px;">Aegis ETL</h1>
+              <p style="color: #64748b; font-size: 14px; margin: 4px 0 0 0;">Commercial Data Quality & Observability Platform</p>
+            </div>
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 24px; rounded: 12px; border-radius: 12px;">
+              <h2 style="font-size: 18px; margin-top: 0; color: #1e293b;">Verify your email address</h2>
+              <p style="font-size: 14px; line-height: 1.5; color: #475569;">
+                Thank you for registering with Aegis! Please confirm your email address by clicking the button below to activate your workspace and start building validation pipelines.
+              </p>
+              <div style="text-align: center; margin: 24px 0;">
+                <a href="{verify_url}" style="background: #4f46e5; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 14px; display: inline-block;">Verify Email Address</a>
+              </div>
+              <p style="font-size: 11px; color: #94a3b8; line-height: 1.4; margin-bottom: 0;">
+                If you did not create this account, please ignore this email or contact support at support@aegis-etl.io.
+              </p>
+            </div>
+          </body>
+        </html>
+        """
+        msg.attach(MIMEText(body, "html"))
+
+        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as smtp:
+            if settings.SMTP_USE_TLS:
+                smtp.starttls()
+            if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
+                smtp.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
+            smtp.sendmail(settings.SMTP_FROM_EMAIL, [to_email], msg.as_string())
+        logger.info("Verification email sent to %s", to_email)
+    except Exception as e:
+        logger.error("Failed to send verification email to %s: %s", to_email, e)
 
 
 # ---------------------------------------------------------------------------
@@ -151,6 +197,12 @@ def login(
 
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Inactive user")
+
+    if settings.REQUIRE_EMAIL_VERIFICATION and not user.email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Your email address has not been verified yet. Please check your inbox for the activation email."
+        )
 
     _clear_failed_attempts(user, db)
 
@@ -522,4 +574,76 @@ def sso_callback(payload: SsoCallbackPayload, db: Session = Depends(get_db)):
     expire = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     token = security.create_access_token(user.id, expires_delta=expire)
     return LoginResponse(access_token=token)
+
+
+class SignupRequest(BaseModel):
+    email: EmailStr
+    password: str
+    company_name: str
+
+
+@router.post("/signup", response_model=LoginResponse)
+def signup(payload: SignupRequest, db: Session = Depends(get_db)):
+    """
+    Self-serve registration. Creates a new Tenant workspace,
+    creates the tenant_admin user, and returns a full access token.
+    """
+    existing = db.query(models.User).filter(models.User.email == payload.email).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="An account with this email address already exists."
+        )
+        
+    tenant = models.Tenant(name=payload.company_name)
+    db.add(tenant)
+    db.commit()
+    db.refresh(tenant)
+    
+    hashed_pwd = security.get_password_hash(payload.password)
+    
+    require_verify = settings.REQUIRE_EMAIL_VERIFICATION
+    verify_token = secrets.token_urlsafe(32) if require_verify else None
+
+    user = models.User(
+        email=payload.email,
+        hashed_password=hashed_pwd,
+        role=models.RoleEnum.TENANT_ADMIN,
+        tenant_id=tenant.id,
+        is_active=True,
+        email_verified=not require_verify,
+        email_verification_token=verify_token
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    
+    if require_verify:
+        _send_verification_email(payload.email, verify_token)
+    
+    expire = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    token = security.create_access_token(user.id, expires_delta=expire)
+    return LoginResponse(access_token=token)
+
+
+class VerifyEmailRequest(BaseModel):
+    token: str
+
+
+@router.post("/verify-email")
+def verify_email(payload: VerifyEmailRequest, db: Session = Depends(get_db)):
+    """
+    Verifies a user email using their verification token.
+    """
+    user = db.query(models.User).filter(models.User.email_verification_token == payload.token).first()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification token."
+        )
+        
+    user.email_verified = True
+    user.email_verification_token = None
+    db.commit()
+    return {"status": "success", "message": "Email verified successfully! You can now log in."}
 

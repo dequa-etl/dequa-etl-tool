@@ -21,10 +21,15 @@ class SetupInitRequest(BaseModel):
 @router.get("/status")
 def get_setup_status(db: Session = Depends(deps.get_db)):
     """No auth required — check if first-boot setup is needed."""
+    from app.core.config import settings
     tenant_count = db.query(models.Tenant).count()
     user_count = db.query(models.User).count()
     is_configured = tenant_count > 0 and user_count > 0
-    return {"is_configured": is_configured, "needs_setup": not is_configured}
+    return {
+        "is_configured": is_configured,
+        "needs_setup": not is_configured,
+        "deployment_mode": settings.DEPLOYMENT_MODE
+    }
 
 
 @router.post("/initialize")

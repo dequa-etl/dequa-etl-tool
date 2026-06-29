@@ -5,12 +5,16 @@ Replaces Airflow for scheduling validation pipelines.
 Jobs are persisted to PostgreSQL so they survive backend restarts.
 Airflow remains available as an optional secondary mechanism via USE_AIRFLOW=true.
 """
+import concurrent.futures
 import errno as _errno
 import logging
 import os
 import socket as _socket
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
+
+JOB_TIMEOUT_SECONDS = 3600  # 1 hour max per scheduled job
+STALE_JOB_THRESHOLD = timedelta(hours=6)
 
 logger = logging.getLogger(__name__)
 
@@ -130,19 +134,40 @@ def _execute_pipeline(pipeline_id: int, tenant_id: int) -> None:
         # running for this pipeline (e.g., because multiple workers each started
         # their own scheduler despite the leader-election guard), skip this
         # invocation to avoid duplicate ValidationJobs and duplicate alert emails.
+        # Jobs older than STALE_JOB_THRESHOLD are considered hung and excluded
+        # from the active check so they don't block new runs indefinitely.
         active_job = db.query(models.ValidationJob).filter(
             models.ValidationJob.pipeline_id == pipeline_id,
             models.ValidationJob.status.in_(["pending", "running"]),
+            models.ValidationJob.started_at >= datetime.utcnow() - STALE_JOB_THRESHOLD,
         ).first()
         if active_job:
-            logger.warning(
-                "[Scheduler] Pipeline %d already has active job %d (%s) — "
-                "skipping duplicate scheduled execution",
+            logger.info(
+                "[Scheduler] Skipping pipeline %s — job #%s is %s",
                 pipeline_id,
                 active_job.id,
                 active_job.status,
             )
             return
+
+        # Mark any stale hanging jobs (older than STALE_JOB_THRESHOLD) as failed
+        # so they don't accumulate as ghost records.
+        stale_jobs = db.query(models.ValidationJob).filter(
+            models.ValidationJob.pipeline_id == pipeline_id,
+            models.ValidationJob.status.in_(["pending", "running"]),
+            models.ValidationJob.started_at < datetime.utcnow() - STALE_JOB_THRESHOLD,
+        ).all()
+        for stale in stale_jobs:
+            stale.status = "failed"
+            stale.ai_root_cause_analysis = "Job exceeded maximum duration and was marked failed by scheduler"
+            stale.completed_at = datetime.utcnow()
+        if stale_jobs:
+            db.commit()
+            logger.warning(
+                "[Scheduler] Marked %d stale job(s) as failed for pipeline %s",
+                len(stale_jobs),
+                pipeline_id,
+            )
 
         job = models.ValidationJob(
             pipeline_id=pipeline_id,
@@ -160,7 +185,27 @@ def _execute_pipeline(pipeline_id: int, tenant_id: int) -> None:
             pass
 
         logger.info("[Scheduler] Triggered pipeline %d → job %d", pipeline_id, job.id)
-        execute_validation_job(job.id, db)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as _exec:
+            future = _exec.submit(execute_validation_job, job.id, db)
+            try:
+                future.result(timeout=JOB_TIMEOUT_SECONDS)
+            except concurrent.futures.TimeoutError:
+                logger.error(
+                    "[Scheduler] Job %s exceeded %ds timeout, marking failed",
+                    job.id,
+                    JOB_TIMEOUT_SECONDS,
+                )
+                try:
+                    job.status = "failed"
+                    job.completed_at = datetime.utcnow()
+                    job.ai_root_cause_analysis = (
+                        f"Job exceeded maximum allowed duration of {JOB_TIMEOUT_SECONDS}s"
+                    )
+                    db.commit()
+                except Exception as _te:
+                    logger.error(
+                        "[Scheduler] Could not mark timed-out job as failed: %s", _te
+                    )
     except Exception:
         logger.exception("[Scheduler] Pipeline %d scheduled run failed", pipeline_id)
     finally:
@@ -504,7 +549,11 @@ class SchedulerService:
                     try:
                         send_report(report, db)
                     except Exception as e:
-                        logger.error("[Scheduler] Failed to dispatch scheduled report ID %d: %s", report.id, e)
+                        logger.error(
+                            "[Scheduler] Failed to dispatch scheduled report: %s",
+                            e,
+                            exc_info=True,
+                        )
         except Exception as e:
             logger.exception("[Scheduler] Error in scheduled reports check background task")
         finally:

@@ -88,6 +88,9 @@ try:
                 # OAuth SSO columns
                 ("oauth_provider", "VARCHAR"),
                 ("oauth_id", "VARCHAR"),
+                # Email Verification
+                ("email_verified", "BOOLEAN DEFAULT TRUE"),
+                ("email_verification_token", "VARCHAR"),
             ]),
             # #104 Scheduled Reports table
             ("scheduled_reports", []),  # create_all handles new tables; patch is a no-op guard
@@ -174,7 +177,7 @@ app.add_middleware(                                                             
     allow_origins=_cors_origins,
     # Allow all localhost ports in dev for Vite HMR etc.
     allow_origin_regex=(
-        r"https?://localhost(:\d+)?" if settings.ENVIRONMENT == "development" else None
+        r"https?://localhost:(3000|5173|8080|8000)" if settings.ENVIRONMENT == "development" else None
     ),
     allow_credentials=True,
     allow_methods=["*"],
@@ -182,6 +185,76 @@ app.add_middleware(                                                             
 )
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
+
+# ---------------------------------------------------------------------------
+# Prometheus Metrics Endpoint (I11 Application Monitoring)
+# ---------------------------------------------------------------------------
+import os
+import psutil
+from fastapi.responses import Response
+
+@app.get("/metrics")
+def get_metrics():
+    """
+    Exposes system-level and application telemetry scraped by Prometheus.
+    """
+    try:
+        process = psutil.Process(os.getpid())
+        memory_info = process.memory_info()
+        cpu_percent = psutil.cpu_percent(interval=None)
+        threads = process.num_threads()
+    except Exception:
+        memory_info = type("Mem", (), {"rss": 0, "vms": 0})()
+        cpu_percent = 0.0
+        threads = 1
+
+    metrics_lines = [
+        "# HELP aegis_cpu_usage_percent CPU usage percentage of the application process.",
+        "# TYPE aegis_cpu_usage_percent gauge",
+        f"aegis_cpu_usage_percent {cpu_percent}",
+        
+        "# HELP aegis_memory_rss_bytes Resident Set Size (RSS) memory consumption in bytes.",
+        "# TYPE aegis_memory_rss_bytes gauge",
+        f"aegis_memory_rss_bytes {memory_info.rss}",
+        
+        "# HELP aegis_memory_vms_bytes Virtual Memory Size (VMS) consumption in bytes.",
+        "# TYPE aegis_memory_vms_bytes gauge",
+        f"aegis_memory_vms_bytes {memory_info.vms}",
+        
+        "# HELP aegis_active_threads_count Total number of active threads running in the server process.",
+        "# TYPE aegis_active_threads_count gauge",
+        f"aegis_active_threads_count {threads}",
+    ]
+    
+    return Response(content="\n".join(metrics_lines) + "\n", media_type="text/plain; version=0.0.4")
+
+# ---------------------------------------------------------------------------
+# Public Health Checks (I12 External Uptime Monitoring)
+# ---------------------------------------------------------------------------
+from fastapi import Depends, HTTPException
+from sqlalchemy.orm import Session
+from app.database.session import get_db
+
+@app.get("/healthz", summary="Simple unauthenticated liveness check")
+def healthz():
+    """
+    Returns 200 OK if the application process is running. Used for liveness probes.
+    """
+    return {"status": "healthy", "service": "aegis-backend"}
+
+@app.get("/readyz", summary="Unauthenticated database readiness check")
+def readyz(db: Session = Depends(get_db)):
+    """
+    Returns 200 OK if the database is reachable. Used for readiness probes.
+    """
+    try:
+        db.execute(text("SELECT 1"))
+        return {"status": "ready", "database": "connected"}
+    except Exception as e:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Database connection failed: {str(e)}"
+        )
 
 # ---------------------------------------------------------------------------
 # Global exception handler — ensures CORS headers are always present even on

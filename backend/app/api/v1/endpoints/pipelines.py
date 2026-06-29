@@ -239,6 +239,20 @@ def hard_delete_pipeline(
 # Validation jobs
 # ---------------------------------------------------------------------------
 
+def _assert_no_active_job(db, pipeline_id: int) -> None:
+    """Raise 409 if a pending or running job already exists for this pipeline."""
+    active = db.query(models.ValidationJob).filter(
+        models.ValidationJob.pipeline_id == pipeline_id,
+        models.ValidationJob.status.in_(["pending", "running"]),
+    ).first()
+    if active:
+        raise HTTPException(
+            status_code=409,
+            detail=f"A validation job (#{active.id}) is already {active.status} for this pipeline. "
+                   "Wait for it to finish or cancel it before starting a new run.",
+        )
+
+
 @router.post("/{pipeline_id}/run", response_model=schemas.ValidationJobResponse)
 def run_validation_job(
     pipeline_id: int,
@@ -256,6 +270,8 @@ def run_validation_job(
     if not pipeline:
         raise HTTPException(status_code=404, detail="Pipeline not found")
 
+    _assert_no_active_job(db, pipeline_id)
+
     job = models.ValidationJob(pipeline_id=pipeline_id, tenant_id=tenant_id, status="pending")
     db.add(job)
     db.commit()
@@ -264,8 +280,8 @@ def run_validation_job(
     try:
         from app.services.validation_engine import broadcast_job_status
         broadcast_job_status(job)
-    except Exception:
-        pass
+    except Exception as _be:
+        import logging; logging.getLogger(__name__).warning("broadcast_job_status failed: %s", _be)
 
     submit_job(_run_job, job.id)
     return job
@@ -289,6 +305,8 @@ def trigger_pipeline_job(
         raise HTTPException(status_code=404, detail="Pipeline not found")
     deps.require_resource_tenant(pipeline.tenant_id, current_user)
 
+    _assert_no_active_job(db, pipeline_id)
+
     job = models.ValidationJob(
         pipeline_id=pipeline_id,
         tenant_id=pipeline.tenant_id,
@@ -301,8 +319,8 @@ def trigger_pipeline_job(
     try:
         from app.services.validation_engine import broadcast_job_status
         broadcast_job_status(job)
-    except Exception:
-        pass
+    except Exception as _be:
+        import logging; logging.getLogger(__name__).warning("broadcast_job_status failed: %s", _be)
 
     submit_job(_run_job, job.id)
     return job
@@ -335,8 +353,8 @@ def cancel_validation_job(
     try:
         from app.services.validation_engine import broadcast_job_status
         broadcast_job_status(job)
-    except Exception:
-        pass
+    except Exception as _be:
+        import logging; logging.getLogger(__name__).warning("broadcast_job_status failed: %s", _be)
 
     return {"message": f"Cancellation requested for job {job_id}", "job_id": job_id}
 
@@ -354,6 +372,8 @@ def rerun_validation_job(
     if original.status in ("pending", "running"):
         raise HTTPException(status_code=400, detail=f"Cannot re-run job with status '{original.status}'")
 
+    _assert_no_active_job(db, original.pipeline_id)
+
     job = models.ValidationJob(
         pipeline_id=original.pipeline_id,
         tenant_id=original.tenant_id,
@@ -366,8 +386,8 @@ def rerun_validation_job(
     try:
         from app.services.validation_engine import broadcast_job_status
         broadcast_job_status(job)
-    except Exception:
-        pass
+    except Exception as _be:
+        import logging; logging.getLogger(__name__).warning("broadcast_job_status failed: %s", _be)
 
     submit_job(_run_job, job.id)
     return job
@@ -623,6 +643,20 @@ def bulk_run_pipelines(
 ):
     """Trigger validation runs for multiple pipelines at once."""
     deps.require_tenant_access(payload.tenant_id, current_user)
+
+    # Pre-check: reject the whole bulk request if it would exceed the daily quota.
+    DAILY_QUOTA = 50
+    tenant_id = payload.tenant_id
+    current_active = db.query(models.ValidationJob).filter(
+        models.ValidationJob.tenant_id == tenant_id,
+        models.ValidationJob.status.in_(["pending", "running"]),
+    ).count()
+    if current_active + len(payload.pipeline_ids) > DAILY_QUOTA:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Bulk run would exceed daily job quota. Currently {current_active} active jobs.",
+        )
+
     launched, errors = [], []
     for pid in payload.pipeline_ids:
         try:
@@ -745,7 +779,10 @@ def export_job_results(
         raise HTTPException(status_code=404, detail="Job not found")
     deps.require_tenant_access(job.tenant_id, current_user)
 
-    pipeline = db.query(models.Pipeline).filter(models.Pipeline.id == job.pipeline_id).first()
+    pipeline = db.query(models.Pipeline).filter(
+        models.Pipeline.id == job.pipeline_id,
+        models.Pipeline.is_deleted == False,
+    ).first()
     pipeline_name = pipeline.name if pipeline else f"pipeline_{job.pipeline_id}"
 
     results = (
@@ -830,6 +867,14 @@ def download_mismatch_file(
         "not_in_target":    job.export_not_in_target,
         "not_in_source":    job.export_not_in_source,
     }
+
+    # Path traversal guard: ensure every export path resolves inside the allowed export dir
+    export_dir = _os.path.abspath(_os.getenv("MISMATCH_EXPORT_DIR", "data/mismatch_exports"))
+    for path_field in [job.export_not_in_target, job.export_not_in_source, job.export_value_mismatches]:
+        if path_field:
+            abs_path = _os.path.abspath(path_field)
+            if not abs_path.startswith(export_dir):
+                raise HTTPException(status_code=403, detail="Invalid export path")
 
     VALID_CATEGORIES = set(path_map.keys()) | {"combined"}
     if category not in VALID_CATEGORIES:
@@ -1094,6 +1139,9 @@ def profile_table_columns(
     if not conn:
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_tenant_access(conn.tenant_id, current_user)
+
+    if not re.match(r'^[a-zA-Z0-9_\.]+$', table):
+        raise HTTPException(status_code=400, detail="Invalid table name")
 
     col_list = [c.strip() for c in columns.split(",") if c.strip()] if columns.strip() else []
     db_type = (conn.db_type or "").lower()
@@ -1411,8 +1459,9 @@ def webhook_trigger_pipeline(
         pipeline = query.filter(models.Pipeline.name == pipeline_name).first()
         
     if not pipeline:
+        # Pipeline existence is confirmed BEFORE job creation — no orphan jobs can be created.
         raise HTTPException(status_code=404, detail="Pipeline not found")
-        
+
     # Create new validation job
     job = models.ValidationJob(
         pipeline_id=pipeline.id,

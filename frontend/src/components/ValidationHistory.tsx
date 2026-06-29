@@ -3,7 +3,7 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import {
   Search, ArrowLeft, ArrowRight, LayoutGrid, List,
   Download, RefreshCw, AlertTriangle, ArrowUpRight, Eye, ArrowUpDown, ArrowUp, ArrowDown,
-  Check, ChevronDown, ChevronLeft, ChevronRight, X, RotateCcw, Trash2, Clock,
+  Check, CheckCircle, ChevronDown, ChevronLeft, ChevronRight, X, RotateCcw, Trash2, Clock,
   ShieldAlert
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -702,13 +702,15 @@ export const ValidationHistory: React.FC<Props> = ({
             );
           })}
 
-          {pagedJobs.length === 0 && (
-            <div className="flex flex-col items-center justify-center py-16 text-center">
-              <div className="h-12 w-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-3">
-                <Clock size={22} className="text-slate-400" />
+          {pagedJobs.length === 0 && !loading && (
+            <div className="flex flex-col items-center justify-center py-20 text-center">
+              <div className="h-16 w-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-4">
+                <CheckCircle size={32} className="text-slate-300 dark:text-slate-600" />
               </div>
-              <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">No runs to display</p>
-              <p className="text-xs text-slate-400 mt-1">Try adjusting the filters above</p>
+              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">No validation runs yet</h3>
+              <p className="text-xs text-slate-400 dark:text-slate-500 max-w-xs">
+                {searchTerm || filterStatus !== 'all' ? 'No runs match your current filters.' : 'Run a pipeline validation to see results here.'}
+              </p>
             </div>
           )}
         </div>
@@ -1010,6 +1012,17 @@ export const ValidationHistory: React.FC<Props> = ({
       ) : viewMode === 'card' ? (
         /* ── Card View ── */
         <div className="space-y-4">
+          {pagedJobs.length === 0 && !loading ? (
+            <div className="flex flex-col items-center justify-center py-20 text-center">
+              <div className="h-16 w-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-4">
+                <CheckCircle size={32} className="text-slate-300 dark:text-slate-600" />
+              </div>
+              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">No validation runs yet</h3>
+              <p className="text-xs text-slate-400 dark:text-slate-500 max-w-xs">
+                {searchTerm || filterStatus !== 'all' ? 'No runs match your current filters.' : 'Run a pipeline validation to see results here.'}
+              </p>
+            </div>
+          ) : null}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {pagedJobs.map(job => {
               const pipeName = getPipelineName(job.pipeline_id);
@@ -1066,15 +1079,34 @@ export const ValidationHistory: React.FC<Props> = ({
                             </div>
                           </div>
                         )}
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
                           <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
-                            {job.results?.length || 0} assertions
+                            {job.results?.length || 0} checks
                           </span>
-                          {anomalyCount > 0 && (
-                            <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 dark:bg-amber-950/20 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-900/50">
-                              {anomalyCount} anomalies
-                            </span>
-                          )}
+                          {job.results && job.results.length > 0 && (() => {
+                            const groups = [
+                              { label: 'Schema',    test: (n: string) => n.startsWith('schema_') },
+                              { label: 'Row Count', test: (n: string) => n === 'row_count' },
+                              { label: 'Row Recon', test: (n: string) => n.startsWith('missing_in_target_') || n.startsWith('orphan_in_target_') || n.startsWith('value_mismatch_') },
+                              { label: 'Key',       test: (n: string) => /_key_/.test(n) },
+                              { label: 'Agg',       test: (n: string) => n.startsWith('agg_') },
+                              { label: 'Quality',   test: (n: string) => /_col_/.test(n) },
+                            ];
+                            return groups.map(g => {
+                              const matching = (job.results as any[]).filter(r => g.test(r.metric_name));
+                              if (matching.length === 0) return null;
+                              const hasAnomaly = matching.some(r => r.is_anomaly);
+                              return (
+                                <span key={g.label} className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                                  hasAnomaly
+                                    ? 'bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border-red-200 dark:border-red-900/50'
+                                    : 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50'
+                                }`}>
+                                  {hasAnomaly ? '✗' : '✓'} {g.label}
+                                </span>
+                              );
+                            });
+                          })()}
                         </div>
                       </div>
 
@@ -1089,6 +1121,7 @@ export const ValidationHistory: React.FC<Props> = ({
                             }}
                             className="h-6 w-6 flex items-center justify-center rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:bg-red-50 dark:hover:bg-red-950/20 hover:text-red-600 hover:border-red-200 transition-all shadow-sm"
                             title="Delete validation run"
+                            aria-label="Delete validation run"
                           >
                             <Trash2 size={11} />
                           </button>
@@ -1295,6 +1328,21 @@ export const ValidationHistory: React.FC<Props> = ({
                 </tr>
               </thead>
               <tbody>
+                {pagedJobs.length === 0 && !loading && (
+                  <tr>
+                    <td colSpan={isAdmin ? 9 : 8}>
+                      <div className="flex flex-col items-center justify-center py-20 text-center">
+                        <div className="h-16 w-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-4">
+                          <CheckCircle size={32} className="text-slate-300 dark:text-slate-600" />
+                        </div>
+                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">No validation runs yet</h3>
+                        <p className="text-xs text-slate-400 dark:text-slate-500 max-w-xs">
+                          {searchTerm || filterStatus !== 'all' ? 'No runs match your current filters.' : 'Run a pipeline validation to see results here.'}
+                        </p>
+                      </div>
+                    </td>
+                  </tr>
+                )}
                 {pagedJobs.map(job => {
                   const pipeName = getPipelineName(job.pipeline_id);
                   const anomalyCount = job.results?.filter(r => r.is_anomaly).length || 0;

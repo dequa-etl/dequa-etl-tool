@@ -63,6 +63,7 @@ const DataCatalog = lazyWithRetry(() => import('./components/DataCatalog').then(
 const AIDataTesting = lazyWithRetry(() => import('./components/AIDataTesting').then(m => ({ default: m.AIDataTesting })));
 const ValidationMarketplace = lazyWithRetry(() => import('./components/ValidationMarketplace'));
 const TrendValidation = lazyWithRetry(() => import('./components/TrendValidation'));
+const BillingSettings = lazyWithRetry(() => import('./components/BillingSettings').then(m => ({ default: m.BillingSettings })));
 
 const TabFallback = () => (
   <div className="flex items-center justify-center py-24">
@@ -125,7 +126,7 @@ type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
   | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing' | 'trends' | 'marketplace'
-  | 'llm-config' | 'license';
+  | 'llm-config' | 'license' | 'billing';
 
 /* ─── Workflow Hubs ───────────────────────────────────────────────────────────
    The sidebar is organized by user journey (connect → build → run → monitor →
@@ -148,7 +149,7 @@ const HUBS: Hub[] = [
   { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['incidents', 'health', 'trends'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
   { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
   { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'agents', 'marketplace'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
-  { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, users, and license', tabs: ['alerts', 'reports', 'management', 'llm-config', 'license'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
+  { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, users, and license', tabs: ['alerts', 'reports', 'management', 'llm-config', 'license', 'billing'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
 ];
 
 /* Short labels for the sub-tab bar inside a hub */
@@ -172,6 +173,7 @@ const TAB_LABELS: Record<Tab, string> = {
   license: 'License',
   docs: 'Documentation',
   marketplace: 'Marketplace',
+  billing: 'Billing',
 };
 
 const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
@@ -194,6 +196,7 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   marketplace: { title: 'Validation Marketplace', subtitle: 'Apply industry-curated validation rule packs in one click' },
   'llm-config': { title: 'AI Provider Settings', subtitle: 'Configure LLM providers, API keys, and default models' },
   license: { title: 'License', subtitle: 'Activate and manage your Aegis software license' },
+  billing: { title: 'SaaS Billing & Subscriptions', subtitle: 'Manage subscription plans, limits, and view past invoices' },
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
@@ -202,6 +205,29 @@ const App: React.FC = () => {
   const [setupChecked, setSetupChecked] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>(() => (localStorage.getItem('aegis_active_tab') as Tab) || 'dashboard');
+  
+  const [verificationMessage, setVerificationMessage] = useState<string | null>(null);
+  const [verificationError, setVerificationError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const verifyToken = params.get('token');
+    
+    // Check if the URL indicates an email verification lander
+    if (verifyToken && (window.location.pathname.includes('verify-email') || window.location.href.includes('verify-email'))) {
+      const verify = async () => {
+        try {
+          const res = await apiService.verifyEmail(verifyToken);
+          setVerificationMessage(res.message || 'Email verified successfully! You can now log in.');
+          window.history.replaceState({}, document.title, window.location.pathname);
+        } catch (e: any) {
+          setVerificationError(e.message || 'Failed to verify email. The link may have expired or is invalid.');
+        }
+      };
+      verify();
+    }
+  }, []);
+
   // Mount the AI playground only after its first visit (it stays mounted after
   // that to preserve chat state) — saves its chunk + render cost at startup.
   const [playgroundVisited, setPlaygroundVisited] = useState(false);
@@ -223,10 +249,14 @@ const App: React.FC = () => {
   const [isSimulated, setIsSimulated] = useState(false);
   const [checkingConnection, setCheckingConnection] = useState(false);
   const [showEnvMenu, setShowEnvMenu] = useState(false);
+  const [deploymentMode, setDeploymentMode] = useState<'on-premise' | 'saas'>('on-premise');
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('aegis_theme') as 'light' | 'dark') || 'light');
   const [chatWidgetVisible, setChatWidgetVisible] = useState(() => {
     return localStorage.getItem('aegis_chat_widget_visible') !== 'false';
+  });
+  const [showCookieBanner, setShowCookieBanner] = useState(() => {
+    return localStorage.getItem('aegis_cookie_consent') !== 'accepted';
   });
   const [showChangelog, setShowChangelog] = useState(false);
   const [showHelpMenu, setShowHelpMenu] = useState(false);
@@ -254,11 +284,13 @@ const App: React.FC = () => {
 
   const getVisibleTabs = useCallback((tabs: Tab[]) => {
     return tabs.filter(tb => {
-      if (['management', 'health', 'agents', 'trends', 'license', 'llm-config'].includes(tb)) return isAdmin;
+      if (tb === 'billing' && deploymentMode === 'on-premise') return false;
+      if (tb === 'license' && deploymentMode === 'saas') return false;
+      if (['management', 'health', 'agents', 'trends', 'license', 'llm-config', 'billing'].includes(tb)) return isAdmin;
       if (['connections', 'alerts', 'playground', 'testing'].includes(tb)) return !isViewer;
       return true;
     });
-}, [isAdmin, isViewer]);
+  }, [isAdmin, isViewer, deploymentMode]);
 
   const [initialPipelineId, setInitialPipelineId] = useState<number | null>(null);
   const [initialJobId, setInitialJobId] = useState<number | null>(null);
@@ -367,7 +399,13 @@ const App: React.FC = () => {
     const base = `${apiOrigin}/api/v1`;
     fetch(`${base}/setup/status`)
       .then(r => r.json())
-      .then(data => { setNeedsSetup(data.needs_setup === true); setSetupChecked(true); })
+      .then(data => {
+        setNeedsSetup(data.needs_setup === true);
+        if (data.deployment_mode) {
+          setDeploymentMode(data.deployment_mode);
+        }
+        setSetupChecked(true);
+      })
       .catch(() => setSetupChecked(true));
   }, []);
 
@@ -542,7 +580,17 @@ const App: React.FC = () => {
   // Login screen
   if (!currentUser) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 flex flex-col items-center justify-center p-4 gap-4">
+        {verificationMessage && (
+          <div className="w-full max-w-[420px] p-4 rounded-xl text-xs font-semibold leading-relaxed border bg-emerald-500/10 border-emerald-500/20 text-emerald-300 shadow-lg text-center animate-fade-in">
+            ✅ {verificationMessage}
+          </div>
+        )}
+        {verificationError && (
+          <div className="w-full max-w-[420px] p-4 rounded-xl text-xs font-semibold leading-relaxed border bg-red-500/10 border-red-500/20 text-red-300 shadow-lg text-center animate-fade-in">
+            ⚠️ {verificationError}
+          </div>
+        )}
         <Login onLoginSuccess={(user) => {
           setCurrentUser(user);
           if (!localStorage.getItem('aegis_onboarded')) {
@@ -705,7 +753,7 @@ const App: React.FC = () => {
               {showEnvMenu && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setShowEnvMenu(false)} />
-                  <div className="absolute top-full mt-1 left-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-dropdown z-50 overflow-hidden min-w-[160px] animate-fade-in">
+                  <div className="absolute top-full mt-1 left-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-50 overflow-hidden min-w-[180px] opacity-100">
                     {environments.map(env => (
                       <button
                         key={env.id}
@@ -910,13 +958,13 @@ const App: React.FC = () => {
                     </div>
                     <div className="py-1">
                       <button
-                        onClick={() => { window.open('/docs', '_blank'); setShowHelpMenu(false); }}
+                        onClick={() => { setActiveTab('docs'); setShowHelpMenu(false); }}
                         className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
                       >
                         <BookOpen size={15} className="text-indigo-500 shrink-0" />
                         <div>
-                          <p className="font-medium leading-none">Documentation</p>
-                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Guides, FAQs & reference</p>
+                          <p className="font-medium leading-none">Documentation Hub</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Guides, Runbooks & Ticketing</p>
                         </div>
                       </button>
                       <button
@@ -1150,6 +1198,13 @@ const App: React.FC = () => {
               </Suspense></TabErrorBoundary>
             </div>
           )}
+          {visitedTabs.has('billing') && isAdmin && (
+            <div style={{ display: activeTab === 'billing' ? 'block' : 'none' }} aria-hidden={activeTab !== 'billing'}>
+              <TabErrorBoundary tabKey="billing"><Suspense fallback={<TabFallback />}>
+                <BillingSettings currentUser={currentUser} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
           {visitedTabs.has('agents') && isAdmin && (
             <div style={{ display: activeTab === 'agents' ? 'block' : 'none' }} aria-hidden={activeTab !== 'agents'}>
               <TabErrorBoundary tabKey="agents"><Suspense fallback={<TabFallback />}>
@@ -1351,6 +1406,36 @@ const App: React.FC = () => {
             }}
           />
         </Suspense>
+      )}
+
+      {/* Cookie Consent Banner (L7) */}
+      {showCookieBanner && (
+        <div className="fixed bottom-4 right-4 max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl p-4 z-[9999] flex flex-col gap-3 animate-fade-in">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-slate-850 dark:text-slate-200 flex items-center gap-1.5">
+                <span className="text-base">🍪</span> Cookie Preferences
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                Aegis uses cookies to manage sessions, persist UI themes, track onboarding tours, and store local environment profiles.
+              </p>
+            </div>
+            <button onClick={() => setShowCookieBanner(false)} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+              <X size={14} />
+            </button>
+          </div>
+          <div className="flex gap-2 justify-end">
+            <button
+              onClick={() => {
+                localStorage.setItem('aegis_cookie_consent', 'accepted');
+                setShowCookieBanner(false);
+              }}
+              className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-colors shadow-sm"
+            >
+              Accept Cookies
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

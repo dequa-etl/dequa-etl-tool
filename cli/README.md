@@ -1,0 +1,70 @@
+# Aegis ETL — Command Line Interface (CLI)
+
+The Aegis CLI is an open-source command line tool that enables data teams, QA engineers, and DevOps pipelines to manage data validation contracts declaratively as Infrastructure as Code (IaC).
+
+Sync target database connections, format checks, alerts, and pipelines directly with your Aegis ETL instance.
+
+---
+
+## 📦 Installation
+
+To install the Aegis CLI locally, clone this package and install using pip:
+
+```bash
+cd cli
+pip install --editable .
+```
+
+This registers the `aegis` command globally in your terminal.
+
+---
+
+## ⚙️ Configuration
+
+The CLI authenticates using either an **API Key** or a **Bearer Token** generated in the Aegis Console. Export the following environment variables:
+
+```bash
+export AEGIS_API_URL="https://your-aegis-instance.com/api/v1"
+export AEGIS_API_KEY="your-admin-api-key"
+# OR
+export AEGIS_TOKEN="your-jwt-access-token"
+```
+
+---
+
+## 🚀 Usage Guide
+
+### 1. Show Dry-Run Plan
+Inspect what connections or pipelines will be added, modified, or removed:
+```bash
+aegis plan main.yaml
+```
+
+### 2. Apply Declarative State
+Synchronise the current resources defined in the manifest with the backend server:
+```bash
+aegis apply main.yaml
+```
+
+### 3. Generate Static Validation Docs
+Compile schema definitions and validation rule profiles into a beautiful self-contained HTML specification:
+```bash
+aegis docs main.yaml --output spec.html
+```
+
+### 4. Fetch Active Incidents
+Query open support tickets and database validation failures for a tenant:
+```bash
+aegis incidents --tenant-id 1
+```
+
+### 5. Destroy Resources
+Clean up and tear down all pipelines and connection configurations declared in your manifest:
+```bash
+aegis destroy main.yaml
+```
+
+---
+
+## 📄 License
+This tool is open-sourced under the terms of the MIT License.

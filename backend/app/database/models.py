@@ -27,6 +27,13 @@ class Tenant(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     ip_allowlist = Column(JSON, nullable=True) # list of allowed IP patterns (e.g. ["127.0.0.1", "192.168.1.*"])
 
+    # Stripe subscription details
+    stripe_customer_id = Column(String, nullable=True)
+    stripe_subscription_id = Column(String, nullable=True)
+    stripe_price_id = Column(String, nullable=True)
+    stripe_status = Column(String, default="active")
+    trial_ends_at = Column(DateTime, nullable=True)
+
     # License management
     license_key = Column(String, nullable=True)
     license_tier = Column(String, default='trial')
@@ -74,6 +81,10 @@ class User(TenantAwareBase):
     # TOTP 2FA
     totp_secret = Column(String, nullable=True)
     totp_enabled = Column(Boolean, default=False, nullable=False)
+
+    # Email Verification (SaaS onboarding gate)
+    email_verified = Column(Boolean, default=True, nullable=False)
+    email_verification_token = Column(String, nullable=True)
 
     tenant = relationship("Tenant", back_populates="users")
     api_keys = relationship("ApiKey", back_populates="user", cascade="all, delete-orphan")
@@ -577,3 +588,35 @@ class AIApiUsageLog(Base):
     estimated_cost = Column(Float, nullable=False, default=0.0)
     job_id = Column(Integer, ForeignKey("validation_jobs.id", ondelete="SET NULL"), nullable=True, index=True)
     called_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+
+
+class SupportTicket(TenantAwareBase):
+    """
+    Stores customer support tickets and issue descriptions.
+    """
+    __tablename__ = "support_tickets"
+    id = Column(Integer, primary_key=True, index=True)
+    subject = Column(String, nullable=False)
+    severity = Column(String, nullable=False) # low, medium, high, critical
+    description = Column(Text, nullable=False)
+    diagnostics = Column(JSON, nullable=True)
+    status = Column(String, default="Open", nullable=False) # Open, In Progress, Resolved
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    tenant = relationship("Tenant")
+
+
+class FeedbackRequest(Base):
+    """
+    Stores customer product feedback, feature requests, and votes.
+    """
+    __tablename__ = "feedback_requests"
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String, nullable=False)
+    description = Column(Text, nullable=False)
+    category = Column(String, nullable=False) # e.g. "connections", "observability", "ai", "security"
+    votes = Column(Integer, default=1, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    tenant = relationship("Tenant")

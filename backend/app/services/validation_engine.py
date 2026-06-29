@@ -1,4 +1,5 @@
 import json
+import logging
 import re as _re
 import yaml
 import os
@@ -14,6 +15,8 @@ from app.database import models
 from app.services.schema_extractor import get_sqlalchemy_url, ssh_tunnel_context
 from app.agents.crew import ETLAgentCrew
 from app.core.telemetry import trace_decorator
+
+logger = logging.getLogger(__name__)
 
 _FILE_API  = {"api"}          # only REST-API sources still use pandas (inherently small)
 _DUCK_FILE = {"file"}         # file sources use DuckDB push-down — no SELECT * ever
@@ -1110,6 +1113,11 @@ def _duckdb_full_recon(
                         )
                         exports["not_in_target"] = _epath
                     except Exception as _ex:
+                        if os.path.exists(_epath):
+                            try:
+                                os.remove(_epath)
+                            except Exception:
+                                pass
                         log(f"Warning: could not write not_in_target export: {_ex}")
             else:
                 add_result(metric_name="missing_in_target_row_count",
@@ -1143,6 +1151,11 @@ def _duckdb_full_recon(
                         )
                         exports["not_in_source"] = _epath
                     except Exception as _ex:
+                        if os.path.exists(_epath):
+                            try:
+                                os.remove(_epath)
+                            except Exception:
+                                pass
                         log(f"Warning: could not write not_in_source export: {_ex}")
             else:
                 add_result(metric_name="orphan_in_target_row_count",
@@ -1217,6 +1230,11 @@ def _duckdb_full_recon(
                             )
                             exports["value_mismatches"] = _epath
                         except Exception as _ex:
+                            if os.path.exists(_epath):
+                                try:
+                                    os.remove(_epath)
+                                except Exception:
+                                    pass
                             log(f"Warning: could not write value_mismatches export: {_ex}")
                 else:
                     log("  Value mismatch: 0 rows — all values match.")
@@ -2420,6 +2438,11 @@ def execute_validation_job(job_id: int, db: Session):
                                     _job_mismatch_exports["not_in_target"] = _epath
                                     log(f"Export: {missing_in_tgt:,} missing-in-target rows saved → {_epath}")
                                 except Exception as _ex:
+                                    if _os.path.exists(_epath):
+                                        try:
+                                            _os.remove(_epath)
+                                        except Exception:
+                                            pass
                                     log(f"Warning: could not write not_in_target export: {_ex}")
                         else:
                             add_result(metric_name="missing_in_target_row_count",
@@ -2460,6 +2483,11 @@ def execute_validation_job(job_id: int, db: Session):
                                     _job_mismatch_exports["not_in_source"] = _epath
                                     log(f"Export: {missing_in_src:,} extra-in-target rows saved → {_epath}")
                                 except Exception as _ex:
+                                    if _os.path.exists(_epath):
+                                        try:
+                                            _os.remove(_epath)
+                                        except Exception:
+                                            pass
                                     log(f"Warning: could not write not_in_source export: {_ex}")
                         else:
                             add_result(metric_name="orphan_in_target_row_count",
@@ -2561,6 +2589,11 @@ def execute_validation_job(job_id: int, db: Session):
                                             _job_mismatch_exports["value_mismatches"] = _epath
                                             log(f"Export: {mismatch_count:,} value-mismatch rows saved → {_epath}")
                                         except Exception as _ex:
+                                            if _os.path.exists(_epath):
+                                                try:
+                                                    _os.remove(_epath)
+                                                except Exception:
+                                                    pass
                                             log(f"Warning: could not write value_mismatches export: {_ex}")
                                 else:
                                     log("Same-DB value reconciliation: 0 mismatches found.")
@@ -2645,6 +2678,11 @@ def execute_validation_job(job_id: int, db: Session):
                                     )
                                     _job_mismatch_exports["not_in_target"] = _epath
                                 except Exception as _ex:
+                                    if os.path.exists(_epath):
+                                        try:
+                                            os.remove(_epath)
+                                        except Exception:
+                                            pass
                                     log(f"Warning: could not write not_in_target export: {_ex}")
 
                             if missing_src > 0:
@@ -2675,6 +2713,11 @@ def execute_validation_job(job_id: int, db: Session):
                                     )
                                     _job_mismatch_exports["not_in_source"] = _epath
                                 except Exception as _ex:
+                                    if os.path.exists(_epath):
+                                        try:
+                                            os.remove(_epath)
+                                        except Exception:
+                                            pass
                                     log(f"Warning: could not write not_in_source export: {_ex}")
 
                             # Cross-file Value Reconciliation for compare_cols
@@ -2745,6 +2788,11 @@ def execute_validation_job(job_id: int, db: Session):
                                             )
                                             _job_mismatch_exports["value_mismatches"] = _epath
                                         except Exception as _ex:
+                                            if os.path.exists(_epath):
+                                                try:
+                                                    os.remove(_epath)
+                                                except Exception:
+                                                    pass
                                             log(f"Warning: could not write value_mismatches export: {_ex}")
 
                                         for row in val_mismatch_rows:
@@ -3489,9 +3537,20 @@ def execute_validation_job(job_id: int, db: Session):
         job.status = "cancelled"
 
     except Exception as job_err:
+        logger.error("Unexpected error in job %s: %s", job_id, job_err, exc_info=True)
         log(f"Fatal error during validation job: {job_err}")
-        job.status = "failed"
-        job.ai_root_cause_analysis = f"Execution crashed: {str(job_err)}"
+        try:
+            job.status = "failed"
+            job.completed_at = datetime.utcnow()
+            if not job.ai_root_cause_analysis:
+                job.ai_root_cause_analysis = f"Unexpected internal error: {type(job_err).__name__}: {job_err}"
+            db.commit()
+            try:
+                broadcast_job_status(job)
+            except Exception:
+                pass
+        except Exception as db_exc:
+            logger.error("Failed to mark job %s as failed in DB: %s", job_id, db_exc)
 
     finally:
         # Guard against race: cancel requested after last checkpoint but before natural completion

@@ -28,13 +28,30 @@ const STEPS = [
     tab: null,
   },
   {
+    id: 'plan',
+    icon: Sparkles,
+    iconColor: 'text-indigo-400',
+    iconBg: 'bg-indigo-500/15 border-indigo-500/25',
+    accentColor: 'from-indigo-500/20 via-transparent',
+    title: 'Select Your Subscription Plan',
+    subtitle: 'Step 1 of 5 — Billing tier choice',
+    description: 'Aegis ETL grows with your organization. Select a subscription plan to match your team\'s validation runs, connections budget, and support needs.',
+    bullets: [
+      { icon: '🌱', text: 'Starter Plan ($299/mo): 5 connections, 10 active pipelines' },
+      { icon: '🚀', text: 'Professional Plan ($999/mo): 25 connections, unlimited pipelines' },
+      { icon: '🏢', text: 'Enterprise Plan (Custom): Unlimited resources + Spark serverless' },
+    ],
+    cta: 'Choose Plan in Settings',
+    tab: 'billing',
+  },
+  {
     id: 'connections',
     icon: Database,
     iconColor: 'text-emerald-400',
     iconBg: 'bg-emerald-500/15 border-emerald-500/25',
     accentColor: 'from-emerald-500/20 via-transparent',
     title: 'First, Connect Your Data',
-    subtitle: 'Step 1 of 4 — the Connections hub',
+    subtitle: 'Step 2 of 5 — the Connections hub',
     description: 'Everything starts with a data source. Register your source and target databases — Aegis supports PostgreSQL, MySQL, Snowflake, BigQuery, Databricks, Oracle, dbt, and local file uploads.',
     bullets: [
       { icon: '🔗', text: 'Register up to 50 connections per tenant workspace' },
@@ -52,7 +69,7 @@ const STEPS = [
     iconBg: 'bg-violet-500/15 border-violet-500/25',
     accentColor: 'from-violet-500/20 via-transparent',
     title: 'Then, Build & Run Validations',
-    subtitle: 'Step 2 of 4 — the Pipelines hub',
+    subtitle: 'Step 3 of 5 — the Pipelines hub',
     description: 'A pipeline compares two tables and reports every mismatch. Build one in the guided 5-step wizard, run it on demand or on a schedule, and review every run in the All Runs tab right next door.',
     bullets: [
       { icon: '🏗️', text: '5-step wizard: tables → mapping → rules → schedule → format rules' },
@@ -70,7 +87,7 @@ const STEPS = [
     iconBg: 'bg-amber-500/15 border-amber-500/25',
     accentColor: 'from-amber-500/20 via-transparent',
     title: 'Finally, Monitor & Get Alerted',
-    subtitle: 'Step 3 of 4 — the Monitor hub & Settings',
+    subtitle: 'Step 4 of 5 — the Monitor hub & Settings',
     description: 'When a validation fails, Aegis tells you immediately. Alerts (email, Slack, Teams, webhooks) live under Settings → Notifications; failures can be promoted to the Incident Board for triage.',
     bullets: [
       { icon: '🔔', text: 'Email, Slack, Teams & webhook alerts with severity filters' },
@@ -88,7 +105,7 @@ const STEPS = [
     iconBg: 'bg-emerald-500/15 border-emerald-500/25',
     accentColor: 'from-emerald-500/20 via-transparent',
     title: "You're Ready to Go! 🎉",
-    subtitle: 'Step 4 of 4 — start exploring',
+    subtitle: 'Step 5 of 5 — start exploring',
     description: 'That\'s the whole loop: connect → build → monitor. When you need more, the AI Assistant answers questions and generates test scripts, and Data Explorer maps your catalog and lineage.',
     bullets: [
       { icon: '✅', text: 'Lost? Press Ctrl+K and type what you want to do' },

@@ -40,11 +40,6 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
-    deploy:
-      resources:
-        limits:
-          cpus: '1.0'
-          memory: 512M
     logging:
       driver: json-file
       options:
@@ -63,7 +58,6 @@ services:
       - aegis-net
     ports:
       - "3000:8000"
-      - "8000:8000"
     environment:
       DATABASE_URL: ${DATABASE_URL}
       RUNNING_IN_DOCKER: "true"
@@ -123,11 +117,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
-    deploy:
-      resources:
-        limits:
-          cpus: '2.0'
-          memory: 1G
     logging:
       driver: json-file
       options:
@@ -148,11 +137,6 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
-    deploy:
-      resources:
-        limits:
-          cpus: '0.5'
-          memory: 256M
     logging:
       driver: json-file
       options:

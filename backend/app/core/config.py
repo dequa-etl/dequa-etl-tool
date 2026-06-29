@@ -86,6 +86,12 @@ class Settings(BaseSettings):
     # Contact email shown in the trial banner — set to your sales/support address
     LICENSE_CONTACT_EMAIL: str = os.getenv("LICENSE_CONTACT_EMAIL", "license@aegis-etl.io")
 
+    # Deployment mode: "on-premise" or "saas"
+    DEPLOYMENT_MODE: str = os.getenv("DEPLOYMENT_MODE", "on-premise")
+
+    # Set to true in SaaS mode to strictly gate user onboarding
+    REQUIRE_EMAIL_VERIFICATION: bool = os.getenv("REQUIRE_EMAIL_VERIFICATION", "false").lower() in ("true", "1", "yes")
+
     class Config:
         case_sensitive = True
 

@@ -5,9 +5,407 @@ import {
   Zap, Key, Shield, Terminal, HelpCircle, Keyboard, ExternalLink, Copy, Check,
   PlayCircle, Settings, AlertTriangle, CheckCircle, Info, ArrowRight, BookMarked,
   Code2, Cpu, RefreshCw, Hash, Star, LifeBuoy, ChevronLeft, Bot, Sparkles,
-  Send, X, Loader2, FileText,
+  Send, X, Loader2, FileText, Heart,
 } from 'lucide-react';
-import { phase11Service } from '../services/api';
+import { phase11Service, apiService } from '../services/api';
+
+/* ─── Support Ticketing & SLA Component ───────────────────────────────────── */
+const SupportSection: React.FC = () => {
+  const [subject, setSubject] = useState('');
+  const [severity, setSeverity] = useState('low');
+  const [description, setDescription] = useState('');
+  const [includeDiagnostics, setIncludeDiagnostics] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [tickets, setTickets] = useState<any[]>([]);
+  const [license, setLicense] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  const fetchTicketsAndLicense = async () => {
+    try {
+      const [ticketsData, licenseData] = await Promise.all([
+        apiService.get('/support/tickets'),
+        apiService.get('/license/status')
+      ]);
+      setTickets(ticketsData || []);
+      setLicense(licenseData);
+    } catch (e) {
+      console.error('Failed to load support metadata', e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchTicketsAndLicense();
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!subject.trim() || !description.trim()) return;
+
+    setSubmitting(true);
+    try {
+      let diagnostics = null;
+      if (includeDiagnostics) {
+        diagnostics = {
+          userAgent: navigator.userAgent,
+          platform: navigator.platform,
+          language: navigator.language,
+          screenResolution: `${window.screen.width}x${window.screen.height}`,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          url: window.location.href,
+        };
+      }
+
+      await apiService.post('/support/tickets', {
+        subject,
+        severity,
+        description,
+        diagnostics,
+      });
+
+      setSubject('');
+      setDescription('');
+      
+      alert('Support ticket submitted successfully! A support agent will review it shortly.');
+      fetchTicketsAndLicense();
+    } catch (err: any) {
+      alert('Failed to submit support ticket: ' + (err.message || 'Server error'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const tier = license?.tier || 'trial';
+  const slaText = {
+    trial: '48h best-effort response time (Email support only)',
+    team: '8h business hours response time (Email, community forum)',
+    enterprise: '1h critical / 4h high / 8h normal response time (Dedicated Slack & CSM support)'
+  }[tier] || '48h best-effort response time';
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-3">
+        <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-655 flex items-center justify-center">
+          <LifeBuoy size={20} />
+        </div>
+        <div>
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Help Desk & Ticketing</h2>
+          <p className="text-xs text-slate-505 dark:text-slate-400">Open tickets, inspect your SLA entitlements, or view operational runbooks.</p>
+        </div>
+      </div>
+
+      <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex items-start gap-3">
+        <Shield className="text-blue-500 mt-0.5 shrink-0" size={16} />
+        <div>
+          <p className="text-xs font-bold text-slate-700 dark:text-slate-350">
+            Active Entitlement Tier: <span className="uppercase text-blue-600 dark:text-blue-400">{tier}</span>
+          </p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-normal">
+            Your support SLA is governed by your active license contract: <br />
+            <strong>Entitled SLA:</strong> {slaText}
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        {/* Support Form */}
+        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 rounded-xl p-5 space-y-4 shadow-sm">
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Open New Support Request</h3>
+          
+          <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide">Ticket Subject</label>
+              <input 
+                type="text" 
+                required 
+                placeholder="e.g. Failed to Introspect Database Schema" 
+                value={subject} 
+                onChange={e => setSubject(e.target.value)} 
+                className="w-full text-xs border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 bg-slate-50 dark:bg-slate-950/40 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide">Severity Level</label>
+              <select 
+                value={severity} 
+                onChange={e => setSeverity(e.target.value)}
+                className="w-full text-xs border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 bg-slate-50 dark:bg-slate-950/40 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+              >
+                <option value="low">Low (General guidance, query optimizing)</option>
+                <option value="medium">Medium (Degraded performance, warnings)</option>
+                <option value="high">High (Pipeline failing, system warning)</option>
+                <option value="critical">Critical (System down, security issue)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide">Problem Description</label>
+              <textarea 
+                rows={4} 
+                required 
+                placeholder="Detail the steps to reproduce the issue..." 
+                value={description} 
+                onChange={e => setDescription(e.target.value)}
+                className="w-full text-xs border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 bg-slate-50 dark:bg-slate-950/40 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 select-none cursor-pointer text-slate-500 dark:text-slate-400">
+              <input 
+                type="checkbox" 
+                checked={includeDiagnostics} 
+                onChange={e => setIncludeDiagnostics(e.target.checked)} 
+                className="rounded border-slate-300 dark:border-slate-700 text-blue-600 focus:ring-blue-500 shrink-0" 
+              />
+              <span>Attach system environment diagnostics payload</span>
+            </label>
+
+            <button 
+              type="submit" 
+              disabled={submitting} 
+              className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg py-2.5 font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+            >
+              {submitting ? (
+                <>
+                  <RefreshCw className="animate-spin animate-duration-1000" size={13} /> Submitting ticket...
+                </>
+              ) : (
+                <>
+                  <Send size={12} /> Submit Request
+                </>
+              )}
+            </button>
+          </form>
+        </div>
+
+        {/* Tickets History List */}
+        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 rounded-xl p-5 flex flex-col min-h-0 shadow-sm">
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 mb-3 flex items-center justify-between">
+            <span>Ticket History</span>
+            <span className="text-[10px] text-slate-400 dark:text-slate-500 font-normal">({tickets.length} total)</span>
+          </h3>
+
+          {loading ? (
+            <div className="flex items-center justify-center py-12 gap-2 text-slate-400">
+              <RefreshCw className="animate-spin" size={15} />
+              <span>Loading tickets...</span>
+            </div>
+          ) : tickets.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 gap-3 text-center">
+              <LifeBuoy className="text-slate-300 dark:text-slate-700" size={32} />
+              <p className="text-xs font-semibold text-slate-500">No support requests submitted yet.</p>
+              <p className="text-[10px] text-slate-400 max-w-[240px]">Submitted tickets will be tracked here for SLA compliance check.</p>
+            </div>
+          ) : (
+            <div className="space-y-3 overflow-y-auto max-h-[360px] pr-1">
+              {tickets.map(t => {
+                const badgeColor = {
+                  Open: 'bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-900/50',
+                  'In Progress': 'bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/50',
+                  Resolved: 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/50'
+                }[t.status] || 'bg-slate-50 text-slate-700 border border-slate-200';
+
+                return (
+                  <div key={t.id} className="border border-slate-150 dark:border-slate-800 rounded-lg p-3 bg-slate-50/50 dark:bg-slate-950/20 text-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="font-bold text-slate-800 dark:text-slate-200 leading-snug">{t.subject}</span>
+                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 uppercase tracking-wide ${badgeColor}`}>{t.status}</span>
+                    </div>
+                    <p className="text-slate-500 dark:text-slate-400 mt-1 leading-normal line-clamp-3">{t.description}</p>
+                    <div className="flex items-center justify-between text-[10px] text-slate-400 mt-2.5 pt-2 border-t border-slate-105 dark:border-slate-800/50">
+                      <span>Severity: <strong className="uppercase font-semibold text-rose-500">{t.severity}</strong></span>
+                      <span>{new Date(t.created_at).toLocaleDateString()}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ─── Feedback & Feature Voting Component ─────────────────────────────────── */
+const FeedbackSection: React.FC = () => {
+  const [features, setFeatures] = useState<any[]>([]);
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState('connections');
+  const [description, setDescription] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const fetchFeatures = async () => {
+    try {
+      const data = await apiService.get('/feedback/features');
+      setFeatures(data || []);
+    } catch (e) {
+      console.error('Failed to load roadmap features', e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchFeatures();
+  }, []);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !description.trim()) return;
+
+    setSubmitting(true);
+    try {
+      await apiService.post('/feedback/features', {
+        title,
+        category,
+        description,
+      });
+      setTitle('');
+      setDescription('');
+      alert('Feature request submitted! Others can now vote on it.');
+      fetchFeatures();
+    } catch (err: any) {
+      alert('Failed to submit feature request: ' + (err.message || 'Server error'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVote = async (id: number) => {
+    try {
+      await apiService.post(`/feedback/features/${id}/vote`, {});
+      fetchFeatures();
+    } catch (err: any) {
+      alert('Failed to register vote: ' + (err.message || 'Server error'));
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-3">
+        <div className="h-10 w-10 rounded-xl bg-pink-50 dark:bg-pink-950/40 text-pink-600 flex items-center justify-center">
+          <Heart size={20} className="fill-pink-500 text-pink-500" />
+        </div>
+        <div>
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Product Feedback &amp; Feature Voting</h2>
+          <p className="text-xs text-slate-505 dark:text-slate-400">Vote on our development roadmap or suggest new features you would like to see in Aegis.</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        {/* Roadmap Voting Board */}
+        <div className="lg:col-span-2 space-y-4">
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Active Feature Proposals</h3>
+
+          {loading ? (
+            <div className="flex items-center justify-center py-12 gap-2 text-slate-400">
+              <RefreshCw className="animate-spin" size={15} />
+              <span>Loading roadmap...</span>
+            </div>
+          ) : features.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 text-center text-slate-400">
+              <Star size={30} className="text-slate-300" />
+              <p className="text-xs font-semibold mt-2">No feature proposals yet.</p>
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {features.map(f => (
+                <div key={f.id} className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 bg-white dark:bg-slate-900/50 shadow-sm flex items-start gap-4">
+                  {/* Upvote Button */}
+                  <button 
+                    onClick={() => handleVote(f.id)}
+                    className="flex flex-col items-center justify-center px-3 py-2 rounded-lg bg-slate-50 hover:bg-pink-50 dark:bg-slate-950/40 dark:hover:bg-pink-950/20 border border-slate-200 hover:border-pink-300 dark:border-slate-800 text-slate-500 hover:text-pink-600 transition-colors shrink-0"
+                    title="Vote for this feature"
+                  >
+                    <ChevronDown size={18} className="rotate-180 text-slate-400 hover:text-pink-500 transition-transform" />
+                    <span className="text-xs font-black mt-1 text-slate-800 dark:text-slate-200">{f.votes}</span>
+                  </button>
+
+                  <div className="flex-1 space-y-1 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-slate-800 dark:text-slate-100">{f.title}</span>
+                      <span className="text-[9px] bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 px-1.5 py-0.5 rounded font-medium capitalize">{f.category}</span>
+                    </div>
+                    <p className="text-slate-500 dark:text-slate-400 leading-relaxed text-[11px]">{f.description}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Suggest Feature Form */}
+        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 rounded-xl p-5 space-y-4 shadow-sm h-fit">
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Submit a Proposal</h3>
+          
+          <form onSubmit={handleCreate} className="space-y-3.5 text-xs">
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide">Feature Title</label>
+              <input 
+                type="text" 
+                required 
+                placeholder="e.g. Google Sheets connector" 
+                value={title} 
+                onChange={e => setTitle(e.target.value)} 
+                className="w-full text-xs border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 bg-slate-50 dark:bg-slate-950/40 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide">Category</label>
+              <select 
+                value={category} 
+                onChange={e => setCategory(e.target.value)}
+                className="w-full text-xs border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 bg-slate-50 dark:bg-slate-950/40 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+              >
+                <option value="connections">Connections & Databases</option>
+                <option value="observability">Observability & Incident Board</option>
+                <option value="ai">AI Studio & Diagnostics</option>
+                <option value="security">Security & Compliance</option>
+                <option value="execution">Execution Cluster Engine</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide">Details &amp; Value Proposition</label>
+              <textarea 
+                rows={4} 
+                required 
+                placeholder="Explain the feature, who will use it, and how it helps the pipeline verification process..." 
+                value={description} 
+                onChange={e => setDescription(e.target.value)}
+                className="w-full text-xs border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 bg-slate-50 dark:bg-slate-950/40 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <button 
+              type="submit" 
+              disabled={submitting} 
+              className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg py-2.5 font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+            >
+              {submitting ? (
+                <>
+                  <RefreshCw className="animate-spin" size={13} /> Submitting...
+                </>
+              ) : (
+                <>
+                  <Star size={12} /> Post Proposal
+                </>
+              )}
+            </button>
+          </form>
+        </div>
+
+      </div>
+    </div>
+  );
+};
 
 /* ─── RAG Copilot Chat Panel ─────────────────────────────────────────────── */
 interface ChatMessage { role: 'user' | 'assistant'; text: string; sources?: any[] }
@@ -132,7 +530,7 @@ type DocSection =
   | 'overview' | 'quickstart' | 'dashboard' | 'connections' | 'pipelines'
   | 'playground' | 'alerts' | 'reports' | 'health' | 'lineage' | 'history'
   | 'management' | 'auth' | 'api' | 'shortcuts' | 'faq' | 'troubleshooting' | 'agents'
-  | 'catalog';
+  | 'catalog' | 'support' | 'legal';
 
 interface NavItem {
   id: DocSection;
@@ -266,6 +664,8 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'shortcuts',      label: 'Keyboard Shortcuts',      icon: Keyboard,         group: 'Developer' },
   { id: 'faq',            label: 'FAQ',                     icon: HelpCircle,       group: 'Help Center' },
   { id: 'troubleshooting',label: 'Troubleshooting',         icon: Settings,         group: 'Help Center' },
+  { id: 'support',        label: 'Support & Ticketing',     icon: LifeBuoy,         group: 'Help Center', badge: 'Active' },
+  { id: 'legal',          label: 'Legal & Compliance',      icon: FileText,         group: 'Help Center' },
 ];
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -1420,6 +1820,102 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
           </table>
         </div>
       </Section>
+    </div>
+  ),
+  support: (
+    <SupportSection />
+  ),
+  legal: (
+    <div>
+      <div className="flex items-center gap-3 mb-6">
+        <div className="h-12 w-12 rounded-2xl bg-slate-50 border border-slate-200 dark:border-slate-800 flex items-center justify-center">
+          <FileText size={24} className="text-slate-600 dark:text-slate-400" />
+        </div>
+        <div>
+          <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100">Legal Agreements & Compliance</h2>
+          <p className="text-xs text-slate-500 font-semibold tracking-wider uppercase mt-0.5">Terms, Policies, and Security Standards</p>
+        </div>
+      </div>
+
+      <p className="text-sm text-slate-600 dark:text-slate-350 leading-relaxed mb-6">
+        Please review our standard legal documents, including our Terms of Service, Privacy Policy,
+        Service Level Agreement (SLA), and Data Processing Agreement (DPA). These documents define
+        our compliance with GDPR, CCPA, and the India DPDP Act.
+      </p>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
+          <div className="flex items-center gap-2">
+            <span className="text-base">📜</span>
+            <h3 className="text-sm font-bold text-slate-850 dark:text-slate-200">Terms of Service (ToS)</h3>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            Covers usage terms, subscription billing, licensing grants for SaaS and local on-premise keys, and limitations of liability.
+          </p>
+          <a
+            href="file:///d:/AI-Agent/etl_agent_saas/docs/legal/TERMS_OF_SERVICE.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold pt-1"
+          >
+            Open Terms of Service <ExternalLink size={12} />
+          </a>
+        </div>
+
+        <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
+          <div className="flex items-center gap-2">
+            <span className="text-base">🔒</span>
+            <h3 className="text-sm font-bold text-slate-850 dark:text-slate-200">Privacy Policy</h3>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            Details cookie consent practices, AES-256 database credential encryption, and compliance with GDPR, CCPA, and the India DPDP Act.
+          </p>
+          <a
+            href="file:///d:/AI-Agent/etl_agent_saas/docs/legal/PRIVACY_POLICY.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold pt-1"
+          >
+            Open Privacy Policy <ExternalLink size={12} />
+          </a>
+        </div>
+
+        <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
+          <div className="flex items-center gap-2">
+            <span className="text-base">📈</span>
+            <h3 className="text-sm font-bold text-slate-850 dark:text-slate-200">Service Level Agreement (SLA)</h3>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            Guarantees 99.9% monthly uptime availability, outlines billing credits, and defines support response times (e.g. 1-hour critical response).
+          </p>
+          <a
+            href="file:///d:/AI-Agent/etl_agent_saas/docs/legal/SERVICE_LEVEL_AGREEMENT.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold pt-1"
+          >
+            Open SLA Document <ExternalLink size={12} />
+          </a>
+        </div>
+
+        <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
+          <div className="flex items-center gap-2">
+            <span className="text-base">💼</span>
+            <h3 className="text-sm font-bold text-slate-850 dark:text-slate-200">Data Processing Agreement (DPA)</h3>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            Defines the processor/controller obligations for handling personal records, subprocessor registry, and technical security controls.
+          </p>
+          <a
+            href="file:///d:/AI-Agent/etl_agent_saas/docs/legal/DATA_PROCESSING_AGREEMENT.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold pt-1"
+          >
+            Open DPA Document <ExternalLink size={12} />
+          </a>
+        </div>
+      </div>
     </div>
   ),
 };

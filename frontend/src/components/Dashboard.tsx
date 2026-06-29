@@ -661,6 +661,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
   const loadData = useCallback(async () => {
     try {
+      setLoading(true);
       setError(null);
       setObsLoading(true);
       const tenantId = currentUser?.tenant_id ?? 1;

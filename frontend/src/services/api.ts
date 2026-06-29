@@ -565,6 +565,56 @@ export const apiService = {
     return data;
   },
 
+  signup: async (payload: { email: string; password_plain: string; company_name: string }) => {
+    if (isSimulated) {
+      const user = { email: payload.email, role: 'TENANT_ADMIN', is_active: true };
+      const mockToken = `mock-jwt-token-for-TENANT_ADMIN`;
+      localStorage.setItem("aegis_token", mockToken);
+      localStorage.setItem("aegis_user", JSON.stringify(user));
+      return { access_token: mockToken, token_type: "bearer", user };
+    }
+
+    const res = await fetch(`${BASE_API_URL}/auth/signup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: payload.email,
+        password: payload.password_plain,
+        company_name: payload.company_name
+      }),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Registration failed");
+    }
+    const data = await res.json();
+    localStorage.setItem("aegis_token", data.access_token);
+    
+    const profileRes = await fetch(`${BASE_API_URL}/users/me`, { headers: getAuthHeaders() });
+    if (profileRes.ok) {
+      const userProfile = await profileRes.json();
+      localStorage.setItem("aegis_user", JSON.stringify(userProfile));
+      return { ...data, user: userProfile };
+    }
+    return data;
+  },
+
+  verifyEmail: async (token: string) => {
+    if (isSimulated) {
+      return { status: "success", message: "Email verified successfully (simulated)!" };
+    }
+    const res = await fetch(`${BASE_API_URL}/auth/verify-email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Email verification failed");
+    }
+    return res.json();
+  },
+
   complete2FALogin: async (partialToken: string, code: string) => {
     if (isSimulated) {
       throw new Error("2FA is not available in simulated mode");

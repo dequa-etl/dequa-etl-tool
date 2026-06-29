@@ -185,6 +185,8 @@ class TestNextGenScaleSecurity(unittest.TestCase):
 
         # Verify local archive JSON file exists in backend/archive/jobs/
         archive_path = os.path.join("backend", "archive", "jobs", f"job_archive_{old_job_id}.json")
+        if not os.path.exists(archive_path):
+            archive_path = os.path.join("archive", "jobs", f"job_archive_{old_job_id}.json")
         self.assertTrue(os.path.exists(archive_path))
 
         # Read archive file and check contents

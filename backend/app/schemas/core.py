@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator, field_validator
 from typing import Generic, Optional, Dict, Any, List, TypeVar
 from datetime import datetime
 
@@ -51,6 +51,30 @@ class DataConnectionResponse(DataConnectionBase):
 class QueryRunnerRequest(BaseModel):
     query: str
 
+def _validate_custom_sql_rules(v: Optional[List[Dict[str, Any]]]) -> Optional[List[Dict[str, Any]]]:
+    if not v:
+        return v
+    import re
+    for rule in v:
+        if rule.get("rule") == "custom_sql":
+            sql = rule.get("sql", "").strip()
+            if sql:
+                sql_upper = sql.upper()
+                # 1. Reject multiple statements separated by semicolon
+                if ";" in sql:
+                    parts = [p.strip() for p in sql.split(";") if p.strip()]
+                    if len(parts) > 1:
+                        raise ValueError("Multiple SQL statements in custom assertions are not allowed.")
+                # 2. Reject write operations or schema modifications
+                dangerous_keywords = ["INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "TRUNCATE", "CREATE", "GRANT", "REVOKE"]
+                for keyword in dangerous_keywords:
+                    if re.search(r"\b" + keyword + r"\b", sql_upper):
+                        raise ValueError(f"Dangerous SQL keyword '{keyword}' is not allowed in custom assertions.")
+                # 3. Must be a read-only query starting with SELECT or WITH
+                if not (sql_upper.startswith("SELECT") or sql_upper.startswith("WITH")):
+                    raise ValueError("Custom SQL assertion query must be a SELECT or WITH statement.")
+    return v
+
 # --- Pipeline Schemas ---
 class PipelineBase(BaseModel):
     name: str
@@ -78,6 +102,11 @@ class PipelineBase(BaseModel):
     format_config: Optional[Dict[str, Any]] = None
     # Private visibility
     is_private: Optional[bool] = False
+
+    @field_validator("validation_rules")
+    @classmethod
+    def validate_rules_sql(cls, v):
+        return _validate_custom_sql_rules(v)
 
 class PipelineCreate(PipelineBase):
     tenant_id: int
@@ -107,6 +136,11 @@ class PipelineUpdate(BaseModel):
     dead_letter_table: Optional[str] = None
     format_config: Optional[Dict[str, Any]] = None
     is_private: Optional[bool] = None
+
+    @field_validator("validation_rules")
+    @classmethod
+    def validate_rules_sql(cls, v):
+        return _validate_custom_sql_rules(v)
 
 class PipelineResponse(PipelineBase):
     id: int
@@ -141,6 +175,56 @@ class ValidationResultResponse(ValidationResultBase):
     class Config:
         from_attributes = True
 
+class ValidationDiagnosticsGroup(BaseModel):
+    type: str
+    label: str
+    has_anomaly: bool
+    results: List[ValidationResultResponse]
+
+def _group_results_by_type(results: List[ValidationResultResponse]) -> List[ValidationDiagnosticsGroup]:
+    buckets: Dict[str, Dict] = {
+        "schema":           {"label": "Schema Validation",    "results": []},
+        "row_count":        {"label": "Row Count",            "results": []},
+        "row_reconciliation": {"label": "Row Reconciliation", "results": []},
+        "key_quality":      {"label": "Key Column Quality",   "results": []},
+        "aggregation":      {"label": "Aggregation Rules",    "results": []},
+        "data_quality":     {"label": "Data Quality Rules",   "results": []},
+        "custom_sql":       {"label": "Custom SQL",           "results": []},
+        "other":            {"label": "Other",                "results": []},
+    }
+
+    for r in results:
+        name = r.metric_name
+        if name.startswith("schema_"):
+            bucket = "schema"
+        elif name == "row_count" or name.startswith("row_count"):
+            bucket = "row_count"
+        elif name.startswith(("missing_in_target_", "orphan_in_target_", "value_mismatch_")):
+            bucket = "row_reconciliation"
+        elif "_key_" in name:
+            bucket = "key_quality"
+        elif name.startswith("agg_"):
+            bucket = "aggregation"
+        elif name.startswith("custom_sql_"):
+            bucket = "custom_sql"
+        elif "_col_" in name:
+            bucket = "data_quality"
+        else:
+            bucket = "other"
+        buckets[bucket]["results"].append(r)
+
+    groups = []
+    for type_key, data in buckets.items():
+        if not data["results"]:
+            continue
+        groups.append(ValidationDiagnosticsGroup(
+            type=type_key,
+            label=data["label"],
+            has_anomaly=any(r.is_anomaly for r in data["results"]),
+            results=data["results"],
+        ))
+    return groups
+
 # --- Validation Job Schemas ---
 class ValidationJobBase(BaseModel):
     pipeline_id: Optional[int] = None
@@ -155,7 +239,8 @@ class ValidationJobResponse(ValidationJobBase):
     tenant_id: int
     started_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
-    results: Optional[list[ValidationResultResponse]] = []
+    results: Optional[List[ValidationResultResponse]] = []
+    diagnostics: Optional[List[ValidationDiagnosticsGroup]] = []
     mismatch_samples: Optional[List[Dict[str, Any]]] = None
     progress_percent: Optional[int] = 0
     current_step: Optional[str] = None
@@ -164,6 +249,13 @@ class ValidationJobResponse(ValidationJobBase):
     has_not_in_target_export: Optional[bool] = False
     has_not_in_source_export: Optional[bool] = False
     has_value_mismatch_export: Optional[bool] = False
+
+    @model_validator(mode="after")
+    def compute_diagnostics(self) -> "ValidationJobResponse":
+        if self.results:
+            self.diagnostics = _group_results_by_type(self.results)
+        return self
+
     class Config:
         from_attributes = True
 

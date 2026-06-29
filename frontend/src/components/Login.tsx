@@ -9,7 +9,7 @@ interface LoginProps {
   onLoginSuccess: (user: any) => void;
 }
 
-type LoginStep = 'credentials' | '2fa' | 'forgot' | 'reset_sent';
+type LoginStep = 'credentials' | 'signup' | '2fa' | 'forgot' | 'reset_sent';
 
 export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
   const [step, setStep] = useState<LoginStep>('credentials');
@@ -20,6 +20,9 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [partialToken, setPartialToken] = useState('');
+
+  // Signup step
+  const [companyName, setCompanyName] = useState('');
 
   // 2FA step
   const [totpCode, setTotpCode] = useState('');
@@ -36,6 +39,25 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
   const handleOAuth = (provider: 'google' | 'microsoft') => {
     window.location.href = `${_API_BASE}/auth/${provider}/login`;
+  };
+
+  const handleSignupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email || !password || !companyName || loading) return;
+    setLoading(true);
+    setError('');
+    try {
+      const data = await apiService.signup({
+        email,
+        password_plain: password,
+        company_name: companyName
+      });
+      onLoginSuccess(data.user);
+    } catch (err: any) {
+      setError(err.message || 'Signup failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   // ---------------------------------------------------------------------------
@@ -236,8 +258,100 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                 : <><KeyRound size={14} />Sign In Securely</>
               }
             </button>
+
+            <div className="text-center pt-3 border-t border-white/5 mt-4">
+              <span className="text-[11px] text-slate-500">Don't have an account? </span>
+              <button
+                type="button"
+                onClick={() => { setStep('signup'); setError(''); }}
+                className="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300 transition-colors"
+              >
+                Sign up free
+              </button>
+            </div>
           </form>
           </div>
+        )}
+
+        {/* ---------------------------------------------------------------- */}
+        {/* Step: signup                                                      */}
+        {/* ---------------------------------------------------------------- */}
+        {step === 'signup' && (
+          <form onSubmit={handleSignupSubmit} className="space-y-4">
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 ml-0.5 text-slate-400/80">
+                Company / Tenant Name
+              </label>
+              <input
+                type="text"
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+                placeholder="Acme Corp"
+                required
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-slate-200 placeholder-slate-550 outline-none transition-all duration-200 focus:border-indigo-500/50 focus:bg-indigo-500/5 focus:ring-4 focus:ring-indigo-500/10"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 ml-0.5 text-slate-400/80">
+                Email Address
+              </label>
+              <div className="relative flex items-center">
+                <Mail className="absolute left-3.5 pointer-events-none text-slate-500/80" size={14} />
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@company.com"
+                  required
+                  className="w-full bg-white/5 border border-white/10 rounded-xl pl-11 pr-4 py-3 text-sm text-slate-200 placeholder-slate-550 outline-none transition-all duration-200 focus:border-indigo-500/50 focus:bg-indigo-500/5 focus:ring-4 focus:ring-indigo-500/10"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 ml-0.5 text-slate-400/80">
+                Password
+              </label>
+              <div className="relative flex items-center">
+                <Lock className="absolute left-3.5 pointer-events-none text-slate-500/80" size={14} />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  required
+                  className="w-full bg-white/5 border border-white/10 rounded-xl pl-11 pr-12 py-3 text-sm text-slate-200 placeholder-slate-550 outline-none transition-all duration-200 focus:border-indigo-500/50 focus:bg-indigo-500/5 focus:ring-4 focus:ring-indigo-500/10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3.5 text-slate-500 hover:text-slate-300"
+                >
+                  {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full h-12 rounded-xl font-bold text-xs uppercase tracking-widest transition-all flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/40 tracking-[0.08em]"
+            >
+              {loading
+                ? <><Loader2 size={14} className="animate-spin" />Creating Account…</>
+                : <><KeyRound size={14} />Register & Provision Workspace</>
+              }
+            </button>
+
+            <button
+              type="button"
+              onClick={() => { setStep('credentials'); setError(''); }}
+              className="w-full text-center text-[11px] transition-colors pt-1 text-slate-500 hover:text-slate-300"
+            >
+              ← Back to sign in
+            </button>
+          </form>
         )}
 
         {/* ---------------------------------------------------------------- */}

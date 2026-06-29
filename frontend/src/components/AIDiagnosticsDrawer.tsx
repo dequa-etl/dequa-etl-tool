@@ -297,6 +297,25 @@ const renderMarkdown = (text: string): React.ReactNode[] => {
 
     if (line === '') { elements.push(<div key={i} className="h-2" />); continue; }
 
+    // Bare # or ## used as separators — skip silently
+    if (line === '#' || line === '##' || line === '###') { continue; }
+
+    if (line.startsWith('# ')) {
+      elements.push(
+        <h2 key={i} className="text-sm font-bold uppercase tracking-wider text-indigo-950 dark:text-indigo-200 mt-5 mb-2 pb-1 flex items-center gap-2 border-b border-indigo-100 dark:border-indigo-900/40">
+          {parseInlineMarkdown(line.substring(2))}
+        </h2>
+      );
+      continue;
+    }
+    if (line.startsWith('## ')) {
+      elements.push(
+        <h3 key={i} className="text-sm font-bold uppercase tracking-wider text-indigo-950 dark:text-indigo-200 mt-5 mb-2 pb-1 flex items-center gap-2 border-b border-indigo-50 dark:border-indigo-900/40">
+          {parseInlineMarkdown(line.substring(3))}
+        </h3>
+      );
+      continue;
+    }
     if (line.startsWith('### ')) {
       elements.push(
         <h3 key={i} className="text-sm font-bold uppercase tracking-wider text-indigo-950 dark:text-indigo-200 mt-5 mb-2 pb-1 flex items-center gap-2 border-b border-indigo-50 dark:border-indigo-900/40">
@@ -379,14 +398,20 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
   const [diagnosing, setDiagnosing] = React.useState(false);
   const [aiRca, setAiRca] = React.useState<string | null>(null);
   const [downloadingCategory, setDownloadingCategory] = React.useState<string | null>(null);
+  const [activeMetricTab, setActiveMetricTab] = React.useState<string>('all');
+  const [mismatchTypeFilter, setMismatchTypeFilter] = React.useState<string>('all');
+  const [mismatchSearch, setMismatchSearch] = React.useState<string>('');
 
   React.useEffect(() => {
     if (job) {
       setAiRca(job.ai_root_cause_analysis);
+      setActiveMetricTab('all');
+      setMismatchTypeFilter('all');
+      setMismatchSearch('');
     } else {
       setAiRca(null);
     }
-  }, [job]);
+  }, [job?.id]);
 
   const handleDiagnose = async () => {
     if (!job) return;
@@ -521,6 +546,16 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
     return `~${Math.round(remaining)}s remaining`;
   };
 
+  // FIX C — Keyboard accessibility: close drawer on Escape key press.
+  // Must be before the "if (!job) return null" early return (hooks must not be conditional).
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   // Must be before any early return — hooks must be called in the same order every render.
   const parsedRcaSections = useMemo(() => {
     if (!aiRca) return null;
@@ -545,6 +580,30 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aiRca]);
+
+  const availableTabs = useMemo(() => {
+    const allResults = job?.results || [];
+    const groups = [
+      { key: 'schema',            label: 'Schema',          test: (n: string) => n.startsWith('schema_') || n === 'missing_key_columns' },
+      { key: 'row_count',         label: 'Row Count',       test: (n: string) => n === 'row_count' },
+      { key: 'row_reconciliation',label: 'Row Reconciliation', test: (n: string) => n.startsWith('missing_in_target_') || n.startsWith('orphan_in_target_') || n.startsWith('value_mismatch_') },
+      { key: 'key_quality',       label: 'Key Quality',     test: (n: string) => /_key_/.test(n) },
+      { key: 'aggregation',       label: 'Aggregation',     test: (n: string) => n.startsWith('agg_') },
+      { key: 'data_quality',      label: 'Data Quality',    test: (n: string) => /_col_/.test(n) },
+      { key: 'custom_sql',        label: 'Custom SQL',      test: (n: string) => n.startsWith('custom_sql_') },
+    ];
+    const tabs: { key: string; label: string; count: number; hasAnomaly: boolean }[] = [
+      { key: 'all', label: 'All', count: allResults.length, hasAnomaly: allResults.some((r: Metric) => r.is_anomaly) },
+    ];
+    for (const g of groups) {
+      const matching = allResults.filter((r: Metric) => g.test(r.metric_name));
+      if (matching.length > 0) {
+        tabs.push({ key: g.key, label: g.label, count: matching.length, hasAnomaly: matching.some((r: Metric) => r.is_anomaly) });
+      }
+    }
+    return tabs;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job?.results]);
 
   if (!job) return null;
 
@@ -754,6 +813,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                 onClose();
               }}
               className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-550 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
+              aria-label="Close diagnostics drawer"
             >
               <X size={18} />
             </button>
@@ -842,6 +902,57 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
               </div>
             </div>
           </div>
+
+          {/* Health Score Card */}
+          {job.results && job.results.length > 0 && (() => {
+            const total = job.results.length;
+            const passed = job.results.filter((r: Metric) => !r.is_anomaly).length;
+            const score = Math.round((passed / total) * 100);
+            const isHealthy = score >= 80;
+            const isDegraded = score >= 50 && score < 80;
+            const scoreLabel = isHealthy ? 'Healthy' : isDegraded ? 'Degraded' : 'Critical';
+            const containerCls = isHealthy
+              ? 'bg-emerald-50 dark:bg-emerald-950/15 border-emerald-200 dark:border-emerald-900/40'
+              : isDegraded
+              ? 'bg-amber-50 dark:bg-amber-950/15 border-amber-200 dark:border-amber-900/40'
+              : 'bg-red-50 dark:bg-red-950/15 border-red-200 dark:border-red-900/40';
+            const textCls = isHealthy
+              ? 'text-emerald-700 dark:text-emerald-400'
+              : isDegraded
+              ? 'text-amber-700 dark:text-amber-400'
+              : 'text-red-700 dark:text-red-400';
+            const strokeCls = isHealthy ? 'stroke-emerald-500' : isDegraded ? 'stroke-amber-500' : 'stroke-red-500';
+            const trackCls = isHealthy ? 'stroke-emerald-100 dark:stroke-emerald-900/40' : isDegraded ? 'stroke-amber-100 dark:stroke-amber-900/40' : 'stroke-red-100 dark:stroke-red-900/40';
+            return (
+              <div className={`flex items-center gap-5 px-5 py-4 rounded-xl border ${containerCls}`}>
+                <div className="relative w-14 h-14 shrink-0">
+                  <svg viewBox="0 0 36 36" className="w-14 h-14 -rotate-90">
+                    <circle cx="18" cy="18" r="15.9" fill="none" strokeWidth="3.5" className={trackCls} />
+                    <circle cx="18" cy="18" r="15.9" fill="none" strokeWidth="3.5"
+                      strokeDasharray={`${score} ${100 - score}`} strokeDashoffset="0" strokeLinecap="round"
+                      className={strokeCls}
+                    />
+                  </svg>
+                  <span className={`absolute inset-0 flex items-center justify-center text-[11px] font-black ${textCls}`}>{score}%</span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-0.5">
+                    <span className={`text-sm font-black uppercase tracking-wide ${textCls}`}>{scoreLabel}</span>
+                    <span className="text-[9px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Data Health Score</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">{passed} of {total} checks passed</p>
+                  <div className="flex flex-wrap gap-3 mt-1.5">
+                    <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600"><Check size={9} /> {passed} passed</span>
+                    {total - passed > 0 && (
+                      <span className="flex items-center gap-1 text-[10px] font-semibold text-red-600">
+                        <AlertTriangle size={9} /> {total - passed} {total - passed === 1 ? 'anomaly' : 'anomalies'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Exception Summary — shown whenever there are any breaks */}
           {(() => {
@@ -1075,6 +1186,32 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
             );
           })()}
 
+          {/* Diagnostic Tabs */}
+          {job.results && job.results.length > 0 && availableTabs.length > 2 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5" style={{ scrollbarWidth: 'none' }}>
+              {availableTabs.map(tab => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setActiveMetricTab(tab.key)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 border transition-all ${
+                    activeMetricTab === tab.key
+                      ? 'bg-indigo-600 text-white border-indigo-700 shadow-sm'
+                      : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {tab.hasAnomaly && tab.key !== 'all' && activeMetricTab !== tab.key && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0" />
+                  )}
+                  {tab.label}
+                  <span className={`px-1 py-0.5 rounded text-[9px] font-bold ${
+                    activeMetricTab === tab.key ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-500'
+                  }`}>{tab.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Granular Reconciliation Results */}
           <div>
             <button
@@ -1092,7 +1229,20 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
             </button>
 
             {showMetrics && (() => {
-              const results = job.results || [];
+              const allResults = job.results || [];
+              const tabFilter = (name: string): boolean => {
+                switch (activeMetricTab) {
+                  case 'schema':            return name.startsWith('schema_') || name === 'missing_key_columns';
+                  case 'row_count':         return name === 'row_count';
+                  case 'row_reconciliation':return name.startsWith('missing_in_target_') || name.startsWith('orphan_in_target_') || name.startsWith('value_mismatch_');
+                  case 'key_quality':       return /_key_/.test(name);
+                  case 'aggregation':       return name.startsWith('agg_');
+                  case 'data_quality':      return /_col_/.test(name);
+                  case 'custom_sql':        return name.startsWith('custom_sql_');
+                  default:                  return true;
+                }
+              };
+              const results = allResults.filter(m => tabFilter(m.metric_name));
               const structureMs = results.filter(m => categorise(m.metric_name) === 'structure');
               const orphanMs = results.filter(m => categorise(m.metric_name) === 'orphan');
               const keyMs = results.filter(m => categorise(m.metric_name) === 'key');
@@ -1562,6 +1712,37 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                 )}
               </h3>
               {job.mismatch_samples && job.mismatch_samples.length > 0 && (<>
+              {/* Mismatch filter bar */}
+              <div className="flex items-center gap-2 flex-wrap mb-2">
+                {(['all', 'Value Mismatch', 'Orphan In Source', 'Orphan In Target'] as const).map(f => {
+                  const count = f === 'all'
+                    ? job.mismatch_samples!.length
+                    : job.mismatch_samples!.filter(s => s.type === f).length;
+                  if (f !== 'all' && count === 0) return null;
+                  return (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setMismatchTypeFilter(f)}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition-all ${
+                        mismatchTypeFilter === f
+                          ? 'bg-indigo-600 text-white border-indigo-700'
+                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      {f === 'all' ? 'All' : f}
+                      <span className="ml-1 opacity-70">{count}</span>
+                    </button>
+                  );
+                })}
+                <input
+                  type="text"
+                  placeholder="Search key or column…"
+                  value={mismatchSearch}
+                  onChange={e => setMismatchSearch(e.target.value)}
+                  className="flex-1 min-w-[140px] max-w-xs px-2.5 py-1 rounded-lg text-[10px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-indigo-500/30 focus:border-indigo-400"
+                />
+              </div>
               <div className="bg-white dark:bg-slate-800 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-card">
                 <div className="overflow-x-auto font-sans">
                   <table className="w-full text-left border-collapse text-xs">
@@ -1576,7 +1757,14 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono">
-                      {job.mismatch_samples.map((sample, i) => {
+                      {job.mismatch_samples.filter(s => {
+                        if (mismatchTypeFilter !== 'all' && s.type !== mismatchTypeFilter) return false;
+                        if (mismatchSearch.trim()) {
+                          const q = mismatchSearch.toLowerCase();
+                          return String(s.key).toLowerCase().includes(q) || (s.column || '').toLowerCase().includes(q);
+                        }
+                        return true;
+                      }).map((sample, i) => {
                         const isAcked = isSampleAcknowledged(sample);
                         const colClean = (sample.column || '').toLowerCase();
                         const piiIndicators = ['password', 'ssn', 'email', 'phone', 'mobile', 'card', 'credit_card', 'salary', 'tax_id', 'token', 'secret', 'key'];
