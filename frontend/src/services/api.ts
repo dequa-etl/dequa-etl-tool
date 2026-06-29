@@ -2673,6 +2673,34 @@ export const apiService = {
     return res.json();
   },
 
+  autoDocument: async (payload: {
+    connection_id: number;
+    table_name: string;
+    columns: string[];
+    provider?: string;
+  }) => {
+    if ((apiService as any).isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 800));
+      return {
+        status: 'success',
+        data: payload.columns.map(col => ({
+          column: col,
+          description: `${col.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase())} — AI-generated description for data quality documentation.`
+        })),
+        token_usage: { prompt_tokens: 120, completion_tokens: 200, total_tokens: 320, estimated_cost: 0, provider: 'ollama', model: 'mistral' }
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai/auto-document`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.detail || `Auto-document request failed (HTTP ${res.status})`);
+    }
+    return res.json();
+  },
 
   // ── AI Provider Configurations ─────────────────────────────────────────────
   getProviderConfigs: async () => {

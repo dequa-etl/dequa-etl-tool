@@ -217,28 +217,28 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
 
         # 2. Start Real-time Logging Stream over WebSockets
         await websocket.send_text("⚡ Initiating AI Test Generation Specialist...")
-        await asyncio.sleep(0.6)
+        await asyncio.sleep(0.05)
         
         await websocket.send_text(f"🔍 Analyzing source database schema properties for connection '{source_conn_name}' (type: {source_db_type})...")
-        await asyncio.sleep(0.7)
+        await asyncio.sleep(0.05)
         
         source_cols = data.get("source_columns", [])
         if not source_cols:
             source_cols = ["id", "amount", "date"]
         await websocket.send_text(f"👉 Discovered source columns: {source_cols} on table '{data.get('source_table')}'")
-        await asyncio.sleep(0.5)
+        await asyncio.sleep(0.05)
         
         await websocket.send_text(f"🔍 Analyzing target database schema properties for connection '{target_conn_name}' (type: {target_db_type})...")
-        await asyncio.sleep(0.7)
+        await asyncio.sleep(0.05)
         
         target_cols = data.get("target_columns", [])
         if not target_cols:
             target_cols = ["id", "total_amount", "date"]
         await websocket.send_text(f"👉 Discovered target columns: {target_cols} on table '{data.get('target_table')}'")
-        await asyncio.sleep(0.5)
+        await asyncio.sleep(0.05)
         
         await websocket.send_text("🔀 Deciding schema mappings and primary key alignment rules...")
-        await asyncio.sleep(0.6)
+        await asyncio.sleep(0.05)
 
         # 3. Formulate Context & Execute AI Generation
         source_context = {
@@ -271,7 +271,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
         script = None
         try:
             await websocket.send_text(f"🤖 Invoking CrewAI Agent topology ({provider_choice} engine)...")
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.05)
             
             # Execute the CrewAI script generator in a background thread to prevent blockages
             loop = asyncio.get_event_loop()
@@ -290,9 +290,9 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
             
         except Exception as crew_err:
             await websocket.send_text(f"⚠️ {provider_choice.upper()} model or engine connection offline ({str(crew_err)[:70]}...).")
-            await asyncio.sleep(0.4)
+            await asyncio.sleep(0.05)
             await websocket.send_text("🔌 Shifting automatically to high-fidelity Local Code Synthesizer...")
-            await asyncio.sleep(0.7)
+            await asyncio.sleep(0.05)
             
             # Local Synthesizer Fallback
             source_table = data.get("source_table", "BRONZE_SALES")
@@ -313,15 +313,15 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
                 comp_list = compare_columns
 
             await websocket.send_text("🛠️ Processing column schema mapping rules...")
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.05)
             await websocket.send_text(f"  - Key Join keys: {keys_list}")
             await websocket.send_text(f"  - Compare fields: {comp_list}")
-            await asyncio.sleep(0.4)
+            await asyncio.sleep(0.05)
             
             await websocket.send_text("✍️ Synthesizing highly optimized Python PySpark reconciliation script...")
-            await asyncio.sleep(0.7)
+            await asyncio.sleep(0.05)
             await websocket.send_text("⚙️ Injecting schema assertion test routines and log formatters...")
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.05)
             
             script_lines = [
                 f'# =========================================================================',
@@ -468,7 +468,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
         usage = calculate_token_usage(prompt_full, script, provider_choice)
 
         await websocket.send_text("✅ Script synthesis complete!")
-        await asyncio.sleep(0.3)
+        await asyncio.sleep(0.05)
         
         # Send the final JSON payload with completed script and token usage cost statistics
         await websocket.send_json({

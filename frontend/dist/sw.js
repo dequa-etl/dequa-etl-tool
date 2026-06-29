@@ -1,11 +1,21 @@
-const CACHE_NAME = 'aegis-etl-cache-v2';
+// Bump this version whenever you want all clients to drop their cache.
+const CACHE_NAME = 'aegis-etl-cache-v3';
 
-// Install: take control immediately so old broken caches are replaced
+// Paths that must NEVER be served from cache — always go straight to the network.
+const BYPASS_PREFIXES = ['/api/', '/health', '/ws'];
+
+const shouldBypass = (url) => {
+  const path = new URL(url).pathname;
+  return BYPASS_PREFIXES.some(p => path.startsWith(p));
+};
+
+// Install: open cache but don't pre-cache anything — let the app warm it naturally.
 self.addEventListener('install', event => {
   self.skipWaiting();
   event.waitUntil(caches.open(CACHE_NAME));
 });
 
+// Activate: delete every old cache so stale hashed assets can't come back.
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
@@ -16,35 +26,37 @@ self.addEventListener('activate', event => {
   );
 });
 
-// Network-first for navigations and JS/CSS so redesigns are never stuck on stale assets
 self.addEventListener('fetch', event => {
   const { request } = event;
+
+  // Only intercept GET requests.
   if (request.method !== 'GET') return;
 
-  const url = new URL(request.url);
+  const url = request.url;
 
-  // Never intercept cross-origin requests (API calls to the backend at :8000, CDN assets, etc.)
-  // Let the browser handle them directly so CORS headers flow through untouched.
-  if (url.origin !== self.location.origin) return;
+  // Never intercept cross-origin requests.
+  if (!url.startsWith(self.location.origin)) return;
 
-  const isAppShell = request.mode === 'navigate' || url.pathname.endsWith('.js') || url.pathname.endsWith('.css');
+  // API calls, health checks, and websockets → pure network, no caching.
+  if (shouldBypass(url)) return;
 
-  if (isAppShell) {
-    event.respondWith(
-      fetch(request)
-        .then(response => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => caches.match(request).then(cached => cached || caches.match('/index.html')))
-    );
-    return;
-  }
-
+  // Everything else (HTML, JS, CSS, images, manifest) → network-first.
+  // On network success: update the cache.
+  // On network failure: serve from cache if available, otherwise serve index.html
+  // so the app shell renders and can show an offline message.
   event.respondWith(
-    caches.match(request).then(cached => cached || fetch(request))
+    fetch(request)
+      .then(response => {
+        if (response.ok) {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(request, clone));
+        }
+        return response;
+      })
+      .catch(() =>
+        caches.match(request)
+          .then(cached => cached || caches.match('/index.html'))
+          .then(res => res || new Response('Service temporarily unavailable', { status: 503 }))
+      )
   );
 });
