@@ -4,7 +4,8 @@ import {
   Send, Terminal, Loader2, Download, Copy, Check, AlertTriangle,
   Database, Network, Sliders, Sparkles, Cpu, Code, Plus, Trash2, Layers,
   BookOpen, ChevronDown, X, Bot, Zap, PanelLeftOpen, FolderPlus,
-  Maximize2, Minimize2, RefreshCw, Edit3,
+  Maximize2, Minimize2, RefreshCw, Edit3, Star, Clock, ArrowDown,
+  ChevronUp, Pencil, MessageCircle,
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
@@ -39,6 +40,33 @@ function estimateCost(promptTokens: number, completionTokens: number, providerKe
   if (cost < 0.0001) return `≈ $${cost.toFixed(6)}`;
   if (cost < 0.01)   return `≈ $${cost.toFixed(4)}`;
   return `≈ $${cost.toFixed(3)}`;
+}
+
+function formatRelativeTime(ts: number): string {
+  const diff = Date.now() - ts;
+  if (diff < 60_000) return 'just now';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
+  return new Date(ts).toLocaleDateString();
+}
+
+function getFollowUpChips(text: string): string[] {
+  const t = text.toLowerCase();
+  const chips: string[] = [];
+  if (t.includes('mismatch') || t.includes('❌') || t.includes('orphan')) {
+    chips.push('Why did these rows fail?');
+    chips.push('Generate a fix script');
+  }
+  if (t.includes('null') || t.includes('missing')) chips.push('Check for null values in all columns');
+  if (t.includes('duplicate')) chips.push('Remove duplicates and re-validate');
+  if (t.includes('schema') && chips.length < 3) chips.push('Detect schema drift between tables');
+  if (t.includes('row count') && chips.length < 3) chips.push('Find rows only in source table');
+  if (chips.length === 0) {
+    chips.push('Generate a validation script');
+    chips.push('Run a row count check');
+    chips.push('Check for null values');
+  }
+  return chips.slice(0, 3);
 }
 
 function getConfiguredProviders(): { key: string; label: string; model: string }[] {
@@ -226,6 +254,8 @@ interface Message {
   };
   needsConnectionConfig?: boolean;
   originalPrompt?: string;
+  timestamp?: number;
+  starred?: boolean;
 }
 
 interface ColumnMapping {
@@ -778,6 +808,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   // --- Chat state ---
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadingElapsed, setLoadingElapsed] = useState(0);
   const [streamingLogs, setStreamingLogs] = useState<string[]>([]);
   const [rightPanelOpen, setRightPanelOpen] = useState(false);
 
@@ -842,7 +873,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
   useEffect(() => {
     if (success) {
-      const timer = setTimeout(() => setSuccess(''), 4000);
+      const timer = setTimeout(() => setSuccess(''), 6000);
       return () => clearTimeout(timer);
     }
   }, [success]);
@@ -1011,8 +1042,10 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       });
     };
 
+    const [copiedCodeIdx, setCopiedCodeIdx] = React.useState<number | null>(null);
+
     const lines = text.split('\n');
-    const blocks: { type: 'table' | 'lines'; content: string[] }[] = [];
+    const blocks: { type: 'table' | 'lines' | 'code'; content: string[]; lang?: string }[] = [];
     const isTableLine = (l: string) => {
       const trimmed = l.trim();
       return trimmed.startsWith('|') && trimmed.endsWith('|');
@@ -1020,6 +1053,18 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
     let i = 0;
     while (i < lines.length) {
+      if (lines[i].trim().startsWith('```')) {
+        const lang = lines[i].trim().slice(3).trim() || 'code';
+        const codeLines: string[] = [];
+        i++;
+        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+          codeLines.push(lines[i]);
+          i++;
+        }
+        i++; // skip closing ```
+        blocks.push({ type: 'code', content: codeLines, lang });
+        continue;
+      }
       if (isTableLine(lines[i])) {
         const tableLines: string[] = [];
         while (i < lines.length) {
@@ -1138,6 +1183,30 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     return (
       <div className="space-y-2">
         {blocks.map((block, blockIdx) => {
+          if (block.type === 'code') {
+            const codeStr = block.content.join('\n');
+            return (
+              <div key={blockIdx} className="my-2 rounded-xl border border-slate-700 bg-slate-900 overflow-hidden">
+                <div className="flex items-center justify-between px-3 py-1.5 bg-slate-800 border-b border-slate-700">
+                  <span className="text-[10px] font-mono font-bold text-slate-400">{block.lang || 'code'}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(codeStr);
+                      setCopiedCodeIdx(blockIdx);
+                      setTimeout(() => setCopiedCodeIdx(null), 2000);
+                    }}
+                    className="flex items-center gap-1 text-[10px] font-bold text-slate-400 hover:text-white transition-colors"
+                  >
+                    {copiedCodeIdx === blockIdx
+                      ? <><Check size={10} className="text-emerald-400" /> Copied!</>
+                      : <><Copy size={10} /> Copy</>}
+                  </button>
+                </div>
+                <pre className="p-3 text-[11px] font-mono text-emerald-400 overflow-x-auto leading-relaxed whitespace-pre">{codeStr}</pre>
+              </div>
+            );
+          }
           if (block.type === 'table') {
             const validRows = block.content.filter(r => r.trim().length > 0);
             if (validRows.length < 2) {
@@ -1420,7 +1489,28 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   // --- Refs ---
   const logsEndRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
+
+  // --- Smart scroll state ---
+  const [isAtBottom, setIsAtBottom] = useState(true);
+  const [newMsgWhileScrolledUp, setNewMsgWhileScrolledUp] = useState(false);
+
+  // --- Message editing state ---
+  const [editingMessageIdx, setEditingMessageIdx] = useState<number | null>(null);
+  const [editingText, setEditingText] = useState('');
+
+  // --- Undo send state ---
+  const [undoMsg, setUndoMsg] = useState<string | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // --- Collapsed messages (Set of indices whose long text is collapsed) ---
+  const [collapsedMessages, setCollapsedMessages] = useState<Set<number>>(new Set());
+
+  // --- Full-page mode ---
+  const [fullPageMode, setFullPageMode] = useState(() => localStorage.getItem('aegis_full_page') === 'true');
+  const [fullPageLeftOpen, setFullPageLeftOpen] = useState(() => localStorage.getItem('aegis_fp_left') !== 'false');
+  const [fullPageRightOpen, setFullPageRightOpen] = useState(() => localStorage.getItem('aegis_fp_right') !== 'false');
 
   const isViewer = currentUser?.role === 'viewer';
 
@@ -1460,20 +1550,43 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     logsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [streamingLogs]);
 
+  // Persist full-page mode preferences across refreshes
+  useEffect(() => { localStorage.setItem('aegis_full_page', String(fullPageMode)); }, [fullPageMode]);
+  useEffect(() => { localStorage.setItem('aegis_fp_left', String(fullPageLeftOpen)); }, [fullPageLeftOpen]);
+  useEffect(() => { localStorage.setItem('aegis_fp_right', String(fullPageRightOpen)); }, [fullPageRightOpen]);
+
+  // Escape exits full-page mode
   useEffect(() => {
-    const timer = setTimeout(() => {
-      const latestMsg = messages[messages.length - 1];
-      if (latestMsg && latestMsg.sender === 'agent') {
-        const element = document.getElementById("latest-message-anchor");
-        if (element) {
-          element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          return;
-        }
-      }
-      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, 80);
-    return () => clearTimeout(timer);
+    if (!fullPageMode) return;
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') setFullPageMode(false); };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
+  }, [fullPageMode]);
+
+  useEffect(() => {
+    if (isAtBottom) {
+      const timer = setTimeout(() => {
+        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }, 80);
+      return () => clearTimeout(timer);
+    } else {
+      // User is scrolled up — show badge instead of forcing scroll
+      setNewMsgWhileScrolledUp(true);
+    }
   }, [messages, loading]);
+
+  const handleChatScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+    setIsAtBottom(atBottom);
+    if (atBottom) setNewMsgWhileScrolledUp(false);
+  };
+
+  const scrollToBottom = () => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    setIsAtBottom(true);
+    setNewMsgWhileScrolledUp(false);
+  };
 
   // ---------------------------------------------------------------------------
   // Schema & table discovery
@@ -2019,7 +2132,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       };
       await apiService.createPipeline(payload);
       setDeployedPreviewIdx(msgIndex);
-      setTimeout(() => setDeployedPreviewIdx(null), 5000);
+      setTimeout(() => setDeployedPreviewIdx(null), 6000);
     } catch (err: any) {
       setValidationError(`Deployment failed: ${(err as any).message || err}`);
     } finally {
@@ -2188,7 +2301,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   const classifyIntent = (input: string): 'chat' | 'code' => {
     const q = input.toLowerCase().trim();
 
-    // Explicit conversational terms
+    // Explicit conversational phrases — always chat
     const chatPhrases = [
       'who are you', 'who you are', 'what are you', 'your name', 'your role', 'who developed you',
       'hello', 'hi', 'hey', 'greetings', 'how are you', 'help', 'explain this', 'what is this page',
@@ -2198,41 +2311,57 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       'tell me about the data', 'can you explain', 'what is the data', 'what does the data',
       'explain the pipeline', 'describe the pipeline'
     ];
+    if (chatPhrases.some(phrase => q.includes(phrase))) return 'chat';
 
-    // Explicit code generation terms
+    // Question-form queries are always conversational, even if they mention validation terms
+    // e.g. "What is a null check?", "How do I detect duplicates?", "Can you explain row count?"
+    const isQuestion = /^(what|how|why|who|where|when|can you|tell me|explain|describe|is there|are there|do you|does|will|would|could|should)\b/.test(q);
+    if (isQuestion) return 'chat';
+
+    // Action / code-generation phrases — imperative commands that should generate a script
     const codePhrases = [
-      'code', 'script', 'pyspark', 'python', 'generate', 'write', 'synthesize', 'reconcile',
-      'reconciliation', 'validation logic', 'run test', 'create script', 'spark', 'sql'
+      // explicit generation
+      'code', 'script', 'pyspark', 'python', 'generate', 'write', 'synthesize', 'create script', 'spark', 'sql',
+      // data validation action verbs
+      'validate', 'reconcile', 'reconciliation', 'compare', 'verify', 'detect', 'scan', 'audit', 'analyze',
+      'run', 'check', 'find', 'identify',
+      // data quality domain terms (unambiguously code-gen in this context)
+      'row count', 'null check', 'null value', 'missing value', 'schema drift', 'schema check',
+      'duplicate', 'mismatch', 'discrepancy', 'anomaly', 'data quality', 'validation logic',
     ];
+    if (codePhrases.some(phrase => q.includes(phrase))) return 'code';
 
-    const hasCodeRequest = codePhrases.some(phrase => q.includes(phrase));
-    const hasChatRequest = chatPhrases.some(phrase => q.includes(phrase));
+    // Info/explanation words that weren't caught by question-form check
+    const infoWords = ['explain', 'describe', 'tell', 'show', 'greetings', 'hello', 'hi'];
+    if (infoWords.some(word => q.includes(word))) return 'chat';
 
-    if (hasCodeRequest) {
-      return 'code';
-    }
+    // Very short queries (≤ 3 words) with no code signal → conversational
+    if (q.split(/\s+/).length <= 3) return 'chat';
 
-    if (hasChatRequest) {
-      return 'chat';
-    }
-
-    // If the query contains explanatory/informational queries and doesn't explicitly ask for code, treat as 'chat'
-    const infoWords = ['explain', 'describe', 'what', 'tell', 'show', 'how', 'who', 'where', 'why', 'greetings', 'hello', 'hi'];
-    const hasInfoRequest = infoWords.some(word => q.includes(word));
-    if (hasInfoRequest && !hasCodeRequest) {
-      return 'chat';
-    }
-
-    // If it is short (<= 5 words) and doesn't match code phrases, treat as conversational chat (e.g. "hi there", "tell me more")
-    if (q.split(/\s+/).length <= 5) {
-      return 'chat';
-    }
-
-    // Default to code for longer prompts if not explicitly conversational
+    // Default: code for longer unclassified prompts
     return 'code';
   };
 
   const runCodeGeneration = (queryText: string) => {
+    // Guard: require source + target connection and at least one key column
+    if (!selectedSourceId || !selectedTargetId) {
+      setValidationError('Select source and target connections in the left panel before generating.');
+      return;
+    }
+    if (!sourceTable.trim() || !targetTable.trim()) {
+      setValidationError('Source and target table names are required. Configure them in the left panel.');
+      return;
+    }
+    if (!keyColumns.trim()) {
+      setValidationError('At least one key column is required for join logic.');
+      return;
+    }
+    // Guard: require a configured LLM provider
+    if (!provider || configuredProviders.length === 0) {
+      setValidationError('No LLM provider configured. Go to Settings → AI Providers and enable at least one provider.');
+      return;
+    }
+
     const sourceCols = keyColumns
       .split(',')
       .map((k) => k.trim())
@@ -2261,12 +2390,46 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
     setValidationError(null);
     setLoading(true);
+    setLoadingElapsed(0);
     setStreamingLogs([]);
     setRightPanelOpen(true);
     setStreamingLogs((prev) => [...prev, '🔌 Resolving WebSocket link for live agent logs...']);
 
+    // Elapsed-time ticker — updates every second while loading
+    const startTime = Date.now();
+    const elapsedInterval = setInterval(() => {
+      setLoadingElapsed(Math.floor((Date.now() - startTime) / 1000));
+    }, 1000);
+
+    // Shared flag — ensures only ONE of {success handler, hard timeout, error fallback} fires
+    let completionHandled = false;
+    const completeOnce = (fn: () => void) => {
+      if (completionHandled) return;
+      completionHandled = true;
+      fn();
+    };
+
+    // Hard timeout: trigger local fallback after 50 s so users never wait forever
+    const HARD_TIMEOUT_MS = 50_000;
+    const hardTimeoutId = setTimeout(() => {
+      completeOnce(() => {
+        clearInterval(elapsedInterval);
+        if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
+        setStreamingLogs((prev) => [...prev, '⚠️ LLM response timeout (50 s). Switching to local script synthesizer…']);
+        isSimulatedFallback(queryText, payload);
+      });
+    }, HARD_TIMEOUT_MS);
+
+    const clearTimers = () => {
+      clearInterval(elapsedInterval);
+      clearTimeout(hardTimeoutId);
+      setLoadingElapsed(0);
+    };
+
     const wsToken = localStorage.getItem('aegis_token') || '';
-    const wsUrl = `${apiOrigin.replace(/^http/, 'ws')}/api/v1/ai/ws/generate-pyspark-test?token=${encodeURIComponent(wsToken)}`;
+    // Robustly handle http/https → ws/wss without double-replacing
+    const wsBase = apiOrigin.replace(/^https:\/\//, 'wss://').replace(/^http:\/\//, 'ws://');
+    const wsUrl = `${wsBase}/api/v1/ai/ws/generate-pyspark-test?token=${encodeURIComponent(wsToken)}`;
     const MAX_RETRIES = 3;
     let attempt = 0;
 
@@ -2284,22 +2447,26 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
           try {
             const data = JSON.parse(event.data);
             if (data.status === 'success') {
-              wsRef.current = null;
-              setLoading(false);
-              setStreamingLogs((prev) => [...prev, '✅ Script generation complete — see pipeline preview in chat.']);
-              setRightPanelOpen(true);
-              const preview = buildPipelinePreview(queryText, data.pyspark_script);
-              setMessages((prev) => [
-                ...prev,
-                {
-                  sender: 'agent',
-                  text: `I've analysed your pipeline configuration and built a validation plan for **${sourceTable} → ${targetTable}**. Review the checks below, customise if needed, then deploy with one click.`,
-                  pipeline_preview: preview,
-                  token_usage: data.token_usage,
-                  originalPrompt: queryText,
-                },
-              ]);
-              socket.close();
+              completeOnce(() => {
+                clearTimers();
+                wsRef.current = null;
+                setLoading(false);
+                setStreamingLogs((prev) => [...prev, '✅ Script generation complete — see pipeline preview in chat.']);
+                setRightPanelOpen(true);
+                const preview = buildPipelinePreview(queryText, data.pyspark_script);
+                setMessages((prev) => [
+                  ...prev,
+                  {
+                    sender: 'agent',
+                    text: `I've analysed your pipeline configuration and built a validation plan for **${sourceTable} → ${targetTable}**. Review the checks below, customise if needed, then deploy with one click.`,
+                    pipeline_preview: preview,
+                    token_usage: data.token_usage,
+                    originalPrompt: queryText,
+                    timestamp: Date.now(),
+                  },
+                ]);
+                socket.close();
+              });
             }
           } catch (e) {
             setStreamingLogs((prev) => [...prev, event.data]);
@@ -2317,8 +2484,11 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
             ]);
             setTimeout(tryConnect, 1000 * attempt);
           } else {
-            console.warn('WebSocket retries exhausted. Falling back to simulation.');
-            isSimulatedFallback(queryText, payload);
+            completeOnce(() => {
+              clearTimers();
+              console.warn('WebSocket retries exhausted. Falling back to simulation.');
+              isSimulatedFallback(queryText, payload);
+            });
           }
         };
       } catch (e) {
@@ -2329,8 +2499,11 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
           ]);
           setTimeout(tryConnect, 1000 * attempt);
         } else {
-          console.warn('WebSocket initialization failed after retries. Loading backup simulation.', e);
-          isSimulatedFallback(queryText, payload);
+          completeOnce(() => {
+            clearTimers();
+            console.warn('WebSocket initialization failed after retries. Loading backup simulation.', e);
+            isSimulatedFallback(queryText, payload);
+          });
         }
       }
     };
@@ -2378,6 +2551,23 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
     const userText = trimmedInput;
 
+    // --- Confirmation intercept: "yes / ok / sure / proceed" after the AI asked to confirm code gen ---
+    const isConfirmation = /^(yes|yeah|yep|sure|ok|okay|proceed|go ahead|do it|confirm|run it|let's go|let's proceed|start it|yes please|sounds good)\.?!?$/i.test(userText.trim());
+    if (isConfirmation) {
+      const lastAgentMsg = [...messages].reverse().find(m => m.sender === 'agent');
+      // Only intercept if: (a) the last agent message explicitly asked to confirm AND (b) it carries an originalPrompt
+      if (lastAgentMsg && lastAgentMsg.originalPrompt) {
+        const askedToConfirm = /would you like to proceed|shall i generate|want me to create|ready to generate|proceed with this validation|generate the script|shall we proceed|let me generate|would you like me to generate|should i generate|want me to run|shall i run/i.test(lastAgentMsg.text);
+        if (askedToConfirm) {
+          setInput('');
+          setAcVisible(false);
+          setMessages(prev => [...prev, { sender: 'user', text: userText, timestamp: Date.now() }]);
+          runCodeGeneration(lastAgentMsg.originalPrompt);
+          return;
+        }
+      }
+    }
+
     // --- Classify intent FIRST so conversational questions always go to chat ---
     const intent = classifyIntent(userText);
 
@@ -2386,13 +2576,19 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       setAcVisible(false);
       setLoading(true);
       setStreamingLogs([]);
-      setMessages((prev) => [...prev, { sender: 'user', text: userText }]);
+      setMessages((prev) => [...prev, { sender: 'user', text: userText, timestamp: Date.now() }]);
 
       // Detect if user mentioned tables/connections for recommendations
       const recommendation = detectRecommendation(userText);
 
       const sourceConnName = connections.find(c => c.id.toString() === selectedSourceId)?.name || 'SQLite Bronze Source';
       const targetConnName = connections.find(c => c.id.toString() === selectedTargetId)?.name || 'SQLite Gold Target';
+
+      // Include the last 6 messages as history so the AI understands short follow-up replies
+      const conversationHistory = messages.slice(-6).map(m => ({
+        role: m.sender === 'user' ? 'user' : 'assistant',
+        content: m.text.slice(0, 600),
+      }));
 
       const context = {
         sourceTable,
@@ -2401,7 +2597,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
         targetConnectionName: targetConnName,
         sourceColumns,
         targetColumns,
-        mappings
+        mappings,
+        conversation_history: conversationHistory,
       };
 
       try {
@@ -2442,7 +2639,6 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
         }
 
         const response = await apiService.chat(enrichedQuery, context, provider, selectedCustomAgentId || undefined);
-        setLoading(false);
         setStreamingLogs((prev) => prev.length > 0 ? [...prev, '✅ Chat response received.'] : prev);
         setMessages((prev) => [
           ...prev,
@@ -2450,20 +2646,26 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
             sender: 'agent',
             text: response.text,
             token_usage: response.token_usage,
-            recommendation
+            recommendation,
+            timestamp: Date.now(),
           }
         ]);
       } catch (err: any) {
-        setLoading(false);
         setStreamingLogs((prev) => prev.length > 0 ? [...prev, `❌ Chat error: ${(err as any).message || err}`] : prev);
+        const isProviderErr = (err?.message || '').toLowerCase().includes('provider') || (err?.message || '').toLowerCase().includes('api key') || (err?.message || '').toLowerCase().includes('model');
         setMessages((prev) => [
           ...prev,
           {
             sender: 'agent',
-            text: `Unable to reach the AI assistant. Please check your LLM provider settings or try again.\n\n_Error: ${(err as any).message || err}_`,
-            recommendation
+            text: isProviderErr
+              ? `**LLM provider error.** Check that your provider is configured correctly in **Settings → AI Providers**.\n\n_Details: ${err?.message || err}_`
+              : `**Unable to reach the AI assistant.** Please check your connection or try again.\n\n_Details: ${err?.message || err}_`,
+            recommendation,
+            timestamp: Date.now(),
           }
         ]);
+      } finally {
+        setLoading(false);
       }
       return;
     }
@@ -2488,7 +2690,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       setLoading(true);
       setStreamingLogs([]);
       setRightPanelOpen(true);
-      setMessages((prev) => [...prev, { sender: 'user', text: userText }]);
+      setMessages((prev) => [...prev, { sender: 'user', text: userText, timestamp: Date.now() }]);
 
       const keys = keyColumns.split(',').map((s) => s.trim()).filter(Boolean);
       const compares = mappings.filter(m => !m.isKey).map(m =>
@@ -2527,7 +2729,6 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
           custom_agent_id: selectedCustomAgentId || undefined
         };
         const response = await apiService.validateData(payload);
-        setLoading(false);
         setStreamingLogs((prev) => [...prev, '✅ Validation report generated — see results in chat.']);
         setRightPanelOpen(true);
         setMessages((prev) => [
@@ -2539,15 +2740,16 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
           }
         ]);
       } catch (err: any) {
-        setLoading(false);
         setStreamingLogs((prev) => [...prev, `❌ Validation failed: ${(err as any).message || err}`]);
         setMessages((prev) => [
           ...prev,
           {
             sender: 'agent',
-            text: `Data validation failed. Please verify your connection details and table names.\n\n_Error: ${(err as any).message || err}_`
+            text: `**Data validation failed.** Please verify your connection details and table names.\n\n_Details: ${(err as any).message || err}_`
           }
         ]);
+      } finally {
+        setLoading(false);
       }
       return;
     }
@@ -2568,14 +2770,16 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     if (isGenericTemplate && !hasSpecificDetails) {
       setInput('');
       setAcVisible(false);
+      const now = Date.now();
       setMessages((prev) => [
         ...prev,
-        { sender: 'user', text: userText },
+        { sender: 'user', text: userText, timestamp: now },
         {
           sender: 'agent',
           text: "I can generate a custom reconciliation script for you, but I need to know which tables/connections you want to compare. We don't have the source and target details. Can you please select/provide those details below?",
           needsConnectionConfig: true,
-          originalPrompt: userText
+          originalPrompt: userText,
+          timestamp: now + 1,
         }
       ]);
       return;
@@ -2613,7 +2817,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
     setInput('');
     setAcVisible(false);
-    setMessages((prev) => [...prev, { sender: 'user', text: userText }]);
+    setMessages((prev) => [...prev, { sender: 'user', text: userText, timestamp: Date.now() }]);
     runCodeGeneration(userText);
 
   };
@@ -3227,19 +3431,19 @@ if __name__ == "__main__":
         {!chatFocused && (
           <button
             className="hidden lg:flex p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
-            onClick={() => setLeftPanelOpenDesktop(!leftPanelOpenDesktop)}
-            title={leftPanelOpenDesktop ? "Hide Pipeline Setup" : "Show Pipeline Setup"}
+            onClick={() => {
+              if (fullPageMode) setFullPageLeftOpen(prev => !prev);
+              else setLeftPanelOpenDesktop(prev => !prev);
+            }}
+            title={(fullPageMode ? fullPageLeftOpen : leftPanelOpenDesktop) ? "Hide Pipeline Setup" : "Show Pipeline Setup"}
           >
-            <PanelLeftOpen size={15} className={`transition-transform duration-300 ${leftPanelOpenDesktop ? 'rotate-180' : ''}`} />
+            <PanelLeftOpen size={15} className={`transition-transform duration-300 ${(fullPageMode ? fullPageLeftOpen : leftPanelOpenDesktop) ? 'rotate-180' : ''}`} />
           </button>
         )}
 
         <div className="flex items-center gap-2 flex-1 min-w-0">
-          <div
-            className="flex items-center justify-center h-8 w-8 rounded-xl shrink-0"
-            style={{ background: 'linear-gradient(135deg, #3b82f6, #6366f1)', boxShadow: '0 4px 12px rgba(59,130,246,0.3)' }}
-          >
-            <Bot size={15} className="text-white" />
+          <div className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-blue-50 border border-blue-100">
+            <Bot size={13} className="text-blue-600" />
           </div>
           <div className="min-w-0 hidden xl:block">
             <h2 className="text-sm font-bold text-slate-800 leading-tight">AI Studio</h2>
@@ -3367,16 +3571,19 @@ if __name__ == "__main__":
         {!chatFocused && (
           <button
             type="button"
-            onClick={() => setRightPanelOpen(!rightPanelOpen)}
-            className={`flex items-center gap-1 px-2 py-1.5 text-xs font-semibold rounded-lg transition-colors border shadow-sm shrink-0 ${rightPanelOpen
+            onClick={() => {
+              if (fullPageMode) setFullPageRightOpen(prev => !prev);
+              else setRightPanelOpen(prev => !prev);
+            }}
+            className={`flex items-center gap-1 px-2 py-1.5 text-xs font-semibold rounded-lg transition-colors border shadow-sm shrink-0 ${(fullPageMode ? fullPageRightOpen : rightPanelOpen)
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
                 : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
               }`}
-            title={rightPanelOpen ? "Hide Agent Logs" : "Show Agent Logs"}
+            title={(fullPageMode ? fullPageRightOpen : rightPanelOpen) ? "Hide Agent Logs" : "Show Agent Logs"}
           >
-            <Terminal size={12} className={rightPanelOpen ? "text-emerald-600 animate-pulse" : "text-slate-400"} />
+            <Terminal size={12} className={(fullPageMode ? fullPageRightOpen : rightPanelOpen) ? "text-emerald-600 animate-pulse" : "text-slate-400"} />
             <span className="hidden xl:inline ml-0.5">Logs</span>
-            {rightPanelOpen
+            {(fullPageMode ? fullPageRightOpen : rightPanelOpen)
               ? <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
               : streamingLogs.length > 0 && (
                 <span className="px-1 text-[8px] bg-indigo-600 text-white rounded-full leading-none font-bold">
@@ -3387,23 +3594,26 @@ if __name__ == "__main__":
           </button>
         )}
 
-        {/* Focus / full-width toggle */}
+        {/* Full-page toggle */}
         <button
           type="button"
           onClick={() => {
-            setChatFocused(v => !v);
-            if (!chatFocused) {
-              setLeftPanelOpenDesktop(false);
-              setRightPanelOpen(false);
+            if (fullPageMode) {
+              setFullPageMode(false);
+            } else {
+              setFullPageMode(true);
+              setFullPageLeftOpen(true);
+              setFullPageRightOpen(true);
+              setChatFocused(false);
             }
           }}
-          title={chatFocused ? "Exit focus mode" : "Expand chat to full width"}
-          className={`p-1.5 rounded-lg border transition-colors shrink-0 ${chatFocused
+          title={fullPageMode ? "Exit full page (Esc)" : "Open full page — all panels visible"}
+          className={`p-1.5 rounded-lg border transition-colors shrink-0 ${fullPageMode
             ? 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
             : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
           }`}
         >
-          {chatFocused ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+          {fullPageMode ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
         </button>
 
         {isViewer && (
@@ -3412,6 +3622,42 @@ if __name__ == "__main__":
           </span>
         )}
       </div>
+
+      {/* Context chip bar — shows active tables, connection, provider */}
+      {(sourceTable || targetTable || selectedSourceId) && (
+        <div className="px-4 py-1.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 flex items-center gap-1.5 shrink-0 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
+          <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest shrink-0 mr-0.5">Context</span>
+          {sourceTable && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-[10px] font-semibold text-blue-700 dark:text-blue-300 shrink-0">
+              <Database size={9} className="shrink-0" />
+              {sourceTable.split('.').pop()}
+            </span>
+          )}
+          {sourceTable && targetTable && (
+            <span className="text-slate-300 dark:text-slate-600 text-[10px] shrink-0">→</span>
+          )}
+          {targetTable && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
+              <Database size={9} className="shrink-0" />
+              {targetTable.split('.').pop()}
+            </span>
+          )}
+          {keyColumns && (
+            <span
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-[10px] font-semibold text-amber-700 dark:text-amber-300 shrink-0 cursor-default"
+              title={`Key columns: ${keyColumns.split(',').map(k => k.trim()).join(', ')}`}
+            >
+              Key: {keyColumns.split(',').slice(0, 2).map(k => k.trim()).join(', ')}{keyColumns.split(',').length > 2 ? ` +${keyColumns.split(',').length - 2} more` : ''}
+            </span>
+          )}
+          {provider && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 shrink-0 ml-auto">
+              <Cpu size={9} className="shrink-0" />
+              {PROVIDER_LABELS[provider] || provider}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Sessions bar */}
       <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center gap-3 shrink-0 overflow-x-auto">
@@ -3475,7 +3721,21 @@ if __name__ == "__main__":
       )}
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
+      <div
+        ref={chatContainerRef}
+        onScroll={handleChatScroll}
+        className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0 relative"
+      >
+        {/* Jump-to-bottom badge */}
+        {newMsgWhileScrolledUp && (
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            className="sticky bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-lg transition-all animate-bounce"
+          >
+            <ArrowDown size={12} /> New response
+          </button>
+        )}
         {/* Empty-state prompt suggestions — shown when only the welcome message exists */}
         {messages.length === 1 && messages[0].sender === 'agent' && !isViewer && (
           <div className="mt-2 mb-4">
@@ -3513,7 +3773,68 @@ if __name__ == "__main__":
                   Aegis AI Assistant
                 </div>
               )}
-              <MarkdownText text={msg.text} />
+              {editingMessageIdx === i ? (
+                <div className="space-y-2">
+                  <textarea
+                    value={editingText}
+                    onChange={e => setEditingText(e.target.value)}
+                    rows={3}
+                    autoFocus
+                    className="w-full px-3 py-2 bg-white/20 text-white placeholder-white/60 border border-white/30 rounded-xl text-sm resize-none focus:outline-none focus:ring-2 focus:ring-white/40"
+                  />
+                  <div className="flex gap-2 justify-end">
+                    <button type="button" onClick={() => setEditingMessageIdx(null)}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white/70 hover:text-white bg-white/10 hover:bg-white/20 transition-colors">
+                      Cancel
+                    </button>
+                    <button type="button" onClick={() => {
+                      const newText = editingText.trim();
+                      if (!newText) return;
+                      setEditingMessageIdx(null);
+                      setMessages(prev => prev.slice(0, i + 1).map((m, idx) => idx === i ? { ...m, text: newText, timestamp: Date.now() } : m));
+                      const intent = classifyIntent(newText);
+                      if (intent === 'code') runCodeGeneration(newText);
+                      else {
+                        setLoading(true);
+                        setStreamingLogs([]);
+                        const srcConn = connections.find(c => c.id.toString() === selectedSourceId)?.name || '';
+                        const tgtConn = connections.find(c => c.id.toString() === selectedTargetId)?.name || '';
+                        apiService.chat(newText, { sourceTable, targetTable, sourceConnectionName: srcConn, targetConnectionName: tgtConn, sourceColumns, targetColumns, mappings }, provider, selectedCustomAgentId || undefined)
+                          .then(r => {
+                            setLoading(false);
+                            setMessages(prev => [...prev, { sender: 'agent', text: r.text, token_usage: r.token_usage, timestamp: Date.now() }]);
+                          })
+                          .catch(err => {
+                            setLoading(false);
+                            setMessages(prev => [...prev, { sender: 'agent', text: `Error: ${(err as any).message || err}`, timestamp: Date.now() }]);
+                          });
+                      }
+                    }}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white text-blue-700 hover:bg-blue-50 transition-colors">
+                      Re-send
+                    </button>
+                  </div>
+                </div>
+              ) : msg.sender === 'agent' && msg.text.length > 800 ? (
+                <>
+                  <MarkdownText text={collapsedMessages.has(i) ? msg.text.slice(0, 600) + '…' : msg.text} />
+                  <button
+                    type="button"
+                    onClick={() => setCollapsedMessages(prev => {
+                      const next = new Set(prev);
+                      next.has(i) ? next.delete(i) : next.add(i);
+                      return next;
+                    })}
+                    className="flex items-center gap-1 mt-2 text-[11px] font-semibold text-indigo-500 hover:text-indigo-700 transition-colors"
+                  >
+                    {collapsedMessages.has(i)
+                      ? <><ChevronDown size={12} /> Show more</>
+                      : <><ChevronUp size={12} /> Show less</>}
+                  </button>
+                </>
+              ) : (
+                <MarkdownText text={msg.text} />
+              )}
 
               {/* Connection selection dropdown form in chat message */}
               {msg.sender === 'agent' && msg.needsConnectionConfig && (
@@ -3781,42 +4102,108 @@ if __name__ == "__main__":
                 </div>
               )}
 
-              {/* Copy / Regenerate footer — at the bottom of every agent message */}
+              {/* Copy / Regenerate / Star footer — at the bottom of every agent message */}
               {msg.sender === 'agent' && (
-                <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-700 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(msg.text, i)}
-                    className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-all px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 border border-transparent hover:border-slate-200 dark:hover:border-slate-600"
-                    title="Copy response to clipboard"
-                  >
-                    {copied === i ? <><Check size={11} className="text-emerald-500" /> <span className="text-emerald-600 dark:text-emerald-400">Copied!</span></> : <><Copy size={11} /> Copy Response</>}
-                  </button>
-                  {!isViewer && msg.originalPrompt && (
+                <>
+                  <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-700 flex-wrap">
+                    {/* Timestamp */}
+                    {msg.timestamp && (
+                      <span className="flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500 mr-auto" title={new Date(msg.timestamp).toLocaleString()}>
+                        <Clock size={9} />
+                        {formatRelativeTime(msg.timestamp)}
+                      </span>
+                    )}
+                    {/* Star */}
                     <button
                       type="button"
-                      onClick={() => runCodeGeneration(msg.originalPrompt!)}
-                      disabled={loading}
-                      className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-all px-2.5 py-1.5 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/30 border border-transparent hover:border-indigo-200 dark:hover:border-indigo-800 disabled:opacity-40"
-                      title="Regenerate with current pipeline configuration"
+                      onClick={() => setMessages(prev => prev.map((m, idx) => idx === i ? { ...m, starred: !m.starred } : m))}
+                      className={`flex items-center gap-1 text-[11px] font-semibold transition-all px-2 py-1.5 rounded-lg border border-transparent ${msg.starred ? 'text-amber-500 bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800' : 'text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/20'}`}
+                      title={msg.starred ? 'Unstar message' : 'Star this response'}
                     >
-                      <RefreshCw size={11} /> Regenerate
+                      <Star size={11} className={msg.starred ? 'fill-amber-400' : ''} />
                     </button>
-                  )}
-                  {msg.sender === 'agent' && !msg.pipeline_preview &&
-                   (msg.text.includes('❌') || msg.text.toLowerCase().includes('mismatch') || msg.text.toLowerCase().includes('orphan') || msg.text.toLowerCase().includes('failed')) && (
                     <button
                       type="button"
-                      onClick={() => {
-                        const snippet = msg.text.substring(0, 600);
-                        setInput(`Diagnose these validation failures and suggest root cause fixes:\n\n${snippet}`);
-                        setTimeout(() => inputRef.current?.focus(), 50);
-                      }}
-                      disabled={loading}
-                      className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-all px-2.5 py-1.5 rounded-lg hover:bg-amber-50 dark:hover:bg-amber-950/30 border border-transparent hover:border-amber-200 dark:hover:border-amber-800 disabled:opacity-40"
-                      title="Ask AI to diagnose these failures"
+                      onClick={() => handleCopy(msg.text, i)}
+                      className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-all px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 border border-transparent hover:border-slate-200 dark:hover:border-slate-600"
+                      title="Copy response to clipboard"
                     >
-                      <AlertTriangle size={11} /> Diagnose Failures
+                      {copied === i ? <><Check size={11} className="text-emerald-500" /> <span className="text-emerald-600 dark:text-emerald-400">Copied!</span></> : <><Copy size={11} /> Copy</>}
+                    </button>
+                    {!isViewer && msg.originalPrompt && (
+                      <button
+                        type="button"
+                        onClick={() => runCodeGeneration(msg.originalPrompt!)}
+                        disabled={loading}
+                        className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-all px-2.5 py-1.5 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/30 border border-transparent hover:border-indigo-200 dark:hover:border-indigo-800 disabled:opacity-40"
+                        title="Regenerate with current pipeline configuration"
+                      >
+                        <RefreshCw size={11} /> Regenerate
+                      </button>
+                    )}
+                    {!msg.pipeline_preview &&
+                     (msg.text.includes('❌') || msg.text.toLowerCase().includes('mismatch') || msg.text.toLowerCase().includes('orphan') || msg.text.toLowerCase().includes('failed')) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const snippet = msg.text.substring(0, 600);
+                          setInput(`Diagnose these validation failures and suggest root cause fixes:\n\n${snippet}`);
+                          setTimeout(() => inputRef.current?.focus(), 50);
+                        }}
+                        disabled={loading}
+                        className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-all px-2.5 py-1.5 rounded-lg hover:bg-amber-50 dark:hover:bg-amber-950/30 border border-transparent hover:border-amber-200 dark:hover:border-amber-800 disabled:opacity-40"
+                        title="Ask AI to diagnose these failures"
+                      >
+                        <AlertTriangle size={11} /> Diagnose Failures
+                      </button>
+                    )}
+                  </div>
+                  {/* Follow-up question chips */}
+                  {i === messages.length - 1 && !loading && (
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {getFollowUpChips(msg.text).map((chip, ci) => (
+                        <button
+                          key={ci}
+                          type="button"
+                          onClick={() => {
+                            if (classifyIntent(chip) === 'code') {
+                              setInput('');
+                              setAcVisible(false);
+                              setMessages(prev => [...prev, { sender: 'user', text: chip, timestamp: Date.now() }]);
+                              runCodeGeneration(chip);
+                            } else {
+                              setInput(chip);
+                              setTimeout(() => inputRef.current?.focus(), 50);
+                            }
+                          }}
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[10px] font-semibold text-slate-500 dark:text-slate-400 hover:border-blue-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-all shadow-sm"
+                        >
+                          <MessageCircle size={9} />
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* Timestamp + edit for user messages */}
+              {msg.sender === 'user' && (
+                <div className="flex items-center gap-2 mt-1.5 justify-end flex-wrap">
+                  {msg.timestamp && (
+                    <span className="flex items-center gap-1 text-[10px] text-blue-200/80" title={new Date(msg.timestamp).toLocaleString()}>
+                      <Clock size={9} />
+                      {formatRelativeTime(msg.timestamp)}
+                    </span>
+                  )}
+                  {!isViewer && (
+                    <button
+                      type="button"
+                      onClick={() => { setEditingMessageIdx(i); setEditingText(msg.text); }}
+                      className="flex items-center gap-1 text-[10px] text-blue-200/80 hover:text-white transition-colors"
+                      title="Edit message and re-send"
+                    >
+                      <Pencil size={9} /> Edit
                     </button>
                   )}
                 </div>
@@ -3828,23 +4215,46 @@ if __name__ == "__main__":
         {/* Loading indicator */}
         {loading && (
           <div className="flex justify-start">
-            <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-tl-sm px-4 py-3 flex items-center gap-3 text-sm text-slate-500 dark:text-slate-400 shadow-sm">
-              <Loader2 size={13} className="animate-spin text-blue-500 shrink-0" />
-              <Sparkles size={12} className="text-blue-400 animate-pulse shrink-0" />
-              <span>Streaming agent thinking logs…</span>
-              {!isViewer && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
-                    setLoading(false);
-                    setStreamingLogs((prev) => [...prev, '⚠️ Generation cancelled by user.']);
-                  }}
-                  className="ml-2 flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 text-xs font-semibold hover:bg-red-100 transition-colors shrink-0"
-                  title="Cancel generation"
-                >
-                  <X size={10} /> Cancel
-                </button>
+            <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-tl-sm px-4 py-3 flex flex-col gap-2 shadow-sm max-w-sm">
+              <div className="flex items-center gap-3 text-sm text-slate-500 dark:text-slate-400">
+                <Loader2 size={13} className="animate-spin text-blue-500 shrink-0" />
+                <Sparkles size={12} className="text-blue-400 animate-pulse shrink-0" />
+                <span className="flex-1">
+                  {loadingElapsed >= 15
+                    ? 'LLM is thinking hard — almost there…'
+                    : 'Streaming agent thinking logs…'}
+                </span>
+                {loadingElapsed > 0 && (
+                  <span className="text-[10px] font-mono text-slate-400 shrink-0">{loadingElapsed}s</span>
+                )}
+                {!isViewer && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
+                      setLoading(false);
+                      setLoadingElapsed(0);
+                      setStreamingLogs((prev) => [...prev, '⚠️ Generation cancelled by user.']);
+                    }}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 text-xs font-semibold hover:bg-red-100 transition-colors shrink-0"
+                    title="Cancel generation"
+                  >
+                    <X size={10} /> Cancel
+                  </button>
+                )}
+              </div>
+              {loadingElapsed >= 15 && loadingElapsed < 50 && (
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 h-1 rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden">
+                    <div
+                      className="h-full bg-blue-400 rounded-full transition-all duration-1000"
+                      style={{ width: `${Math.min(((loadingElapsed - 15) / 35) * 100, 95)}%` }}
+                    />
+                  </div>
+                  <span className="text-[10px] text-slate-400 shrink-0">
+                    Auto-fallback in {Math.max(0, 50 - loadingElapsed)}s
+                  </span>
+                </div>
               )}
             </div>
           </div>
@@ -4078,7 +4488,7 @@ if __name__ == "__main__":
   // Render
   // ---------------------------------------------------------------------------
 
-  return (
+  const normalLayout = (
     <div className="flex-1 min-h-0 flex flex-col">
       {/* Mobile overlay for left panel */}
       {leftPanelOpen && (
@@ -4120,6 +4530,55 @@ if __name__ == "__main__":
         <div className="flex-1 min-h-0">{CenterPanel}</div>
         {rightPanelOpen && <div className="h-48 shrink-0">{RightPanel}</div>}
       </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Normal (embedded) layout — hidden when full-page is active */}
+      {!fullPageMode && normalLayout}
+
+      {/* Full-page overlay — covers sidebar + header, shows all 3 panels */}
+      {fullPageMode && createPortal(
+        <div className="fixed inset-0 z-[9998] bg-slate-100 dark:bg-slate-950 flex flex-col overflow-hidden">
+          {/* Full-page top bar */}
+          <div className="flex items-center gap-3 px-4 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0 shadow-sm">
+            <div
+              className="flex items-center justify-center h-7 w-7 rounded-lg shrink-0"
+              style={{ background: 'linear-gradient(135deg, #3b82f6, #6366f1)' }}
+            >
+              <Bot size={14} className="text-white" />
+            </div>
+            <span className="text-sm font-bold text-slate-800 dark:text-slate-100">AI Studio</span>
+            <span className="text-[10px] font-semibold text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full">Full Page</span>
+            <div className="flex-1" />
+            <span className="text-[10px] text-slate-400 hidden sm:block">Press Esc to exit</span>
+            <button
+              type="button"
+              onClick={() => setFullPageMode(false)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 transition-colors"
+            >
+              <Minimize2 size={12} /> Exit Full Page
+            </button>
+          </div>
+
+          {/* 3-panel grid — panels toggle independently */}
+          <div className={`flex-1 min-h-0 grid gap-3 p-3 ${
+            fullPageLeftOpen && fullPageRightOpen
+              ? leftPanelExpanded ? 'grid-cols-[420px_1fr_320px]' : 'grid-cols-[300px_1fr_300px]'
+              : fullPageLeftOpen
+                ? leftPanelExpanded ? 'grid-cols-[420px_1fr]' : 'grid-cols-[300px_1fr]'
+                : fullPageRightOpen
+                  ? 'grid-cols-[1fr_300px]'
+                  : 'grid-cols-1'
+          }`}>
+            {fullPageLeftOpen && LeftPanel}
+            {CenterPanel}
+            {fullPageRightOpen && RightPanel}
+          </div>
+        </div>,
+        document.body
+      )}
 
       <ConfirmModal
         isOpen={confirmDialog.isOpen}
@@ -4198,6 +4657,6 @@ if __name__ == "__main__":
         </div>,
         document.body
       )}
-    </div>
+    </>
   );
 };

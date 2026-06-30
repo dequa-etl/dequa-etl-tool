@@ -633,7 +633,9 @@ def chat_with_assistant(
     # Check heuristics first to optimize performance and reduce token costs
     user_q = _extract_user_question(req.query).lower().strip()
     greetings = {"hello", "hi", "hey", "who are you", "what is your name", "your role", "what are you", "help", "clear"}
-    is_simple_query = user_q in greetings or len(user_q) < 8
+    # NOTE: do NOT add len(user_q) < 8 here — short replies like "yes", "why?", "ok" are valid
+    # follow-up messages that need the LLM to answer in context of conversation history.
+    is_simple_query = user_q in greetings
     
     has_fallback_match = False
     if is_simple_query:

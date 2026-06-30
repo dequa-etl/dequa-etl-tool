@@ -59,21 +59,45 @@ def task_general_assistant(query: str, context_details: dict, provider: str = No
         if ctx_match:
             context_block = f"\nLive workspace context (use ONLY if the question asks about their specific pipelines, jobs, or incidents):\n{ctx_match.group(1)}\n"
 
+    # Build conversation history block if the frontend passed it in context_details
+    history_block = ""
+    conv_history = context_details.get('conversation_history') if context_details else None
+    if conv_history and isinstance(conv_history, list) and len(conv_history) > 0:
+        formatted_lines = []
+        for turn in conv_history:
+            role_label = "User" if turn.get('role') == 'user' else "Aegis AI"
+            formatted_lines.append(f"  {role_label}: {turn.get('content', '')}")
+        history_block = (
+            "\nConversation history (use this to understand short follow-up replies like 'yes', 'why?', 'elaborate'):\n"
+            + "\n".join(formatted_lines)
+            + "\n"
+        )
+    # Strip conversation_history from context_details to avoid noise in the workspace state printout
+    clean_context = {k: v for k, v in (context_details or {}).items() if k != 'conversation_history'}
+
     return Task(
         description=(
             "You are Aegis ETL AI Assistant, a friendly and helpful virtual companion inside the Aegis ETL SaaS platform. "
             "Your job is to answer questions about the system, explain how things work, and help users understand their "
             "data connections, tables, and validation history.\n\n"
-            f"Workspace state (connections, tables, columns):\n{context_details}\n"
+            f"Workspace state (connections, tables, columns):\n{clean_context}\n"
+            f"{history_block}"
             f"{context_block}\n"
             "IMPORTANT RULES:\n"
-            "1. Answer the user's ACTUAL QUESTION directly and concisely.\n"
+            "1. Answer the user's ACTUAL QUESTION directly and concisely — use conversation history for context if needed.\n"
             "2. For general knowledge questions (e.g. 'What is ETL?', 'Explain X', 'How does Y work?'), "
             "answer them directly — do NOT recite or dump the live context data in your response.\n"
             "3. Only reference pipelines, jobs, or incidents from the live context when the user "
             "explicitly asks about THEIR specific data (e.g. 'show my pipelines', 'what failed?').\n"
             "4. If they ask 'who are you', introduce yourself as Aegis AI Assistant.\n"
-            "5. Do NOT output Python code blocks unless the user explicitly asks for code.\n\n"
+            "5. Do NOT output Python code blocks unless the user explicitly asks for code.\n"
+            "6. CRITICAL — You are a CHAT assistant only. You CANNOT generate scripts, run validations, "
+            "deploy pipelines, add checks to any plan, or execute any action. If the user asks you to "
+            "run/generate/check/validate/deploy something, do NOT claim you have done it. Instead, "
+            "tell them to use the prompt box to trigger code generation (e.g. 'Type your request in "
+            "the chat input and the Code Generator agent will create the script for you.').\n"
+            "7. Never say phrases like 'I have added', 'I have generated', 'I have created', "
+            "'I have deployed', 'check has been added to your plan', or any similar claim of taking action.\n\n"
             f"User Active Query: '{actual_question}'"
         ),
         expected_output="A helpful, conversational markdown-formatted response that directly answers the user's question.",
