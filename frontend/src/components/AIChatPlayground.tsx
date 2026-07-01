@@ -5,7 +5,7 @@ import {
   Database, Network, Sliders, Sparkles, Cpu, Code, Plus, Trash2, Layers,
   BookOpen, ChevronDown, X, Bot, Zap, PanelLeftOpen, FolderPlus,
   Maximize2, Minimize2, RefreshCw, Edit3, Star, Clock, ArrowDown,
-  ChevronUp, Pencil, MessageCircle,
+  ChevronUp, Pencil, MessageCircle, Play,
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
@@ -444,6 +444,29 @@ const FieldLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </label>
 );
 
+const HelpTip: React.FC<{ tip: string }> = ({ tip }) => {
+  const [visible, setVisible] = React.useState(false);
+  return (
+    <span className="relative inline-flex items-center ml-1 align-middle">
+      <button
+        type="button"
+        onMouseEnter={() => setVisible(true)}
+        onMouseLeave={() => setVisible(false)}
+        onFocus={() => setVisible(true)}
+        onBlur={() => setVisible(false)}
+        className="h-3.5 w-3.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center text-[9px] font-bold hover:bg-blue-100 hover:text-blue-600 transition-colors focus:outline-none"
+        aria-label="Help"
+      >?</button>
+      {visible && (
+        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50 w-56 px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-950 text-white text-[11px] leading-relaxed shadow-2xl border border-slate-700/50 pointer-events-none">
+          {tip}
+          <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-900 dark:border-t-slate-950" />
+        </div>
+      )}
+    </span>
+  );
+};
+
 // ---------------------------------------------------------------------------
 // Markdown Parsing Helpers
 // ---------------------------------------------------------------------------
@@ -459,7 +482,9 @@ interface PipelinePreviewCardProps {
   msgIndex: number;
   isDeploying: boolean;
   isDeployed: boolean;
+  deployedPipelineId?: number | null;
   onDeploy: (idx: number, preview: PipelinePreview, enabledChecks: string[], name: string) => void;
+  onRunNow?: (pipelineId: number) => void;
 }
 
 const checkColorMap: Record<string, string> = {
@@ -473,14 +498,20 @@ const checkColorMap: Record<string, string> = {
 };
 
 const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
-  preview, msgIndex, isDeploying, isDeployed, onDeploy,
+  preview, msgIndex, isDeploying, isDeployed, deployedPipelineId, onDeploy, onRunNow,
 }) => {
   const [checks, setChecks] = React.useState<ValidationCheck[]>(preview.validation_checks);
   const [pipelineName, setPipelineName] = React.useState(preview.name);
   const [showCode, setShowCode] = React.useState(false);
   const [isCodeEditing, setIsCodeEditing] = React.useState(false);
   const [editableCode, setEditableCode] = React.useState(preview.pyspark_code || '');
+  const [runningNow, setRunningNow] = React.useState(false);
+  const [ranNow, setRanNow] = React.useState(false);
   const [isEditing, setIsEditing] = React.useState(false);
+  // Latch: once deployed, stay in deployed state even after parent clears the timed flag
+  const [hasDeployed, setHasDeployed] = React.useState(false);
+  React.useEffect(() => { if (isDeployed) setHasDeployed(true); }, [isDeployed]);
+  const showDeployed = hasDeployed || isDeployed;
 
   // Local editable config — starts from the AI-generated preview
   const [editSrcTable, setEditSrcTable] = React.useState(preview.source_table);
@@ -717,70 +748,89 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
         <input type="text" value={pipelineName} onChange={e => setPipelineName(e.target.value)}
           className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 font-medium focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-50 transition-all mb-4" />
 
-        {isDeployed ? (
+        {showDeployed ? (
           <div className="flex items-center gap-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200">
             <div className="h-8 w-8 rounded-full bg-emerald-500 flex items-center justify-center shrink-0">
               <Check size={16} className="text-white" />
             </div>
-            <div>
+            <div className="flex-1">
               <p className="text-sm font-bold text-emerald-700">Pipeline Deployed!</p>
               <p className="text-xs text-emerald-600 mt-0.5">"{pipelineName}" is now in Validation Pipelines — ready to run.</p>
             </div>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2.5">
-            {preview.pyspark_code && (
-              <button type="button" onClick={() => setShowCode(v => !v)}
-                className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-700 font-semibold border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2 rounded-xl transition-all">
-                <Code size={12} />
-                {showCode ? 'Hide Code' : 'View Code'}
+            {deployedPipelineId && onRunNow && (
+              <button
+                type="button"
+                disabled={runningNow || ranNow}
+                onClick={async () => {
+                  setRunningNow(true);
+                  try { await onRunNow(deployedPipelineId); setRanNow(true); }
+                  finally { setRunningNow(false); }
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all disabled:opacity-60 shrink-0">
+                {ranNow ? <><Check size={12} /> Triggered</> : runningNow ? <><Loader2 size={12} className="animate-spin" /> Running…</> : <><Play size={12} /> Run Now</>}
               </button>
             )}
-            <button type="button"
-              onClick={() => onDeploy(msgIndex, editedPreview, enabledIds, pipelineName)}
-              disabled={isDeploying || enabledCount === 0}
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold transition-all shadow-sm disabled:opacity-60">
-              {isDeploying
-                ? <><Loader2 size={14} className="animate-spin" /> Deploying…</>
-                : <><Zap size={14} /> Deploy as Pipeline ({enabledCount} checks)</>}
-            </button>
           </div>
+        ) : (
+          <button type="button"
+            onClick={() => onDeploy(msgIndex, editedPreview, enabledIds, pipelineName)}
+            disabled={isDeploying || showDeployed || enabledCount === 0}
+            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold transition-all shadow-sm disabled:opacity-60">
+            {isDeploying
+              ? <><Loader2 size={14} className="animate-spin" /> Deploying…</>
+              : <><Zap size={14} /> Deploy as Pipeline ({enabledCount} checks)</>}
+          </button>
         )}
 
-        {showCode && (preview.pyspark_code || editableCode) && (
-          <div className="mt-3 rounded-xl border border-slate-700 bg-slate-900 overflow-hidden">
-            <div className="px-3 py-2 bg-slate-800 border-b border-slate-700 flex items-center gap-2">
-              <Code size={11} className="text-indigo-400" />
-              <span className="text-[10px] font-mono text-slate-400 font-bold flex-1">validation_script.py</span>
-              {isCodeEditing ? (
-                <div className="flex items-center gap-1.5">
-                  <button type="button"
-                    onClick={() => { setEditableCode(preview.pyspark_code || ''); setIsCodeEditing(false); }}
-                    className="text-[9px] font-bold text-slate-400 hover:text-slate-200 px-2 py-0.5 rounded border border-slate-700 hover:border-slate-500 transition-colors">
-                    Reset
-                  </button>
-                  <button type="button" onClick={() => setIsCodeEditing(false)}
-                    className="text-[9px] font-bold text-emerald-400 hover:text-emerald-300 px-2 py-0.5 rounded border border-emerald-800 hover:border-emerald-600 transition-colors flex items-center gap-1">
-                    <Check size={8} /> Done
-                  </button>
+        {/* Advanced — generated script, collapsed by default */}
+        {(preview.pyspark_code || editableCode) && (
+          <div className="mt-3 border-t border-slate-100 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowCode(v => !v)}
+              className="flex items-center gap-1.5 text-[11px] text-slate-400 hover:text-slate-600 font-semibold transition-colors"
+            >
+              <Code size={11} />
+              {showCode ? 'Hide generated script' : 'Advanced: view generated script'}
+              <ChevronDown size={11} className={`transition-transform ${showCode ? 'rotate-180' : ''}`} />
+            </button>
+            {showCode && (
+              <div className="mt-2 rounded-xl border border-slate-700 bg-slate-900 overflow-hidden">
+                <div className="px-3 py-2 bg-slate-800 border-b border-slate-700 flex items-center gap-2">
+                  <Code size={11} className="text-indigo-400" />
+                  <span className="text-[10px] font-mono text-slate-400 font-bold flex-1">validation_script.py</span>
+                  <span className="text-[9px] text-slate-500 mr-2">For advanced use — not required to deploy</span>
+                  {isCodeEditing ? (
+                    <div className="flex items-center gap-1.5">
+                      <button type="button"
+                        onClick={() => { setEditableCode(preview.pyspark_code || ''); setIsCodeEditing(false); }}
+                        className="text-[9px] font-bold text-slate-400 hover:text-slate-200 px-2 py-0.5 rounded border border-slate-700 hover:border-slate-500 transition-colors">
+                        Reset
+                      </button>
+                      <button type="button" onClick={() => setIsCodeEditing(false)}
+                        className="text-[9px] font-bold text-emerald-400 hover:text-emerald-300 px-2 py-0.5 rounded border border-emerald-800 hover:border-emerald-600 transition-colors flex items-center gap-1">
+                        <Check size={8} /> Done
+                      </button>
+                    </div>
+                  ) : (
+                    <button type="button" onClick={() => setIsCodeEditing(true)}
+                      className="text-[9px] font-bold text-indigo-400 hover:text-indigo-300 px-2 py-0.5 rounded border border-indigo-800 hover:border-indigo-600 transition-colors flex items-center gap-1">
+                      <Edit3 size={8} /> Edit Code
+                    </button>
+                  )}
                 </div>
-              ) : (
-                <button type="button" onClick={() => setIsCodeEditing(true)}
-                  className="text-[9px] font-bold text-indigo-400 hover:text-indigo-300 px-2 py-0.5 rounded border border-indigo-800 hover:border-indigo-600 transition-colors flex items-center gap-1">
-                  <Edit3 size={8} /> Edit Code
-                </button>
-              )}
-            </div>
-            {isCodeEditing ? (
-              <textarea
-                value={editableCode}
-                onChange={e => setEditableCode(e.target.value)}
-                rows={14}
-                spellCheck={false}
-                className="w-full bg-slate-900 text-emerald-400 font-mono text-[11px] p-4 focus:outline-none leading-relaxed resize-none border-0 ring-0"
-              />
-            ) : (
-              <pre className="p-4 text-[11px] font-mono text-emerald-400 overflow-auto max-h-56 leading-relaxed whitespace-pre-wrap">{editableCode || preview.pyspark_code}</pre>
+                {isCodeEditing ? (
+                  <textarea
+                    value={editableCode}
+                    onChange={e => setEditableCode(e.target.value)}
+                    rows={14}
+                    spellCheck={false}
+                    className="w-full bg-slate-900 text-emerald-400 font-mono text-[11px] p-4 focus:outline-none leading-relaxed resize-none border-0 ring-0"
+                  />
+                ) : (
+                  <pre className="p-4 text-[11px] font-mono text-emerald-400 overflow-auto max-h-56 leading-relaxed whitespace-pre-wrap">{editableCode || preview.pyspark_code}</pre>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -896,6 +946,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   const [targetColumns, setTargetColumns] = useState<string[]>([]);
   const [loadingSchemas, setLoadingSchemas] = useState(false);
   const [manualTableInput, setManualTableInput] = useState(false);
+  const [connTestState, setConnTestState] = useState<Record<string, 'idle' | 'testing' | 'ok' | 'error'>>({});
+  const [connTestMsg, setConnTestMsg] = useState<Record<string, string>>({});
 
   // --- Mobile responsiveness ---
   const [leftPanelOpen, setLeftPanelOpen] = useState(false);
@@ -1596,6 +1648,23 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   const connectionsRef = useRef<any[]>([]);
   useEffect(() => { connectionsRef.current = connections; }, [connections]);
 
+  // ── Schema discovery cache (5-min TTL) ──────────────────────────────────
+  const SC_TTL = 5 * 60 * 1000;
+  const scKey = (type: string, connId: string | number, schema?: string) =>
+    `aegis_sc_${type}_${connId}_${schema ?? '__all__'}`;
+  const scGet = <T,>(key: string): T | null => {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return null;
+      const { data, ts } = JSON.parse(raw);
+      if (Date.now() - ts > SC_TTL) { localStorage.removeItem(key); return null; }
+      return data as T;
+    } catch { return null; }
+  };
+  const scSet = (key: string, data: unknown) => {
+    try { localStorage.setItem(key, JSON.stringify({ data, ts: Date.now() })); } catch { /* quota full */ }
+  };
+
   const isConnectionSqlite = (connIdStr: string) => {
     const conn = connectionsRef.current.find(c => c.id === parseInt(connIdStr));
     return ['sqlite', 'dbt'].includes(conn?.db_type?.toLowerCase() ?? '');
@@ -1623,40 +1692,56 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       if (srcIsSqlite) {
         srcSchemas = ['main'];
       } else if (!srcIsFile) {
-        try { srcSchemas = await apiService.getConnectionSchemas(parseInt(connId)); }
-        catch { /* fall through */ }
+        const ck = scKey('schemas', connId);
+        srcSchemas = scGet<string[]>(ck) ?? [];
+        if (srcSchemas.length === 0) {
+          try { srcSchemas = await apiService.getConnectionSchemas(parseInt(connId)); if (srcSchemas.length > 0) scSet(ck, srcSchemas); }
+          catch { /* fall through */ }
+        }
         if (srcSchemas.length === 0) srcSchemas = ['public'];
       }
       setSourceSchemas(srcSchemas);
       const defaultSchema = srcSchemas.includes('public') ? 'public' : (srcSchemas[0] || '');
       if (!srcIsFile) setSelectedSourceSchema(defaultSchema);
 
-      // Step 1: try selected schema
+      // Step 1: try selected schema (with cache)
       let srcTabs: string[] = [];
-      try {
-        const raw = await apiService.getConnectionTables(
-          parseInt(connId),
-          (srcIsSqlite || srcIsFile) ? undefined : defaultSchema,
-        );
-        srcTabs = Array.isArray(raw) ? raw : [];
-      } catch { /* fall through to step 2 */ }
+      const tabKey1 = scKey('tables', connId, (srcIsSqlite || srcIsFile) ? undefined : defaultSchema);
+      srcTabs = scGet<string[]>(tabKey1) ?? [];
+      if (srcTabs.length === 0) {
+        try {
+          const raw = await apiService.getConnectionTables(parseInt(connId), (srcIsSqlite || srcIsFile) ? undefined : defaultSchema);
+          srcTabs = Array.isArray(raw) ? raw : [];
+          if (srcTabs.length > 0) scSet(tabKey1, srcTabs);
+        } catch { /* fall through to step 2 */ }
+      }
 
       // Step 2: if schema returned nothing, try without schema filter (all tables)
       if (srcTabs.length === 0 && !srcIsSqlite && !srcIsFile && defaultSchema) {
-        try {
-          const raw = await apiService.getConnectionTables(parseInt(connId), undefined);
-          srcTabs = Array.isArray(raw) ? raw : [];
-        } catch { /* give up */ }
+        const tabKey2 = scKey('tables', connId, undefined);
+        srcTabs = scGet<string[]>(tabKey2) ?? [];
+        if (srcTabs.length === 0) {
+          try {
+            const raw = await apiService.getConnectionTables(parseInt(connId), undefined);
+            srcTabs = Array.isArray(raw) ? raw : [];
+            if (srcTabs.length > 0) scSet(tabKey2, srcTabs);
+          } catch { /* give up */ }
+        }
       }
 
       // Step 3: try each remaining schema until one has tables
       if (srcTabs.length === 0 && !srcIsSqlite && !srcIsFile) {
         for (const schema of srcSchemas.filter(s => s !== defaultSchema)) {
-          try {
-            const raw = await apiService.getConnectionTables(parseInt(connId), schema);
-            srcTabs = Array.isArray(raw) ? raw : [];
-            if (srcTabs.length > 0) { setSelectedSourceSchema(schema); break; }
-          } catch { /* try next */ }
+          const tabKeyN = scKey('tables', connId, schema);
+          srcTabs = scGet<string[]>(tabKeyN) ?? [];
+          if (srcTabs.length === 0) {
+            try {
+              const raw = await apiService.getConnectionTables(parseInt(connId), schema);
+              srcTabs = Array.isArray(raw) ? raw : [];
+              if (srcTabs.length > 0) scSet(tabKeyN, srcTabs);
+            } catch { /* try next */ }
+          }
+          if (srcTabs.length > 0) { setSelectedSourceSchema(schema); break; }
         }
       }
 
@@ -1683,8 +1768,15 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       if (tgtIsSqlite) {
         tgtSchemas = ['main'];
       } else if (!tgtIsFile) {
-        try { tgtSchemas = await apiService.getConnectionSchemas(parseInt(connId)); }
-        catch { /* fall through */ }
+        const schCacheKey = scKey('schemas', connId);
+        const cachedSchemas = scGet<string[]>(schCacheKey);
+        if (cachedSchemas) {
+          tgtSchemas = cachedSchemas;
+        } else {
+          try { tgtSchemas = await apiService.getConnectionSchemas(parseInt(connId)); }
+          catch { /* fall through */ }
+          if (tgtSchemas.length > 0) scSet(schCacheKey, tgtSchemas);
+        }
         if (tgtSchemas.length === 0) tgtSchemas = ['public'];
       }
       setTargetSchemas(tgtSchemas);
@@ -1693,29 +1785,50 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
       // Step 1: try selected schema
       let tgtTabs: string[] = [];
-      try {
-        const raw = await apiService.getConnectionTables(
-          parseInt(connId),
-          (tgtIsSqlite || tgtIsFile) ? undefined : defaultSchema,
-        );
-        tgtTabs = Array.isArray(raw) ? raw : [];
-      } catch { /* fall through to step 2 */ }
+      const tabCacheKey1 = scKey('tables', connId, (tgtIsSqlite || tgtIsFile) ? undefined : defaultSchema);
+      const cachedTabs1 = scGet<string[]>(tabCacheKey1);
+      if (cachedTabs1) {
+        tgtTabs = cachedTabs1;
+      } else {
+        try {
+          const raw = await apiService.getConnectionTables(
+            parseInt(connId),
+            (tgtIsSqlite || tgtIsFile) ? undefined : defaultSchema,
+          );
+          tgtTabs = Array.isArray(raw) ? raw : [];
+          if (tgtTabs.length > 0) scSet(tabCacheKey1, tgtTabs);
+        } catch { /* fall through to step 2 */ }
+      }
 
       // Step 2: if schema returned nothing, try without schema filter
       if (tgtTabs.length === 0 && !tgtIsSqlite && !tgtIsFile && defaultSchema) {
-        try {
-          const raw = await apiService.getConnectionTables(parseInt(connId), undefined);
-          tgtTabs = Array.isArray(raw) ? raw : [];
-        } catch { /* give up */ }
+        const tabCacheKey2 = scKey('tables', connId);
+        const cachedTabs2 = scGet<string[]>(tabCacheKey2);
+        if (cachedTabs2) {
+          tgtTabs = cachedTabs2;
+        } else {
+          try {
+            const raw = await apiService.getConnectionTables(parseInt(connId), undefined);
+            tgtTabs = Array.isArray(raw) ? raw : [];
+            if (tgtTabs.length > 0) scSet(tabCacheKey2, tgtTabs);
+          } catch { /* give up */ }
+        }
       }
 
       // Step 3: try remaining schemas
       if (tgtTabs.length === 0 && !tgtIsSqlite && !tgtIsFile) {
         for (const schema of tgtSchemas.filter(s => s !== defaultSchema)) {
+          const tabCacheKey3 = scKey('tables', connId, schema);
+          const cachedTabs3 = scGet<string[]>(tabCacheKey3);
+          if (cachedTabs3) {
+            tgtTabs = cachedTabs3;
+            setSelectedTargetSchema(schema);
+            break;
+          }
           try {
             const raw = await apiService.getConnectionTables(parseInt(connId), schema);
             tgtTabs = Array.isArray(raw) ? raw : [];
-            if (tgtTabs.length > 0) { setSelectedTargetSchema(schema); break; }
+            if (tgtTabs.length > 0) { scSet(tabCacheKey3, tgtTabs); setSelectedTargetSchema(schema); break; }
           } catch { /* try next */ }
         }
       }
@@ -1735,11 +1848,19 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     setLoadingSourceTables(true);
     try {
       const skip = isConnectionSqlite(selectedSourceId) || isConnectionFile(selectedSourceId);
-      let raw = await apiService.getConnectionTables(parseInt(selectedSourceId), skip ? undefined : schema);
-      let tabs = Array.isArray(raw) ? raw : [];
-      if (tabs.length === 0 && !skip && schema) {
-        raw = await apiService.getConnectionTables(parseInt(selectedSourceId), undefined);
+      const cacheKey = scKey('tables', selectedSourceId, skip ? undefined : schema);
+      const cached = scGet<string[]>(cacheKey);
+      let tabs: string[] = [];
+      if (cached) {
+        tabs = cached;
+      } else {
+        let raw = await apiService.getConnectionTables(parseInt(selectedSourceId), skip ? undefined : schema);
         tabs = Array.isArray(raw) ? raw : [];
+        if (tabs.length === 0 && !skip && schema) {
+          raw = await apiService.getConnectionTables(parseInt(selectedSourceId), undefined);
+          tabs = Array.isArray(raw) ? raw : [];
+        }
+        if (tabs.length > 0) scSet(cacheKey, tabs);
       }
       setSourceTables(tabs);
       if (tabs.length > 0) setSourceTable(tabs[0]);
@@ -1752,11 +1873,19 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     setLoadingTargetTables(true);
     try {
       const skip = isConnectionSqlite(selectedTargetId) || isConnectionFile(selectedTargetId);
-      let raw = await apiService.getConnectionTables(parseInt(selectedTargetId), skip ? undefined : schema);
-      let tabs = Array.isArray(raw) ? raw : [];
-      if (tabs.length === 0 && !skip && schema) {
-        raw = await apiService.getConnectionTables(parseInt(selectedTargetId), undefined);
+      const cacheKey = scKey('tables', selectedTargetId, skip ? undefined : schema);
+      const cached = scGet<string[]>(cacheKey);
+      let tabs: string[] = [];
+      if (cached) {
+        tabs = cached;
+      } else {
+        let raw = await apiService.getConnectionTables(parseInt(selectedTargetId), skip ? undefined : schema);
         tabs = Array.isArray(raw) ? raw : [];
+        if (tabs.length === 0 && !skip && schema) {
+          raw = await apiService.getConnectionTables(parseInt(selectedTargetId), undefined);
+          tabs = Array.isArray(raw) ? raw : [];
+        }
+        if (tabs.length > 0) scSet(cacheKey, tabs);
       }
       setTargetTables(tabs);
       if (tabs.length > 0) setTargetTable(tabs[0]);
@@ -1813,11 +1942,28 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
         ? targetTable
         : `${selectedTargetSchema}.${targetTable}`;
 
-      const srcCols = await apiService.getTableColumns(parseInt(selectedSourceId), fullSrcTable);
-      const tgtCols = await apiService.getTableColumns(parseInt(selectedTargetId), fullTgtTable);
-      
-      const validSrcCols = Array.isArray(srcCols) ? srcCols : [];
-      const validTgtCols = Array.isArray(tgtCols) ? tgtCols : [];
+      const srcColCacheKey = scKey('cols', selectedSourceId, fullSrcTable);
+      const tgtColCacheKey = scKey('cols', selectedTargetId, fullTgtTable);
+      const cachedSrcCols = scGet<string[]>(srcColCacheKey);
+      const cachedTgtCols = scGet<string[]>(tgtColCacheKey);
+
+      let validSrcCols: string[];
+      if (cachedSrcCols) {
+        validSrcCols = cachedSrcCols;
+      } else {
+        const srcCols = await apiService.getTableColumns(parseInt(selectedSourceId), fullSrcTable);
+        validSrcCols = Array.isArray(srcCols) ? srcCols : [];
+        if (validSrcCols.length > 0) scSet(srcColCacheKey, validSrcCols);
+      }
+
+      let validTgtCols: string[];
+      if (cachedTgtCols) {
+        validTgtCols = cachedTgtCols;
+      } else {
+        const tgtCols = await apiService.getTableColumns(parseInt(selectedTargetId), fullTgtTable);
+        validTgtCols = Array.isArray(tgtCols) ? tgtCols : [];
+        if (validTgtCols.length > 0) scSet(tgtColCacheKey, validTgtCols);
+      }
       
       setSourceColumns(validSrcCols);
       setTargetColumns(validTgtCols);
@@ -2112,6 +2258,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
   const [deployingPreviewIdx, setDeployingPreviewIdx] = useState<number | null>(null);
   const [deployedPreviewIdx, setDeployedPreviewIdx] = useState<number | null>(null);
+  const [deployedPipelineIds, setDeployedPipelineIds] = useState<Record<number, number>>({});
 
   const handleDeployFromPreview = async (msgIndex: number, preview: PipelinePreview, enabledChecks: string[], pipelineName: string) => {
     if (isViewer) return;
@@ -2130,13 +2277,24 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
         is_scheduled: false,
         schedule_interval: null,
       };
-      await apiService.createPipeline(payload);
+      const created = await apiService.createPipeline(payload);
+      if (created?.id) {
+        setDeployedPipelineIds(prev => ({ ...prev, [msgIndex]: created.id }));
+      }
       setDeployedPreviewIdx(msgIndex);
       setTimeout(() => setDeployedPreviewIdx(null), 6000);
     } catch (err: any) {
       setValidationError(`Deployment failed: ${(err as any).message || err}`);
     } finally {
       setDeployingPreviewIdx(null);
+    }
+  };
+
+  const handleRunNow = async (pipelineId: number) => {
+    try {
+      await apiService.runPipeline(pipelineId, currentUser?.tenant_id || 1);
+    } catch (err: any) {
+      setValidationError(`Failed to trigger run: ${(err as any).message || err}`);
     }
   };
 
@@ -3009,6 +3167,30 @@ if __name__ == "__main__":
                 {connections.length === 0 && <option>No active connections</option>}
               </select>
             </div>
+            {selectedSourceId && !isViewer && (
+              <div className="flex items-center gap-1.5 mt-1">
+                <button type="button"
+                  disabled={connTestState[`src_${selectedSourceId}`] === 'testing'}
+                  onClick={async () => {
+                    const key = `src_${selectedSourceId}`;
+                    setConnTestState(p => ({ ...p, [key]: 'testing' }));
+                    try {
+                      const r = await apiService.testConnection(parseInt(selectedSourceId));
+                      setConnTestState(p => ({ ...p, [key]: r.status === 'ok' || r.status === 'success' ? 'ok' : 'error' }));
+                      setConnTestMsg(p => ({ ...p, [key]: r.message }));
+                    } catch (e: any) {
+                      setConnTestState(p => ({ ...p, [key]: 'error' }));
+                      setConnTestMsg(p => ({ ...p, [key]: e.message || 'Test failed' }));
+                    }
+                    setTimeout(() => setConnTestState(p => ({ ...p, [key]: 'idle' })), 4000);
+                  }}
+                  className="text-[10px] font-semibold px-2 py-0.5 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-blue-600 hover:border-blue-300 transition-colors disabled:opacity-50">
+                  {connTestState[`src_${selectedSourceId}`] === 'testing' ? <><Loader2 size={9} className="inline animate-spin mr-0.5" />Testing…</> : 'Test'}
+                </button>
+                {connTestState[`src_${selectedSourceId}`] === 'ok' && <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-0.5"><Check size={9} />Connected</span>}
+                {connTestState[`src_${selectedSourceId}`] === 'error' && <span className="text-[10px] text-red-500 font-semibold truncate max-w-[140px]" title={connTestMsg[`src_${selectedSourceId}`]}>✕ Failed</span>}
+              </div>
+            )}
           </div>
 
           {!manualTableInput && sourceSchemas.length > 0 && (
@@ -3091,6 +3273,30 @@ if __name__ == "__main__":
                 {connections.length === 0 && <option>No active connections</option>}
               </select>
             </div>
+            {selectedTargetId && !isViewer && (
+              <div className="flex items-center gap-1.5 mt-1">
+                <button type="button"
+                  disabled={connTestState[`tgt_${selectedTargetId}`] === 'testing'}
+                  onClick={async () => {
+                    const key = `tgt_${selectedTargetId}`;
+                    setConnTestState(p => ({ ...p, [key]: 'testing' }));
+                    try {
+                      const r = await apiService.testConnection(parseInt(selectedTargetId));
+                      setConnTestState(p => ({ ...p, [key]: r.status === 'ok' || r.status === 'success' ? 'ok' : 'error' }));
+                      setConnTestMsg(p => ({ ...p, [key]: r.message }));
+                    } catch (e: any) {
+                      setConnTestState(p => ({ ...p, [key]: 'error' }));
+                      setConnTestMsg(p => ({ ...p, [key]: e.message || 'Test failed' }));
+                    }
+                    setTimeout(() => setConnTestState(p => ({ ...p, [key]: 'idle' })), 4000);
+                  }}
+                  className="text-[10px] font-semibold px-2 py-0.5 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-emerald-600 hover:border-emerald-300 transition-colors disabled:opacity-50">
+                  {connTestState[`tgt_${selectedTargetId}`] === 'testing' ? <><Loader2 size={9} className="inline animate-spin mr-0.5" />Testing…</> : 'Test'}
+                </button>
+                {connTestState[`tgt_${selectedTargetId}`] === 'ok' && <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-0.5"><Check size={9} />Connected</span>}
+                {connTestState[`tgt_${selectedTargetId}`] === 'error' && <span className="text-[10px] text-red-500 font-semibold truncate max-w-[140px]" title={connTestMsg[`tgt_${selectedTargetId}`]}>✕ Failed</span>}
+              </div>
+            )}
           </div>
 
           {!manualTableInput && targetSchemas.length > 0 && (
@@ -3375,7 +3581,10 @@ if __name__ == "__main__":
           {showAdvancedText && (
             <div className="space-y-2 mt-2 p-3 rounded-lg bg-slate-50 border border-slate-100">
               <div>
-                <FieldLabel>Key Columns</FieldLabel>
+                <label className="flex items-center text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">
+                  Key Columns
+                  <HelpTip tip="One or more comma-separated column names used to uniquely identify each row and join source to target (e.g. id, order_id). Choose columns that are unique in both tables." />
+                </label>
                 <input
                   type="text"
                   value={keyColumns}
@@ -3385,7 +3594,10 @@ if __name__ == "__main__":
                 />
               </div>
               <div>
-                <FieldLabel>Compare Columns</FieldLabel>
+                <label className="flex items-center text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">
+                  Compare Columns
+                  <HelpTip tip="Columns whose values will be compared between source and target. Use 'src_col -> tgt_col' for different names, or just 'col_name' when names match (e.g. amount -> total_amount, date, status)." />
+                </label>
                 <textarea
                   value={compareColumns}
                   onChange={(e) => setCompareColumns(e.target.value)}
@@ -3736,6 +3948,23 @@ if __name__ == "__main__":
             <ArrowDown size={12} /> New response
           </button>
         )}
+        {/* No-connections CTA */}
+        {connections.length === 0 && !isViewer && (
+          <div className="mx-auto mt-4 max-w-sm rounded-2xl border border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-950/20 px-5 py-4 text-center">
+            <div className="h-10 w-10 rounded-2xl bg-amber-100 dark:bg-amber-900/40 flex items-center justify-center mx-auto mb-3">
+              <Database size={18} className="text-amber-600 dark:text-amber-400" />
+            </div>
+            <p className="text-sm font-bold text-amber-900 dark:text-amber-200 mb-1">No data connections yet</p>
+            <p className="text-[11px] text-amber-700 dark:text-amber-400 leading-relaxed mb-3">Add a source and target connection first — then come back to generate validation scripts.</p>
+            <button
+              type="button"
+              onClick={() => { window.location.hash = 'tab=connections'; }}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors">
+              <Plus size={12} /> Add Connection
+            </button>
+          </div>
+        )}
+
         {/* Empty-state prompt suggestions — shown when only the welcome message exists */}
         {messages.length === 1 && messages[0].sender === 'agent' && !isViewer && (
           <div className="mt-2 mb-4">
@@ -4082,7 +4311,9 @@ if __name__ == "__main__":
                     msgIndex={i}
                     isDeploying={deployingPreviewIdx === i}
                     isDeployed={deployedPreviewIdx === i}
+                    deployedPipelineId={deployedPipelineIds[i] ?? null}
                     onDeploy={handleDeployFromPreview}
+                    onRunNow={handleRunNow}
                   />
                 </>
               )}
@@ -4421,14 +4652,21 @@ if __name__ == "__main__":
               style={{ minHeight: '40px', maxHeight: '120px', overflowY: 'auto' }}
             />
           </div>
-          <button
-            type="submit"
-            disabled={loading || !input.trim() || isViewer}
-            className="p-2.5 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-sm disabled:opacity-40 transition-all shrink-0 flex items-center justify-center"
-            title="Send"
-          >
-            <Send size={16} />
-          </button>
+          <div className="flex flex-col items-center gap-1">
+            {input.trim().length > 0 && (
+              <span className="text-[9px] font-mono text-slate-400 dark:text-slate-500 leading-none">
+                ~{Math.ceil(input.trim().split(/\s+/).length * 1.3)} tok
+              </span>
+            )}
+            <button
+              type="submit"
+              disabled={loading || !input.trim() || isViewer}
+              className="p-2.5 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-sm disabled:opacity-40 transition-all shrink-0 flex items-center justify-center"
+              title="Send"
+            >
+              <Send size={16} />
+            </button>
+          </div>
         </form>
       </div>
     </div>

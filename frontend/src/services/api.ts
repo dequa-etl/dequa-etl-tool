@@ -362,6 +362,7 @@ let mockAuditLogs: Record<number, any[]> = {
 let mockAcknowledgedAnomalies: any[] = [];
 
 // Helper to determine if we should fallback to simulation
+const API_VERSION = 2; // bump to force cache invalidation
 let isSimulated = false;
 
 // ---------------------------------------------------------------------------
@@ -515,6 +516,7 @@ export const DEFAULT_ENVIRONMENTS: EnvironmentConfig[] = [
 
 export const apiService = {
   isSimulatedMode: () => isSimulated,
+  apiVersion: () => 2 as const,
   
   initialize: async () => {
     await checkApiConnection();
@@ -848,13 +850,19 @@ export const apiService = {
     const activeEnv = apiService.getEnvironment();
     const envMap = apiService.getConnectionEnvMap();
     let hasChanges = false;
-    const filtered = connections.filter((c: any) => {
+    let filtered = connections.filter((c: any) => {
       if (!envMap[c.id]) {
         envMap[c.id] = activeEnv;
         hasChanges = true;
       }
       return envMap[c.id] === activeEnv;
     });
+    // Safety net: if everything got mapped to other envs, reclaim all into current env
+    if (filtered.length === 0 && connections.length > 0) {
+      connections.forEach((c: any) => { envMap[c.id] = activeEnv; });
+      filtered = connections;
+      hasChanges = true;
+    }
     if (hasChanges) {
       apiService.setConnectionEnvMap(envMap);
     }
@@ -1531,13 +1539,19 @@ export const apiService = {
     const activeEnv = apiService.getEnvironment();
     const envMap = apiService.getPipelineEnvMap();
     let hasChanges = false;
-    const filtered = pipelines.filter((p: any) => {
+    let filtered = pipelines.filter((p: any) => {
       if (!envMap[p.id]) {
         envMap[p.id] = activeEnv;
         hasChanges = true;
       }
       return envMap[p.id] === activeEnv;
     });
+    // Safety net: if everything got mapped to other envs, reclaim all into current env
+    if (filtered.length === 0 && pipelines.length > 0) {
+      pipelines.forEach((p: any) => { envMap[p.id] = activeEnv; });
+      filtered = pipelines;
+      hasChanges = true;
+    }
     if (hasChanges) {
       apiService.setPipelineEnvMap(envMap);
     }
@@ -1982,7 +1996,7 @@ export const apiService = {
 
     const activeEnv = apiService.getEnvironment();
     const envMap = apiService.getPipelineEnvMap();
-    return jobs.filter((j: any) => {
+    let filteredJobs = jobs.filter((j: any) => {
       const pipeId = j.pipeline_id;
       if (!envMap[pipeId]) {
         envMap[pipeId] = activeEnv;
@@ -1990,6 +2004,13 @@ export const apiService = {
       }
       return envMap[pipeId] === activeEnv;
     });
+    // Safety net: if everything is in other envs, reclaim into current env
+    if (filteredJobs.length === 0 && jobs.length > 0) {
+      jobs.forEach((j: any) => { envMap[j.pipeline_id] = activeEnv; });
+      apiService.setPipelineEnvMap(envMap);
+      filteredJobs = jobs;
+    }
+    return filteredJobs;
   },
 
   deleteJob: async (jobId: number) => {
@@ -2444,9 +2465,7 @@ export const apiService = {
     if (raw) {
       try { return JSON.parse(raw); } catch { return {}; }
     }
-    const defaultMap: Record<number | string, string> = { 1: 'dev', 2: 'staging' };
-    localStorage.setItem('aegis_pipeline_env_map', JSON.stringify(defaultMap));
-    return defaultMap;
+    return {};
   },
 
   setPipelineEnvMap: (map: Record<number | string, string>) => {
@@ -2458,14 +2477,7 @@ export const apiService = {
     if (raw) {
       try { return JSON.parse(raw); } catch { return {}; }
     }
-    const defaultMap: Record<number | string, string> = {
-      1: 'dev',
-      2: 'dev',
-      3: 'staging',
-      4: 'staging'
-    };
-    localStorage.setItem('aegis_connection_env_map', JSON.stringify(defaultMap));
-    return defaultMap;
+    return {};
   },
 
   setConnectionEnvMap: (map: Record<number | string, string>) => {

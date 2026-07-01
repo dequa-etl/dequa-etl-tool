@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  Plus, CheckCircle, AlertTriangle, Layers, Activity, FileCheck,
+  Plus, Check, CheckCircle, AlertTriangle, Layers, Activity, FileCheck,
   RefreshCw, Play, Download, TrendingUp, TrendingDown,
   BarChart3, Database, ChevronLeft, ChevronRight,
   Eye, Zap, Search, SlidersHorizontal, ArrowUpDown, ChevronDown,
@@ -615,6 +615,21 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   const [isGridMode, setIsGridMode] = useState<boolean>(() => {
     return localStorage.getItem('aegis_dashboard_grid_mode') === 'true';
   });
+
+  const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() => {
+    return localStorage.getItem('aegis_onboarding_dismissed') === 'true';
+  });
+  const [onboardingOpen, setOnboardingOpen] = useState(true);
+
+  const heatmapRef = useRef<HTMLDivElement>(null);
+  const [heatmapVisible, setHeatmapVisible] = useState(false);
+  useEffect(() => {
+    const el = heatmapRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { setHeatmapVisible(true); obs.disconnect(); } }, { threshold: 0.1 });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [heatmapRef.current]);
 
   const [taskCardsHidden, setTaskCardsHidden] = useState<boolean>(() => {
     return localStorage.getItem('aegis_task_cards_hidden') === 'true';
@@ -3172,6 +3187,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                     </button>
                   </th>
                   <th className="px-4 py-3">Pipeline Name</th>
+                  <th className="px-4 py-3">Last Run</th>
                   <th className="px-4 py-3">Schedule</th>
                   <th className="px-4 py-3">Runs / Wk</th>
                   {weeks.map((w, idx) => (
@@ -3245,6 +3261,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                           )}
                         </div>
                         <QualitySparkline pipelineId={pipeline.id} jobs={jobs} />
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {(() => {
+                          const lastJob = jobs.filter(j => j.pipeline_id === pipeline.id).sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime())[0];
+                          if (!lastJob) return <span className="text-slate-300 dark:text-slate-600 text-xs">—</span>;
+                          const dot = lastJob.status === 'passed' ? 'bg-emerald-500' : lastJob.status === 'failed' ? 'bg-red-500' : 'bg-amber-500';
+                          return (
+                            <div className="flex items-center gap-1.5" title={`${lastJob.status} · ${fmtDate(lastJob.started_at)}`}>
+                              <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${dot}`} />
+                              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">{getRelativeTime(lastJob.started_at)}</span>
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="px-4 py-3.5">
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${isScheduled
@@ -3933,7 +3962,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                     const { sourceRows, targetRows, matchPct } = getJobMetrics(job);
                     const pipe = pipelines.find(p => p.id === job.pipeline_id);
                     const pct = parseFloat(matchPct);
-                    const mappingsCount = pipe ? (pipe.key_columns.length + pipe.compare_columns.length) : 6;
+                    const mappingsCount = pipe ? ((pipe.key_columns?.length ?? 0) + (pipe.compare_columns?.length ?? 0)) : 6;
 
                     return (
                       <tr key={job.id} className={`border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors ${selectedJobIds.has(job.id) ? 'bg-blue-50/40 dark:bg-blue-950/10' : ''}`}>
@@ -4654,9 +4683,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             </select>
           </div>
 
-          {/* Pipeline heatmap fills remaining space */}
-          <div className="flex-1 flex flex-col justify-center">
-            <PipelineHourlyHeatmap jobsList={jobs} pipelinesList={pipelines} hours={hmodeHours} />
+          {/* Pipeline heatmap fills remaining space — lazy rendered via IntersectionObserver */}
+          <div className="flex-1 flex flex-col justify-center" ref={heatmapRef}>
+            {heatmapVisible
+              ? <PipelineHourlyHeatmap jobsList={jobs} pipelinesList={pipelines} hours={hmodeHours} />
+              : <div className="h-40 flex items-center justify-center"><Loader2 size={20} className="animate-spin text-slate-300 dark:text-slate-600" /></div>
+            }
           </div>
 
           {/* Legend */}
@@ -4871,6 +4903,62 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           </button>
         </div>
       </div>
+
+      {/* ── Getting Started checklist ── */}
+      {!onboardingDismissed && (() => {
+        const hasConnection = pipelines.length > 0;
+        const hasPipeline = pipelines.length > 0;
+        const hasRun = jobs.length > 0;
+        const hasUsedAI = localStorage.getItem('aegis_ai_studio_used') === 'true';
+        const steps = [
+          { label: 'Add a data connection', done: hasConnection, hint: 'Go to Connections tab', onClick: () => deepLink('tab=connections') },
+          { label: 'Create a validation pipeline', done: hasPipeline, hint: 'Use New Pipeline or AI Studio', onClick: onCreatePipelineClick },
+          { label: 'Run your first validation', done: hasRun, hint: 'Hit Run on any pipeline', onClick: undefined },
+          { label: 'Try AI Studio', done: hasUsedAI, hint: 'Open the AI Studio tab', onClick: () => deepLink('tab=playground') },
+        ];
+        const doneCount = steps.filter(s => s.done).length;
+        if (doneCount === steps.length) return null;
+        return (
+          <div className="rounded-2xl border border-blue-100 bg-blue-50/60 overflow-hidden" style={fadeIn(30)}>
+            <div className="flex items-center justify-between px-4 py-2.5 cursor-pointer select-none" onClick={() => setOnboardingOpen(v => !v)}>
+              <div className="flex items-center gap-2.5">
+                <div className="h-7 w-7 rounded-lg bg-blue-600 flex items-center justify-center">
+                  <CheckCircle size={14} className="text-white" />
+                </div>
+                <span className="text-sm font-bold text-blue-900">Getting Started</span>
+                <span className="text-[11px] font-semibold text-blue-600 bg-white border border-blue-200 rounded-full px-2 py-0.5">{doneCount}/{steps.length}</span>
+                <div className="h-1.5 w-28 rounded-full bg-blue-200 overflow-hidden">
+                  <div className="h-full rounded-full bg-blue-500 transition-all duration-500" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={e => { e.stopPropagation(); setOnboardingDismissed(true); localStorage.setItem('aegis_onboarding_dismissed', 'true'); }}
+                  className="text-[11px] text-blue-400 hover:text-blue-600 font-medium transition-colors px-1">
+                  Dismiss
+                </button>
+                <ChevronDown size={14} className={`text-blue-400 transition-transform ${onboardingOpen ? 'rotate-180' : ''}`} />
+              </div>
+            </div>
+            {onboardingOpen && (
+              <div className="px-4 pb-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {steps.map((step, idx) => (
+                  <div key={idx}
+                    onClick={step.done ? undefined : step.onClick}
+                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-all ${step.done ? 'bg-white border-emerald-200 opacity-70' : 'bg-white border-blue-200 hover:border-blue-400 cursor-pointer hover:shadow-sm'}`}>
+                    <div className={`h-5 w-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${step.done ? 'bg-emerald-500' : 'bg-white border-2 border-blue-300'}`}>
+                      {step.done && <Check size={10} className="text-white" />}
+                    </div>
+                    <div>
+                      <p className={`text-xs font-semibold leading-tight ${step.done ? 'text-emerald-700 line-through decoration-emerald-400' : 'text-slate-800'}`}>{step.label}</p>
+                      {!step.done && <p className="text-[10px] text-slate-400 mt-0.5">{step.hint}</p>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* ── Task cards: "what do you want to do?" (N8) ── */}
       {!taskCardsHidden && (

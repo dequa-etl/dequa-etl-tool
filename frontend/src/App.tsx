@@ -233,7 +233,10 @@ const App: React.FC = () => {
   const [playgroundVisited, setPlaygroundVisited] = useState(false);
   const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set([activeTab as Tab]));
   useEffect(() => {
-    if (activeTab === 'playground') setPlaygroundVisited(true);
+    if (activeTab === 'playground') {
+      setPlaygroundVisited(true);
+      localStorage.setItem('aegis_ai_studio_used', 'true');
+    }
     setVisitedTabs(prev => { const next = new Set(prev); next.add(activeTab); return next; });
   }, [activeTab]);
   const [currentUser, setCurrentUser] = useState<any | null>(() => {
@@ -393,6 +396,14 @@ const App: React.FC = () => {
       window.removeEventListener('aegis:new-alert', handleNewAlert);
     };
   }, [currentUser, fetchAlerts]);
+
+  // Background prefetch — warms pipeline/connection data as soon as user is known
+  useEffect(() => {
+    if (!currentUser) return;
+    const tenantId = currentUser.tenant_id || 1;
+    apiService.getPipelines(tenantId).catch(() => {});
+    apiService.getConnections(tenantId).catch(() => {});
+  }, [currentUser]);
 
   // First-boot setup check — runs once before auth
   useEffect(() => {
