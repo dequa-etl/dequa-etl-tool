@@ -4,8 +4,10 @@ import {
   Activity, CheckCircle, AlertTriangle, XCircle, RefreshCw,
   Cpu, HardDrive, MemoryStick, Zap, Server, Database, Bot,
   Settings, X, Table2, Workflow, ExternalLink, Clock, CalendarClock,
+  Download, Mail, Wrench, Copy, ScrollText,
 } from 'lucide-react';
-import { apiService } from '../services/api';
+import { apiService, platformService } from '../services/api';
+import { toast } from '../utils/toast';
 
 // ─── Interfaces ─────────────────────────────────────────────────────────────
 
@@ -75,6 +77,24 @@ interface AiUsageData {
   by_call_type: AiUsageBreakdown[];
 }
 
+interface DiagnosticsData {
+  generated_at: string;
+  db_size_bytes: number;
+  disk: { total_bytes: number; used_bytes: number; free_bytes: number } | null;
+  job_queue: { pending: number; running: number; total: number };
+  table_counts: { pipelines: number; connections: number; users: number; incidents: number; audit_entries: number };
+}
+
+interface AuditLogEntry {
+  id: number | string;
+  entity_type: string;
+  entity_id: string | number | null;
+  action: string;
+  actor_email: string | null;
+  changes: unknown;
+  created_at: string;
+}
+
 interface Thresholds {
   cpuWarn: number;
   cpuCrit: number;
@@ -102,6 +122,28 @@ const SERVICE_ICONS: Record<string, React.ReactNode> = {
   airflow:     <Workflow     size={16} />,
   apscheduler: <CalendarClock size={16} />,
 };
+
+// Format a raw byte count into a human-readable string (KB / MB / GB / TB)
+function formatBytes(bytes: number | null | undefined): string {
+  if (bytes == null || !Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const value = bytes / Math.pow(1024, i);
+  return `${value >= 100 ? Math.round(value) : value.toFixed(1)} ${units[i]}`;
+}
+
+// Compact single-line stringification of an audit "changes" payload
+function compactChanges(changes: unknown, maxLen = 80): string {
+  if (changes == null) return '—';
+  let s: string;
+  try {
+    s = typeof changes === 'string' ? changes : JSON.stringify(changes);
+  } catch {
+    s = String(changes);
+  }
+  if (!s) return '—';
+  return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
+}
 
 // Hex colours used in SVG elements (must be literals, not Tailwind dynamic)
 const STATUS_HEX: Record<string, string> = {
@@ -236,7 +278,7 @@ export const SystemHealth: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
-  const [rightPanelTab, setRightPanelTab] = useState<'events' | 'logs' | 'tables' | 'digest' | 'slack' | 'ai_usage'>('events');
+  const [rightPanelTab, setRightPanelTab] = useState<'events' | 'logs' | 'tables' | 'digest' | 'slack' | 'ai_usage' | 'admin'>('events');
   const [aiUsage, setAiUsage] = useState<AiUsageData | null>(null);
   const [showThresholds, setShowThresholds] = useState(false);
   const [thresholds, setThresholds] = useState<Thresholds>(() => {
@@ -259,6 +301,16 @@ export const SystemHealth: React.FC = () => {
   const [slackSimResult, setSlackSimResult] = useState<string | null>(null);
   const [slackSimLoading, setSlackSimLoading] = useState(false);
 
+  // Admin Diagnostics tab
+  const [diagnostics, setDiagnostics] = useState<DiagnosticsData | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminError, setAdminError] = useState<string | null>(null);
+  const [backupLoading, setBackupLoading] = useState(false);
+  const [smtpEmail, setSmtpEmail] = useState('');
+  const [smtpSending, setSmtpSending] = useState(false);
+  const adminFetchedRef = useRef(false);
+
   // Unreachable core services push state
   const [unreachableServices, setUnreachableServices] = useState<Set<string>>(new Set());
   const unreachableServicesRef = useRef<Set<string>>(new Set());
@@ -268,6 +320,21 @@ export const SystemHealth: React.FC = () => {
       Notification.requestPermission();
     }
   }, []);
+
+  // Load diagnostics + audit log the first time the admin tab opens
+  useEffect(() => {
+    if (rightPanelTab !== 'admin' || adminFetchedRef.current) return;
+    adminFetchedRef.current = true;
+    setAdminLoading(true);
+    setAdminError(null);
+    Promise.allSettled([platformService.getDiagnostics(), platformService.getAuditLogs(50)])
+      .then(([diagRes, auditRes]) => {
+        if (diagRes.status === 'fulfilled') setDiagnostics(diagRes.value);
+        else setAdminError(diagRes.reason?.message || 'Failed to load diagnostics (admin only)');
+        if (auditRes.status === 'fulfilled') setAuditLogs(auditRes.value);
+      })
+      .finally(() => setAdminLoading(false));
+  }, [rightPanelTab]);
 
   const saveThresholds = () => {
     setThresholds(draftThresholds);
@@ -815,7 +882,8 @@ export const SystemHealth: React.FC = () => {
               { key: 'tables', label: 'DB Tables' },
               { key: 'ai_usage', label: 'AI Usage' },
               { key: 'digest', label: 'Digest' },
-              { key: 'slack', label: 'Slack Bot' }
+              { key: 'slack', label: 'Slack Bot' },
+              { key: 'admin', label: 'Diagnostics' }
             ] as const).map(tab => (
               <button
                 key={tab.key}
@@ -1218,6 +1286,141 @@ export const SystemHealth: React.FC = () => {
                   {slackSimResult && (
                     <div className="bg-slate-950 text-slate-200 rounded-lg p-3 font-mono text-[10px] whitespace-pre-line leading-relaxed border border-slate-800">
                       {slackSimResult}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Admin Diagnostics Tab */}
+            {rightPanelTab === 'admin' && (
+              <div className="max-h-[440px] overflow-y-auto space-y-4 pr-1">
+                {adminError && (
+                  <div className="px-3 py-2 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 text-red-700 dark:text-red-400 text-[11px] font-semibold">{adminError}</div>
+                )}
+                {adminLoading && !diagnostics && (
+                  <div className="flex items-center justify-center py-8"><RefreshCw size={16} className="animate-spin text-slate-400" /></div>
+                )}
+                {diagnostics && (
+                  <>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Database size</p>
+                        <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">{formatBytes(diagnostics.db_size_bytes)}</p>
+                      </div>
+                      <div className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Job queue</p>
+                        <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
+                          {diagnostics.job_queue.pending} pending · {diagnostics.job_queue.running} running
+                        </p>
+                      </div>
+                    </div>
+                    {diagnostics.disk && (
+                      <div className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                        <div className="flex items-center justify-between mb-1">
+                          <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Disk usage</p>
+                          <p className="text-[10px] font-semibold text-slate-500">
+                            {formatBytes(diagnostics.disk.used_bytes)} / {formatBytes(diagnostics.disk.total_bytes)}
+                          </p>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-blue-500"
+                            style={{ width: `${Math.min(100, (diagnostics.disk.used_bytes / diagnostics.disk.total_bytes) * 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-1.5">
+                      {Object.entries(diagnostics.table_counts).map(([k, v]) => (
+                        <span key={k} className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                          {k}: <span className="text-slate-900 dark:text-slate-100">{v}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {/* Backup */}
+                <div className="space-y-1.5">
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Backup</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setBackupLoading(true);
+                      try { await platformService.downloadBackup(); toast.success('Backup downloaded'); }
+                      catch (e: any) { toast.error(e.message || 'Backup failed'); }
+                      finally { setBackupLoading(false); }
+                    }}
+                    disabled={backupLoading}
+                    className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50 transition-colors"
+                  >
+                    {backupLoading ? <RefreshCw size={12} className="animate-spin" /> : <Download size={12} />}
+                    Download Backup (JSON)
+                  </button>
+                  <p className="text-[10px] text-slate-400">
+                    Full binary backup: <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded font-mono">docker exec aegis-postgres pg_dump -U &lt;user&gt; &lt;db&gt; &gt; backup.sql</code>
+                  </p>
+                </div>
+
+                {/* SMTP test */}
+                <div className="space-y-1.5">
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">SMTP test</span>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="email"
+                      value={smtpEmail}
+                      onChange={e => setSmtpEmail(e.target.value)}
+                      placeholder="you@company.com"
+                      className="flex-1 px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:border-blue-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!smtpEmail.trim()) return;
+                        setSmtpSending(true);
+                        try { await platformService.sendTestEmail(smtpEmail.trim()); toast.success(`Test email sent to ${smtpEmail.trim()}`); }
+                        catch (e: any) { toast.error(e.message || 'SMTP test failed'); }
+                        finally { setSmtpSending(false); }
+                      }}
+                      disabled={smtpSending || !smtpEmail.trim()}
+                      className="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 disabled:opacity-50 transition-colors"
+                    >
+                      {smtpSending ? <RefreshCw size={12} className="animate-spin" /> : <Mail size={12} />}
+                      Send test
+                    </button>
+                  </div>
+                </div>
+
+                {/* Audit log */}
+                <div className="space-y-1.5">
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Audit log (destructive actions)</span>
+                  {auditLogs.length === 0 ? (
+                    <p className="text-[11px] text-slate-400 italic px-1">No audit entries yet.</p>
+                  ) : (
+                    <div className="border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
+                      <table className="w-full text-[10px]">
+                        <thead>
+                          <tr className="bg-slate-50 dark:bg-slate-800 text-slate-400 uppercase tracking-wider">
+                            <th className="px-2 py-1.5 text-left font-bold">Time</th>
+                            <th className="px-2 py-1.5 text-left font-bold">Actor</th>
+                            <th className="px-2 py-1.5 text-left font-bold">Action</th>
+                            <th className="px-2 py-1.5 text-left font-bold">Entity</th>
+                            <th className="px-2 py-1.5 text-left font-bold">Details</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {auditLogs.map(log => (
+                            <tr key={log.id} className="border-t border-slate-100 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+                              <td className="px-2 py-1.5 whitespace-nowrap">{new Date(log.created_at).toLocaleString()}</td>
+                              <td className="px-2 py-1.5">{log.actor_email || '—'}</td>
+                              <td className="px-2 py-1.5 font-semibold">{log.action}</td>
+                              <td className="px-2 py-1.5">{log.entity_type}{log.entity_id != null ? ` #${log.entity_id}` : ''}</td>
+                              <td className="px-2 py-1.5 font-mono text-[9px] text-slate-400">{compactChanges(log.changes)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
                   )}
                 </div>

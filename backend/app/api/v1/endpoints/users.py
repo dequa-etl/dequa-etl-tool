@@ -126,9 +126,19 @@ def update_user(
 
     if user_in.role is not None:
         try:
-            db_user.role = models.RoleEnum(user_in.role.lower())
+            new_role = models.RoleEnum(user_in.role.lower())
         except ValueError:
             raise HTTPException(status_code=400, detail="Invalid role string.")
+        if new_role != db_user.role:
+            db.add(models.GlobalAuditLog(
+                tenant_id=db_user.tenant_id,
+                entity_type="user",
+                entity_id=db_user.id,
+                action="role_change",
+                actor_email=current_user.email,
+                changes={"email": db_user.email, "before": db_user.role.value, "after": new_role.value},
+            ))
+        db_user.role = new_role
 
     if user_in.is_active is not None:
         if user_in.is_active is True and not db_user.is_active:
@@ -159,6 +169,14 @@ def delete_user(
     if current_user.role != models.RoleEnum.SUPERADMIN and db_user.tenant_id != current_user.tenant_id:
         raise HTTPException(status_code=403, detail="Not authorized to delete users outside your tenant.")
 
+    db.add(models.GlobalAuditLog(
+        tenant_id=db_user.tenant_id,
+        entity_type="user",
+        entity_id=db_user.id,
+        action="delete",
+        actor_email=current_user.email,
+        changes={"email": db_user.email, "role": db_user.role.value},
+    ))
     db.delete(db_user)
     db.commit()
     return None

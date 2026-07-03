@@ -352,6 +352,7 @@ http://localhost:8000/force-seed
 
 ```bash
 # Rebuild a single service
+docker compose up -d --build && docker compose up -d
 docker compose up -d --build fastapi-backend
 docker compose up -d --build react-frontend
 

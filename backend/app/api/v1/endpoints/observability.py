@@ -13,6 +13,10 @@ from app.schemas.core import (
     TableObservabilityConfigResponse,
     TableRowCountLogResponse,
     TrendScheduleRequest,
+    ConnectionSchemaObservabilityConfigCreate,
+    ConnectionSchemaObservabilityConfigUpdate,
+    ConnectionSchemaObservabilityConfigResponse,
+    SchemaSnapshotResponse,
 )
 
 router = APIRouter()
@@ -274,3 +278,165 @@ def run_observability_now(
 
     background_tasks.add_task(_run)
     return {"status": "triggered", "config_id": config_id}
+
+
+@router.get("/schema-configs", response_model=List[ConnectionSchemaObservabilityConfigResponse])
+def get_all_schema_configs(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    return db.query(models.ConnectionSchemaObservabilityConfig).filter(
+        models.ConnectionSchemaObservabilityConfig.tenant_id == current_user.tenant_id
+    ).all()
+
+
+@router.get("/schema-config/{connection_id}", response_model=ConnectionSchemaObservabilityConfigResponse)
+def get_schema_observability_config(
+    connection_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    conn = db.query(models.DataConnection).filter(
+        models.DataConnection.id == connection_id,
+        models.DataConnection.tenant_id == current_user.tenant_id
+    ).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+
+    cfg = db.query(models.ConnectionSchemaObservabilityConfig).filter(
+        models.ConnectionSchemaObservabilityConfig.connection_id == connection_id,
+        models.ConnectionSchemaObservabilityConfig.tenant_id == current_user.tenant_id
+    ).first()
+
+    if not cfg:
+        cfg = models.ConnectionSchemaObservabilityConfig(
+            connection_id=connection_id,
+            enabled=False,
+            schedule_cron="0 9 * * *",
+            schedule_enabled=False,
+            tenant_id=current_user.tenant_id
+        )
+        db.add(cfg)
+        db.commit()
+        db.refresh(cfg)
+
+    return cfg
+
+
+@router.put("/schema-config/{config_id}", response_model=ConnectionSchemaObservabilityConfigResponse)
+def update_schema_observability_config(
+    config_id: int,
+    config: ConnectionSchemaObservabilityConfigUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    db_config = db.query(models.ConnectionSchemaObservabilityConfig).filter(
+        models.ConnectionSchemaObservabilityConfig.id == config_id,
+        models.ConnectionSchemaObservabilityConfig.tenant_id == current_user.tenant_id
+    ).first()
+    if not db_config:
+        raise HTTPException(status_code=404, detail="Config not found")
+
+    update_data = config.dict(exclude_unset=True)
+    for key, value in update_data.items():
+        setattr(db_config, key, value)
+
+    db.commit()
+    db.refresh(db_config)
+    return db_config
+
+
+@router.post("/schema-config/{config_id}/schedule", response_model=ConnectionSchemaObservabilityConfigResponse)
+def set_schema_observability_schedule(
+    config_id: int,
+    payload: TrendScheduleRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    db_config = db.query(models.ConnectionSchemaObservabilityConfig).filter(
+        models.ConnectionSchemaObservabilityConfig.id == config_id,
+        models.ConnectionSchemaObservabilityConfig.tenant_id == current_user.tenant_id
+    ).first()
+    if not db_config:
+        raise HTTPException(status_code=404, detail="Config not found")
+
+    db_config.schedule_cron = payload.schedule_cron
+    db_config.schedule_enabled = payload.schedule_enabled
+
+    from app.services.scheduler_service import SchedulerService
+    if payload.schedule_enabled and payload.schedule_cron:
+        connection_name = db_config.connection.name if db_config.connection else f"ID: {db_config.connection_id}"
+        next_run = SchedulerService.schedule_schema_drift(
+            config_id=db_config.id,
+            connection_name=connection_name,
+            schedule_cron=payload.schedule_cron,
+            tenant_id=current_user.tenant_id
+        )
+        db_config.next_run_at = next_run
+    else:
+        SchedulerService.unschedule_schema_drift(db_config.id)
+        db_config.next_run_at = None
+
+    db.commit()
+    db.refresh(db_config)
+    return db_config
+
+
+@router.post("/schema-config/{config_id}/run-now")
+def run_schema_observability_now(
+    config_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    db_config = db.query(models.ConnectionSchemaObservabilityConfig).filter(
+        models.ConnectionSchemaObservabilityConfig.id == config_id,
+        models.ConnectionSchemaObservabilityConfig.tenant_id == current_user.tenant_id
+    ).first()
+    if not db_config:
+        raise HTTPException(status_code=404, detail="Config not found")
+
+    def _run_schema():
+        from app.database.session import SessionLocal
+        from app.services.schema_observability import run_schema_drift_check
+        _db = SessionLocal()
+        try:
+            cfg = _db.query(models.ConnectionSchemaObservabilityConfig).filter(
+                models.ConnectionSchemaObservabilityConfig.id == config_id
+            ).first()
+            if cfg:
+                run_schema_drift_check(_db, cfg, force=True)
+                cfg.last_run_at = datetime.utcnow()
+                _db.commit()
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Schema run-now failed for config %d", config_id)
+        finally:
+            _db.close()
+
+    background_tasks.add_task(_run_schema)
+    return {"status": "triggered", "config_id": config_id}
+
+
+@router.get("/schema-config/{connection_id}/alerts")
+def get_schema_observability_alerts(
+    connection_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    conn = db.query(models.DataConnection).filter(
+        models.DataConnection.id == connection_id,
+        models.DataConnection.tenant_id == current_user.tenant_id
+    ).first()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+
+    return (
+        db.query(models.AlertFeed)
+        .filter(
+            models.AlertFeed.tenant_id == current_user.tenant_id,
+            models.AlertFeed.pipeline_name == f"Connection: {conn.name}"
+        )
+        .order_by(models.AlertFeed.created_at.desc())
+        .all()
+    )

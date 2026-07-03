@@ -477,19 +477,19 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
       setReasonText('');
     } catch (err) {
       console.error("Failed to acknowledge anomaly", err);
-      alert("Failed to acknowledge anomaly. Please try again.");
+      toast.error("Failed to acknowledge anomaly. Please try again.");
     }
   };
 
   const handleRevoke = async (anomalyId: number) => {
     if (!job?.pipeline_id) return;
-    if (!confirm("Are you sure you want to revoke this acknowledgement? This will re-enable alerts/failures for this row in future runs.")) return;
+    if (!window.confirm("Are you sure you want to revoke this acknowledgement? This will re-enable alerts/failures for this row in future runs.")) return;
     try {
       await apiService.revokeAcknowledgedAnomaly(job.pipeline_id, anomalyId);
       fetchAcknowledgedAnomalies();
     } catch (err) {
       console.error("Failed to revoke anomaly", err);
-      alert("Failed to revoke acknowledgement.");
+      toast.error("Failed to revoke acknowledgement.");
     }
   };
 

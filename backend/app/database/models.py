@@ -392,6 +392,7 @@ class CustomAgent(TenantAwareBase):
     custom_api_url = Column(String, nullable=True)   # endpoint URL when llm_provider == 'custom'
     custom_headers = Column(JSON, nullable=True)     # optional request headers {key: value}
     is_active = Column(Boolean, default=True, nullable=False)
+    is_deployed = Column(Boolean, default=False, nullable=False)  # deployed = available in chat playground
     created_at = Column(DateTime, default=datetime.utcnow)
 
     tenant = relationship("Tenant")
@@ -544,6 +545,40 @@ class TableObservabilityConfig(TenantAwareBase):
     connection = relationship("DataConnection")
 
 
+class ConnectionSchemaObservabilityConfig(TenantAwareBase):
+    """
+    Observability configuration for schema drift detection on a specific connection over time.
+    """
+    __tablename__ = "connection_schema_observability_configs"
+    id = Column(Integer, primary_key=True, index=True)
+    connection_id = Column(Integer, ForeignKey("data_connections.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    enabled = Column(Boolean, default=False, nullable=False)
+    
+    # Alert notifications config
+    email_recipients = Column(JSON, nullable=True)
+    
+    # Scheduling fields
+    schedule_cron = Column(String, default="0 9 * * *", nullable=True)
+    schedule_enabled = Column(Boolean, default=False, nullable=False)
+    next_run_at = Column(DateTime, nullable=True)
+    last_run_at = Column(DateTime, nullable=True)
+
+    connection = relationship("DataConnection")
+
+
+class SchemaSnapshot(TenantAwareBase):
+    """
+    Historical snapshots of database connection schemas (tables, columns, types) to track temporal drift.
+    """
+    __tablename__ = "schema_snapshots"
+    id = Column(Integer, primary_key=True, index=True)
+    connection_id = Column(Integer, ForeignKey("data_connections.id", ondelete="CASCADE"), nullable=False, index=True)
+    snapshot_data = Column(JSON, nullable=False) # JSON dict of schema layout
+    captured_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    connection = relationship("DataConnection")
+
+
 class TableRowCountLog(TenantAwareBase):
     """
     Historical log of table row counts for anomaly detection.
@@ -618,5 +653,89 @@ class FeedbackRequest(Base):
     category = Column(String, nullable=False) # e.g. "connections", "observability", "ai", "security"
     votes = Column(Integer, default=1, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    tenant = relationship("Tenant")
+
+
+class GlossaryTerm(TenantAwareBase):
+    """Business glossary — shared across the tenant (was localStorage-only in the UI)."""
+    __tablename__ = "glossary_terms"
+    id = Column(Integer, primary_key=True, index=True)
+    term = Column(String, nullable=False)
+    definition = Column(Text, nullable=False)
+    category = Column(String, nullable=True)       # e.g. Finance, PII, Customer, Core
+    owner = Column(String, nullable=True)          # email of the steward
+    status = Column(String, default="approved")    # draft, approved, deprecated
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    tenant = relationship("Tenant")
+
+
+class PiiTagOverride(TenantAwareBase):
+    """Manual PII classification overrides per column — shared tenant-wide."""
+    __tablename__ = "pii_tag_overrides"
+    id = Column(Integer, primary_key=True, index=True)
+    connection_id = Column(Integer, ForeignKey("data_connections.id", ondelete="CASCADE"), nullable=False, index=True)
+    table_name = Column(String, nullable=False, index=True)
+    column_name = Column(String, nullable=False)
+    tag = Column(String, nullable=False)           # e.g. pii, sensitive, public
+    updated_by = Column(String, nullable=True)     # email
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    tenant = relationship("Tenant")
+
+
+class IncidentComment(TenantAwareBase):
+    """Persistent incident discussion thread (was session-only React state)."""
+    __tablename__ = "incident_comments"
+    id = Column(Integer, primary_key=True, index=True)
+    incident_id = Column(Integer, ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True)
+    author_email = Column(String, nullable=False)
+    body = Column(Text, nullable=False)
+    mentions = Column(JSON, nullable=True)         # list of mentioned user emails
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    tenant = relationship("Tenant")
+
+
+class IncidentActivity(TenantAwareBase):
+    """Persistent incident activity timeline (status moves, assignments, comments)."""
+    __tablename__ = "incident_activities"
+    id = Column(Integer, primary_key=True, index=True)
+    incident_id = Column(Integer, ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True)
+    actor_email = Column(String, nullable=False)
+    action = Column(String, nullable=False)        # commented, status_changed, assigned, created
+    detail = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    tenant = relationship("Tenant")
+
+
+class ChatSession(TenantAwareBase):
+    """AI chat playground sessions — synced across devices (was localStorage-only)."""
+    __tablename__ = "chat_sessions"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String, nullable=False, default="New chat")
+    messages = Column(JSON, nullable=False, default=list)   # [{role, content, ts}, ...]
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    tenant = relationship("Tenant")
+    user = relationship("User")
+
+
+class GlobalAuditLog(TenantAwareBase):
+    """Tenant-wide audit trail for destructive/security-relevant actions outside pipelines
+    (user deletes, role changes, connection deletes). Pipelines keep their own hash-chained log."""
+    __tablename__ = "global_audit_logs"
+    id = Column(Integer, primary_key=True, index=True)
+    entity_type = Column(String, nullable=False, index=True)   # user, connection, license, agent
+    entity_id = Column(Integer, nullable=True)
+    action = Column(String, nullable=False)                    # delete, role_change, deactivate, activate
+    actor_email = Column(String, nullable=False)
+    changes = Column(JSON, nullable=True)                      # {"before": ..., "after": ...}
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
 
     tenant = relationship("Tenant")

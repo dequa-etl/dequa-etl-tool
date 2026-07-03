@@ -621,15 +621,18 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   });
   const [onboardingOpen, setOnboardingOpen] = useState(true);
 
-  const heatmapRef = useRef<HTMLDivElement>(null);
+  // Callback ref: a plain ref in the effect deps never re-fires the effect when the
+  // node mounts (refs attach after render), which left the heatmap spinner stuck
+  // until an unrelated re-render. State-as-ref re-runs the effect the moment the
+  // element exists.
+  const [heatmapEl, setHeatmapEl] = useState<HTMLDivElement | null>(null);
   const [heatmapVisible, setHeatmapVisible] = useState(false);
   useEffect(() => {
-    const el = heatmapRef.current;
-    if (!el) return;
+    if (!heatmapEl || heatmapVisible) return;
     const obs = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { setHeatmapVisible(true); obs.disconnect(); } }, { threshold: 0.1 });
-    obs.observe(el);
+    obs.observe(heatmapEl);
     return () => obs.disconnect();
-  }, [heatmapRef.current]);
+  }, [heatmapEl, heatmapVisible]);
 
   const [taskCardsHidden, setTaskCardsHidden] = useState<boolean>(() => {
     return localStorage.getItem('aegis_task_cards_hidden') === 'true';
@@ -1083,6 +1086,28 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     } finally {
       setExporting(null);
     }
+  };
+
+  /* Exports the FULL filtered executions list (not just the current page) as CSV */
+  const handleExportExecutionsCsv = () => {
+    const rows = [
+      ['Job ID', 'Pipeline', 'Status', 'Started At', 'Completed At', 'Progress %'],
+      ...filteredJobs.map(j => [
+        j.id,
+        getPipelineName(j.pipeline_id),
+        j.status,
+        fmtDate(j.started_at),
+        j.completed_at ? fmtDate(j.completed_at) : '',
+        j.progress_percent ?? '',
+      ]),
+    ];
+    const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: `aegis-executions-${new Date().toISOString().split('T')[0]}.csv` });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   };
 
   const handleExportPDF = async () => {
@@ -2078,6 +2103,17 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
         : Array.from({ length: 30 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (29 - i)); return String(d.getDate()); });
 
+    // One pass over jobs instead of re-filtering the full list for every cell
+    const jobsByPipe = React.useMemo(() => {
+      const map = new Map<number, { t: number; passed: boolean }[]>();
+      jobsList.forEach(j => {
+        const entry = { t: new Date(j.started_at).getTime(), passed: j.status === 'passed' };
+        const list = map.get(j.pipeline_id);
+        if (list) list.push(entry); else map.set(j.pipeline_id, [entry]);
+      });
+      return map;
+    }, [jobsList]);
+
     const getCellStatus = (pipelineId: number, colIdx: number): 'success' | 'warn' | 'fail' | 'none' => {
       const now = new Date();
       let start: Date, end: Date;
@@ -2091,13 +2127,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         start = new Date(now); start.setDate(start.getDate() - (29 - colIdx)); start.setHours(0, 0, 0, 0);
         end = new Date(start); end.setDate(end.getDate() + 1);
       }
-      const cellJobs = jobsList.filter(j => {
-        const t = new Date(j.started_at).getTime();
-        return j.pipeline_id === pipelineId && t >= start.getTime() && t < end.getTime();
-      });
-      if (cellJobs.length === 0) return 'none';
-      const passed = cellJobs.filter(j => j.status === 'passed').length;
-      const rate = (passed / cellJobs.length) * 100;
+      const pipeJobs = jobsByPipe.get(pipelineId);
+      if (!pipeJobs) return 'none';
+      const s = start.getTime(), e = end.getTime();
+      let total = 0, passed = 0;
+      pipeJobs.forEach(j => { if (j.t >= s && j.t < e) { total++; if (j.passed) passed++; } });
+      if (total === 0) return 'none';
+      const rate = (passed / total) * 100;
       if (rate === 100) return 'success';
       if (rate >= 50) return 'warn';
       return 'fail';
@@ -3817,6 +3853,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             <span className="flex items-center gap-1 bg-red-50 text-red-700 px-2 py-0.5 rounded-full font-bold text-[10px] uppercase border border-red-100 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/40">
               {failedRuns} failed
             </span>
+            <button
+              onClick={handleExportExecutionsCsv}
+              disabled={filteredJobs.length === 0}
+              title="Export filtered executions as CSV"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Download size={12} className="text-slate-400 dark:text-slate-500 shrink-0" />
+              Export CSV
+            </button>
           </div>
         </div>
 
@@ -4684,7 +4729,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           </div>
 
           {/* Pipeline heatmap fills remaining space — lazy rendered via IntersectionObserver */}
-          <div className="flex-1 flex flex-col justify-center" ref={heatmapRef}>
+          <div className="flex-1 flex flex-col justify-center" ref={setHeatmapEl}>
             {heatmapVisible
               ? <PipelineHourlyHeatmap jobsList={jobs} pipelinesList={pipelines} hours={hmodeHours} />
               : <div className="h-40 flex items-center justify-center"><Loader2 size={20} className="animate-spin text-slate-300 dark:text-slate-600" /></div>

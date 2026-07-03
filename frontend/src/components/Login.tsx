@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Mail, Lock, Loader2, KeyRound, RotateCcw, Smartphone, Eye, EyeOff } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Mail, Lock, Loader2, KeyRound, RotateCcw, Smartphone, Eye, EyeOff, ArrowRight, Database, Cpu, TrendingUp } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import AegisLogo from './AegisLogo';
 
@@ -7,11 +7,177 @@ const _API_BASE = `${apiOrigin}/api/v1`;
 
 interface LoginProps {
   onLoginSuccess: (user: any) => void;
+  verificationMessage?: string | null;
+  verificationError?: string | null;
 }
 
 type LoginStep = 'credentials' | 'signup' | '2fa' | 'forgot' | 'reset_sent';
 
-export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
+interface NewsItem {
+  id: number;
+  tag: string;
+  tagColor: string;
+  title: string;
+  description: string;
+  date: string;
+}
+
+const NEWS_FEED: NewsItem[] = [
+  {
+    id: 1,
+    tag: "RELEASE V2.4",
+    tagColor: "bg-indigo-500/10 text-indigo-300 border-indigo-500/30",
+    title: "Zero-Latency Schema Drift Detection",
+    description: "Aegis V2.4 introduces real-time pipeline monitoring that automatically halts corrupted data formats and warns team nodes instantly.",
+    date: "July 2026",
+  },
+  {
+    id: 2,
+    tag: "AI & AGENTS",
+    tagColor: "bg-purple-500/10 text-purple-300 border-purple-500/30",
+    title: "Gemini 1.5 Integration Live",
+    description: "Enjoy zero-config data mappings! Leverage our upgraded LLM orchestration to generate pipeline mappings from flat JSON and database schemas.",
+    date: "June 2026",
+  },
+  {
+    id: 3,
+    tag: "MARKET INSIGHT",
+    tagColor: "bg-cyan-500/10 text-cyan-300 border-cyan-500/30",
+    title: "The Shift to Agentic Data Pipelines",
+    description: "Gartner projects that by 2028, 80% of data integration workflows will utilize autonomous agentic design patterns to self-heal pipeline breaks.",
+    date: "May 2026",
+  },
+];
+
+const ParticleCanvas: React.FC = () => {
+  const canvasRef = React.useRef<HTMLCanvasElement>(null);
+
+  React.useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let animationFrameId: number;
+    let width = (canvas.width = canvas.offsetWidth);
+    let height = (canvas.height = canvas.offsetHeight);
+
+    const handleResize = () => {
+      if (!canvas) return;
+      width = canvas.width = canvas.offsetWidth;
+      height = canvas.height = canvas.offsetHeight;
+    };
+
+    window.addEventListener('resize', handleResize);
+
+    const particles: Array<{
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      radius: number;
+      baseColor: string;
+    }> = [];
+
+    const numParticles = 45;
+    const colors = ['#6366f1', '#a855f7', '#3b82f6', '#06b6d4'];
+
+    for (let i = 0; i < numParticles; i++) {
+      particles.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        vx: (Math.random() - 0.5) * 0.4,
+        vy: (Math.random() - 0.5) * 0.4,
+        radius: Math.random() * 2 + 1.5,
+        baseColor: colors[Math.floor(Math.random() * colors.length)],
+      });
+    }
+
+    let mouseX = -1000;
+    let mouseY = -1000;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      mouseX = e.clientX - rect.left;
+      mouseY = e.clientY - rect.top;
+    };
+
+    const handleMouseLeave = () => {
+      mouseX = -1000;
+      mouseY = -1000;
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseleave', handleMouseLeave);
+
+    const draw = () => {
+      ctx.clearRect(0, 0, width, height);
+
+      particles.forEach((p) => {
+        if (mouseX !== -1000 && mouseY !== -1000) {
+          const dx = mouseX - p.x;
+          const dy = mouseY - p.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < 150) {
+            p.x += dx * 0.02;
+            p.y += dy * 0.02;
+          }
+        }
+
+        p.x += p.vx;
+        p.y += p.vy;
+
+        if (p.x < 0) p.x = width;
+        else if (p.x > width) p.x = 0;
+        if (p.y < 0) p.y = height;
+        else if (p.y > height) p.y = 0;
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fillStyle = p.baseColor;
+        ctx.globalAlpha = 0.6;
+        ctx.fill();
+      });
+
+      ctx.globalAlpha = 0.12;
+      for (let i = 0; i < particles.length; i++) {
+        for (let j = i + 1; j < particles.length; j++) {
+          const p1 = particles[i];
+          const p2 = particles[j];
+          const dx = p1.x - p2.x;
+          const dy = p1.y - p2.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+
+          if (dist < 110) {
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.strokeStyle = '#6366f1';
+            ctx.globalAlpha = (110 - dist) * 0.0015;
+            ctx.lineWidth = 0.6;
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.globalAlpha = 1.0;
+
+      animationFrameId = requestAnimationFrame(draw);
+    };
+
+    draw();
+
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseleave', handleMouseLeave);
+      cancelAnimationFrame(animationFrameId);
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none" />;
+};
+
+export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessage, verificationError }) => {
   const [step, setStep] = useState<LoginStep>('credentials');
 
   // Credentials step
@@ -36,6 +202,15 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
     if (oauthErr) sessionStorage.removeItem('aegis_oauth_error');
     return oauthErr;
   });
+
+  const [newsIndex, setNewsIndex] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNewsIndex((prev) => (prev + 1) % NEWS_FEED.length);
+    }, 6000);
+    return () => clearInterval(timer);
+  }, []);
 
   const handleOAuth = (provider: 'google' | 'microsoft') => {
     window.location.href = `${_API_BASE}/auth/${provider}/login`;
@@ -123,14 +298,28 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
   // Render
   // ---------------------------------------------------------------------------
   return (
-    <div className="h-full w-full flex items-center justify-center relative p-6 font-sans overflow-hidden">
-      {/* Animated background orbs */}
-      <div className="absolute top-[10%] left-[15%] w-[50%] h-[50%] rounded-full pointer-events-none animate-pulse bg-[radial-gradient(circle,rgba(99,102,241,0.15)_0%,transparent_70%)] blur-[60px] duration-[6000ms]" />
-      <div className="absolute bottom-[10%] right-[15%] w-[45%] h-[45%] rounded-full pointer-events-none animate-pulse bg-[radial-gradient(circle,rgba(139,92,246,0.1)_0%,transparent_70%)] blur-[80px] duration-[9000ms]" />
-      <div className="absolute top-[40%] right-[30%] w-[30%] h-[30%] rounded-full pointer-events-none animate-pulse bg-[radial-gradient(circle,rgba(59,130,246,0.08)_0%,transparent_70%)] blur-[60px] duration-[12000ms]" />
+    <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#05070a] text-slate-100 font-sans overflow-hidden relative">
+      {/* ── Full Screen Cohesive Backdrop ── */}
+      {/* Dynamic background gradient */}
+      <div className="absolute inset-0 bg-gradient-to-br from-[#05070a] via-[#0b101a] to-[#05070a] pointer-events-none z-0" />
+      
+      {/* Ambient color highlights */}
+      <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] rounded-full pointer-events-none bg-[radial-gradient(circle,rgba(99,102,241,0.08)_0%,transparent_70%)] blur-[100px] z-0 animate-pulse duration-[10000ms]" />
+      <div className="absolute bottom-[-20%] right-[-10%] w-[55%] h-[55%] rounded-full pointer-events-none bg-[radial-gradient(circle,rgba(168,85,247,0.06)_0%,transparent_70%)] blur-[120px] z-0 animate-pulse duration-[12000ms]" />
+      <div className="absolute top-[20%] right-[10%] w-[45%] h-[45%] rounded-full pointer-events-none bg-[radial-gradient(circle,rgba(59,130,246,0.05)_0%,transparent_70%)] blur-[110px] z-0" />
 
-      {/* Login card — always dark glass */}
-      <div className="w-full max-w-md relative overflow-hidden bg-gradient-to-br from-slate-900/90 to-slate-950/95 backdrop-blur-xl border border-white/10 rounded-[24px] shadow-[0_32px_64px_rgba(0,0,0,0.5)] p-8">
+      {/* Grid overlay */}
+      <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.005)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.005)_1px,transparent_1px)] bg-[size:40px_40px] pointer-events-none z-0" />
+
+      {/* Shared Particle Canvas */}
+      <div className="absolute inset-0 z-0 pointer-events-none opacity-80">
+        <ParticleCanvas />
+      </div>
+
+      {/* Left Pane - Form */}
+      <div className="flex-1 flex items-center justify-center p-6 lg:p-12 z-10 relative">
+        {/* Login card — glassmorphic dark glass */}
+        <div className="w-full max-w-md relative overflow-hidden bg-slate-950/35 backdrop-blur-xl border border-white/5 rounded-[24px] shadow-[0_24px_50px_rgba(0,0,0,0.4)] p-8">
 
         {/* Top gradient accent line */}
         <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-indigo-500/60 via-purple-500/40 to-transparent" />
@@ -167,6 +356,22 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                   : 'AI-Powered Data Reconciliation & Quality'}
           </p>
         </div>
+
+        {/* Verification Message */}
+        {verificationMessage && (
+          <div className="mb-5 p-3.5 rounded-xl text-xs font-semibold leading-relaxed flex items-start gap-2 bg-emerald-500/10 border border-emerald-500/25 text-emerald-300">
+            <span className="shrink-0 mt-0.5">✓</span>
+            {verificationMessage}
+          </div>
+        )}
+
+        {/* Verification Error */}
+        {verificationError && (
+          <div className="mb-5 p-3.5 rounded-xl text-xs font-semibold leading-relaxed flex items-start gap-2 bg-red-500/10 border border-red-500/25 text-red-300">
+            <span className="shrink-0 mt-0.5">⚠</span>
+            {verificationError}
+          </div>
+        )}
 
         {/* Error message */}
         {error && (
@@ -457,6 +662,119 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         )}
 
 
+      </div>
+      </div>
+
+      {/* Right Pane - Visuals & News (hidden on mobile, visible on desktop) */}
+      <div className="hidden lg:flex w-[48%] xl:w-[45%] flex-col justify-between p-12 border-l border-white/5 relative z-10">
+
+        {/* Logo/Branding in right panel header */}
+        <div className="z-10 flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500/20 to-purple-500/20 border border-indigo-500/30 flex items-center justify-center shadow-[0_0_15px_rgba(99,102,241,0.15)]">
+            <AegisLogo size={28} />
+          </div>
+          <div>
+            <div className="font-bold text-sm text-slate-100 tracking-wide">Aegis AI Engine</div>
+            <div className="text-[10px] text-slate-400 font-semibold tracking-wider uppercase">Data Intelligence Hub</div>
+          </div>
+        </div>
+
+        {/* Center illustration: A abstract glowing dashboard telemetry mockup */}
+        <div className="z-10 my-auto py-12 flex flex-col items-center justify-center relative">
+          <div className="w-full max-w-sm rounded-2xl bg-slate-900/40 backdrop-blur-md border border-white/5 p-6 shadow-2xl relative overflow-hidden group hover:border-indigo-500/20 transition-all duration-300">
+            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-indigo-500 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+            
+            <div className="flex items-center justify-between mb-4">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-indigo-400">Live Telemetry Node</span>
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+            </div>
+            
+            <div className="space-y-3.5">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-300">
+                  <Database size={16} />
+                </div>
+                <div className="flex-1">
+                  <div className="h-1.5 w-full rounded bg-slate-800 relative overflow-hidden">
+                    <div className="absolute inset-y-0 left-0 bg-gradient-to-r from-indigo-500 to-purple-500 rounded animate-pulse" style={{ width: '70%' }}></div>
+                  </div>
+                  <div className="text-[9px] text-slate-500 mt-1 font-medium">Reconciliation Accuracy: 99.98%</div>
+                </div>
+              </div>
+              
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-purple-500/10 text-purple-300">
+                  <Cpu size={16} />
+                </div>
+                <div className="flex-1">
+                  <div className="h-1.5 w-full rounded bg-slate-800 relative overflow-hidden">
+                    <div className="absolute inset-y-0 left-0 bg-gradient-to-r from-purple-500 to-cyan-500 rounded animate-pulse" style={{ width: '85%' }}></div>
+                  </div>
+                  <div className="text-[9px] text-slate-500 mt-1 font-medium">AI Schema Inferences: 42,809 / sec</div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-300">
+                  <TrendingUp size={16} />
+                </div>
+                <div className="flex-1">
+                  <div className="h-1.5 w-full rounded bg-slate-800 relative overflow-hidden">
+                    <div className="absolute inset-y-0 left-0 bg-gradient-to-r from-cyan-500 to-emerald-500 rounded animate-pulse" style={{ width: '60%' }}></div>
+                  </div>
+                  <div className="text-[9px] text-slate-500 mt-1 font-medium">Drift Detect Latency: &lt; 8.4ms</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Carousel: News & Insights */}
+        <div className="z-10 mt-auto">
+          <div className="min-h-[140px] flex flex-col justify-between">
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5">
+                <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold tracking-wider border ${NEWS_FEED[newsIndex].tagColor}`}>
+                  {NEWS_FEED[newsIndex].tag}
+                </span>
+                <span className="text-[10px] font-medium text-slate-500">{NEWS_FEED[newsIndex].date}</span>
+              </div>
+              
+              <h2 className="text-lg font-bold text-slate-100 leading-snug tracking-tight">
+                {NEWS_FEED[newsIndex].title}
+              </h2>
+              
+              <p className="text-xs text-slate-400 leading-relaxed font-medium">
+                {NEWS_FEED[newsIndex].description}
+              </p>
+            </div>
+            
+            {/* Carousel navigation and progress indicators */}
+            <div className="flex items-center justify-between pt-6 border-t border-white/5">
+              <div className="flex items-center gap-1.5">
+                {NEWS_FEED.map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setNewsIndex(idx)}
+                    className={`h-1.5 rounded-full transition-all duration-300 ${
+                      idx === newsIndex ? 'w-6 bg-indigo-500' : 'w-1.5 bg-slate-700 hover:bg-slate-500'
+                    }`}
+                    aria-label={`Go to slide ${idx + 1}`}
+                  />
+                ))}
+              </div>
+              
+              <button
+                type="button"
+                onClick={() => setNewsIndex((prev) => (prev + 1) % NEWS_FEED.length)}
+                className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-400 hover:text-indigo-300 transition-colors uppercase tracking-wider bg-transparent border-0 outline-none cursor-pointer"
+              >
+                Next update <ArrowRight size={12} />
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

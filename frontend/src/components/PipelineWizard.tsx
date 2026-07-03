@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, ChevronUp, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info, MoreHorizontal, Bell, FileText, GitCompare, SlidersHorizontal, Undo, Redo, ZoomIn, ZoomOut, Maximize, Sparkles, CheckCircle2, Save, BarChart3, ToggleLeft, ToggleRight, CalendarDays, Hash, Type, User, Lock, Globe } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, ChevronUp, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info, MoreHorizontal, Bell, FileText, GitCompare, SlidersHorizontal, Undo, Redo, ZoomIn, ZoomOut, Maximize, Sparkles, CheckCircle2, Save, BarChart3, ToggleLeft, ToggleRight, CalendarDays, Hash, Type, User, Lock, Globe, Filter } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { deepLink } from '../utils/deepLink';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
@@ -566,6 +566,34 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const prevStatusRef = useRef<string | null>(null);
   const [searchTerm, setSearchTerm] = usePersistedState<string>('pw_search', '');
+  const [filterStatus, setFilterStatus] = usePersistedState<string>('pw_filter_status', 'all');
+  const [filterSchedule, setFilterSchedule] = usePersistedState<string>('pw_filter_schedule', 'all');
+  const [filterAuthor, setFilterAuthor] = usePersistedState<string>('pw_filter_author', 'all');
+  const [filterPrivacy, setFilterPrivacy] = usePersistedState<string>('pw_filter_privacy', 'all');
+  const [showFilters, setShowFilters] = useState(false);
+  // Saved filter presets — named combinations of the four filters
+  const [filterPresets, setFilterPresets] = useState<Array<{ name: string; status: string; schedule: string; privacy: string; author: string }>>(
+    () => { try { return JSON.parse(localStorage.getItem('aegis_pipeline_filter_presets') || '[]'); } catch { return []; } }
+  );
+  const savePreset = () => {
+    const name = window.prompt('Preset name (e.g. "My failing pipelines"):');
+    if (!name?.trim()) return;
+    const next = [
+      ...filterPresets.filter(p => p.name !== name.trim()),
+      { name: name.trim(), status: filterStatus, schedule: filterSchedule, privacy: filterPrivacy, author: filterAuthor },
+    ];
+    setFilterPresets(next);
+    localStorage.setItem('aegis_pipeline_filter_presets', JSON.stringify(next));
+  };
+  const applyPreset = (p: { status: string; schedule: string; privacy: string; author: string }) => {
+    setFilterStatus(p.status); setFilterSchedule(p.schedule); setFilterPrivacy(p.privacy); setFilterAuthor(p.author);
+    setShowFilters(true);
+  };
+  const deletePreset = (name: string) => {
+    const next = filterPresets.filter(p => p.name !== name);
+    setFilterPresets(next);
+    localStorage.setItem('aegis_pipeline_filter_presets', JSON.stringify(next));
+  };
 
   // Next Gen Features states
   const [groupByFolder, setGroupByFolder] = useState(() => localStorage.getItem('aegis_group_by_folder') === 'true');
@@ -2814,13 +2842,42 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     return isConfigured ? 'done' : 'ready';
   };
 
+  // Derives the visible status badge value from the last job — same logic as the badge renderer
+  const getPipelineDisplayStatus = (pipeId: number): string => {
+    const pipeJobs = jobsByPipeline.get(pipeId) || [];
+    const lj = pipeJobs[0];
+    if (!lj) return 'pending';
+    if (lj.status === 'pending' || lj.status === 'running') return 'running';
+    if (lj.status === 'passed') return 'passed';
+    const hasAnomalies = lj.status === 'mismatch' || (Array.isArray(lj.results) && lj.results.some((r: any) => r.is_anomaly));
+    if (hasAnomalies) return 'mismatch';
+    if (lj.status === 'failed') return 'failed';
+    if (lj.status === 'cancelled') return 'cancelled';
+    return 'pending';
+  };
+
+  const pipelineAuthors = useMemo(() => {
+    const seen = new Set<string>();
+    pipelines.forEach(p => { if (p.created_by) seen.add(p.created_by); });
+    return Array.from(seen).sort();
+  }, [pipelines]);
+
+  const activeFilterCount = [filterStatus, filterSchedule, filterAuthor, filterPrivacy].filter(f => f !== 'all').length;
+
   const filteredPipelines = useMemo(() => {
     const term = searchTerm.toLowerCase();
-    return pipelines.filter(p =>
-      p.name.toLowerCase().includes(term) ||
-      (p.description && p.description.toLowerCase().includes(term))
-    );
-  }, [pipelines, searchTerm]);
+    return pipelines.filter(p => {
+      if (term && !p.name.toLowerCase().includes(term) && !(p.description?.toLowerCase().includes(term))) return false;
+      if (filterStatus !== 'all' && getPipelineDisplayStatus(p.id) !== filterStatus) return false;
+      if (filterSchedule === 'manual' && p.is_scheduled) return false;
+      if (filterSchedule === 'scheduled' && (!p.is_scheduled || p.is_paused)) return false;
+      if (filterSchedule === 'paused' && !p.is_paused) return false;
+      if (filterAuthor !== 'all' && p.created_by !== filterAuthor) return false;
+      if (filterPrivacy === 'private' && !p.is_private) return false;
+      if (filterPrivacy === 'public' && p.is_private) return false;
+      return true;
+    });
+  }, [pipelines, searchTerm, filterStatus, filterSchedule, filterAuthor, filterPrivacy, jobsByPipeline]);
 
   const sortedPipelines = useMemo(() => [...filteredPipelines].sort((a, b) => {
     let valA = (a as any)[sortField];
@@ -3021,6 +3078,25 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                 />
               </div>
 
+              {/* CENTRE: filters toggle button */}
+              <button
+                type="button"
+                onClick={() => setShowFilters(v => !v)}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all shrink-0 ${
+                  showFilters || activeFilterCount > 0
+                    ? 'bg-blue-50 border-blue-200 text-blue-700 dark:bg-blue-950/20 dark:border-blue-900/50 dark:text-blue-400'
+                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700'
+                }`}
+              >
+                <Filter size={12} />
+                Filters
+                {activeFilterCount > 0 && (
+                  <span className="ml-0.5 bg-blue-600 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] font-bold leading-none">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+
               {/* RIGHT: view toggle + actions */}
               <div className="flex items-center gap-2 ml-auto flex-wrap">
                 <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
@@ -3164,6 +3240,129 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                 )}
               </div>
             </div>
+
+            {/* ── Filter row — expands below toolbar when Filters is open or any filter is active ── */}
+            {(showFilters || activeFilterCount > 0) && (
+              <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 mt-1">
+                <span className="text-xs text-slate-400 dark:text-slate-500 font-medium shrink-0">Filter by:</span>
+
+                {/* Status */}
+                <select
+                  value={filterStatus}
+                  onChange={e => setFilterStatus(e.target.value)}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all ${
+                    filterStatus !== 'all'
+                      ? 'bg-violet-50 border-violet-300 text-violet-700 dark:bg-violet-950/30 dark:border-violet-700/50 dark:text-violet-300'
+                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="passed">✓ Passed</option>
+                  <option value="mismatch">⚠ Mismatch</option>
+                  <option value="pending">○ Never Run</option>
+                  <option value="running">↻ Running</option>
+                  <option value="failed">✕ Failed</option>
+                  <option value="cancelled">— Cancelled</option>
+                </select>
+
+                {/* Schedule */}
+                <select
+                  value={filterSchedule}
+                  onChange={e => setFilterSchedule(e.target.value)}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all ${
+                    filterSchedule !== 'all'
+                      ? 'bg-amber-50 border-amber-300 text-amber-700 dark:bg-amber-950/30 dark:border-amber-700/50 dark:text-amber-300'
+                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <option value="all">All Schedules</option>
+                  <option value="manual">Manual</option>
+                  <option value="scheduled">Scheduled</option>
+                  <option value="paused">Paused</option>
+                </select>
+
+                {/* Privacy */}
+                <select
+                  value={filterPrivacy}
+                  onChange={e => setFilterPrivacy(e.target.value)}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all ${
+                    filterPrivacy !== 'all'
+                      ? 'bg-rose-50 border-rose-300 text-rose-700 dark:bg-rose-950/30 dark:border-rose-700/50 dark:text-rose-300'
+                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <option value="all">All Visibility</option>
+                  <option value="public">🌐 Public</option>
+                  <option value="private">🔒 Private</option>
+                </select>
+
+                {/* Author */}
+                {pipelineAuthors.length > 0 && (
+                  <select
+                    value={filterAuthor}
+                    onChange={e => setFilterAuthor(e.target.value)}
+                    className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all max-w-[180px] ${
+                      filterAuthor !== 'all'
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-950/30 dark:border-emerald-700/50 dark:text-emerald-300'
+                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <option value="all">All Authors</option>
+                    {pipelineAuthors.map(a => (
+                      <option key={a} value={a}>{a}</option>
+                    ))}
+                  </select>
+                )}
+
+                {/* Active filter chips */}
+                {activeFilterCount > 0 && (
+                  <div className="flex items-center gap-1.5 ml-1">
+                    <span className="text-xs text-slate-400 dark:text-slate-500">
+                      {filteredPipelines.length} of {pipelines.length} shown
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => { setFilterStatus('all'); setFilterSchedule('all'); setFilterAuthor('all'); setFilterPrivacy('all'); }}
+                      className="flex items-center gap-1 px-2 py-1 rounded-lg border border-red-200 dark:border-red-800/50 bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-950/40 text-xs font-semibold transition-all"
+                    >
+                      <X size={10} />
+                      Clear all
+                    </button>
+                    <button
+                      type="button"
+                      onClick={savePreset}
+                      title="Save this filter combination as a preset"
+                      className="flex items-center gap-1 px-2 py-1 rounded-lg border border-blue-200 dark:border-blue-800/50 bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-950/40 text-xs font-semibold transition-all"
+                    >
+                      <Save size={10} />
+                      Save preset
+                    </button>
+                  </div>
+                )}
+
+                {/* Saved presets */}
+                {filterPresets.length > 0 && (
+                  <div className="flex items-center gap-1.5 w-full pt-2 mt-1 border-t border-slate-100 dark:border-slate-800 flex-wrap">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Presets:</span>
+                    {filterPresets.map(p => (
+                      <span key={p.name} className="flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        <button type="button" onClick={() => applyPreset(p)} className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
+                          {p.name}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deletePreset(p.name)}
+                          className="h-4 w-4 rounded-full flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+                          title={`Delete preset "${p.name}"`}
+                        >
+                          <X size={9} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {dataLoading ? (

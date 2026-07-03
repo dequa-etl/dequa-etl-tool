@@ -7,7 +7,7 @@ import {
   Maximize2, Minimize2, RefreshCw, Edit3, Star, Clock, ArrowDown,
   ChevronUp, Pencil, MessageCircle, Play,
 } from 'lucide-react';
-import { apiService, apiOrigin } from '../services/api';
+import { apiService, apiOrigin, platformService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 
 // ---------------------------------------------------------------------------
@@ -1596,7 +1596,78 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
         console.error('Failed to parse saved sessions: ', e);
       }
     }
+    // Additive backend sync: merge server-side sessions into the local list.
+    // localStorage remains the fast local cache; the backend is the cross-device copy.
+    platformService.listChatSessions()
+      .then((remote: any[]) => {
+        if (!Array.isArray(remote) || remote.length === 0) return;
+        setSessions((prev) => {
+          const merged = [...prev];
+          let changed = false;
+          remote.forEach((r: any) => {
+            if (!r || r.id == null) return;
+            const idx = merged.findIndex((s) => s.backendId === r.id);
+            if (idx >= 0) {
+              // Backend wins for sessions it already knows about.
+              merged[idx] = {
+                ...merged[idx],
+                name: r.title || merged[idx].name,
+                messages: Array.isArray(r.messages) && r.messages.length > 0
+                  ? r.messages
+                  : merged[idx].messages,
+              };
+              changed = true;
+            } else {
+              merged.push({
+                id: `remote_${r.id}`,
+                backendId: r.id,
+                name: r.title || 'Untitled session',
+                messages: Array.isArray(r.messages) ? r.messages : [],
+                created_at: r.created_at || new Date().toISOString(),
+              });
+              changed = true;
+            }
+          });
+          if (changed) {
+            try { localStorage.setItem('aegis_chat_sessions', JSON.stringify(merged)); } catch { /* quota */ }
+          }
+          return changed ? merged : prev;
+        });
+      })
+      .catch(() => { /* sync must never break chat */ });
   }, []);
+
+  // Debounced fire-and-forget mirror of a saved session to the backend.
+  const sessionSyncTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const sessionCreatingRef = useRef<Set<string>>(new Set());
+  const queueSessionSync = (session: any) => {
+    if (!session || !session.id) return;
+    const timers = sessionSyncTimersRef.current;
+    if (timers[session.id]) clearTimeout(timers[session.id]);
+    timers[session.id] = setTimeout(() => {
+      delete timers[session.id];
+      if (session.backendId) {
+        platformService
+          .updateChatSession(session.backendId, { title: session.name, messages: session.messages })
+          .catch(() => { /* sync must never break chat */ });
+      } else {
+        if (sessionCreatingRef.current.has(session.id)) return;
+        sessionCreatingRef.current.add(session.id);
+        platformService
+          .createChatSession(session.name, session.messages)
+          .then((created: any) => {
+            sessionCreatingRef.current.delete(session.id);
+            if (!created || created.id == null) return;
+            setSessions((prev) => {
+              const updated = prev.map((s) => (s.id === session.id ? { ...s, backendId: created.id } : s));
+              try { localStorage.setItem('aegis_chat_sessions', JSON.stringify(updated)); } catch { /* quota */ }
+              return updated;
+            });
+          })
+          .catch(() => { sessionCreatingRef.current.delete(session.id); });
+      }
+    }, 2000);
+  };
 
   useEffect(() => {
     logsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -2363,6 +2434,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     const updated = [...sessions, newSession];
     setSessions(updated);
     localStorage.setItem('aegis_chat_sessions', JSON.stringify(updated));
+    queueSessionSync(newSession);
     setActiveSessionId(newSession.id);
     setSuccess(`Session '${name}' saved!`);
     setTimeout(() => setSuccess(''), 3000);
@@ -2403,9 +2475,16 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       variant: 'danger',
       onConfirm: () => {
         setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        const removed = sessions.find((s) => s.id === sessId);
         const updated = sessions.filter((s) => s.id !== sessId);
         setSessions(updated);
         localStorage.setItem('aegis_chat_sessions', JSON.stringify(updated));
+        // Cancel any pending sync for this session and delete the backend copy.
+        const timers = sessionSyncTimersRef.current;
+        if (timers[sessId]) { clearTimeout(timers[sessId]); delete timers[sessId]; }
+        if (removed?.backendId) {
+          platformService.deleteChatSession(removed.backendId).catch(() => { /* sync must never break chat */ });
+        }
         if (activeSessionId === sessId) setActiveSessionId(null);
         setSuccess('Session deleted.');
         setTimeout(() => setSuccess(''), 3000);

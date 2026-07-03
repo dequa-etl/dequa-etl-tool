@@ -3,7 +3,8 @@ import {
   FlaskConical, Wand2, MessageSquareCode, GitCompareArrows, FileCode2,
   ShieldCheck, Clock3, Loader2, Play, Check, Copy, Download, Sparkles,
   AlertTriangle, Database, Table2, RefreshCw, FileWarning, BarChart3, Code2,
-  CheckCircle2, XCircle, Gauge, Zap, Trash2, ArrowUpDown, Search, ShieldAlert
+  CheckCircle2, XCircle, Gauge, Zap, Trash2, ArrowUpDown, Search, ShieldAlert,
+  ChevronDown, X
 } from 'lucide-react';
 import { apiService, phase11Service, observabilityIntelligenceService } from '../services/api';
 import { toast } from '../utils/toast';
@@ -36,6 +37,96 @@ const VERDICT_STYLES: Record<string, string> = {
   at_risk: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400',
   overdue: 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400',
   insufficient_history: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
+};
+
+/* Searchable replacement for native pipeline <select> — native dropdowns can't be
+   height-constrained or filtered, which made long pipeline lists cover the page. */
+const SearchableItemSelect: React.FC<{
+  options: { id: number; label: string }[];
+  value: number | null;
+  onChange: (id: number | null) => void;
+  placeholder: string;
+  className?: string;
+}> = ({ options, value, onChange, placeholder, className }) => {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const wrapRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onClick = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, [open]);
+
+  const filtered = options.filter(o => o.label.toLowerCase().includes(search.toLowerCase()));
+  const selected = options.find(o => o.id === value);
+
+  return (
+    <div ref={wrapRef} className={`relative ${className || ''}`}>
+      <button
+        type="button"
+        onClick={() => { setOpen(v => !v); setSearch(''); }}
+        className="w-full flex items-center justify-between gap-2 px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-xl text-left hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
+      >
+        <span className={`truncate ${selected ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500'}`}>
+          {selected ? selected.label : placeholder}
+        </span>
+        <span className="flex items-center gap-1 shrink-0">
+          {selected && (
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={e => { e.stopPropagation(); onChange(null); }}
+              className="text-slate-400 hover:text-red-500 cursor-pointer"
+              title="Clear selection"
+            >
+              <X size={13} />
+            </span>
+          )}
+          <ChevronDown size={14} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </span>
+      </button>
+
+      {open && (
+        <div className="absolute z-50 mt-1 w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl overflow-hidden">
+          <div className="p-2 border-b border-slate-100 dark:border-slate-800">
+            <div className="relative">
+              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <input
+                autoFocus
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Type to search…"
+                className="w-full pl-8 pr-3 py-1.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-400"
+              />
+            </div>
+          </div>
+          <div className="max-h-56 overflow-y-auto">
+            {filtered.length === 0 ? (
+              <div className="px-3 py-4 text-center text-xs text-slate-400">No matches for "{search}"</div>
+            ) : filtered.map(o => (
+              <button
+                key={o.id}
+                type="button"
+                onClick={() => { onChange(o.id); setOpen(false); }}
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-sm text-left transition-colors ${
+                  o.id === value
+                    ? 'bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 font-semibold'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+              >
+                <span className="truncate">{o.label}</span>
+                {o.id === value && <Check size={13} className="shrink-0" />}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
 
 interface Props { currentUser: any }
@@ -277,10 +368,13 @@ const ApplyToPipeline: React.FC<{ pipelines: any[]; rules: any[]; disabled?: boo
   };
   return (
     <div className="flex items-center gap-2 mt-3">
-      <select value={pipelineId} onChange={e => setPipelineId(e.target.value ? Number(e.target.value) : '')} className="form-select text-sm flex-1">
-        <option value="">Apply to pipeline…</option>
-        {pipelines.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-      </select>
+      <SearchableItemSelect
+        options={pipelines.map(p => ({ id: p.id, label: p.name }))}
+        value={pipelineId === '' ? null : Number(pipelineId)}
+        onChange={id => setPipelineId(id ?? '')}
+        placeholder="Apply to pipeline…"
+        className="flex-1"
+      />
       <button
         onClick={apply}
         disabled={disabled || applying || !pipelineId || rules.length === 0}
@@ -646,10 +740,13 @@ const GeneratorsTool: React.FC<{ connections: any[]; pipelines: any[]; onLoading
 
       <div className="flex items-center gap-2 mt-3">
         {kind === 'contract' && (
-          <select value={pipelineId} onChange={e => setPipelineId(e.target.value ? Number(e.target.value) : '')} className="form-select text-sm">
-            <option value="">Optional: pipeline to attach…</option>
-            {pipelines.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          <SearchableItemSelect
+            options={pipelines.map(p => ({ id: p.id, label: p.name }))}
+            value={pipelineId === '' ? null : Number(pipelineId)}
+            onChange={id => setPipelineId(id ?? '')}
+            placeholder="Optional: pipeline to attach…"
+            className="min-w-[260px]"
+          />
         )}
         {kind === 'synthetic' && (
           <label className="flex items-center gap-2 text-xs text-slate-500">
@@ -732,14 +829,16 @@ const MismatchTool: React.FC<{ tenantId: number; onLoading?: (v: boolean) => voi
     <div className="space-y-4">
       <Card title="Triage a failed run" subtitle="Clusters mismatch samples by root cause and suggests the Phase 8 format rule that fixes each cluster (AT9). Also flags mismatches matching previously acknowledged anomalies (AT10).">
         <div className="flex items-center gap-2">
-          <select value={jobId} onChange={e => setJobId(e.target.value ? Number(e.target.value) : '')} className="form-select text-sm flex-1">
-            <option value="">Select a validation run…</option>
-            {jobs.map(j => (
-              <option key={j.id} value={j.id}>
-                #{j.id} · {j.pipeline_name || `Pipeline ${j.pipeline_id}`} · {j.status} · {j.started_at ? new Date(j.started_at).toLocaleString() : ''}
-              </option>
-            ))}
-          </select>
+          <SearchableItemSelect
+            options={jobs.map(j => ({
+              id: j.id,
+              label: `#${j.id} · ${j.pipeline_name || `Pipeline ${j.pipeline_id}`} · ${j.status} · ${j.started_at ? new Date(j.started_at).toLocaleString() : ''}`
+            }))}
+            value={jobId === '' ? null : Number(jobId)}
+            onChange={id => setJobId(id ?? '')}
+            placeholder="Select a validation run…"
+            className="flex-1"
+          />
           <button
             onClick={() => analyze(false)}
             disabled={loading}
@@ -912,14 +1011,13 @@ const CoverageTool: React.FC<{ pipelines: any[]; onLoading?: (v: boolean) => voi
   return (
     <Card title="Validation Coverage Score" subtitle="Score a pipeline's rule coverage across 6 check categories">
       <div className="flex gap-2">
-        <select
-          value={selectedPipeline ?? ''}
-          onChange={e => setSelectedPipeline(Number(e.target.value) || null)}
-          className="flex-1 px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100"
-        >
-          <option value="">Select pipeline…</option>
-          {pipelines.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        <SearchableItemSelect
+          options={pipelines.map(p => ({ id: p.id, label: p.name }))}
+          value={selectedPipeline}
+          onChange={setSelectedPipeline}
+          placeholder="Select pipeline…"
+          className="flex-1"
+        />
         <button
           onClick={run}
           disabled={!selectedPipeline || loading}

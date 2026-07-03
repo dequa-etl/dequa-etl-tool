@@ -237,6 +237,29 @@ def _execute_trend_check(config_id: int, tenant_id: int) -> None:
         db.close()
 
 
+def _execute_schema_drift_check(config_id: int, tenant_id: int) -> None:
+    """Scheduled job: run a single connection's schema drift check."""
+    from app.database.session import SessionLocal
+    from app.database import models
+    from app.services.schema_observability import run_schema_drift_check
+
+    db = SessionLocal()
+    try:
+        config = db.query(models.ConnectionSchemaObservabilityConfig).filter(
+            models.ConnectionSchemaObservabilityConfig.id == config_id,
+            models.ConnectionSchemaObservabilityConfig.tenant_id == tenant_id,
+        ).first()
+        if not config:
+            logger.warning("[Scheduler] Schema drift config %d not found — skipping", config_id)
+            return
+        run_schema_drift_check(db, config)
+        logger.info("[Scheduler] Schema drift check completed for config %d (Connection: %d)", config_id, config.connection_id)
+    except Exception:
+        logger.exception("[Scheduler] Schema drift check failed for config %d", config_id)
+    finally:
+        db.close()
+
+
 # ── Singleton scheduler ───────────────────────────────────────────────────────
 
 class SchedulerService:
@@ -348,6 +371,19 @@ class SchedulerService:
             logger.info("[Scheduler] Registered trend validation observability check job (24h interval)")
         except Exception as e:
             logger.error("[Scheduler] Failed to register trend validation observability check job: %s", e)
+
+        # Add background check for connection schema drift observability (every 24 hours)
+        try:
+            cls._scheduler.add_job(
+                func=cls._run_schema_drift_checks,
+                trigger="interval",
+                hours=24,
+                id="connection_schema_drift_check",
+                replace_existing=True,
+            )
+            logger.info("[Scheduler] Registered connection schema drift check job (24h interval)")
+        except Exception as e:
+            logger.error("[Scheduler] Failed to register schema drift check job: %s", e)
 
         logger.info("[Scheduler] APScheduler started — %d job(s) loaded from DB",
                     len(cls._scheduler.get_jobs()))
@@ -464,6 +500,52 @@ class SchedulerService:
             return True
         except Exception:
             logger.exception("[Scheduler] Failed to unschedule trend config %d", config_id)
+            return False
+
+    @classmethod
+    def schedule_schema_drift(
+        cls,
+        config_id: int,
+        connection_name: str,
+        schedule_cron: str,
+        tenant_id: int,
+    ) -> Optional[datetime]:
+        """Add/replace a cron job for a connection schema drift config. Returns next_run_time or None."""
+        if not cls.is_running():
+            logger.warning("[Scheduler] Scheduler not running — cannot schedule schema drift config %d", config_id)
+            return None
+        try:
+            trigger = _parse_cron_trigger(schedule_cron)
+            job_id = f"schema_drift_{config_id}"
+            cls._scheduler.add_job(
+                func=_execute_schema_drift_check,
+                trigger=trigger,
+                args=[config_id, tenant_id],
+                id=job_id,
+                name=f"Schema Drift | {connection_name}",
+                replace_existing=True,
+            )
+            job = cls._scheduler.get_job(job_id)
+            nrt = job.next_run_time if job and job.next_run_time else None
+            logger.info("[Scheduler] Scheduled schema drift config %d (%s) next=%s", config_id, schedule_cron, nrt)
+            return nrt
+        except Exception:
+            logger.exception("[Scheduler] Failed to schedule schema drift config %d", config_id)
+            return None
+
+    @classmethod
+    def unschedule_schema_drift(cls, config_id: int) -> bool:
+        """Remove the cron job for a connection schema drift config."""
+        if not cls.is_running():
+            return False
+        job_id = f"schema_drift_{config_id}"
+        try:
+            if cls._scheduler.get_job(job_id):
+                cls._scheduler.remove_job(job_id)
+                logger.info("[Scheduler] Unscheduled schema drift config %d", config_id)
+            return True
+        except Exception:
+            logger.exception("[Scheduler] Failed to unschedule schema drift config %d", config_id)
             return False
 
     @classmethod
@@ -766,5 +848,31 @@ class SchedulerService:
             logger.info("[Scheduler] Trend validation checks completed.")
         except Exception as e:
             logger.exception("[Scheduler] Error running trend validation background job")
+        finally:
+            db.close()
+
+    @classmethod
+    def _run_schema_drift_checks(cls) -> None:
+        """Scheduled background task to run schema drift checks."""
+        from app.database.session import SessionLocal
+        from app.database import models
+        from app.services.schema_observability import run_schema_drift_check
+        
+        db = SessionLocal()
+        try:
+            logger.info("[Scheduler] Executing connection schema drift observability daemon...")
+            configs = db.query(models.ConnectionSchemaObservabilityConfig).filter(
+                models.ConnectionSchemaObservabilityConfig.enabled == True
+            ).all()
+            
+            for config in configs:
+                try:
+                    run_schema_drift_check(db, config)
+                except Exception as ex:
+                    logger.error("[Scheduler] Failed to run schema drift check for config %d: %s", config.id, ex)
+            
+            logger.info("[Scheduler] Connection schema drift checks completed.")
+        except Exception as e:
+            logger.exception("[Scheduler] Error running connection schema drift background job")
         finally:
             db.close()

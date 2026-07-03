@@ -5,9 +5,8 @@ import {
   Layers, ArrowRight, HelpCircle, BookOpen, Activity, Eye, RefreshCw,
   Plus, Pencil, Trash2, X, DollarSign, Users, Box, GitBranch, ChevronDown, ChevronLeft, ChevronRight
 } from 'lucide-react';
-import { apiService, observabilityIntelligenceService } from '../services/api';
+import { apiService, observabilityIntelligenceService, platformService } from '../services/api';
 import { toast } from '../utils/toast';
-import { SchemaLineageVisualizer } from './SchemaLineageVisualizer';
 import { TableObservabilityPanel } from './TableObservabilityPanel';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -38,6 +37,7 @@ interface MappedColumn {
 
 interface GlossaryTerm {
   id: string;
+  backendId?: number;   // set once the term is persisted server-side
   term: string;
   category: 'Financial' | 'PII' | 'Customer' | 'Core';
   description: string;
@@ -584,10 +584,70 @@ export const DataCatalog: React.FC = () => {
   // Health drill-down popover (change 2)
   const [healthPopover, setHealthPopover] = useState<{ termId: string; colIdx: number } | null>(null);
 
+  // ── Glossary persistence ────────────────────────────────────────────────
+  // Live mode: hydrate from the backend and mirror every change back so the
+  // glossary is shared tenant-wide. Simulated mode keeps the legacy
+  // localStorage store. The local rich shape (description + mappedColumns)
+  // is encoded into the backend `definition` field as JSON.
+  const glossaryBackendIds = useRef<Set<number>>(new Set());
+  const skipNextGlossarySync = useRef(false);
+
+  useEffect(() => {
+    if (apiService.isSimulatedMode()) return;
+    platformService.getGlossary().then((rows: any[]) => {
+      const mapped: GlossaryTerm[] = rows.map((r: any) => {
+        let description = r.definition;
+        let mappedColumns: MappedColumn[] = [];
+        try {
+          const parsed = JSON.parse(r.definition);
+          if (parsed && typeof parsed === 'object' && 'description' in parsed) {
+            description = parsed.description;
+            mappedColumns = parsed.mappedColumns || [];
+          }
+        } catch { /* plain-text definition */ }
+        return { id: `term-${r.id}`, backendId: r.id, term: r.term, category: r.category || 'Core', description, mappedColumns };
+      });
+      glossaryBackendIds.current = new Set(rows.map((r: any) => r.id));
+      skipNextGlossarySync.current = true;
+      setGlossaryTerms(mapped);
+    }).catch(() => { /* backend unreachable — keep local state */ });
+  }, []);
+
+  const syncGlossaryToBackend = (terms: GlossaryTerm[]) => {
+    const liveIds = new Set<number>();
+    terms.forEach(t => {
+      const payload = {
+        term: t.term,
+        category: t.category,
+        definition: JSON.stringify({ description: t.description, mappedColumns: t.mappedColumns || [] }),
+      };
+      if (t.backendId) {
+        liveIds.add(t.backendId);
+        platformService.updateGlossaryTerm(t.backendId, payload).catch(() => {});
+      } else {
+        platformService.createGlossaryTerm(payload).then((row: any) => {
+          t.backendId = row.id;
+          glossaryBackendIds.current.add(row.id);
+        }).catch(() => {});
+      }
+    });
+    glossaryBackendIds.current.forEach(id => {
+      if (!liveIds.has(id)) {
+        platformService.deleteGlossaryTerm(id).catch(() => {});
+        glossaryBackendIds.current.delete(id);
+      }
+    });
+  };
+
   const isFirstRender = useRef(true);
   useEffect(() => {
     if (isFirstRender.current) { isFirstRender.current = false; return; }
-    saveGlossary(glossaryTerms);
+    if (skipNextGlossarySync.current) { skipNextGlossarySync.current = false; return; }
+    if (apiService.isSimulatedMode()) {
+      saveGlossary(glossaryTerms);
+    } else {
+      syncGlossaryToBackend(glossaryTerms);
+    }
     setSavedIndicator(true);
     if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
     savedTimerRef.current = setTimeout(() => setSavedIndicator(false), 2000);
@@ -627,7 +687,13 @@ export const DataCatalog: React.FC = () => {
 
   useEffect(() => {
     if (!selectedConnId || !selectedTable) { setColumns([]); return; }
-    setPiiOverrides(loadPiiOverrides(selectedConnId, selectedTable));
+    if (apiService.isSimulatedMode()) {
+      setPiiOverrides(loadPiiOverrides(selectedConnId, selectedTable));
+    } else {
+      // Backend is the source of truth — tags are shared tenant-wide
+      setPiiOverrides({});
+      platformService.getPiiOverrides(selectedConnId, selectedTable).then(setPiiOverrides).catch(() => {});
+    }
     fetchColumns(selectedConnId, selectedTable);
   }, [selectedConnId, selectedTable]);
 
@@ -640,7 +706,14 @@ export const DataCatalog: React.FC = () => {
   const handlePiiOverride = (colName: string, value: string) => {
     const next = { ...piiOverrides, [colName]: value };
     setPiiOverrides(next);
-    if (selectedConnId && selectedTable) savePiiOverrides(selectedConnId, selectedTable, next);
+    if (selectedConnId && selectedTable) {
+      if (apiService.isSimulatedMode()) {
+        savePiiOverrides(selectedConnId, selectedTable, next);
+      } else {
+        platformService.savePiiOverrides(selectedConnId, selectedTable, next)
+          .catch(() => toast.error('Failed to save PII tag to server'));
+      }
+    }
   };
 
   const getEffectiveTag = (col: ColumnMetadata): string | null => {

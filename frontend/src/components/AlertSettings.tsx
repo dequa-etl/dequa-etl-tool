@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Bell, Plus, Trash2, Loader2, Play, AlertTriangle, Check, ShieldCheck, ToggleLeft, ToggleRight, CheckCircle, Eye, EyeOff, Inbox, Edit3, RefreshCw, Code2, ArrowLeft, ArrowRight, LayoutGrid, List, Copy, Search, ChevronLeft, ChevronRight, ChevronDown, X, Database, ShieldAlert, Key, Activity, Terminal, Upload, FileText, Maximize2, Minimize2, ArrowUpDown, Sparkles, Layers } from 'lucide-react';
 import { apiService, phase11Service } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
+import { toast } from '../utils/toast';
 
 interface NotificationChannel {
   id: number;
@@ -141,6 +142,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
       setFeeds(data);
     } catch (e) {
       console.error("Failed to load alert feeds: ", e);
+      toast.error("Failed to load alert feeds.");
     } finally {
       setFeedsLoading(false);
     }
@@ -152,6 +154,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
       setPipelines(data.map((p: any) => ({ id: p.id, name: p.name })));
     } catch (e) {
       console.error("Failed to load pipelines", e);
+      toast.error("Failed to load pipelines.");
     }
   };
 
@@ -228,6 +231,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
       setFeeds(prev => prev.map(f => f.id === feedId ? updated : f));
     } catch (e) {
       console.error("Failed to toggle alert read state: ", e);
+      toast.error("Failed to update alert.");
     }
   };
 
@@ -238,6 +242,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
       setSuccessMsg("All alert feeds marked as read.");
     } catch (e) {
       console.error("Failed to mark all as read: ", e);
+      toast.error("Failed to mark all as read.");
     }
   };
 
@@ -247,6 +252,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
       setFeeds(prev => prev.filter(f => f.id !== feedId));
     } catch (e) {
       console.error("Failed to delete alert feed: ", e);
+      toast.error("Failed to delete alert.");
     }
   };
 

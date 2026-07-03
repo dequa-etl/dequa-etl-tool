@@ -10,7 +10,7 @@ import {
   Plus, Timer, MessageCircle, Trash2, GitMerge, Send, Activity,
   ChevronDown, ChevronUp, User,
 } from 'lucide-react';
-import { apiService, phase11Service, observabilityIntelligenceService } from '../services/api';
+import { apiService, phase11Service, observabilityIntelligenceService, platformService } from '../services/api';
 import { deepLink } from '../utils/deepLink';
 import { toast } from '../utils/toast';
 
@@ -208,6 +208,50 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
   }, [environment]);
 
   useEffect(() => { setTriageResult(null); }, [selectedIncident?.id]);
+
+  // Load persisted comments + activity when the detail drawer opens
+  useEffect(() => {
+    const incidentId = selectedIncident?.id;
+    if (!incidentId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [comments, activity] = await Promise.all([
+          platformService.getIncidentComments(incidentId),
+          platformService.getIncidentActivity(incidentId),
+        ]);
+        if (cancelled) return;
+        const commentEntries: ActivityEntry[] = (comments || []).map((c: any) => ({
+          type: 'comment' as const,
+          by: c.author_email || 'Unknown',
+          at: c.created_at,
+          text: c.body,
+        }));
+        const activityEntries: ActivityEntry[] = (activity || []).map((a: any) => {
+          const base = { by: a.actor_email || 'Unknown', at: a.created_at };
+          if (a.action === 'status_changed') {
+            const [from, to] = String(a.detail || '').split(' → ');
+            return { type: 'status_change' as const, from, to, ...base };
+          }
+          if (a.action === 'assigned') {
+            return { type: 'assignment' as const, to: a.detail, ...base };
+          }
+          return { type: 'triage' as const, text: a.detail || a.action, ...base };
+        });
+        // Only replace local state when the backend has data — in simulated mode
+        // (empty stubs) this preserves comments/activity added during the session.
+        if (commentEntries.length > 0) {
+          setSessionComments(prev => ({ ...prev, [incidentId]: commentEntries }));
+        }
+        if (activityEntries.length > 0) {
+          setActivityLog(prev => ({ ...prev, [incidentId]: activityEntries }));
+        }
+      } catch (err: any) {
+        if (!cancelled) toast.error('Failed to load incident history', err.message);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [selectedIncident?.id]);
   useEffect(() => {
     if (showArchive) fetchArchivedIncidents();
     else { setSelectedArchivedIds(new Set()); setShowBulkDeleteConfirm(false); setArchiveDeleteConfirm(null); }
@@ -235,6 +279,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
         type: 'status_change', from: incident.status, to: newStatus,
         by: currentUser?.email || 'You', at: new Date().toISOString(),
       });
+      platformService.addIncidentActivity(incident.id, 'status_changed', `${incident.status} → ${newStatus}`).catch(() => {});
       toast.success('Status Updated', `Changed to ${newStatus.replace('_', ' ')}`);
     } catch (err: any) {
       fetchIncidents();
@@ -264,6 +309,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
         type: 'status_change', from: incident.status, to: newStatus,
         by: currentUser?.email || 'You', at: new Date().toISOString(),
       });
+      platformService.addIncidentActivity(incidentId, 'status_changed', `${incident.status} → ${newStatus}`).catch(() => {});
       toast.success('Status Updated', `Moved to ${newStatus.replace('_', ' ')}`);
     } catch (err: any) {
       setIncidents(previousIncidents);
@@ -294,6 +340,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
         type: 'assignment', from: selectedIncident.assigned_to || 'Unassigned', to: assigneeEmail,
         by: currentUser?.email || 'You', at: new Date().toISOString(),
       });
+      platformService.addIncidentActivity(selectedIncident.id, 'assigned', assigneeEmail).catch(() => {});
       toast.success('Assignee Updated', `Assigned to ${assigneeEmail}`);
     } catch (err: any) {
       toast.error('Failed to assign', err.message);
@@ -504,26 +551,41 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
 
   const handleAddComment = async () => {
     if (!selectedIncident || !commentInput.trim()) return;
+    const incidentId = selectedIncident.id;
     const text = commentInput.trim();
-
-    const entry: ActivityEntry = {
-      type: 'comment', by: currentUser?.email || 'You',
-      at: new Date().toISOString(), text,
-    };
-    setSessionComments(prev => ({
-      ...prev,
-      [selectedIncident.id]: [...(prev[selectedIncident.id] || []), entry],
-    }));
     setCommentInput('');
     setMentionDropdown(false);
 
-    // Extract @mentions and notify
+    // Extract @mentions
     const mentionedEmails = [...text.matchAll(/@([\w.+-]+@[\w.-]+\.[a-zA-Z]{2,})/g)].map(m => m[1]);
+
+    // Persist to backend; fall back to a local-only entry if the save fails
+    let entry: ActivityEntry = {
+      type: 'comment', by: currentUser?.email || 'You',
+      at: new Date().toISOString(), text,
+    };
+    try {
+      const saved = await platformService.addIncidentComment(incidentId, text, mentionedEmails);
+      entry = {
+        type: 'comment',
+        by: currentUser?.email || saved?.author_email || 'You',
+        at: saved?.created_at || entry.at,
+        text: saved?.body ?? text,
+      };
+    } catch (err: any) {
+      toast.error('Failed to save comment', err.message);
+    }
+    setSessionComments(prev => ({
+      ...prev,
+      [incidentId]: [...(prev[incidentId] || []), entry],
+    }));
+
+    // Notify mentioned users
     if (mentionedEmails.length > 0) {
       try {
         setSendingMention(true);
         await (apiService as any).commentMention(
-          selectedIncident.id, text, mentionedEmails, currentUser?.email || 'Someone',
+          incidentId, text, mentionedEmails, currentUser?.email || 'Someone',
         );
         toast.success('Notification sent', `Notified: ${mentionedEmails.join(', ')}`);
       } catch (err: any) {

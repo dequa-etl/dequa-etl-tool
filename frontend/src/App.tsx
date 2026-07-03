@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense, useRef } from 'react';
 import {
   LayoutDashboard, MessageSquare, Database,
   LogOut, Layers, Activity, Search, Menu, X,
@@ -7,7 +7,7 @@ import {
   Keyboard, Bell, KeyRound
 } from 'lucide-react';
 import { Login } from './components/Login';
-import { SetupWizard } from './components/SetupWizard';
+import { FirstBootWizard } from './components/FirstBootWizard';
 import AegisLogo from './components/AegisLogo';
 import { apiService, EnvironmentConfig, apiOrigin } from './services/api';
 import { ConfirmModal } from './components/ConfirmModal';
@@ -405,6 +405,50 @@ const App: React.FC = () => {
     apiService.getConnections(tenantId).catch(() => {});
   }, [currentUser]);
 
+  // License expiry banner — shown when the license is expired or expiring within 14 days
+  const [licenseWarning, setLicenseWarning] = useState<{ expired: boolean; days: number } | null>(null);
+  const [licenseBannerDismissed, setLicenseBannerDismissed] = useState(false);
+  useEffect(() => {
+    if (!currentUser || apiService.isSimulatedMode()) return;
+    fetch(`${apiOrigin}/api/v1/license/status`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem('aegis_token')}` },
+    })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (!data) return;
+        const days = data.days_remaining ?? 999;
+        if (!data.is_valid || days <= 0) setLicenseWarning({ expired: true, days: 0 });
+        else if (days <= 14) setLicenseWarning({ expired: false, days });
+      })
+      .catch(() => {});
+  }, [currentUser]);
+
+  // Keyboard shortcuts: "g" then d/p/c/h/m navigates; Ctrl+K (search) already exists
+  const gPressedAt = useRef(0);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const now = Date.now();
+      if (e.key === 'g') { gPressedAt.current = now; return; }
+      if (now - gPressedAt.current < 1500) {
+        const map: Record<string, Tab> = {
+          d: 'dashboard', p: 'pipelines', c: 'connections', h: 'history', i: 'incidents',
+        };
+        const dest = map[e.key];
+        if (dest) {
+          e.preventDefault();
+          setActiveTab(dest);
+          setVisitedTabs(prev => new Set(prev).add(dest));
+        }
+        gPressedAt.current = 0;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // First-boot setup check — runs once before auth
   useEffect(() => {
     const base = `${apiOrigin}/api/v1`;
@@ -586,37 +630,29 @@ const App: React.FC = () => {
       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" />
     </div>
   );
-  if (needsSetup) return <SetupWizard />;
+  if (needsSetup) return <FirstBootWizard onComplete={() => window.location.reload()} />;
 
   // Login screen
   if (!currentUser) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 flex flex-col items-center justify-center p-4 gap-4">
-        {verificationMessage && (
-          <div className="w-full max-w-[420px] p-4 rounded-xl text-xs font-semibold leading-relaxed border bg-emerald-500/10 border-emerald-500/20 text-emerald-300 shadow-lg text-center animate-fade-in">
-            ✅ {verificationMessage}
-          </div>
-        )}
-        {verificationError && (
-          <div className="w-full max-w-[420px] p-4 rounded-xl text-xs font-semibold leading-relaxed border bg-red-500/10 border-red-500/20 text-red-300 shadow-lg text-center animate-fade-in">
-            ⚠️ {verificationError}
-          </div>
-        )}
-        <Login onLoginSuccess={(user) => {
+      <Login
+        verificationMessage={verificationMessage}
+        verificationError={verificationError}
+        onLoginSuccess={(user) => {
           setCurrentUser(user);
           if (!localStorage.getItem('aegis_onboarded')) {
             localStorage.setItem('aegis_onboarded', 'true');
             setTimeout(() => setShowOnboarding(true), 600);
           }
-        }} />
-      </div>
+        }}
+      />
     );
   }
 
   const page = PAGE_TITLES[activeTab];
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-slate-100 dark:bg-slate-950 font-sans">
+    <div className="flex h-screen w-screen overflow-hidden bg-slate-100 dark:bg-[#0d1117] font-sans">
 
       {/* ── Mobile overlay ── */}
       {sidebarOpen && (
@@ -754,7 +790,7 @@ const App: React.FC = () => {
             {/* Environment badge + switcher */}
             <div className="relative">
               <button
-                onClick={() => setShowEnvMenu(p => !p)}
+                onClick={() => { setShowEnvMenu(p => !p); setShowNotificationMenu(false); setShowHelpMenu(false); }}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold ${envCfg.badge} hover:opacity-80 transition-opacity`}
               >
                 <span className={`h-2 w-2 rounded-full ${envCfg.dot}`} />
@@ -815,6 +851,7 @@ const App: React.FC = () => {
                 onClick={() => {
                   setShowNotificationMenu(v => !v);
                   setShowHelpMenu(false);
+                  setShowEnvMenu(false);
                 }}
                 title="Notifications"
                 aria-label="Notifications"
@@ -952,7 +989,7 @@ const App: React.FC = () => {
             {/* Help & Resources */}
             <div className="relative">
               <button
-                onClick={() => setShowHelpMenu(v => !v)}
+                onClick={() => { setShowHelpMenu(v => !v); setShowNotificationMenu(false); setShowEnvMenu(false); }}
                 title="Help & Resources"
                 aria-label="Help & Resources"
                 className={`p-2 rounded-lg transition-colors ${showHelpMenu ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'}`}
@@ -1105,6 +1142,32 @@ const App: React.FC = () => {
             );
           })()}
         </div>
+
+        {/* ── License expiry banner ── */}
+        {licenseWarning && !licenseBannerDismissed && (
+          <div className={`flex items-center justify-between gap-3 px-4 py-2 text-xs font-semibold ${
+            licenseWarning.expired
+              ? 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-b border-red-200 dark:border-red-900/50'
+              : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-b border-amber-200 dark:border-amber-900/50'
+          }`}>
+            <span>
+              {licenseWarning.expired
+                ? '⚠ Your license has expired — changes are blocked until a new key is activated in Settings → License.'
+                : `Your license expires in ${licenseWarning.days} day${licenseWarning.days === 1 ? '' : 's'}. Renew soon to avoid interruption.`}
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={() => setActiveTab('license')}
+                className="underline hover:no-underline font-bold"
+              >
+                Manage license
+              </button>
+              {!licenseWarning.expired && (
+                <button onClick={() => setLicenseBannerDismissed(true)} className="opacity-60 hover:opacity-100" title="Dismiss">✕</button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* ── Page content ── */}
         {/* Regular tabs: scrollable with padding */}

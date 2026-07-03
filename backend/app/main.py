@@ -14,7 +14,7 @@ from app.core.config import settings
 from app.core.logging_config import setup_logging
 from app.core.middleware import RequestIDMiddleware, RateLimitMiddleware, IPAllowlistMiddleware, SecurityHeadersMiddleware
 from app.api.router import api_router
-from app.database.session import engine
+from app.database.session import engine, SessionLocal
 from app.database import models
 
 # Boot structured JSON logging before anything else emits log lines
@@ -75,6 +75,7 @@ try:
                 ("api_key", "VARCHAR"),
                 ("custom_api_url", "VARCHAR"),
                 ("custom_headers", "JSON"),
+                ("is_deployed", "BOOLEAN DEFAULT FALSE"),
             ]),
             # Auth & Security columns added in session 5
             ("users", [
@@ -183,6 +184,90 @@ app.add_middleware(                                                             
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# ---------------------------------------------------------------------------
+# License enforcement — write operations are blocked once the tenant's license
+# has expired. Read paths, auth, license activation, and setup stay open so an
+# admin can always log in and activate a new key. Tenant lookups are cached to
+# keep the per-request cost near zero.
+# ---------------------------------------------------------------------------
+import time as _time
+from jose import jwt as _jwt
+
+_LICENSE_CACHE: dict = {}          # tenant_id -> (is_valid, checked_at)
+_TOKEN_TENANT_CACHE: dict = {}     # user_id -> (tenant_id, cached_at)
+_LICENSE_TTL = 300                 # seconds
+
+_LICENSE_EXEMPT_PREFIXES = (
+    f"{settings.API_V1_STR}/auth",
+    f"{settings.API_V1_STR}/license",
+    f"{settings.API_V1_STR}/setup",
+    f"{settings.API_V1_STR}/admin",
+)
+
+
+def _tenant_license_valid(tenant_id: int) -> bool:
+    cached = _LICENSE_CACHE.get(tenant_id)
+    if cached and (_time.time() - cached[1]) < _LICENSE_TTL:
+        return cached[0]
+    from datetime import datetime as _dt, timezone as _tz
+    valid = True
+    db = SessionLocal()
+    try:
+        tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+        if tenant and tenant.license_expires_at is not None:
+            exp = tenant.license_expires_at
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=_tz.utc)
+            valid = exp > _dt.now(tz=_tz.utc)
+    except Exception:
+        valid = True  # fail open — enforcement must never take the API down
+    finally:
+        db.close()
+    _LICENSE_CACHE[tenant_id] = (valid, _time.time())
+    return valid
+
+
+@app.middleware("http")
+async def license_guard(request, call_next):
+    path = request.url.path
+    if (
+        request.method in ("POST", "PUT", "PATCH", "DELETE")
+        and path.startswith(settings.API_V1_STR)
+        and not any(path.startswith(p) for p in _LICENSE_EXEMPT_PREFIXES)
+    ):
+        auth_header = request.headers.get("authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            try:
+                payload = _jwt.decode(
+                    auth_header[7:], settings.SECRET_KEY, algorithms=["HS256"]
+                )
+                user_id = int(payload.get("sub", 0))
+                cached = _TOKEN_TENANT_CACHE.get(user_id)
+                if cached and (_time.time() - cached[1]) < _LICENSE_TTL:
+                    tenant_id = cached[0]
+                else:
+                    db = SessionLocal()
+                    try:
+                        user = db.query(models.User).filter(models.User.id == user_id).first()
+                        tenant_id = user.tenant_id if user else None
+                    finally:
+                        db.close()
+                    if tenant_id is not None:
+                        _TOKEN_TENANT_CACHE[user_id] = (tenant_id, _time.time())
+                if tenant_id is not None and not _tenant_license_valid(tenant_id):
+                    from fastapi.responses import JSONResponse
+                    return JSONResponse(
+                        status_code=402,
+                        content={
+                            "detail": "License expired. An administrator must activate a new "
+                                      "license key under Settings → License to re-enable changes."
+                        },
+                    )
+            except Exception:
+                pass  # invalid/absent token — let normal auth handle it
+    return await call_next(request)
+
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
@@ -410,6 +495,33 @@ def on_startup():
                 conn.rollback()
         except Exception:
             pass
+
+    # Boot-time license validation — logs each tenant's license state so expired
+    # installs are visible in the container logs immediately.
+    try:
+        from datetime import datetime as _dt, timezone as _tz
+        db = SessionLocal()
+        try:
+            for tenant in db.query(models.Tenant).all():
+                exp = tenant.license_expires_at
+                if exp is None:
+                    print(f"[License] Tenant '{tenant.name}' (id={tenant.id}): no expiry set — treated as valid.")
+                    continue
+                if exp.tzinfo is None:
+                    exp = exp.replace(tzinfo=_tz.utc)
+                days = (exp - _dt.now(tz=_tz.utc)).days
+                tier = tenant.license_tier or "trial"
+                if days < 0:
+                    print(f"[License] ⚠ Tenant '{tenant.name}' (id={tenant.id}): {tier} license EXPIRED "
+                          f"{-days} day(s) ago — write operations are blocked until a new key is activated.")
+                elif days <= 14:
+                    print(f"[License] Tenant '{tenant.name}' (id={tenant.id}): {tier} license expires in {days} day(s).")
+                else:
+                    print(f"[License] Tenant '{tenant.name}' (id={tenant.id}): {tier} license valid ({days} days remaining).")
+        finally:
+            db.close()
+    except Exception as exc:
+        print(f"[License] Boot check failed (non-fatal): {exc}")
 
     # Only seed demo data when explicitly enabled (default in dev, disabled in prod)
     if settings.SEED_DEV_DATA:

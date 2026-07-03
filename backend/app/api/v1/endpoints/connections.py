@@ -158,6 +158,14 @@ def delete_connection(
             detail=f"Cannot delete connection: referenced by active pipeline '{referenced.name}'",
         )
 
+    db.add(models.GlobalAuditLog(
+        tenant_id=conn.tenant_id,
+        entity_type="connection",
+        entity_id=conn.id,
+        action="delete",
+        actor_email=current_user.email,
+        changes={"name": conn.name, "db_type": conn.db_type},
+    ))
     conn.is_deleted = True
     db.commit()
     return {"detail": "Connection soft-deleted successfully"}
@@ -201,6 +209,14 @@ def hard_delete_connection(
             detail=f"Cannot permanently delete connection: referenced by active pipeline '{referenced.name}'",
         )
 
+    db.add(models.GlobalAuditLog(
+        tenant_id=conn.tenant_id,
+        entity_type="connection",
+        entity_id=conn.id,
+        action="hard_delete",
+        actor_email=current_user.email,
+        changes={"name": conn.name, "db_type": conn.db_type},
+    ))
     db.delete(conn)
     db.commit()
     return {"detail": "Connection permanently deleted"}

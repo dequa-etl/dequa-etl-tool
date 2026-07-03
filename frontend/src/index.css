@@ -72,8 +72,8 @@
 
   /* Dark mode base overrides */
   [data-theme="dark"] body {
-    background-color: #0b0f19;
-    color: #f1f5f9;
+    background-color: #0d1117;
+    color: #e2e8f0;
   }
 
   /* Scrollbars — light */
@@ -710,14 +710,14 @@ header {
 }
 
 [data-theme="dark"] aside {
-  background-color: #0f172a;
-  border-right-color: #1e293b;
+  background-color: #161b27;
+  border-right-color: #21293a;
   box-shadow: 4px 0 32px rgba(0, 0, 0, 0.4), 2px 0 8px rgba(0, 0, 0, 0.25);
 }
 
 [data-theme="dark"] header {
-  background-color: #0f172a;
-  border-bottom-color: #1e293b;
+  background-color: #161b27;
+  border-bottom-color: #21293a;
   box-shadow: 0 2px 16px rgba(0, 0, 0, 0.35), 0 1px 4px rgba(0, 0, 0, 0.2);
 }
 
@@ -913,4 +913,121 @@ header {
 [data-theme="dark"] .text-red-700,
 [data-theme="dark"] .text-red-600 {
   color: #fca5a5;
+}
+
+/* ── Dark mode: colour patches for components that don't carry dark: Tailwind
+   variants — only use for utility classes that are NEVER paired with dark:  */
+
+/* Amber/warning banners (often used without dark: in older component code) */
+[data-theme="dark"] .bg-amber-50:not([class*="dark:"]) {
+  background-color: rgba(245, 158, 11, 0.1);
+}
+[data-theme="dark"] .border-amber-200 {
+  border-color: rgba(245, 158, 11, 0.25);
+}
+[data-theme="dark"] .text-amber-700 {
+  color: #fcd34d;
+}
+[data-theme="dark"] .text-amber-600 {
+  color: #fbbf24;
+}
+
+/* Green/success tint panels */
+[data-theme="dark"] .bg-green-50:not([class*="dark:"]) {
+  background-color: rgba(34, 197, 94, 0.08);
+}
+[data-theme="dark"] .border-green-200 {
+  border-color: rgba(34, 197, 94, 0.25);
+}
+[data-theme="dark"] .text-green-700 {
+  color: #86efac;
+}
+
+/* Blue/info tint panels */
+[data-theme="dark"] .bg-blue-50:not([class*="dark:"]) {
+  background-color: rgba(59, 130, 246, 0.08);
+}
+[data-theme="dark"] .border-blue-200 {
+  border-color: rgba(59, 130, 246, 0.25);
+}
+
+/* Purple tint panels */
+[data-theme="dark"] .bg-purple-50:not([class*="dark:"]) {
+  background-color: rgba(139, 92, 246, 0.08);
+}
+[data-theme="dark"] .border-purple-200 {
+  border-color: rgba(139, 92, 246, 0.25);
+}
+
+/* Scrollbar — dark */
+[data-theme="dark"] ::-webkit-scrollbar-track {
+  background: #161b27;
+}
+[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: #2d3a50;
+}
+[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background: #3d4f6e;
+}
+
+/* ── Pagination bars — dark mode ─────────────────────────────────────────────
+   text-slate-550 is not a real Tailwind token so no colour is compiled for it
+   — it falls back to inherited black. Fix it, plus page-button border/text/hover
+   that are missing dark: variants across AlertSettings, Dashboard, DataCatalog,
+   DataConnections, DataLineage, PipelineWizard, ScheduledReports, UserManagement */
+
+/* "Rows per page" label, count text, separator */
+[data-theme="dark"] .text-slate-550 {
+  color: #94a3b8;
+}
+
+/* Pagination wrapper: ensure bg + border are readable */
+[data-theme="dark"] .select-none {
+  color: #94a3b8;
+}
+
+/* Inactive page-number buttons and prev/next arrows */
+[data-theme="dark"] .select-none button:not(.bg-blue-600):not(.bg-blue-500) {
+  color: #94a3b8;
+  border-color: #2d3a50;
+  background-color: transparent;
+}
+
+[data-theme="dark"] .select-none button:not(.bg-blue-600):not(.bg-blue-500):hover:not(:disabled) {
+  background-color: #1e2840;
+  color: #e2e8f0;
+  border-color: #3d4f6e;
+}
+
+[data-theme="dark"] .select-none button:disabled {
+  opacity: 0.3;
+}
+
+/* "Rows per page" select dropdown */
+[data-theme="dark"] .select-none select {
+  background-color: #1a2233;
+  border-color: #2d3a50;
+  color: #e2e8f0;
+}
+
+/* Dashboard pagination: outer container lacks dark:bg — add border colour */
+[data-theme="dark"] .border-t.border-slate-100 {
+  border-color: #21293a;
+}
+
+/* Table header rows that only have border-slate-100 without dark: */
+[data-theme="dark"] .border-b.border-slate-100 {
+  border-color: #21293a;
+}
+
+/* Table row hover: hover:bg-slate-50 without dark: turns white on dark bg */
+[data-theme="dark"] tr.hover\:bg-slate-50:hover,
+[data-theme="dark"] .hover\:bg-slate-50:hover:not(button) {
+  background-color: #1e2840;
+}
+
+/* Divider lines in pagination that use text-slate-200 as colour */
+[data-theme="dark"] span.text-slate-200,
+[data-theme="dark"] .mx-2.text-slate-200 {
+  color: #334155;
 }

@@ -466,6 +466,7 @@ class CustomAgentResponse(BaseModel):
     custom_api_url: Optional[str] = None
     custom_headers: Optional[dict] = None
     is_active: Optional[bool] = True
+    is_deployed: Optional[bool] = False  # deployed = surfaced in the chat playground
     has_api_key: bool = False  # true when an API key is stored; the key itself is never returned
     created_at: datetime
     class Config:
@@ -707,6 +708,46 @@ class LLMProviderConfigResponse(BaseModel):
     custom_url: Optional[str] = None
     is_default: bool
     has_api_key: bool = False
+
+    class Config:
+        from_attributes = True
+
+
+# --- Connection Schema Observability Config Schemas ---
+class ConnectionSchemaObservabilityConfigBase(BaseModel):
+    connection_id: int
+    enabled: bool = False
+    email_recipients: Optional[List[str]] = None
+    schedule_cron: Optional[str] = "0 9 * * *"
+    schedule_enabled: bool = False
+
+class ConnectionSchemaObservabilityConfigCreate(ConnectionSchemaObservabilityConfigBase):
+    pass
+
+class ConnectionSchemaObservabilityConfigUpdate(BaseModel):
+    enabled: Optional[bool] = None
+    email_recipients: Optional[List[str]] = None
+    schedule_cron: Optional[str] = None
+    schedule_enabled: Optional[bool] = None
+
+class ConnectionSchemaObservabilityConfigResponse(ConnectionSchemaObservabilityConfigBase):
+    id: int
+    tenant_id: int
+    next_run_at: Optional[datetime] = None
+    last_run_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class SchemaSnapshotBase(BaseModel):
+    connection_id: int
+    snapshot_data: dict
+    captured_at: datetime
+
+class SchemaSnapshotResponse(SchemaSnapshotBase):
+    id: int
+    tenant_id: int
 
     class Config:
         from_attributes = True

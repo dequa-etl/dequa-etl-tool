@@ -20,6 +20,7 @@ def _to_response(agent: models.CustomAgent) -> schemas.CustomAgentResponse:
         llm_provider=agent.llm_provider,
         model_name=agent.model_name,
         is_active=agent.is_active,
+        is_deployed=bool(getattr(agent, "is_deployed", False)),
         has_api_key=bool(agent.api_key),
         created_at=agent.created_at,
     )
@@ -103,6 +104,26 @@ def update_custom_agent(
     if agent_in.api_key is not None:
         db_agent.api_key = agent_in.api_key or None
 
+    db.commit()
+    db.refresh(db_agent)
+    return _to_response(db_agent)
+
+@router.patch("/{agent_id}/deploy", response_model=schemas.CustomAgentResponse)
+def set_agent_deployed(
+    agent_id: int,
+    deployed: bool = True,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
+    """Toggle whether the agent is deployed (visible in the chat playground).
+    Persisted server-side so the state follows the tenant, not the browser."""
+    db_agent = db.query(models.CustomAgent).filter(
+        models.CustomAgent.id == agent_id,
+        models.CustomAgent.tenant_id == current_user.tenant_id
+    ).first()
+    if not db_agent:
+        raise HTTPException(status_code=404, detail="Custom agent not found.")
+    db_agent.is_deployed = deployed
     db.commit()
     db.refresh(db_agent)
     return _to_response(db_agent)

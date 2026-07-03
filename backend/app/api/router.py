@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import connections, ai, pipelines, auth, tenants, users, notifications, system, api_keys, reports, scheduler, custom_agents, incidents, format_profiles, ai_testing, observability, marketplace, setup, license as license_router, observability_intelligence, billing, support as support_router, feedback as feedback_router
+from app.api.v1.endpoints import connections, ai, pipelines, auth, tenants, users, notifications, system, api_keys, reports, scheduler, custom_agents, incidents, format_profiles, ai_testing, observability, marketplace, setup, license as license_router, observability_intelligence, billing, support as support_router, feedback as feedback_router, catalog, chat_sessions, admin_ops
 from app.api.v1.graphql_router import graphql_app
 
 api_router = APIRouter()
@@ -30,3 +30,6 @@ api_router.include_router(observability_intelligence.router, prefix="/observabil
 api_router.include_router(billing.router, prefix="/billing", tags=["Billing & Subscriptions"])
 api_router.include_router(support_router.router, prefix="/support", tags=["Support & Ticketing"])
 api_router.include_router(feedback_router.router, prefix="/feedback", tags=["Product Feedback & Voting"])
+api_router.include_router(catalog.router, prefix="/catalog", tags=["Data Catalog"])
+api_router.include_router(chat_sessions.router, prefix="/chat-sessions", tags=["Chat Sessions"])
+api_router.include_router(admin_ops.router, prefix="/admin", tags=["Admin Operations"])

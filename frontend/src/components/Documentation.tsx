@@ -8,6 +8,7 @@ import {
   Send, X, Loader2, FileText, Heart,
 } from 'lucide-react';
 import { phase11Service, apiService } from '../services/api';
+import { toast } from '../utils/toast';
 
 /* ─── Support Ticketing & SLA Component ───────────────────────────────────── */
 const SupportSection: React.FC = () => {
@@ -67,10 +68,10 @@ const SupportSection: React.FC = () => {
       setSubject('');
       setDescription('');
       
-      alert('Support ticket submitted successfully! A support agent will review it shortly.');
+      toast.success('Support ticket submitted! A support agent will review it shortly.');
       fetchTicketsAndLicense();
     } catch (err: any) {
-      alert('Failed to submit support ticket: ' + (err.message || 'Server error'));
+      toast.error('Failed to submit support ticket: ' + (err.message || 'Server error'));
     } finally {
       setSubmitting(false);
     }
@@ -267,10 +268,10 @@ const FeedbackSection: React.FC = () => {
       });
       setTitle('');
       setDescription('');
-      alert('Feature request submitted! Others can now vote on it.');
+      toast.success('Feature request submitted! Others can now vote on it.');
       fetchFeatures();
     } catch (err: any) {
-      alert('Failed to submit feature request: ' + (err.message || 'Server error'));
+      toast.error('Failed to submit feature request: ' + (err.message || 'Server error'));
     } finally {
       setSubmitting(false);
     }
@@ -281,7 +282,7 @@ const FeedbackSection: React.FC = () => {
       await apiService.post(`/feedback/features/${id}/vote`, {});
       fetchFeatures();
     } catch (err: any) {
-      alert('Failed to register vote: ' + (err.message || 'Server error'));
+      toast.error('Failed to register vote: ' + (err.message || 'Server error'));
     }
   };
 

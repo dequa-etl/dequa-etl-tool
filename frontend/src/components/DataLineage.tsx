@@ -618,12 +618,14 @@ export const DataLineage: React.FC = () => {
           });
         } catch (err) {
           console.error("Failed to update lineage data:", err);
+          toast.error("Pipeline ran but lineage failed to refresh.");
         } finally {
           setRunningPipelineId(null);
         }
       }, 3000);
     } catch (err) {
       console.error("Failed to run pipeline in lineage page:", err);
+      toast.error("Failed to trigger pipeline run.");
       setRunningPipelineId(null);
     }
   }, [tenantId]);
@@ -1494,11 +1496,15 @@ export const DataLineage: React.FC = () => {
                               })()}
                             </div>
                           </td>
-                          <td className="px-4 py-3.5 text-slate-700 dark:text-slate-300 text-sm">{node.sourceConnection?.name ?? '—'}</td>
+                          <td className="px-4 py-3.5">
+                            <span className="text-xs font-medium text-slate-700 dark:text-slate-300">{node.sourceConnection?.name ?? '—'}</span>
+                          </td>
                           <td className="px-4 py-3.5">
                             <span className="font-mono text-xs text-indigo-600 dark:text-indigo-400">{node.pipeline.source_table}</span>
                           </td>
-                          <td className="px-4 py-3.5 text-slate-700 dark:text-slate-300 text-sm">{node.targetConnection?.name ?? '—'}</td>
+                          <td className="px-4 py-3.5">
+                            <span className="text-xs font-medium text-slate-700 dark:text-slate-300">{node.targetConnection?.name ?? '—'}</span>
+                          </td>
                           <td className="px-4 py-3.5">
                             <span className="font-mono text-xs text-green-600 dark:text-emerald-400">{node.pipeline.target_table}</span>
                           </td>

@@ -193,6 +193,127 @@ def unarchive_incident(
     return db_incident
 
 
+# ── Persistent Comments & Activity Timeline ─────────────────────────────────
+# Previously session-only React state: comments and the activity log vanished on
+# every page refresh. Now stored per-incident with tenant scoping.
+
+class IncidentCommentCreate(BaseModel):
+    body: str
+    mentions: Optional[List[str]] = None
+
+
+class IncidentCommentResponse(BaseModel):
+    id: int
+    incident_id: int
+    author_email: str
+    body: str
+    mentions: Optional[List[str]]
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class IncidentActivityCreate(BaseModel):
+    action: str
+    detail: Optional[str] = None
+
+
+class IncidentActivityResponse(BaseModel):
+    id: int
+    incident_id: int
+    actor_email: str
+    action: str
+    detail: Optional[str]
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+def _get_tenant_incident(incident_id: int, db: Session, current_user: models.User) -> models.Incident:
+    inc = db.query(models.Incident).filter(
+        models.Incident.id == incident_id,
+        models.Incident.tenant_id == current_user.tenant_id,
+    ).first()
+    if not inc:
+        raise HTTPException(status_code=404, detail="Incident not found.")
+    return inc
+
+
+@router.get("/{incident_id}/comments", response_model=List[IncidentCommentResponse])
+def list_incident_comments(
+    incident_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    _get_tenant_incident(incident_id, db, current_user)
+    return db.query(models.IncidentComment).filter(
+        models.IncidentComment.incident_id == incident_id
+    ).order_by(models.IncidentComment.created_at.asc()).all()
+
+
+@router.post("/{incident_id}/comments", response_model=IncidentCommentResponse, status_code=201)
+def create_incident_comment(
+    incident_id: int,
+    body: IncidentCommentCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    _get_tenant_incident(incident_id, db, current_user)
+    comment = models.IncidentComment(
+        incident_id=incident_id,
+        tenant_id=current_user.tenant_id,
+        author_email=current_user.email,
+        body=body.body,
+        mentions=body.mentions or [],
+    )
+    db.add(comment)
+    db.add(models.IncidentActivity(
+        incident_id=incident_id,
+        tenant_id=current_user.tenant_id,
+        actor_email=current_user.email,
+        action="commented",
+        detail=body.body[:200],
+    ))
+    db.commit()
+    db.refresh(comment)
+    return comment
+
+
+@router.get("/{incident_id}/activity", response_model=List[IncidentActivityResponse])
+def list_incident_activity(
+    incident_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    _get_tenant_incident(incident_id, db, current_user)
+    return db.query(models.IncidentActivity).filter(
+        models.IncidentActivity.incident_id == incident_id
+    ).order_by(models.IncidentActivity.created_at.desc()).all()
+
+
+@router.post("/{incident_id}/activity", response_model=IncidentActivityResponse, status_code=201)
+def create_incident_activity(
+    incident_id: int,
+    body: IncidentActivityCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    _get_tenant_incident(incident_id, db, current_user)
+    entry = models.IncidentActivity(
+        incident_id=incident_id,
+        tenant_id=current_user.tenant_id,
+        actor_email=current_user.email,
+        action=body.action,
+        detail=body.detail,
+    )
+    db.add(entry)
+    db.commit()
+    db.refresh(entry)
+    return entry
+
+
 # ── Incident Comment Mention Notification ──────────────────────────────────
 
 class CommentMentionRequest(BaseModel):

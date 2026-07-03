@@ -2564,28 +2564,68 @@ export const apiService = {
     const q = query.toLowerCase().trim();
     if (!q) return { pipelines: [], connections: [], jobs: [], alerts: [] };
 
-    const pipelines = mockPipelines.filter(p =>
-      p.name.toLowerCase().includes(q) ||
-      p.source_table.toLowerCase().includes(q) ||
-      p.target_table.toLowerCase().includes(q) ||
-      (p.description || '').toLowerCase().includes(q)
-    );
-    const connections = mockConnections.filter(c =>
-      c.name.toLowerCase().includes(q) ||
-      c.db_type.toLowerCase().includes(q)
-    );
-    const jobs = mockJobs.filter(j =>
-      String(j.id).includes(q) ||
-      j.status.toLowerCase().includes(q) ||
-      mockPipelines.find(p => p.id === j.pipeline_id)?.name.toLowerCase().includes(q)
-    );
-    const alerts = mockAlertFeeds.filter(a =>
-      a.message.toLowerCase().includes(q) ||
-      a.pipeline_name.toLowerCase().includes(q) ||
-      a.severity.toLowerCase().includes(q)
-    );
+    if (isSimulated) {
+      const pipelines = mockPipelines.filter(p =>
+        p.name.toLowerCase().includes(q) ||
+        p.source_table.toLowerCase().includes(q) ||
+        p.target_table.toLowerCase().includes(q) ||
+        (p.description || '').toLowerCase().includes(q)
+      );
+      const connections = mockConnections.filter(c =>
+        c.name.toLowerCase().includes(q) ||
+        c.db_type.toLowerCase().includes(q)
+      );
+      const jobs = mockJobs.filter(j =>
+        String(j.id).includes(q) ||
+        j.status.toLowerCase().includes(q) ||
+        mockPipelines.find(p => p.id === j.pipeline_id)?.name.toLowerCase().includes(q)
+      );
+      const alerts = mockAlertFeeds.filter(a =>
+        a.message.toLowerCase().includes(q) ||
+        a.pipeline_name.toLowerCase().includes(q) ||
+        a.severity.toLowerCase().includes(q)
+      );
+      return { pipelines, connections, jobs, alerts };
+    }
 
-    return { pipelines, connections, jobs, alerts };
+    // Live mode — fetch real data in parallel and filter client-side
+    const userStr = localStorage.getItem('aegis_user');
+    const tenantId = userStr ? (JSON.parse(userStr).tenant_id || 1) : 1;
+    try {
+      const [pRes, cRes, jRes] = await Promise.allSettled([
+        fetch(`${BASE_API_URL}/pipelines/tenant/${tenantId}`, { headers: getAuthHeaders() }),
+        fetch(`${BASE_API_URL}/connections/tenant/${tenantId}`, { headers: getAuthHeaders() }),
+        fetch(`${BASE_API_URL}/jobs/?tenant_id=${tenantId}&limit=500`, { headers: getAuthHeaders() }),
+      ]);
+
+      const rawP = pRes.status === 'fulfilled' && pRes.value.ok ? await pRes.value.json() : [];
+      const rawC = cRes.status === 'fulfilled' && cRes.value.ok ? await cRes.value.json() : [];
+      const rawJ = jRes.status === 'fulfilled' && jRes.value.ok ? await jRes.value.json() : [];
+
+      const allPipelines: any[] = Array.isArray(rawP) ? rawP : (rawP.items ?? []);
+      const allConnections: any[] = Array.isArray(rawC) ? rawC : (rawC.items ?? []);
+      const allJobs: any[] = Array.isArray(rawJ) ? rawJ : (rawJ.items ?? []);
+
+      const pipelines = allPipelines.filter(p =>
+        p.name?.toLowerCase().includes(q) ||
+        p.source_table?.toLowerCase().includes(q) ||
+        p.target_table?.toLowerCase().includes(q) ||
+        (p.description || '').toLowerCase().includes(q)
+      );
+      const connections = allConnections.filter(c =>
+        c.name?.toLowerCase().includes(q) ||
+        c.db_type?.toLowerCase().includes(q)
+      );
+      const jobs = allJobs.filter(j =>
+        String(j.id).includes(q) ||
+        j.status?.toLowerCase().includes(q) ||
+        allPipelines.find(p => p.id === j.pipeline_id)?.name?.toLowerCase().includes(q)
+      );
+
+      return { pipelines, connections, jobs, alerts: [] };
+    } catch {
+      return { pipelines: [], connections: [], jobs: [], alerts: [] };
+    }
   },
 
   // ── Scheduler (APScheduler) ──────────────────────────────────────────────
@@ -3625,6 +3665,51 @@ export const observabilityApi = {
     if (!res.ok) return [];
     return res.json();
   },
+  getSchemaConfigs: async () => {
+    const res = await fetch(`${BASE_API_URL}/observability/schema-configs`, {
+        headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+  getSchemaConfig: async (connectionId: number) => {
+    const res = await fetch(`${BASE_API_URL}/observability/schema-config/${connectionId}`, {
+        headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+  updateSchemaConfig: async (configId: number, data: any) => {
+    const res = await fetch(`${BASE_API_URL}/observability/schema-config/${configId}`, {
+        method: "PUT",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+  scheduleSchemaConfig: async (configId: number, data: { schedule_cron: string; schedule_enabled: boolean }) => {
+    const res = await fetch(`${BASE_API_URL}/observability/schema-config/${configId}/schedule`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+  runSchemaNow: async (configId: number) => {
+    const res = await fetch(`${BASE_API_URL}/observability/schema-config/${configId}/run-now`, {
+        method: "POST",
+        headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Run failed: ${res.status}`);
+    }
+    return res.json();
+  },
+  getSchemaAlerts: async (connectionId: number) => {
+    const res = await fetch(`${BASE_API_URL}/observability/schema-config/${connectionId}/alerts`, {
+        headers: getAuthHeaders()
+    });
+    return res.json();
+  },
 };
 
 // ── Phase 11: AI Platform & Product Gaps ───────────────────────────────────
@@ -4068,4 +4153,192 @@ export const observabilityIntelligenceService = {
     if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed to fetch compliance'); }
     return res.json();
   }
+};
+
+
+// ═══ Platform services — catalog, chat sessions, admin ops, incidents extras ═══
+// Backs the persistence work: glossary/PII, incident comments, agent deploy
+// state, chat history, diagnostics, backup, SMTP test, and the global audit log.
+
+export const platformService = {
+  // ── Data Catalog: glossary ────────────────────────────────────────────────
+  getGlossary: async () => {
+    if (isSimulated) return JSON.parse(localStorage.getItem('aegis_glossary') || '[]');
+    const res = await fetch(`${BASE_API_URL}/catalog/glossary`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to load glossary');
+    return res.json();
+  },
+  createGlossaryTerm: async (term: { term: string; definition: string; category?: string; owner?: string; status?: string }) => {
+    if (isSimulated) {
+      const list = JSON.parse(localStorage.getItem('aegis_glossary') || '[]');
+      const item = { id: Date.now(), ...term, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+      list.push(item); localStorage.setItem('aegis_glossary', JSON.stringify(list));
+      return item;
+    }
+    const res = await fetch(`${BASE_API_URL}/catalog/glossary`, {
+      method: 'POST', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(term),
+    });
+    if (!res.ok) throw new Error('Failed to create glossary term');
+    return res.json();
+  },
+  updateGlossaryTerm: async (id: number, patch: any) => {
+    if (isSimulated) {
+      const list = JSON.parse(localStorage.getItem('aegis_glossary') || '[]');
+      const idx = list.findIndex((t: any) => t.id === id);
+      if (idx >= 0) { list[idx] = { ...list[idx], ...patch }; localStorage.setItem('aegis_glossary', JSON.stringify(list)); return list[idx]; }
+      throw new Error('Term not found');
+    }
+    const res = await fetch(`${BASE_API_URL}/catalog/glossary/${id}`, {
+      method: 'PUT', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(patch),
+    });
+    if (!res.ok) throw new Error('Failed to update glossary term');
+    return res.json();
+  },
+  deleteGlossaryTerm: async (id: number) => {
+    if (isSimulated) {
+      const list = JSON.parse(localStorage.getItem('aegis_glossary') || '[]').filter((t: any) => t.id !== id);
+      localStorage.setItem('aegis_glossary', JSON.stringify(list));
+      return;
+    }
+    const res = await fetch(`${BASE_API_URL}/catalog/glossary/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
+    if (!res.ok && res.status !== 204) throw new Error('Failed to delete glossary term');
+  },
+
+  // ── Data Catalog: PII tag overrides ───────────────────────────────────────
+  getPiiOverrides: async (connectionId: number, tableName: string): Promise<Record<string, string>> => {
+    if (isSimulated) {
+      try { return JSON.parse(localStorage.getItem(`aegis_pii_${connectionId}_${tableName}`) || '{}'); } catch { return {}; }
+    }
+    const res = await fetch(`${BASE_API_URL}/catalog/pii-overrides/${connectionId}/${encodeURIComponent(tableName)}`, { headers: getAuthHeaders() });
+    if (!res.ok) return {};
+    const data = await res.json();
+    return data.overrides || {};
+  },
+  savePiiOverrides: async (connectionId: number, tableName: string, overrides: Record<string, string>) => {
+    if (isSimulated) {
+      localStorage.setItem(`aegis_pii_${connectionId}_${tableName}`, JSON.stringify(overrides));
+      return { overrides };
+    }
+    const res = await fetch(`${BASE_API_URL}/catalog/pii-overrides/${connectionId}/${encodeURIComponent(tableName)}`, {
+      method: 'PUT', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ overrides }),
+    });
+    if (!res.ok) throw new Error('Failed to save PII overrides');
+    return res.json();
+  },
+
+  // ── Incident comments & activity ──────────────────────────────────────────
+  getIncidentComments: async (incidentId: number) => {
+    if (isSimulated) return [];
+    const res = await fetch(`${BASE_API_URL}/incidents/${incidentId}/comments`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to load comments');
+    return res.json();
+  },
+  addIncidentComment: async (incidentId: number, body: string, mentions: string[] = []) => {
+    if (isSimulated) return { id: Date.now(), incident_id: incidentId, author_email: 'you@local', body, mentions, created_at: new Date().toISOString() };
+    const res = await fetch(`${BASE_API_URL}/incidents/${incidentId}/comments`, {
+      method: 'POST', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ body, mentions }),
+    });
+    if (!res.ok) throw new Error('Failed to post comment');
+    return res.json();
+  },
+  getIncidentActivity: async (incidentId: number) => {
+    if (isSimulated) return [];
+    const res = await fetch(`${BASE_API_URL}/incidents/${incidentId}/activity`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to load activity');
+    return res.json();
+  },
+  addIncidentActivity: async (incidentId: number, action: string, detail?: string) => {
+    if (isSimulated) return { id: Date.now(), incident_id: incidentId, actor_email: 'you@local', action, detail, created_at: new Date().toISOString() };
+    const res = await fetch(`${BASE_API_URL}/incidents/${incidentId}/activity`, {
+      method: 'POST', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ action, detail }),
+    });
+    if (!res.ok) throw new Error('Failed to record activity');
+    return res.json();
+  },
+
+  // ── Custom agent deploy state ─────────────────────────────────────────────
+  setAgentDeployed: async (agentId: number, deployed: boolean) => {
+    if (isSimulated) {
+      const deployedIds: number[] = JSON.parse(localStorage.getItem('aegis_deployed_agents') || '[]');
+      const next = deployed ? Array.from(new Set([...deployedIds, agentId])) : deployedIds.filter(id => id !== agentId);
+      localStorage.setItem('aegis_deployed_agents', JSON.stringify(next));
+      return { id: agentId, is_deployed: deployed };
+    }
+    const res = await fetch(`${BASE_API_URL}/custom-agents/${agentId}/deploy?deployed=${deployed}`, {
+      method: 'PATCH', headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error('Failed to update deploy state');
+    return res.json();
+  },
+
+  // ── Chat sessions ─────────────────────────────────────────────────────────
+  listChatSessions: async () => {
+    if (isSimulated) return [];
+    const res = await fetch(`${BASE_API_URL}/chat-sessions/`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to load chat sessions');
+    return res.json();
+  },
+  createChatSession: async (title: string, messages: any[] = []) => {
+    if (isSimulated) return { id: Date.now(), title, messages, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+    const res = await fetch(`${BASE_API_URL}/chat-sessions/`, {
+      method: 'POST', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ title, messages }),
+    });
+    if (!res.ok) throw new Error('Failed to create chat session');
+    return res.json();
+  },
+  updateChatSession: async (id: number, patch: { title?: string; messages?: any[] }) => {
+    if (isSimulated) return { id, ...patch, updated_at: new Date().toISOString() };
+    const res = await fetch(`${BASE_API_URL}/chat-sessions/${id}`, {
+      method: 'PUT', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(patch),
+    });
+    if (!res.ok) throw new Error('Failed to update chat session');
+    return res.json();
+  },
+  deleteChatSession: async (id: number) => {
+    if (isSimulated) return;
+    const res = await fetch(`${BASE_API_URL}/chat-sessions/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
+    if (!res.ok && res.status !== 204) throw new Error('Failed to delete chat session');
+  },
+
+  // ── Admin ops ─────────────────────────────────────────────────────────────
+  getDiagnostics: async () => {
+    if (isSimulated) {
+      return {
+        generated_at: new Date().toISOString(),
+        db_size_bytes: 48 * 1024 * 1024,
+        disk: { total_bytes: 512e9, used_bytes: 210e9, free_bytes: 302e9 },
+        job_queue: { pending: 0, running: 1, total: 190 },
+        table_counts: { pipelines: 22, connections: 10, users: 5, incidents: 3, audit_entries: 12 },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/admin/diagnostics`, { headers: getAuthHeaders() });
+    if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.detail || 'Failed to load diagnostics'); }
+    return res.json();
+  },
+  downloadBackup: async () => {
+    if (isSimulated) throw new Error('Backup requires a live backend');
+    const res = await fetch(`${BASE_API_URL}/admin/backup`, { headers: getAuthHeaders() });
+    if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.detail || 'Backup failed'); }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `aegis-backup-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  },
+  sendTestEmail: async (toAddress: string) => {
+    if (isSimulated) { await new Promise(r => setTimeout(r, 600)); return { status: 'sent', to: toAddress }; }
+    const res = await fetch(`${BASE_API_URL}/admin/smtp-test`, {
+      method: 'POST', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ to_address: toAddress }),
+    });
+    if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.detail || 'SMTP test failed'); }
+    return res.json();
+  },
+  getAuditLogs: async (limit: number = 200) => {
+    if (isSimulated) return [];
+    const res = await fetch(`${BASE_API_URL}/admin/audit-logs?limit=${limit}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to load audit logs');
+    return res.json();
+  },
 };

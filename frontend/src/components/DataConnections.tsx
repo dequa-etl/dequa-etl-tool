@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { Database, Plus, Trash2, ShieldAlert, Key, Loader2, Search, X, Check, Activity, Edit3, Copy, Clock, Terminal, Play, LayoutGrid, List, ChevronLeft, ChevronRight, ChevronDown, Upload, FileText, Maximize2, Minimize2, Eye, ArrowUpDown, RefreshCw } from 'lucide-react';
 import { apiService, observabilityIntelligenceService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
+import { toast } from '../utils/toast';
 
 interface Connection {
   id: number;
@@ -592,6 +593,83 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
       setLoading(false);
     };
 
+    reader.readAsText(file);
+  };
+
+  const handleImportConfig = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      try {
+        const parsed = JSON.parse(event.target?.result as string);
+        const entries: any[] = Array.isArray(parsed) ? parsed : [parsed];
+
+        if (entries.length === 0) {
+          toast.error('Import file contains no connection entries');
+          return;
+        }
+
+        const valid: any[] = [];
+        let skippedInvalid = 0;
+        entries.forEach((item: any) => {
+          if (
+            item && typeof item === 'object' &&
+            item.name && typeof item.name === 'string' &&
+            item.db_type && typeof item.db_type === 'string' &&
+            item.connection_details && typeof item.connection_details === 'object'
+          ) {
+            valid.push(item);
+          } else {
+            skippedInvalid++;
+          }
+        });
+
+        setLoading(true);
+        let imported = 0;
+        let failed = 0;
+        for (const item of valid) {
+          try {
+            await apiService.createConnection({
+              name: item.name,
+              db_type: item.db_type,
+              connection_details: item.connection_details,
+              ...(item.description ? { description: item.description } : {}),
+              tenant_id: currentUser.tenant_id || 1
+            });
+            imported++;
+          } catch {
+            failed++;
+          }
+        }
+
+        if (imported > 0) {
+          toast.success(`Imported ${imported} connection${imported === 1 ? '' : 's'}`);
+        }
+        if (skippedInvalid > 0) {
+          toast.error(`${skippedInvalid} entr${skippedInvalid === 1 ? 'y' : 'ies'} skipped: missing name/db_type/connection_details`);
+        }
+        if (failed > 0) {
+          toast.error(`${failed} entr${failed === 1 ? 'y' : 'ies'} failed to import`);
+        }
+        if (imported === 0 && skippedInvalid === 0 && failed === 0) {
+          toast.error('No valid connection entries found in file');
+        }
+
+        if (imported > 0) {
+          loadConnections();
+        }
+      } catch (err: any) {
+        toast.error('Import failed', err?.message || 'Malformed JSON content.');
+      } finally {
+        setLoading(false);
+        e.target.value = '';
+      }
+    };
+    reader.onerror = () => {
+      toast.error('Failed to read the selected file');
+    };
     reader.readAsText(file);
   };
 
@@ -1264,6 +1342,11 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                   </svg>
                   Import JSON
                   <input type="file" accept=".json" onChange={handleImportConfigJson} className="hidden" />
+                </label>
+                <label className="btn-secondary flex items-center gap-2 cursor-pointer py-2">
+                  <Upload size={14} className="text-slate-500 dark:text-slate-400" />
+                  Import Config
+                  <input type="file" accept=".json" onChange={handleImportConfig} className="hidden" />
                 </label>
                 <button onClick={handleOpenCreateModal} className="btn-primary flex items-center gap-2 py-2">
                   <Plus size={14} />

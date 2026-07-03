@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Cpu, Sparkles, Plus, Trash2, Edit3, Loader2, X, Check, AlertTriangle, Save, Search, Key, Eye, EyeOff, ShieldCheck, LayoutGrid, List, BookOpen, Lightbulb, Copy, CheckCircle2, Link, ChevronDown as ChevronDownIcon, Rocket, Zap, Database, BarChart2, Shield, GitBranch, Brain, FlaskConical } from 'lucide-react';
-import { apiService } from '../services/api';
+import { apiService, platformService } from '../services/api';
+import { toast } from '../utils/toast';
 
 export const CustomAgentBuilder: React.FC = () => {
   const [agents, setAgents] = useState<any[]>([]);
@@ -57,7 +58,23 @@ export const CustomAgentBuilder: React.FC = () => {
     setError('');
     try {
       const data = await apiService.getCustomAgents();
-      setAgents(data || []);
+      const list = data || [];
+      setAgents(list);
+      // Derive template deployed state from the API's is_deployed field.
+      // In simulated mode the mock agents don't carry is_deployed, so fall
+      // back to the locally persisted deployed-agent id set instead.
+      const simulated = apiService.isSimulatedMode();
+      const localDeployedIds = simulated ? getLocalDeployedIds() : new Set<number>();
+      const deployedNames = new Set<string>(
+        list
+          .filter((a: any) => a.is_deployed || (simulated && localDeployedIds.has(a.id)))
+          .map((a: any) => a.name)
+      );
+      setDeployedTemplates(new Set<number>(
+        AEGIS_TEMPLATES
+          .map((tpl, idx) => (deployedNames.has(tpl.name) ? idx : -1))
+          .filter(idx => idx !== -1)
+      ));
     } catch (err: any) {
       setError(err.message || 'Failed to retrieve custom agents.');
     } finally {
@@ -292,14 +309,17 @@ export const CustomAgentBuilder: React.FC = () => {
   ];
 
   const [deployingTemplateIdx, setDeployingTemplateIdx] = useState<number | null>(null);
-  const [deployedTemplates, setDeployedTemplates] = useState<Set<number>>(() => {
+  // Deployed state now comes from the API (agent.is_deployed) via loadAgents();
+  // the localStorage set is only used as a fallback in simulated mode.
+  const [deployedTemplates, setDeployedTemplates] = useState<Set<number>>(new Set());
+
+  const getLocalDeployedIds = (): Set<number> => {
     try {
-      const stored = localStorage.getItem('aegis_deployed_agents');
-      return new Set<number>(JSON.parse(stored || '[]'));
+      return new Set<number>(JSON.parse(localStorage.getItem('aegis_deployed_agents') || '[]'));
     } catch {
       return new Set<number>();
     }
-  });
+  };
 
   // Per-template provider override — keyed by template index
   const PROVIDER_OPTIONS = [
@@ -436,7 +456,7 @@ export const CustomAgentBuilder: React.FC = () => {
     const { provider, model } = getTemplateProvider(idx);
     setDeployingTemplateIdx(idx);
     try {
-      await apiService.createCustomAgent({
+      const created = await apiService.createCustomAgent({
         name: tpl.name,
         role: tpl.role,
         goal: tpl.goal,
@@ -445,12 +465,16 @@ export const CustomAgentBuilder: React.FC = () => {
         model_name: model || null,
         is_active: true,
       });
-      setDeployedTemplates(prev => {
-        const next = new Set(prev);
-        next.add(idx);
-        localStorage.setItem('aegis_deployed_agents', JSON.stringify([...next]));
-        return next;
-      });
+      try {
+        const res = await platformService.setAgentDeployed(created.id, true);
+        setDeployedTemplates(prev => {
+          const next = new Set(prev);
+          if (res?.is_deployed) next.add(idx); else next.delete(idx);
+          return next;
+        });
+      } catch (deployErr: any) {
+        toast.error('Deploy state not saved', deployErr?.message || 'Failed to persist deploy state.');
+      }
       setSuccess(`"${tpl.name}" agent deployed successfully!`);
       loadAgents();
     } catch (err: any) {

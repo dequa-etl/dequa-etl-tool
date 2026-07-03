@@ -179,10 +179,159 @@ export default function TrendValidation() {
     }
   }, [newConfig.connection_id]);
 
+  const [activeTab, setActiveTab] = useState<'volume' | 'schema'>('volume');
+  const [selectedConnectionId, setSelectedConnectionId] = useState<number>(0);
+  const [schemaConfig, setSchemaConfig] = useState<any>(null);
+  const [schemaConfigs, setSchemaConfigs] = useState<any[]>([]);
+  const [schemaAlerts, setSchemaAlerts] = useState<any[]>([]);
+  const [schemaLoading, setSchemaLoading] = useState(false);
+  const [schemaSaving, setSchemaSaving] = useState(false);
+  const [schemaRunning, setSchemaRunning] = useState(false);
+
+  // Schema form state
+  const [schemaEnabled, setSchemaEnabled] = useState(false);
+  const [schemaScheduleEnabled, setSchemaScheduleEnabled] = useState(false);
+  const [schemaScheduleFreq, setSchemaScheduleFreq] = useState<'Hourly' | 'Daily' | 'Weekly' | 'Custom'>('Daily');
+  const [schemaScheduleHour, setSchemaScheduleHour] = useState('09');
+  const [schemaScheduleMinute, setSchemaScheduleMinute] = useState('00');
+  const [schemaScheduleDow, setSchemaScheduleDow] = useState('1');
+  const [schemaCustomCron, setSchemaCustomCron] = useState('');
+  const [schemaEmailRecipients, setSchemaEmailRecipients] = useState('');
+
+  const loadSchemaData = useCallback(async (connId: number) => {
+    if (!connId) return;
+    setSchemaLoading(true);
+    try {
+      const [cfg, alerts] = await Promise.all([
+        observabilityApi.getSchemaConfig(connId),
+        observabilityApi.getSchemaAlerts(connId)
+      ]);
+      setSchemaConfig(cfg);
+      setSchemaAlerts(alerts);
+
+      setSchemaEnabled(cfg.enabled);
+      setSchemaScheduleEnabled(cfg.schedule_enabled);
+      setSchemaEmailRecipients(cfg.email_recipients ? cfg.email_recipients.join(', ') : '');
+      
+      if (cfg.schedule_cron) {
+        const parts = cfg.schedule_cron.split(' ');
+        if (parts.length === 5) {
+          const [min, hr, , , dow] = parts;
+          setSchemaScheduleMinute(min);
+          setSchemaScheduleHour(hr);
+          if (hr === '*') {
+            setSchemaScheduleFreq('Hourly');
+          } else if (dow === '*') {
+            setSchemaScheduleFreq('Daily');
+          } else {
+            setSchemaScheduleFreq('Weekly');
+            setSchemaScheduleDow(dow);
+          }
+          setSchemaCustomCron(cfg.schedule_cron);
+        } else {
+          setSchemaScheduleFreq('Custom');
+          setSchemaCustomCron(cfg.schedule_cron);
+        }
+      }
+    } catch (e) {
+      console.error('Failed to load schema observability config:', e);
+      toast.error('Failed to load schema configurations');
+    } finally {
+      setSchemaLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (selectedConnectionId > 0 && activeTab === 'schema') {
+      loadSchemaData(selectedConnectionId);
+    }
+  }, [selectedConnectionId, activeTab, loadSchemaData]);
+
+  useEffect(() => {
+    if (connections.length > 0 && selectedConnectionId === 0) {
+      setSelectedConnectionId(connections[0].id);
+    }
+  }, [connections, selectedConnectionId]);
+
+  const schemaDerivedCron = useMemo(() => {
+    if (!schemaScheduleEnabled) return null;
+    if (schemaScheduleFreq === 'Hourly') return '0 * * * *';
+    if (schemaScheduleFreq === 'Daily') return `${schemaScheduleMinute} ${schemaScheduleHour} * * *`;
+    if (schemaScheduleFreq === 'Weekly') return `${schemaScheduleMinute} ${schemaScheduleHour} * * ${schemaScheduleDow}`;
+    return schemaCustomCron.trim() || null;
+  }, [schemaScheduleEnabled, schemaScheduleFreq, schemaScheduleHour, schemaScheduleMinute, schemaScheduleDow, schemaCustomCron]);
+
+  const handleSaveSchemaConfig = async () => {
+    if (!schemaConfig) return;
+    setSchemaSaving(true);
+    try {
+      const emailRecipients = schemaEmailRecipients
+        ? schemaEmailRecipients.split(',').map((e: string) => e.trim()).filter(Boolean)
+        : null;
+
+      const updated = await observabilityApi.updateSchemaConfig(schemaConfig.id, {
+        enabled: schemaEnabled,
+        email_recipients: emailRecipients
+      });
+
+      const finalConfig = await observabilityApi.scheduleSchemaConfig(schemaConfig.id, {
+        schedule_cron: schemaDerivedCron || '',
+        schedule_enabled: schemaScheduleEnabled
+      });
+
+      setSchemaConfig(finalConfig);
+      toast.success('Schema observability configuration saved successfully.');
+      loadSchemaData(selectedConnectionId);
+      loadData();
+    } catch (e: any) {
+      console.error(e);
+      toast.error('Failed to save schema config', e?.message || 'Unknown error');
+    } finally {
+      setSchemaSaving(false);
+    }
+  };
+
+  const handleRunSchemaNow = async () => {
+    if (!schemaConfig) return;
+    setSchemaRunning(true);
+    try {
+      await observabilityApi.runSchemaNow(schemaConfig.id);
+      toast.success('Schema check triggered', 'Scanning database metadata for changes...');
+      setTimeout(() => {
+        loadSchemaData(selectedConnectionId);
+      }, 3000);
+    } catch (e: any) {
+      console.error(e);
+      toast.error('Failed to run schema check', e?.message || 'Unknown error');
+    } finally {
+      setSchemaRunning(false);
+    }
+  };
+
+  const handleRunAllSchema = async () => {
+    const toRun = schemaConfigs.filter(c => c.enabled);
+    if (!toRun.length) return;
+    setRunningAll(true);
+    try {
+      await Promise.all(toRun.map(c => observabilityApi.runSchemaNow(c.id)));
+      toast.success("Triggered all schema scans in backend.");
+      setTimeout(() => {
+        loadSchemaData(selectedConnectionId);
+        loadData();
+      }, 2500);
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to run schema checks.");
+    } finally {
+      setRunningAll(false);
+    }
+  };
+
   const loadData = async () => {
-    const [confResult, connResult] = await Promise.allSettled([
+    const [confResult, connResult, schemaConfigsResult] = await Promise.allSettled([
       observabilityApi.getConfigs(),
       apiService.getConnections(currentUser?.tenant_id ?? 1),
+      observabilityApi.getSchemaConfigs(),
     ]);
     if (confResult.status === 'fulfilled') {
       setConfigs(Array.isArray(confResult.value) ? confResult.value : []);
@@ -193,6 +342,11 @@ export default function TrendValidation() {
       setConnections(connResult.value ?? []);
     } else {
       console.error('Failed to load connections:', connResult.reason);
+    }
+    if (schemaConfigsResult.status === 'fulfilled') {
+      setSchemaConfigs(Array.isArray(schemaConfigsResult.value) ? schemaConfigsResult.value : []);
+    } else {
+      console.error('Failed to load schema configs:', schemaConfigsResult.reason);
     }
   };
 
@@ -297,6 +451,7 @@ export default function TrendValidation() {
       setTimeout(() => loadData(), 2500);
     } catch (err) {
       console.error(err);
+      toast.error("Failed to run validation checks.");
     } finally {
       setRunningAll(false);
     }
@@ -398,6 +553,7 @@ export default function TrendValidation() {
       setTimeout(() => loadData(), 2500);
     } catch (err) {
       console.error(err);
+      toast.error("Failed to run selected checks.");
     } finally {
       setRunningAll(false);
     }
@@ -414,6 +570,7 @@ export default function TrendValidation() {
       loadData();
     } catch (err) {
       console.error(err);
+      toast.error("Failed to toggle schedule.");
     }
   };
 
@@ -427,6 +584,7 @@ export default function TrendValidation() {
       }
     } catch (e) {
       console.error(e);
+      toast.error("Failed to delete validation check.");
     }
   };
 
@@ -434,9 +592,10 @@ export default function TrendValidation() {
     setActiveConfigId(id);
     try {
       const logs = await observabilityApi.getLogs(id);
-      setSelectedLogs(logs.reverse()); // Chronological
+      setSelectedLogs(logs.reverse());
     } catch (e) {
       console.error(e);
+      toast.error("Failed to load validation logs.");
     }
   };
 
@@ -446,6 +605,7 @@ export default function TrendValidation() {
       loadData();
     } catch (e) {
       console.error(e);
+      toast.error("Failed to update check status.");
     }
   };
 
@@ -502,47 +662,101 @@ export default function TrendValidation() {
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-blue-600 rounded-xl shrink-0">
-              <Activity size={18} className="text-white" />
+              {activeTab === 'volume' ? (
+                <Activity size={18} className="text-white" />
+              ) : (
+                <Database size={18} className="text-white" />
+              )}
             </div>
             <div>
-              <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">Trend & Volume Validation</h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Monitor row counts and alert on unusual drops or spikes</p>
+              <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">
+                {activeTab === 'volume' ? 'Trend & Volume Validation' : 'Schema Drift Protection'}
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {activeTab === 'volume'
+                  ? 'Monitor row counts and alert on unusual drops or spikes'
+                  : 'Scan database metadata and alert on table, column, or datatype changes'}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-3">
             {/* Quick stats */}
             <div className="hidden sm:flex items-center gap-4 px-4 py-2 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/60 dark:border-slate-700/50">
               <div className="text-center">
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{configs.length}</p>
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                  {activeTab === 'volume' ? configs.length : connections.length}
+                </p>
                 <p className="text-[10px] text-slate-500 uppercase tracking-wider">Total</p>
               </div>
               <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
               <div className="text-center">
-                <p className="text-xs font-bold text-emerald-600">{activeChecks}</p>
+                <p className="text-xs font-bold text-emerald-600">
+                  {activeTab === 'volume' ? activeChecks : schemaConfigs.filter(c => c.enabled).length}
+                </p>
                 <p className="text-[10px] text-slate-500 uppercase tracking-wider">Active</p>
               </div>
               <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
               <div className="text-center">
-                <p className="text-xs font-bold text-blue-600">{scheduledChecks}</p>
+                <p className="text-xs font-bold text-blue-600">
+                  {activeTab === 'volume' ? scheduledChecks : schemaConfigs.filter(c => c.enabled && c.schedule_enabled).length}
+                </p>
                 <p className="text-[10px] text-slate-500 uppercase tracking-wider">Scheduled</p>
               </div>
             </div>
-            <button
-              onClick={handleRunAll}
-              disabled={runningAll || configs.filter(c => c.enabled).length === 0}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-200/60 dark:border-slate-700/50 bg-white/60 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-blue-300 hover:text-blue-600 transition-all disabled:opacity-50"
-              title="Run all enabled checks now"
-            >
-              {runningAll ? <Activity size={15} className="animate-pulse" /> : <PlayCircle size={15} />} Run All
-            </button>
-            <button
-              onClick={() => setShowCreate(true)}
-              className="bg-blue-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-700 shadow-sm shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95"
-            >
-              <Plus size={15} /> New Check
-            </button>
+            
+            {activeTab === 'volume' ? (
+              <>
+                <button
+                  onClick={handleRunAll}
+                  disabled={runningAll || configs.filter(c => c.enabled).length === 0}
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-200/60 dark:border-slate-700/50 bg-white/60 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-blue-300 hover:text-blue-600 transition-all disabled:opacity-50"
+                  title="Run all enabled checks now"
+                >
+                  {runningAll ? <Activity size={15} className="animate-pulse" /> : <PlayCircle size={15} />} Run All
+                </button>
+                <button
+                  onClick={() => setShowCreate(true)}
+                  className="bg-blue-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-700 shadow-sm shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95"
+                >
+                  <Plus size={15} /> New Check
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={handleRunAllSchema}
+                disabled={runningAll || schemaConfigs.filter(c => c.enabled).length === 0}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-200/60 dark:border-slate-700/50 bg-white/60 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-blue-300 hover:text-blue-600 transition-all disabled:opacity-50"
+                title="Run all enabled schema checks now"
+              >
+                {runningAll ? <Activity size={15} className="animate-pulse" /> : <PlayCircle size={15} />} Run All Scans
+              </button>
+            )}
           </div>
         </div>
+      </div>
+
+      {/* ── Tab Switcher ── */}
+      <div className="flex gap-2 p-1 bg-slate-100 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/50 rounded-xl w-fit shrink-0">
+        <button
+          onClick={() => setActiveTab('volume')}
+          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 ${
+            activeTab === 'volume'
+              ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          <Activity size={13} /> Row Count Trends
+        </button>
+        <button
+          onClick={() => setActiveTab('schema')}
+          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 ${
+            activeTab === 'schema'
+              ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          <Database size={13} /> Schema Drift Monitors
+        </button>
       </div>
 
       {/* Slide-over Drawer for Form */}
@@ -1063,6 +1277,7 @@ export default function TrendValidation() {
       )}
 
       {/* Main Content Grid */}
+      {activeTab === 'volume' ? (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
 
         {/* ── Left: Checks list ── */}
@@ -1579,6 +1794,287 @@ export default function TrendValidation() {
           </div>
         </div>
       </div>
+      ) : (
+        /* Schema drift UI */
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5" style={{ height: 'calc(100vh - 220px)' }}>
+          {/* Left pane: Connection selector list */}
+          <div className="col-span-1 flex flex-col h-full bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-700/50 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
+              <h2 className="font-bold text-slate-700 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-2">
+                <Database size={13} className="text-blue-500" /> Data Connections
+              </h2>
+            </div>
+            
+            <div className="flex-1 overflow-y-auto p-2 space-y-1">
+              {connections.map(conn => {
+                const isSelected = selectedConnectionId === conn.id;
+                return (
+                  <div
+                    key={conn.id}
+                    onClick={() => setSelectedConnectionId(conn.id)}
+                    className={`flex items-center justify-between px-3 py-2.5 rounded-lg cursor-pointer transition-all ${
+                      isSelected
+                        ? 'bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400'
+                        : 'border border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    <div className="truncate">
+                      <div className="text-xs font-bold truncate">{conn.name}</div>
+                      <div className="text-[10px] text-slate-400 capitalize">{conn.db_type}</div>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right pane: Config details & alerts */}
+          <div className="col-span-2 flex flex-col h-full bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-700/50 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
+            {!selectedConnectionId ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-slate-400 p-8">
+                <Database size={32} className="text-slate-300 mb-3" />
+                <p className="text-sm font-semibold">Select a database connection to configure monitoring</p>
+              </div>
+            ) : schemaLoading ? (
+              <div className="flex-1 flex items-center justify-center">
+                <RefreshCw className="animate-spin text-blue-500" size={24} />
+              </div>
+            ) : (
+              <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                {/* Header info */}
+                <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Schema Monitoring: {connections.find(c => c.id === selectedConnectionId)?.name}
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5 uppercase tracking-wide font-semibold">
+                      DB Engine: {connections.find(c => c.id === selectedConnectionId)?.db_type}
+                    </p>
+                  </div>
+                  
+                  <div className="flex gap-2">
+                    <button
+                      onClick={handleRunSchemaNow}
+                      disabled={schemaRunning || !schemaConfig}
+                      className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5"
+                    >
+                      {schemaRunning ? <RefreshCw size={12} className="animate-spin" /> : <Play size={12} />}
+                      Run Check Now
+                    </button>
+                    <button
+                      onClick={handleSaveSchemaConfig}
+                      disabled={schemaSaving || !schemaConfig}
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm shadow-blue-500/10 flex items-center gap-1.5"
+                    >
+                      {schemaSaving ? <RefreshCw size={12} className="animate-spin" /> : <Check size={12} />}
+                      Save Config
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Left Column: Form Settings */}
+                  <div className="space-y-4">
+                    <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200/50 dark:border-slate-700/50 rounded-xl p-4 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <label className="text-xs font-bold text-slate-800 dark:text-slate-200">Schema Drift Protection</label>
+                          <p className="text-[10px] text-slate-400">Scan metadata and detect new tables/columns or datatype changes</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSchemaEnabled(!schemaEnabled)}
+                          className={`w-9 h-5 rounded-full transition-colors relative shrink-0 ${
+                            schemaEnabled ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 left-0.5 h-4 w-4 bg-white rounded-full transition-transform ${
+                              schemaEnabled ? 'translate-x-4' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </div>
+
+                      <div className="h-px bg-slate-200/60 dark:bg-slate-700/40" />
+
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <label className="text-xs font-bold text-slate-800 dark:text-slate-200">Automatic Scheduler</label>
+                          <p className="text-[10px] text-slate-400">Enable scheduled background scans</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSchemaScheduleEnabled(!schemaScheduleEnabled)}
+                          className={`w-9 h-5 rounded-full transition-colors relative shrink-0 ${
+                            schemaScheduleEnabled ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 left-0.5 h-4 w-4 bg-white rounded-full transition-transform ${
+                              schemaScheduleEnabled ? 'translate-x-4' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </div>
+
+                      {schemaScheduleEnabled && (
+                        <div className="space-y-3 pt-2">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-500 mb-1">Frequency Preset</label>
+                            <div className="grid grid-cols-4 gap-2">
+                              {(['Hourly', 'Daily', 'Weekly', 'Custom'] as const).map(freq => (
+                                <button
+                                  key={freq}
+                                  type="button"
+                                  onClick={() => setSchemaScheduleFreq(freq)}
+                                  className={`py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                                    schemaScheduleFreq === freq
+                                      ? 'bg-blue-500 text-white border-blue-600'
+                                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-blue-300'
+                                  }`}
+                                >
+                                  {freq}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {schemaScheduleFreq !== 'Hourly' && schemaScheduleFreq !== 'Custom' && (
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Hour (UTC)</label>
+                                <select
+                                  value={schemaScheduleHour}
+                                  onChange={e => setSchemaScheduleHour(e.target.value)}
+                                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs p-2 text-slate-700 dark:text-slate-300"
+                                >
+                                  {Array.from({ length: 24 }).map((_, i) => {
+                                    const val = i.toString().padStart(2, '0');
+                                    return <option key={val} value={val}>{val}:00</option>;
+                                  })}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Minute (UTC)</label>
+                                <select
+                                  value={schemaScheduleMinute}
+                                  onChange={e => setSchemaScheduleMinute(e.target.value)}
+                                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs p-2 text-slate-700 dark:text-slate-300"
+                                >
+                                  {['00', '15', '30', '45'].map(m => (
+                                    <option key={m} value={m}>{m}</option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+                          )}
+
+                          {schemaScheduleFreq === 'Weekly' && (
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-500 mb-1">Day of Week</label>
+                              <div className="grid grid-cols-7 gap-1">
+                                {DAY_OPTIONS.map(d => (
+                                  <button
+                                    key={d.value}
+                                    type="button"
+                                    onClick={() => setSchemaScheduleDow(d.value)}
+                                    className={`h-8 rounded-lg text-xs font-bold border transition-all ${
+                                      schemaScheduleDow === d.value
+                                        ? 'bg-blue-500 text-white border-blue-600'
+                                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-blue-300'
+                                    }`}
+                                  >
+                                    {d.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {schemaScheduleFreq === 'Custom' && (
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-500 mb-1">Custom Cron Expression</label>
+                              <input
+                                type="text"
+                                placeholder="*/15 * * * *"
+                                value={schemaCustomCron}
+                                onChange={e => setSchemaCustomCron(e.target.value)}
+                                className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs p-2 text-slate-700 dark:text-slate-300 font-mono"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200/50 dark:border-slate-700/50 rounded-xl p-4 space-y-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">Alert Recipients</label>
+                        <p className="text-[10px] text-slate-400 mb-2">Send an email alert immediately when schema drift is identified</p>
+                        <div className="relative">
+                          <Mail size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                          <input
+                            type="text"
+                            placeholder="admin@company.com, engineering@company.com"
+                            value={schemaEmailRecipients}
+                            onChange={e => setSchemaEmailRecipients(e.target.value)}
+                            className="w-full pl-9 pr-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 focus:ring-1 focus:ring-blue-500 outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right Column: Schema Drift History Logs */}
+                  <div className="flex flex-col">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-2">
+                      <Clock size={12} /> Scan History & Drift Timeline
+                    </h3>
+                    
+                    <div className="flex-1 bg-slate-50 dark:bg-slate-800/20 border border-slate-200/50 dark:border-slate-700/50 rounded-xl p-4 overflow-y-auto max-h-[360px] space-y-3">
+                      {schemaAlerts.length === 0 ? (
+                        <div className="h-full flex flex-col items-center justify-center text-slate-400 text-xs py-12">
+                          <AlertTriangle size={20} className="text-slate-300 mb-2" />
+                          <p className="font-semibold">No schema changes or scans logged yet</p>
+                        </div>
+                      ) : (
+                        schemaAlerts.map(alert => {
+                          const isWarning = alert.severity === 'warning';
+                          const isInfo = alert.severity === 'info';
+                          return (
+                            <div
+                              key={alert.id}
+                              className={`p-3 rounded-lg border text-xs space-y-1.5 transition-all ${
+                                isWarning
+                                  ? 'bg-rose-500/5 border-rose-500/10 text-rose-700 dark:text-rose-400'
+                                  : isInfo
+                                    ? 'bg-blue-500/5 border-blue-500/10 text-blue-700 dark:text-blue-400'
+                                    : 'bg-slate-100/50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between font-bold text-[10px] uppercase tracking-wide">
+                                <span>{alert.severity} • {alert.channel_type}</span>
+                                <span>{relativeTime(alert.created_at)}</span>
+                              </div>
+                              <p className="font-medium whitespace-pre-line leading-relaxed text-slate-700 dark:text-slate-300">
+                                {alert.message}
+                              </p>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
