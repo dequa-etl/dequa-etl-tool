@@ -1212,7 +1212,7 @@ export const UserManagement: React.FC = () => {
 
       {/* Create / Edit Modal */}
       {modalOpen && createPortal(
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-[80] flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden">
 
             {/* Modal Header */}

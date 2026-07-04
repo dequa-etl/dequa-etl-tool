@@ -879,7 +879,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
 
       {/* Create / Edit modal */}
       {showForm && createPortal(
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[80] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl p-6 relative animate-in fade-in zoom-in-95 duration-205">
             <button
               onClick={() => setShowForm(false)}

@@ -616,7 +616,7 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
 
       {/* ── Configure Modal (portal — covers full viewport incl. sidebar) ── */}
       {configModal.open && modalMeta && modalDraft && createPortal(
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={e => { if (e.target === e.currentTarget) closeModal(); }}>
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-[80] flex items-center justify-center p-4" onClick={e => { if (e.target === e.currentTarget) closeModal(); }}>
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-lg overflow-hidden">
 
             {/* Modal header */}

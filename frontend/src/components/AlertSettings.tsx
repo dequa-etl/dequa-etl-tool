@@ -546,7 +546,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
 
       {/* Modal: Add / Edit Notification Channel */}
       {isModalOpen && createPortal(
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[80] flex items-center justify-center p-4">
           <form
             onSubmit={handleSubmit}
             className="bg-white dark:bg-slate-900 p-6 max-w-lg w-full rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
@@ -1156,7 +1156,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
 
       {/* Modal: Single-channel Delete Confirmation (kept for direct delete clicks) */}
       {deletingId !== null && deletingId !== -1 && createPortal(
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[80] flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 p-6 max-w-md w-full rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl space-y-4">
             <div className="flex items-center gap-3 text-red-600">
               <AlertTriangle size={20} />

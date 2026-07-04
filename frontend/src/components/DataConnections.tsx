@@ -2666,7 +2666,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
 
       {/* 5. SQL Query Runner Side Panel */}
       {queryRunnerOpen && queryConnection && createPortal(
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-end animate-in fade-in duration-200">
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[80] flex items-center justify-end animate-in fade-in duration-200">
           <div className={`bg-white dark:bg-slate-900 w-full ${isPanelExpanded ? 'max-w-5xl' : 'max-w-2xl'} h-full border-l border-slate-200 dark:border-slate-800 shadow-xl flex flex-col transition-all duration-300`}>
             {/* Panel Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">

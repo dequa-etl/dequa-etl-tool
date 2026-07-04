@@ -732,7 +732,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 overflow-hidden flex justify-end">
+    <div className="fixed inset-0 z-[80] overflow-hidden flex justify-end">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-slate-900/15 dark-backdrop backdrop-blur-sm transition-opacity"

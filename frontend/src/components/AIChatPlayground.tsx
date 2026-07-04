@@ -5051,7 +5051,7 @@ if __name__ == "__main__":
       {/* Mobile overlay for left panel */}
       {leftPanelOpen && (
         <div
-          className="fixed inset-0 bg-black/30 z-40 lg:hidden"
+          className="fixed inset-0 bg-black/30 z-[70] lg:hidden"
           onClick={() => setLeftPanelOpen(false)}
         />
       )}
@@ -5059,7 +5059,7 @@ if __name__ == "__main__":
       {/* Mobile left panel drawer */}
       <div
         className={`
-          fixed inset-y-0 left-0 z-50 w-[300px] lg:hidden transition-transform duration-300
+          fixed inset-y-0 left-0 z-[80] w-[300px] lg:hidden transition-transform duration-300
           ${leftPanelOpen ? 'translate-x-0' : '-translate-x-full'}
         `}
       >

@@ -440,7 +440,7 @@ const RagCopilot: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const SUGGESTIONS = ['How do I create a pipeline?', 'What validation rules are available?', 'How do I fix a connection failure?', 'What is a Coverage Score?'];
 
   return (
-    <div className="fixed inset-y-0 right-0 z-50 w-[420px] flex flex-col bg-white/97 dark:bg-slate-900/97 backdrop-blur-2xl border-l border-slate-200 dark:border-slate-700 shadow-2xl">
+    <div className="fixed inset-y-0 right-0 z-[80] w-[420px] flex flex-col bg-white/97 dark:bg-slate-900/97 backdrop-blur-2xl border-l border-slate-200 dark:border-slate-700 shadow-2xl">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
         <div className="flex items-center gap-2">
@@ -1955,12 +1955,12 @@ export const Documentation: React.FC<DocumentationProps> = () => {
 
       {/* ── Mobile nav overlay ── */}
       {navOpen && (
-        <div className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm md:hidden" onClick={() => setNavOpen(false)} />
+        <div className="fixed inset-0 z-[70] bg-slate-900/40 backdrop-blur-sm md:hidden" onClick={() => setNavOpen(false)} />
       )}
 
       {/* ── Left Nav ── */}
       <aside className={`
-        fixed md:relative inset-y-0 left-0 z-50
+        fixed md:relative inset-y-0 left-0 z-[80]
         w-64 flex flex-col border-r border-slate-200 dark:border-slate-800 shrink-0
         bg-slate-50 dark:bg-slate-900
         transition-transform duration-300

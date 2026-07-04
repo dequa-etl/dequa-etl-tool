@@ -55,6 +55,44 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
             temperature=0.2,
             max_tokens=1024,
         )
+    elif llm_provider == "anthropic":
+        # Anthropic Claude — litellm has native support via the anthropic/ prefix
+        use_api_key = cred_api_key if cred_api_key else ""
+        use_model = model_name if model_name else "claude-opus-4-8"
+        if not use_model.startswith("anthropic/"):
+            use_model = f"anthropic/{use_model}"
+        return LLM(
+            model=use_model,
+            api_key=use_api_key,
+            temperature=0.2,
+            max_tokens=1024,
+        )
+    elif llm_provider == "deepseek":
+        # DeepSeek — OpenAI-compatible endpoint
+        use_api_key = cred_api_key if cred_api_key else ""
+        use_model = model_name if model_name else "deepseek-chat"
+        if not use_model.startswith("openai/"):
+            use_model = f"openai/{use_model}"
+        return LLM(
+            model=use_model,
+            api_base="https://api.deepseek.com/v1",
+            api_key=use_api_key,
+            temperature=0.2,
+            max_tokens=1024,
+        )
+    elif llm_provider == "xai":
+        # xAI Grok — OpenAI-compatible endpoint
+        use_api_key = cred_api_key if cred_api_key else ""
+        use_model = model_name if model_name else "grok-3"
+        if not use_model.startswith("openai/"):
+            use_model = f"openai/{use_model}"
+        return LLM(
+            model=use_model,
+            api_base="https://api.x.ai/v1",
+            api_key=use_api_key,
+            temperature=0.2,
+            max_tokens=1024,
+        )
     elif llm_provider == "custom":
         use_api_key = cred_api_key if cred_api_key else "NA"
         use_model = model_name if model_name else ""
