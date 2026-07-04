@@ -143,6 +143,15 @@ def update_user(
     if user_in.is_active is not None:
         if user_in.is_active is True and not db_user.is_active:
             deps.enforce_user_quota(db, db_user.tenant_id)
+            if db_user.approval_requested_at:
+                db.add(models.GlobalAuditLog(
+                    tenant_id=db_user.tenant_id,
+                    entity_type="user",
+                    entity_id=db_user.id,
+                    action="access_request_approved",
+                    actor_email=current_user.email,
+                    changes={"email": db_user.email},
+                ))
         db_user.is_active = user_in.is_active
 
     if user_in.password is not None and user_in.password.strip() != "":

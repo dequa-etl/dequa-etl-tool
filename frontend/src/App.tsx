@@ -63,6 +63,7 @@ const DataCatalog = lazyWithRetry(() => import('./components/DataCatalog').then(
 const AIDataTesting = lazyWithRetry(() => import('./components/AIDataTesting').then(m => ({ default: m.AIDataTesting })));
 const ValidationMarketplace = lazyWithRetry(() => import('./components/ValidationMarketplace'));
 const TrendValidation = lazyWithRetry(() => import('./components/TrendValidation'));
+const MetricsObservability = lazyWithRetry(() => import('./components/MetricsObservability').then(m => ({ default: m.MetricsObservability })));
 const BillingSettings = lazyWithRetry(() => import('./components/BillingSettings').then(m => ({ default: m.BillingSettings })));
 
 const TabFallback = () => (
@@ -126,7 +127,7 @@ type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
   | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing' | 'trends' | 'marketplace'
-  | 'llm-config' | 'license' | 'billing';
+  | 'llm-config' | 'license' | 'billing' | 'metrics';
 
 /* ─── Workflow Hubs ───────────────────────────────────────────────────────────
    The sidebar is organized by user journey (connect → build → run → monitor →
@@ -146,7 +147,7 @@ const HUBS: Hub[] = [
   { key: 'home', icon: LayoutDashboard, label: 'Home', description: 'Overview, KPIs and recent activity', tabs: ['dashboard'], tint: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400' },
   { key: 'pipelines', icon: Layers, label: 'Pipelines', description: 'Build, schedule and review validation runs', tabs: ['pipelines', 'history'], tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' },
   { key: 'connections', icon: Database, label: 'Connections', description: 'Manage database connections and local datasets', tabs: ['connections'], tint: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400' },
-  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['incidents', 'health', 'trends'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
+  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['incidents', 'health', 'trends', 'metrics'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
   { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
   { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'agents', 'marketplace'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
   { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, users, and license', tabs: ['alerts', 'reports', 'management', 'llm-config', 'license', 'billing'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
@@ -161,6 +162,7 @@ const TAB_LABELS: Record<Tab, string> = {
   incidents: 'Incidents',
   health: 'System Health',
   trends: 'Trend Validation',
+  metrics: 'Observability Intelligence',
   catalog: 'Catalog',
   lineage: 'Lineage',
   playground: 'Chat',
@@ -186,6 +188,7 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   alerts: { title: 'Alerts & Webhooks', subtitle: 'Configure notifications and alert channels' },
   health: { title: 'System Health', subtitle: 'Infrastructure and service monitoring' },
   trends: { title: 'Trend Validation', subtitle: 'Monitor row count trends and configure alerts' },
+  metrics: { title: 'Observability Intelligence', subtitle: 'Global Data Quality Score, SRE metrics, business impact, and forecasts' },
   lineage: { title: 'Data Lineage', subtitle: 'Visualize data provenance and transformations' },
   reports: { title: 'Scheduled Reports', subtitle: 'Automate report delivery via email' },
   docs: { title: 'Documentation', subtitle: 'Guides, references, and help resources' },
@@ -502,6 +505,9 @@ const App: React.FC = () => {
         microsoft_failed: 'Microsoft sign-in failed. Please try again.',
         domain_not_allowed: 'Your email domain is not authorised to access this application.',
         missing_email: 'OAuth provider did not return an email address.',
+        pending_approval: 'Your access request has been submitted. An administrator must approve your account before you can sign in.',
+        account_disabled: 'This account has been deactivated. Contact your administrator.',
+        setup_required: 'This instance has not been set up yet. Complete the first-boot setup first.',
       };
       sessionStorage.setItem('aegis_oauth_error', messages[oauthError] || 'Sign-in failed. Please try again.');
       window.history.replaceState({}, '', window.location.pathname);
@@ -764,7 +770,7 @@ const App: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
 
         {/* ── Top Navbar ── */}
-        <header className="h-14 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-6 flex items-center justify-between shrink-0 z-20">
+        <header className="h-14 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-6 flex items-center justify-between shrink-0 z-[60]">
           <div className="flex items-center gap-3">
             {/* Mobile hamburger */}
             <button
@@ -867,8 +873,8 @@ const App: React.FC = () => {
 
               {showNotificationMenu && (
                 <>
-                  <div className="fixed inset-0 z-40" onClick={() => setShowNotificationMenu(false)} />
-                  <div className="absolute right-0 top-11 z-50 w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl overflow-hidden animate-fade-in">
+                  <div className="fixed inset-0 z-[90]" onClick={() => setShowNotificationMenu(false)} />
+                  <div className="absolute right-0 top-11 z-[100] w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl overflow-hidden animate-fade-in">
                     <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Notifications</p>
@@ -1311,6 +1317,13 @@ const App: React.FC = () => {
             <div style={{ display: activeTab === 'trends' ? 'block' : 'none' }} aria-hidden={activeTab !== 'trends'}>
               <TabErrorBoundary tabKey="trends"><Suspense fallback={<TabFallback />}>
                 <TrendValidation />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('metrics') && (
+            <div style={{ display: activeTab === 'metrics' ? 'block' : 'none' }} aria-hidden={activeTab !== 'metrics'}>
+              <TabErrorBoundary tabKey="metrics"><Suspense fallback={<TabFallback />}>
+                <MetricsObservability currentUser={currentUser} />
               </Suspense></TabErrorBoundary>
             </div>
           )}

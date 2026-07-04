@@ -567,13 +567,12 @@ export const apiService = {
     return data;
   },
 
-  signup: async (payload: { email: string; password_plain: string; company_name: string }) => {
+  signup: async (payload: { email: string; password_plain: string }) => {
     if (isSimulated) {
-      const user = { email: payload.email, role: 'TENANT_ADMIN', is_active: true };
-      const mockToken = `mock-jwt-token-for-TENANT_ADMIN`;
-      localStorage.setItem("aegis_token", mockToken);
-      localStorage.setItem("aegis_user", JSON.stringify(user));
-      return { access_token: mockToken, token_type: "bearer", user };
+      return {
+        status: "pending_approval",
+        message: "Access request submitted (simulated). An administrator must approve your account before you can sign in.",
+      };
     }
 
     const res = await fetch(`${BASE_API_URL}/auth/signup`, {
@@ -582,23 +581,13 @@ export const apiService = {
       body: JSON.stringify({
         email: payload.email,
         password: payload.password_plain,
-        company_name: payload.company_name
       }),
     });
     if (!res.ok) {
       const err = await res.json();
-      throw new Error(err.detail || "Registration failed");
+      throw new Error(err.detail || "Access request failed");
     }
-    const data = await res.json();
-    localStorage.setItem("aegis_token", data.access_token);
-    
-    const profileRes = await fetch(`${BASE_API_URL}/users/me`, { headers: getAuthHeaders() });
-    if (profileRes.ok) {
-      const userProfile = await profileRes.json();
-      localStorage.setItem("aegis_user", JSON.stringify(userProfile));
-      return { ...data, user: userProfile };
-    }
-    return data;
+    return await res.json();
   },
 
   verifyEmail: async (token: string) => {
@@ -2750,6 +2739,41 @@ export const apiService = {
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
       throw new Error(errBody.detail || `Auto-document request failed (HTTP ${res.status})`);
+    }
+    return res.json();
+  },
+
+  liveCheck: async (payload: {
+    check: string;
+    source_connection_id: number;
+    source_table: string;
+    target_connection_id?: number | null;
+    target_table?: string | null;
+    key_columns?: string[];
+    columns?: string[];
+  }) => {
+    if (isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 600));
+      const src = { connection: 'Simulated Source', table: payload.source_table, row_count: 1000 };
+      const tgt = payload.target_table ? { connection: 'Simulated Target', table: payload.target_table, row_count: 998 } : null;
+      return {
+        status: 'success',
+        data: {
+          check: payload.check,
+          source: src,
+          target: tgt,
+          comparison: payload.check === 'row_count' && tgt ? { match: false, difference: 2 } : null,
+        },
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai/live-check`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.detail || `Live check failed (HTTP ${res.status})`);
     }
     return res.json();
   },

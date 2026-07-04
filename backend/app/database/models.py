@@ -70,6 +70,9 @@ class User(TenantAwareBase):
     created_at = Column(DateTime, default=datetime.utcnow)
     last_login_at = Column(DateTime, nullable=True)
 
+    # Self-serve access request — set when a user signs up and awaits admin approval
+    approval_requested_at = Column(DateTime, nullable=True)
+
     # Account lockout
     failed_login_attempts = Column(Integer, default=0, nullable=False)
     locked_until = Column(DateTime, nullable=True)
@@ -165,6 +168,21 @@ class DataConnection(TenantAwareBase):
 
     
     tenant = relationship("Tenant", back_populates="connections")
+
+class DataDictionary(TenantAwareBase):
+    """
+    AI-generated (or manually curated) column-level documentation
+    for tables reachable through a DataConnection.
+    """
+    __tablename__ = "data_dictionary"
+    id = Column(Integer, primary_key=True, index=True)
+    connection_id = Column(Integer, ForeignKey("data_connections.id"), nullable=False, index=True)
+    table_name = Column(String, nullable=False, index=True)
+    column_name = Column(String, nullable=False)
+    description = Column(String, nullable=True)
+    generated_by_ai = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 class Pipeline(TenantAwareBase):
     """

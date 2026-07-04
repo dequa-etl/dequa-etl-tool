@@ -500,12 +500,17 @@ def _parse_rag_preamble(query: str) -> Optional[dict]:
     if "[LIVE SYSTEM CONTEXT" not in query:
         return None
     try:
+        import re
         lines = query.split("\n")
         data: dict = {"pipelines": [], "failed_jobs": [], "incidents": []}
+        totals = re.search(r"Pipelines:\s*(\d+) total in workspace,\s*(\d+) created today", query)
+        if totals:
+            data["total_pipelines"] = int(totals.group(1))
+            data["created_today"] = int(totals.group(2))
         section = None
         for line in lines:
             stripped = line.strip()
-            if stripped.startswith("Pipelines ("):
+            if stripped.startswith("Pipelines (") or stripped.startswith("Pipelines:"):
                 section = "pipelines"
             elif stripped.startswith("Failed jobs in last 24h"):
                 section = "failed"
@@ -572,12 +577,19 @@ def get_fallback_chat_response(query: str, context: Optional[dict] = None) -> st
             return "✅ **No failed jobs or open incidents** were found in the last 24 hours based on your live system context."
 
     # RAG-aware: pipeline listing — only for explicit requests about the user's own pipelines
-    if rag and any(k in user_q for k in ["my pipeline", "list pipeline", "show pipeline", "how many pipeline", "active pipeline", "all pipeline"]):
+    if rag and any(k in user_q for k in ["my pipeline", "list pipeline", "show pipeline", "how many pipeline", "active pipeline", "all pipeline", "pipeline was created", "pipelines created", "created today"]):
         pipelines = rag.get("pipelines", [])
+        total = rag.get("total_pipelines")
+        created_today = rag.get("created_today")
+        lines = []
+        if total is not None:
+            lines.append(f"You have **{total} pipeline{'s' if total != 1 else ''}** in your workspace" +
+                         (f", **{created_today}** of them created today." if created_today is not None else "."))
         if pipelines:
-            lines = ["Here are your **active pipelines** from live context:\n"]
+            lines.append(f"\nMost recent {len(pipelines)}:\n")
             for p in pipelines:
                 lines.append(f"- {p}")
+        if lines:
             return "\n".join(lines)
 
     # Only show workspace config when explicitly asking about their own connections/tables/mappings
@@ -998,6 +1010,244 @@ def generate_auto_documentation(
     }
 
 
+# ---------------------------------------------------------------------------
+# Live data checks — execute real queries against connected tables so the
+# chat can answer "run a row count check" with actual numbers instead of
+# scaffolding a pipeline.
+# ---------------------------------------------------------------------------
+
+def _exec_rows(conn_model, sql: str):
+    """Execute SQL against a db/file connection and return list of row tuples."""
+    db_type = conn_model.db_type.lower()
+    if db_type == "file":
+        from app.services.validation_engine import _DuckDBFileEngine
+        engine = _DuckDBFileEngine(conn_model.connection_details)
+        with engine.connect() as conn:
+            return conn.execute(sql).fetchall()
+    from app.services.validation_engine import _engine_ctx
+    from sqlalchemy import text
+    with _engine_ctx(conn_model) as engine:
+        with engine.connect() as conn:
+            return conn.execute(text(sql)).fetchall()
+
+
+def _quoters(conn_model):
+    db_type = conn_model.db_type.lower()
+    if db_type == "file":
+        return (lambda c: f'"{c}"'), (lambda t: f'"{t}"')
+    from app.services.validation_engine import _q, _qt
+    return (lambda c: _q(c, db_type)), (lambda t: _qt(t, db_type))
+
+
+def _table_row_count(conn_model, table_name: str) -> int:
+    if conn_model.db_type.lower() == "api":
+        return len(fetch_data_sample(conn_model, table_name, [], limit=100000))
+    _, qt = _quoters(conn_model)
+    rows = _exec_rows(conn_model, f"SELECT COUNT(*) FROM {qt(table_name)}")
+    return int(rows[0][0]) if rows else 0
+
+
+def _table_schema(conn_model, table_name: str) -> dict:
+    """Return {column_name: type_string}."""
+    db_type = conn_model.db_type.lower()
+    if db_type == "api":
+        rows = fetch_data_sample(conn_model, table_name, [], limit=1)
+        return {k: type(v).__name__ for k, v in (rows[0].items() if rows else [])}
+    if db_type == "file":
+        rows = _exec_rows(conn_model, f'DESCRIBE "{table_name}"')
+        return {r[0]: str(r[1]) for r in rows}
+    from app.services.validation_engine import _engine_ctx
+    from sqlalchemy import inspect as sa_inspect
+    with _engine_ctx(conn_model) as engine:
+        insp = sa_inspect(engine)
+        schema, _, tbl = table_name.rpartition(".")
+        cols = insp.get_columns(tbl, schema=schema or None)
+        return {c["name"]: str(c["type"]) for c in cols}
+
+
+def _null_counts(conn_model, table_name: str, columns: list) -> dict:
+    if conn_model.db_type.lower() == "api":
+        rows = fetch_data_sample(conn_model, table_name, [], limit=100000)
+        return {c: sum(1 for r in rows if r.get(c) is None) for c in columns}
+    q, qt = _quoters(conn_model)
+    exprs = ", ".join(f"SUM(CASE WHEN {q(c)} IS NULL THEN 1 ELSE 0 END)" for c in columns)
+    rows = _exec_rows(conn_model, f"SELECT {exprs} FROM {qt(table_name)}")
+    vals = rows[0] if rows else []
+    return {c: int(v or 0) for c, v in zip(columns, vals)}
+
+
+def _duplicate_stats(conn_model, table_name: str, key_columns: list) -> dict:
+    if conn_model.db_type.lower() == "api":
+        from collections import Counter
+        rows = fetch_data_sample(conn_model, table_name, [], limit=100000)
+        counts = Counter(tuple(r.get(k) for k in key_columns) for r in rows)
+        dups = {k: v for k, v in counts.items() if v > 1}
+        return {
+            "duplicate_keys": len(dups),
+            "extra_rows": sum(v - 1 for v in dups.values()),
+            "samples": [{"key": list(k), "occurrences": v} for k, v in list(dups.items())[:5]],
+        }
+    q, qt = _quoters(conn_model)
+    group_cols = ", ".join(q(k) for k in key_columns)
+    totals = _exec_rows(conn_model,
+        f"SELECT COUNT(*), COALESCE(SUM(ct - 1), 0) FROM "
+        f"(SELECT COUNT(*) AS ct FROM {qt(table_name)} GROUP BY {group_cols} HAVING COUNT(*) > 1) d")
+    samples = _exec_rows(conn_model,
+        f"SELECT {group_cols}, COUNT(*) AS ct FROM {qt(table_name)} "
+        f"GROUP BY {group_cols} HAVING COUNT(*) > 1 ORDER BY COUNT(*) DESC LIMIT 5")
+    return {
+        "duplicate_keys": int(totals[0][0] or 0) if totals else 0,
+        "extra_rows": int(totals[0][1] or 0) if totals else 0,
+        "samples": [{"key": [str(v) for v in row[:-1]], "occurrences": int(row[-1])} for row in samples],
+    }
+
+
+def _missing_rows_stats(src_conn, src_table: str, tgt_conn, tgt_table: str, key_columns: list) -> dict:
+    """Rows present in source but absent from target, matched on key columns."""
+    # Same connection and a real SQL engine → exact anti-join
+    if src_conn.id == tgt_conn.id and src_conn.db_type.lower() != "api":
+        q, qt = _quoters(src_conn)
+        on = " AND ".join(f"s.{q(k)} = t.{q(k)}" for k in key_columns)
+        where = f"t.{q(key_columns[0])} IS NULL"
+        base = f"FROM {qt(src_table)} s LEFT JOIN {qt(tgt_table)} t ON {on} WHERE {where}"
+        missing = int(_exec_rows(src_conn, f"SELECT COUNT(*) {base}")[0][0] or 0)
+        sample_cols = ", ".join(f"s.{q(k)}" for k in key_columns)
+        samples = _exec_rows(src_conn, f"SELECT {sample_cols} {base} LIMIT 5")
+        return {
+            "missing_in_target": missing,
+            "samples": [[str(v) for v in row] for row in samples],
+            "sampled": False,
+        }
+
+    # Cross-connection (or API) → pull key sets and diff, capped for safety
+    CAP = 50000
+
+    def _key_set(conn_model, table):
+        if conn_model.db_type.lower() == "api":
+            rows = fetch_data_sample(conn_model, table, [], limit=CAP)
+            return {tuple(str(r.get(k)) for k in key_columns) for r in rows}, len(rows) >= CAP
+        q, qt = _quoters(conn_model)
+        cols = ", ".join(q(k) for k in key_columns)
+        rows = _exec_rows(conn_model, f"SELECT {cols} FROM {qt(table)} LIMIT {CAP}")
+        return {tuple(str(v) for v in r) for r in rows}, len(rows) >= CAP
+
+    s_keys, s_capped = _key_set(src_conn, src_table)
+    t_keys, t_capped = _key_set(tgt_conn, tgt_table)
+    missing_keys = list(s_keys - t_keys)
+    return {
+        "missing_in_target": len(missing_keys),
+        "samples": [list(k) for k in missing_keys[:5]],
+        "sampled": s_capped or t_capped,
+    }
+
+
+class LiveCheckRequest(BaseModel):
+    check: str  # row_count | null_check | duplicate_check | schema_check | missing_rows
+    source_connection_id: int
+    source_table: str
+    target_connection_id: Optional[int] = None
+    target_table: Optional[str] = None
+    key_columns: Optional[List[str]] = None
+    columns: Optional[List[str]] = None
+
+
+@router.post("/live-check")
+def run_live_check(
+    req: LiveCheckRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
+    """
+    Executes a real data-quality check against the connected tables and
+    returns actual values (row counts, null counts, duplicates, schema diff).
+    """
+    valid_checks = {"row_count", "null_check", "duplicate_check", "schema_check", "missing_rows"}
+    if req.check not in valid_checks:
+        raise HTTPException(status_code=400, detail=f"Unknown check '{req.check}'. Valid: {sorted(valid_checks)}")
+
+    def _load_conn(conn_id: int):
+        conn = db.query(models.DataConnection).filter(models.DataConnection.id == conn_id).first()
+        if not conn:
+            raise HTTPException(status_code=404, detail=f"Connection {conn_id} not found")
+        deps.require_resource_tenant(conn.tenant_id, current_user)
+        return conn
+
+    src_conn = _load_conn(req.source_connection_id)
+    tgt_conn = _load_conn(req.target_connection_id) if req.target_connection_id and req.target_table else None
+
+    result: dict = {"check": req.check, "source": None, "target": None, "comparison": None}
+
+    # missing_rows spans both sides at once — handled outside the per-side loop
+    if req.check == "missing_rows":
+        if not tgt_conn:
+            raise HTTPException(status_code=400, detail="A target connection and table are required to find rows missing from the target.")
+        keys = req.key_columns or []
+        if not keys:
+            raise HTTPException(status_code=400, detail="key_columns are required to match rows between source and target.")
+        for side, conn_model, table in [("source", src_conn, req.source_table), ("target", tgt_conn, req.target_table)]:
+            entry = {"connection": conn_model.name, "table": table}
+            try:
+                entry["row_count"] = _table_row_count(conn_model, table)
+            except Exception as e:
+                entry["error"] = str(e)[:300]
+            result[side] = entry
+        try:
+            result["comparison"] = {"key_columns": keys, **_missing_rows_stats(src_conn, req.source_table, tgt_conn, req.target_table, keys)}
+        except Exception as e:
+            result["comparison"] = {"error": str(e)[:300]}
+        return {"status": "success", "data": result}
+
+    sides = [("source", src_conn, req.source_table)]
+    if tgt_conn:
+        sides.append(("target", tgt_conn, req.target_table))
+
+    for side, conn_model, table in sides:
+        entry: dict = {"connection": conn_model.name, "table": table}
+        try:
+            if req.check == "row_count":
+                entry["row_count"] = _table_row_count(conn_model, table)
+            elif req.check == "schema_check":
+                entry["schema"] = _table_schema(conn_model, table)
+            elif req.check == "null_check":
+                cols = req.columns or list(_table_schema(conn_model, table).keys())[:40]
+                entry["row_count"] = _table_row_count(conn_model, table)
+                entry["null_counts"] = _null_counts(conn_model, table, cols)
+            elif req.check == "duplicate_check":
+                keys = req.key_columns or []
+                if not keys:
+                    raise ValueError("key_columns are required for a duplicate check")
+                entry["row_count"] = _table_row_count(conn_model, table)
+                entry.update(_duplicate_stats(conn_model, table, keys))
+        except HTTPException:
+            raise
+        except Exception as e:
+            entry["error"] = str(e)[:300]
+        result[side] = entry
+
+    # Cross-side comparison
+    src, tgt = result["source"], result["target"]
+    if src and tgt and not src.get("error") and not tgt.get("error"):
+        if req.check == "row_count":
+            diff = src["row_count"] - tgt["row_count"]
+            result["comparison"] = {"match": diff == 0, "difference": diff}
+        elif req.check == "schema_check":
+            s_cols, t_cols = src.get("schema", {}), tgt.get("schema", {})
+            missing = sorted(set(s_cols) - set(t_cols))
+            extra = sorted(set(t_cols) - set(s_cols))
+            type_mismatches = [
+                {"column": c, "source_type": s_cols[c], "target_type": t_cols[c]}
+                for c in sorted(set(s_cols) & set(t_cols)) if s_cols[c] != t_cols[c]
+            ]
+            result["comparison"] = {
+                "match": not missing and not extra and not type_mismatches,
+                "missing_in_target": missing,
+                "extra_in_target": extra,
+                "type_mismatches": type_mismatches,
+            }
+
+    return {"status": "success", "data": result}
+
+
 class DiagnosisRequest(BaseModel):
     job_id: int
     provider: Optional[str] = "ollama"
@@ -1049,10 +1299,15 @@ def get_rag_context(
     from datetime import datetime, timedelta
     tenant_id = current_user.tenant_id
 
-    # --- Pipelines (last 8) ---
-    pipelines = db.query(models.Pipeline).filter(
-        models.Pipeline.tenant_id == tenant_id
-    ).order_by(models.Pipeline.id.desc()).limit(8).all()
+    # --- Pipelines: true totals + the 20 most recent for detail ---
+    pipeline_base = db.query(models.Pipeline).filter(
+        models.Pipeline.tenant_id == tenant_id,
+        models.Pipeline.is_deleted == False,  # noqa: E712 — match what the UI counts
+    )
+    total_pipeline_count = pipeline_base.count()
+    today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    pipelines_created_today = pipeline_base.filter(models.Pipeline.created_at >= today_start).count()
+    pipelines = pipeline_base.order_by(models.Pipeline.id.desc()).limit(20).all()
     pipeline_summaries = [
         {
             "id": p.id,
@@ -1060,6 +1315,7 @@ def get_rag_context(
             "source_table": p.source_table,
             "target_table": p.target_table,
             "status": p.status,
+            "created_at": p.created_at.isoformat() if p.created_at else None,
             # Pipeline has schedule_interval + is_scheduled, not schedule_cron
             "schedule": p.schedule_interval if getattr(p, "is_scheduled", False) else "manual",
         }
@@ -1178,7 +1434,9 @@ def get_rag_context(
         "recent_alerts": alert_summaries,
         "connections": connection_summaries,
         "summary": {
-            "total_pipelines": len(pipeline_summaries),
+            "total_pipelines": total_pipeline_count,
+            "pipelines_created_today": pipelines_created_today,
+            "pipelines_shown": len(pipeline_summaries),
             "total_recent_jobs": len(job_summaries),
             "failed_jobs_24h": len(failed_summaries),
             "open_incidents": len(incident_summaries),

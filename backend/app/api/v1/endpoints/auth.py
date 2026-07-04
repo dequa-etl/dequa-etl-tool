@@ -94,8 +94,6 @@ def _clear_failed_attempts(user: models.User, db: Session) -> None:
     db.commit()
 
 
-import secrets
-
 def _send_reset_email(to_email: str, reset_url: str) -> None:
     """Best-effort SMTP send — logs on failure, never crashes the endpoint."""
     try:
@@ -196,7 +194,15 @@ def login(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Incorrect email or password")
 
     if not user.is_active:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Inactive user")
+        if user.approval_requested_at:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your account is awaiting administrator approval. You will be able to sign in once an admin approves your access request."
+            )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account has been deactivated. Contact your administrator."
+        )
 
     if settings.REQUIRE_EMAIL_VERIFICATION and not user.email_verified:
         raise HTTPException(
@@ -375,6 +381,8 @@ def _get_or_create_oauth_user(db: Session, email: str, provider: str, oauth_id: 
 
     user = db.query(models.User).filter(models.User.email == email).first()
     if user:
+        if not user.is_active:
+            return None, "pending_approval" if user.approval_requested_at else "account_disabled"
         if not user.oauth_provider:
             user.oauth_provider = provider
             user.oauth_id = oauth_id
@@ -382,27 +390,34 @@ def _get_or_create_oauth_user(db: Session, email: str, provider: str, oauth_id: 
         db.commit()
         return user, None
 
-    # Provision new OAuth user in the first available tenant (or create one)
-    tenant = db.query(models.Tenant).first()
+    # Unknown identity — file an access request instead of provisioning an
+    # active account. An admin must approve it in User Management.
+    tenant = db.query(models.Tenant).order_by(models.Tenant.id).first()
     if not tenant:
-        tenant = models.Tenant(name="Default")
-        db.add(tenant)
-        db.commit()
-        db.refresh(tenant)
+        return None, "setup_required"
 
     user = models.User(
         email=email,
         hashed_password=None,
         oauth_provider=provider,
         oauth_id=oauth_id,
-        role=models.RoleEnum.DATA_ENGINEER,
+        role=models.RoleEnum.VIEWER,
         tenant_id=tenant.id,
-        is_active=True,
+        is_active=False,
+        approval_requested_at=datetime.utcnow(),
     )
     db.add(user)
+    db.flush()
+    db.add(models.GlobalAuditLog(
+        tenant_id=tenant.id,
+        entity_type="user",
+        entity_id=user.id,
+        action="access_requested",
+        actor_email=email,
+        changes={"email": email, "via": provider},
+    ))
     db.commit()
-    db.refresh(user)
-    return user, None
+    return None, "pending_approval"
 
 
 def _oauth_error_redirect(code: str) -> RedirectResponse:
@@ -559,18 +574,27 @@ def sso_callback(payload: SsoCallbackPayload, db: Session = Depends(get_db)):
         
     user = db.query(models.User).filter(models.User.email == email).first()
     if not user:
-        # Get a default tenant user password hash to prevent issues
+        # Unknown SSO identity — file a pending access request; an admin must approve it.
         user = models.User(
             email=email,
             hashed_password=security.get_password_hash("SSO_Placeholder_Password_123!"),
-            role=models.RoleEnum.DATA_ENGINEER,
+            role=models.RoleEnum.VIEWER,
             tenant_id=tenant.id,
-            is_active=True
+            is_active=False,
+            approval_requested_at=datetime.utcnow(),
         )
         db.add(user)
         db.commit()
         db.refresh(user)
-        
+
+    if not user.is_active:
+        detail = (
+            "Your account is awaiting administrator approval."
+            if user.approval_requested_at
+            else "This account has been deactivated. Contact your administrator."
+        )
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+
     expire = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     token = security.create_access_token(user.id, expires_delta=expire)
     return LoginResponse(access_token=token)
@@ -579,51 +603,64 @@ def sso_callback(payload: SsoCallbackPayload, db: Session = Depends(get_db)):
 class SignupRequest(BaseModel):
     email: EmailStr
     password: str
-    company_name: str
 
 
-@router.post("/signup", response_model=LoginResponse)
+class SignupResponse(BaseModel):
+    status: str = "pending_approval"
+    message: str
+
+
+@router.post("/signup", response_model=SignupResponse, status_code=status.HTTP_202_ACCEPTED)
 def signup(payload: SignupRequest, db: Session = Depends(get_db)):
     """
-    Self-serve registration. Creates a new Tenant workspace,
-    creates the tenant_admin user, and returns a full access token.
+    Access request. Creates an INACTIVE user in the existing workspace;
+    an administrator must approve the account (User Management) before
+    login is possible. Never creates tenants or admin accounts — the
+    first-boot wizard (/setup/initialize) covers fresh installs.
     """
+    tenant = db.query(models.Tenant).order_by(models.Tenant.id).first()
+    if not tenant:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This instance has not been set up yet. Complete the first-boot setup to create the administrator account."
+        )
+
+    if len(payload.password) < 8:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password must be at least 8 characters."
+        )
+
     existing = db.query(models.User).filter(models.User.email == payload.email).first()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="An account with this email address already exists."
         )
-        
-    tenant = models.Tenant(name=payload.company_name)
-    db.add(tenant)
-    db.commit()
-    db.refresh(tenant)
-    
-    hashed_pwd = security.get_password_hash(payload.password)
-    
-    require_verify = settings.REQUIRE_EMAIL_VERIFICATION
-    verify_token = secrets.token_urlsafe(32) if require_verify else None
 
     user = models.User(
         email=payload.email,
-        hashed_password=hashed_pwd,
-        role=models.RoleEnum.TENANT_ADMIN,
+        hashed_password=security.get_password_hash(payload.password),
+        role=models.RoleEnum.VIEWER,
         tenant_id=tenant.id,
-        is_active=True,
-        email_verified=not require_verify,
-        email_verification_token=verify_token
+        is_active=False,
+        approval_requested_at=datetime.utcnow(),
     )
     db.add(user)
+    db.flush()
+    db.add(models.GlobalAuditLog(
+        tenant_id=tenant.id,
+        entity_type="user",
+        entity_id=user.id,
+        action="access_requested",
+        actor_email=payload.email,
+        changes={"email": payload.email},
+    ))
     db.commit()
-    db.refresh(user)
-    
-    if require_verify:
-        _send_verification_email(payload.email, verify_token)
-    
-    expire = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    token = security.create_access_token(user.id, expires_delta=expire)
-    return LoginResponse(access_token=token)
+
+    return SignupResponse(
+        message="Access request submitted. An administrator must approve your account before you can sign in."
+    )
 
 
 class VerifyEmailRequest(BaseModel):

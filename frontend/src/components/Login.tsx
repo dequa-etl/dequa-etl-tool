@@ -11,7 +11,7 @@ interface LoginProps {
   verificationError?: string | null;
 }
 
-type LoginStep = 'credentials' | 'signup' | '2fa' | 'forgot' | 'reset_sent';
+type LoginStep = 'credentials' | 'signup' | 'request_sent' | '2fa' | 'forgot' | 'reset_sent';
 
 interface NewsItem {
   id: number;
@@ -187,8 +187,8 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
   const [rememberMe, setRememberMe] = useState(false);
   const [partialToken, setPartialToken] = useState('');
 
-  // Signup step
-  const [companyName, setCompanyName] = useState('');
+  // Access-request (signup) step
+  const [requestMessage, setRequestMessage] = useState('');
 
   // 2FA step
   const [totpCode, setTotpCode] = useState('');
@@ -218,18 +218,19 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
 
   const handleSignupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !password || !companyName || loading) return;
+    if (!email || !password || loading) return;
     setLoading(true);
     setError('');
     try {
       const data = await apiService.signup({
         email,
         password_plain: password,
-        company_name: companyName
       });
-      onLoginSuccess(data.user);
+      setRequestMessage(data.message || 'Access request submitted. An administrator must approve your account before you can sign in.');
+      setPassword('');
+      setStep('request_sent');
     } catch (err: any) {
-      setError(err.message || 'Signup failed. Please try again.');
+      setError(err.message || 'Access request failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -344,7 +345,9 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
               ? 'Two-Factor Auth'
               : step === 'forgot' || step === 'reset_sent'
                 ? 'Reset Password'
-                : 'Aegis ETL Platform'}
+                : step === 'signup' || step === 'request_sent'
+                  ? 'Request Access'
+                  : 'Aegis ETL Platform'}
           </h1>
           <p className="text-xs mt-1.5 font-medium text-slate-400/90">
             {step === '2fa'
@@ -353,7 +356,11 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
                 ? 'Enter your email to receive a reset link'
                 : step === 'reset_sent'
                   ? 'Check your inbox for the reset link'
-                  : 'AI-Powered Data Reconciliation & Quality'}
+                  : step === 'signup'
+                    ? 'An administrator must approve new accounts'
+                    : step === 'request_sent'
+                      ? 'Your request is pending admin review'
+                      : 'AI-Powered Data Reconciliation & Quality'}
           </p>
         </div>
 
@@ -471,7 +478,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
                 onClick={() => { setStep('signup'); setError(''); }}
                 className="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300 transition-colors"
               >
-                Sign up free
+                Request access
               </button>
             </div>
           </form>
@@ -483,18 +490,8 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
         {/* ---------------------------------------------------------------- */}
         {step === 'signup' && (
           <form onSubmit={handleSignupSubmit} className="space-y-4">
-            <div>
-              <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 ml-0.5 text-slate-400/80">
-                Company / Tenant Name
-              </label>
-              <input
-                type="text"
-                value={companyName}
-                onChange={(e) => setCompanyName(e.target.value)}
-                placeholder="Acme Corp"
-                required
-                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-slate-200 placeholder-slate-550 outline-none transition-all duration-200 focus:border-indigo-500/50 focus:bg-indigo-500/5 focus:ring-4 focus:ring-indigo-500/10"
-              />
+            <div className="p-3 rounded-xl text-[11px] leading-relaxed bg-indigo-500/10 border border-indigo-500/25 text-indigo-300">
+              Submit your details to request access to this workspace. An administrator will review and approve your account before you can sign in.
             </div>
 
             <div>
@@ -544,8 +541,8 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
               className="w-full h-12 rounded-xl font-bold text-xs uppercase tracking-widest transition-all flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/40 tracking-[0.08em]"
             >
               {loading
-                ? <><Loader2 size={14} className="animate-spin" />Creating Account…</>
-                : <><KeyRound size={14} />Register & Provision Workspace</>
+                ? <><Loader2 size={14} className="animate-spin" />Submitting Request…</>
+                : <><KeyRound size={14} />Request Access</>
               }
             </button>
 
@@ -557,6 +554,26 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
               ← Back to sign in
             </button>
           </form>
+        )}
+
+        {/* ---------------------------------------------------------------- */}
+        {/* Step: access request submitted                                    */}
+        {/* ---------------------------------------------------------------- */}
+        {step === 'request_sent' && (
+          <div className="text-center space-y-4">
+            <div className="p-4 rounded-xl text-sm font-medium bg-emerald-500/10 border border-emerald-500/25 text-emerald-300">
+              {requestMessage}
+            </div>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              Your request for <span className="font-bold text-slate-400">{email}</span> is pending review. Once an administrator approves it, you can sign in with the password you chose.
+            </p>
+            <button
+              onClick={() => { setStep('credentials'); setError(''); }}
+              className="w-full h-12 rounded-xl font-bold text-xs uppercase tracking-widest transition-all bg-white/5 border border-white/10 hover:bg-white/10 text-slate-200 tracking-[0.08em]"
+            >
+              ← Back to Sign In
+            </button>
+          </div>
         )}
 
         {/* ---------------------------------------------------------------- */}

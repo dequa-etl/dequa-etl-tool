@@ -231,6 +231,7 @@ interface PipelinePreview {
   compare_columns: any[];
   validation_checks: ValidationCheck[];
   pyspark_code?: string;
+  focus_label?: string;
 }
 
 interface Message {
@@ -485,21 +486,23 @@ interface PipelinePreviewCardProps {
   deployedPipelineId?: number | null;
   onDeploy: (idx: number, preview: PipelinePreview, enabledChecks: string[], name: string) => void;
   onRunNow?: (pipelineId: number) => void;
+  onOpenAdvanced?: (idx: number, preview: PipelinePreview, enabledChecks: string[], name: string) => Promise<void> | void;
 }
 
 const checkColorMap: Record<string, string> = {
-  blue:   'bg-blue-50 border-blue-100 text-blue-700',
-  indigo: 'bg-indigo-50 border-indigo-100 text-indigo-700',
-  amber:  'bg-amber-50 border-amber-100 text-amber-700',
-  emerald:'bg-emerald-50 border-emerald-100 text-emerald-700',
-  rose:   'bg-rose-50 border-rose-100 text-rose-700',
-  purple: 'bg-purple-50 border-purple-100 text-purple-700',
-  teal:   'bg-teal-50 border-teal-100 text-teal-700',
+  blue:   'bg-blue-50 border-blue-100 text-blue-700 dark:bg-blue-950/40 dark:border-blue-900/50 dark:text-blue-400',
+  indigo: 'bg-indigo-50 border-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:border-indigo-900/50 dark:text-indigo-400',
+  amber:  'bg-amber-50 border-amber-100 text-amber-700 dark:bg-amber-950/40 dark:border-amber-900/50 dark:text-amber-400',
+  emerald:'bg-emerald-50 border-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-900/50 dark:text-emerald-400',
+  rose:   'bg-rose-50 border-rose-100 text-rose-700 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-400',
+  purple: 'bg-purple-50 border-purple-100 text-purple-700 dark:bg-purple-950/40 dark:border-purple-900/50 dark:text-purple-400',
+  teal:   'bg-teal-50 border-teal-100 text-teal-700 dark:bg-teal-950/40 dark:border-teal-900/50 dark:text-teal-400',
 };
 
 const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
-  preview, msgIndex, isDeploying, isDeployed, deployedPipelineId, onDeploy, onRunNow,
+  preview, msgIndex, isDeploying, isDeployed, deployedPipelineId, onDeploy, onRunNow, onOpenAdvanced,
 }) => {
+  const [openingAdvanced, setOpeningAdvanced] = React.useState(false);
   const [checks, setChecks] = React.useState<ValidationCheck[]>(preview.validation_checks);
   const [pipelineName, setPipelineName] = React.useState(preview.name);
   const [showCode, setShowCode] = React.useState(false);
@@ -570,10 +573,10 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
     setChecks(prev => prev.map(c => c.id === id ? { ...c, enabled: !c.enabled } : c));
   };
 
-  const inputCls = "w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono text-slate-800 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 transition-all";
+  const inputCls = "w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 dark:focus:ring-blue-900/40 transition-all";
 
   return (
-    <div className="mt-3 rounded-2xl border border-blue-100 bg-gradient-to-b from-blue-50/60 to-white overflow-hidden shadow-sm">
+    <div className="mt-3 rounded-2xl border border-blue-100 dark:border-blue-900/40 bg-gradient-to-b from-blue-50/60 to-white dark:from-blue-950/20 dark:to-slate-900 overflow-hidden shadow-sm">
 
       {/* Header */}
       <div className="px-5 py-3.5 bg-blue-600 flex items-center gap-3">
@@ -599,18 +602,18 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
       </div>
 
       {/* Flow diagram */}
-      <div className="px-5 py-4 border-b border-blue-100">
+      <div className="px-5 py-4 border-b border-blue-100 dark:border-blue-900/30">
         <div className="flex items-center gap-3">
           {/* Source */}
-          <div className={`flex-1 bg-white rounded-xl border p-3 shadow-sm transition-all ${isEditing ? 'border-blue-300 ring-1 ring-blue-100' : 'border-slate-200'}`}>
+          <div className={`flex-1 bg-white dark:bg-slate-800 rounded-xl border p-3 shadow-sm transition-all ${isEditing ? 'border-blue-300 dark:border-blue-700 ring-1 ring-blue-100 dark:ring-blue-900/40' : 'border-slate-200 dark:border-slate-700'}`}>
             <div className="flex items-center gap-2 mb-1.5">
-              <div className="h-6 w-6 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center">
-                <Database size={11} className="text-blue-600" />
+              <div className="h-6 w-6 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-900/50 flex items-center justify-center">
+                <Database size={11} className="text-blue-600 dark:text-blue-400" />
               </div>
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Source</span>
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Source</span>
             </div>
-            <p className="text-xs font-semibold text-slate-800 truncate">{preview.source_conn_name}</p>
-            <p className="text-[10px] text-blue-600 font-mono truncate mt-0.5">{srcTable}</p>
+            <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">{preview.source_conn_name}</p>
+            <p className="text-[10px] text-blue-600 dark:text-blue-400 font-mono truncate mt-0.5">{srcTable}</p>
           </div>
 
           {/* Arrow */}
@@ -627,15 +630,15 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
           </div>
 
           {/* Target */}
-          <div className={`flex-1 bg-white rounded-xl border p-3 shadow-sm transition-all ${isEditing ? 'border-emerald-300 ring-1 ring-emerald-100' : 'border-slate-200'}`}>
+          <div className={`flex-1 bg-white dark:bg-slate-800 rounded-xl border p-3 shadow-sm transition-all ${isEditing ? 'border-emerald-300 dark:border-emerald-700 ring-1 ring-emerald-100 dark:ring-emerald-900/40' : 'border-slate-200 dark:border-slate-700'}`}>
             <div className="flex items-center gap-2 mb-1.5">
-              <div className="h-6 w-6 rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-center">
-                <Database size={11} className="text-emerald-600" />
+              <div className="h-6 w-6 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/50 flex items-center justify-center">
+                <Database size={11} className="text-emerald-600 dark:text-emerald-400" />
               </div>
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Target</span>
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Target</span>
             </div>
-            <p className="text-xs font-semibold text-slate-800 truncate">{preview.target_conn_name}</p>
-            <p className="text-[10px] text-emerald-600 font-mono truncate mt-0.5">{tgtTable}</p>
+            <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">{preview.target_conn_name}</p>
+            <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono truncate mt-0.5">{tgtTable}</p>
           </div>
         </div>
 
@@ -644,17 +647,17 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
           <div className="flex flex-wrap gap-2 mt-3">
             {keyCols.length > 0 && (
               <div className="flex items-center gap-1.5 text-[10px]">
-                <span className="font-bold text-slate-500 uppercase tracking-wide">Key:</span>
+                <span className="font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Key:</span>
                 {keyCols.map(k => (
-                  <span key={k} className="font-mono font-semibold text-blue-700 bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded-md">{k}</span>
+                  <span key={k} className="font-mono font-semibold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-900/50 px-1.5 py-0.5 rounded-md">{k}</span>
                 ))}
               </div>
             )}
             {compareCols.length > 0 && (
               <div className="flex items-center gap-1.5 text-[10px] flex-wrap">
-                <span className="font-bold text-slate-500 uppercase tracking-wide">Compare:</span>
+                <span className="font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Compare:</span>
                 {compareCols.slice(0, 4).map((c: any, i: number) => (
-                  <span key={i} className="font-mono font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded-md">
+                  <span key={i} className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/50 px-1.5 py-0.5 rounded-md">
                     {typeof c === 'string' ? c : `${c.source} → ${c.target}`}
                   </span>
                 ))}
@@ -669,8 +672,8 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
 
       {/* ── Inline Edit Panel ── */}
       {isEditing && (
-        <div className="px-5 py-4 border-b border-blue-100 bg-slate-50/80 space-y-3">
-          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
+        <div className="px-5 py-4 border-b border-blue-100 dark:border-blue-900/30 bg-slate-50/80 dark:bg-slate-800/50 space-y-3">
+          <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide flex items-center gap-1.5">
             <Edit3 size={9} /> Edit Configuration
           </p>
 
@@ -705,7 +708,7 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
 
           <div className="flex items-center justify-end gap-2 pt-1">
             <button type="button" onClick={cancelEdit}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 transition-all">
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition-all">
               Cancel
             </button>
             <button type="button" onClick={applyEdit}
@@ -717,25 +720,25 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
       )}
 
       {/* Validation checks */}
-      <div className="px-5 py-4 border-b border-blue-100">
-        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-3">Validation Checks</p>
+      <div className="px-5 py-4 border-b border-blue-100 dark:border-blue-900/30">
+        <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">Validation Checks</p>
         <div className="space-y-2">
           {checks.map(check => (
             <label key={check.id}
               className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
-                check.enabled ? 'bg-white border-slate-200 shadow-sm' : 'bg-slate-50 border-slate-100 opacity-50'
+                check.enabled ? 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 shadow-sm' : 'bg-slate-50 dark:bg-slate-800/40 border-slate-100 dark:border-slate-700/50 opacity-50'
               }`}>
               <input type="checkbox" checked={check.enabled} onChange={() => toggleCheck(check.id)}
                 className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0" />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-base leading-none">{check.icon}</span>
-                  <span className="text-xs font-semibold text-slate-800">{check.label}</span>
+                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">{check.label}</span>
                   <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${checkColorMap[check.color] || checkColorMap.blue}`}>
                     {check.enabled ? 'Enabled' : 'Disabled'}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">{check.description}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{check.description}</p>
               </div>
             </label>
           ))}
@@ -744,19 +747,28 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
 
       {/* Pipeline name + footer actions */}
       <div className="px-5 py-4">
-        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">Pipeline Name</label>
+        <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1.5">Pipeline Name</label>
         <input type="text" value={pipelineName} onChange={e => setPipelineName(e.target.value)}
-          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 font-medium focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-50 transition-all mb-4" />
+          className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-100 font-medium focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-50 dark:focus:ring-blue-900/40 transition-all mb-4" />
 
         {showDeployed ? (
-          <div className="flex items-center gap-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+          <div className="flex items-center gap-3 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50">
             <div className="h-8 w-8 rounded-full bg-emerald-500 flex items-center justify-center shrink-0">
               <Check size={16} className="text-white" />
             </div>
             <div className="flex-1">
-              <p className="text-sm font-bold text-emerald-700">Pipeline Deployed!</p>
-              <p className="text-xs text-emerald-600 mt-0.5">"{pipelineName}" is now in Validation Pipelines — ready to run.</p>
+              <p className="text-sm font-bold text-emerald-700 dark:text-emerald-400">Pipeline Deployed!</p>
+              <p className="text-xs text-emerald-600 dark:text-emerald-500 mt-0.5">"{pipelineName}" is now in Validation Pipelines — ready to run.</p>
             </div>
+            {deployedPipelineId && onOpenAdvanced && (
+              <button
+                type="button"
+                onClick={() => onOpenAdvanced(msgIndex, editedPreview, enabledIds, pipelineName)}
+                title="Open in the Pipelines editor for column mappings, validation rules, thresholds, and scheduling"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-950/50 text-xs font-bold transition-all shrink-0">
+                <Sliders size={12} /> Advanced Setup
+              </button>
+            )}
             {deployedPipelineId && onRunNow && (
               <button
                 type="button"
@@ -772,19 +784,36 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
             )}
           </div>
         ) : (
-          <button type="button"
-            onClick={() => onDeploy(msgIndex, editedPreview, enabledIds, pipelineName)}
-            disabled={isDeploying || showDeployed || enabledCount === 0}
-            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold transition-all shadow-sm disabled:opacity-60">
-            {isDeploying
-              ? <><Loader2 size={14} className="animate-spin" /> Deploying…</>
-              : <><Zap size={14} /> Deploy as Pipeline ({enabledCount} checks)</>}
-          </button>
+          <div className="space-y-2">
+            <button type="button"
+              onClick={() => onDeploy(msgIndex, editedPreview, enabledIds, pipelineName)}
+              disabled={isDeploying || showDeployed || enabledCount === 0}
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold transition-all shadow-sm disabled:opacity-60">
+              {isDeploying
+                ? <><Loader2 size={14} className="animate-spin" /> Deploying…</>
+                : <><Zap size={14} /> Deploy as Pipeline ({enabledCount} checks)</>}
+            </button>
+            {onOpenAdvanced && (
+              <button type="button"
+                onClick={async () => {
+                  setOpeningAdvanced(true);
+                  try { await onOpenAdvanced(msgIndex, editedPreview, enabledIds, pipelineName); }
+                  finally { setOpeningAdvanced(false); }
+                }}
+                disabled={isDeploying || openingAdvanced || enabledCount === 0}
+                title="Deploys the pipeline and opens it in the full Pipelines editor for column mappings, validation rules, thresholds, and scheduling"
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-900/60 text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:border-blue-300 dark:hover:border-blue-800 text-sm font-bold transition-all shadow-sm disabled:opacity-60">
+                {openingAdvanced
+                  ? <><Loader2 size={14} className="animate-spin" /> Opening Advanced Editor…</>
+                  : <><Sliders size={14} /> Deploy & Configure Advanced Options</>}
+              </button>
+            )}
+          </div>
         )}
 
         {/* Advanced — generated script, collapsed by default */}
         {(preview.pyspark_code || editableCode) && (
-          <div className="mt-3 border-t border-slate-100 pt-2">
+          <div className="mt-3 border-t border-slate-100 dark:border-slate-800 pt-2">
             <button
               type="button"
               onClick={() => setShowCode(v => !v)}
@@ -2064,7 +2093,10 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     const loadConnectionsData = async () => {
       try {
         const tenantId = currentUser?.tenant_id ?? 1;
-        const data = await apiService.getConnections(tenantId);
+        const raw = await apiService.getConnections(tenantId);
+        // Sort by id — the API returns rows in unstable order, which made the
+        // auto-selected source/target defaults change between page loads.
+        const data = [...(raw || [])].sort((a: any, b: any) => a.id - b.id);
         connectionsRef.current = data;  // sync ref BEFORE state so effects see it instantly
         setConnections(data);
         if (data.length > 0) {
@@ -2234,77 +2266,81 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     const fullSrc = manualTableInput ? sourceTable : `${selectedSourceSchema}.${sourceTable}`;
     const fullTgt = manualTableInput ? targetTable : `${selectedTargetSchema}.${targetTable}`;
 
-    const checks: ValidationCheck[] = [];
+    // Detect what the user actually asked for so each template/prompt yields
+    // a DIFFERENT plan — only the requested checks start enabled; the rest are
+    // listed but toggled off so users can opt in.
+    type Focus = 'full' | 'row_count' | 'null_check' | 'duplicate_key' | 'schema_check' | 'date_range' | null;
+    let focus: Focus = null;
+    let focusLabel = 'data validation';
+    if (p.includes('full data') || (p.includes('reconcil') && p.includes('mismatch'))) { focus = 'full'; focusLabel = 'full data reconciliation'; }
+    else if (p.includes('row count') || p.includes('rowcount') || p.includes('record count')) { focus = 'row_count'; focusLabel = 'row count reconciliation'; }
+    else if (p.includes('null') || p.includes('missing') || p.includes('empty')) { focus = 'null_check'; focusLabel = 'null & missing value check'; }
+    else if (p.includes('duplicate') || p.includes('dedup') || p.includes('unique')) { focus = 'duplicate_key'; focusLabel = 'duplicate key detection'; }
+    else if (p.includes('schema') || p.includes('drift')) { focus = 'schema_check'; focusLabel = 'schema drift detection'; }
+    else if (p.includes('date') || p.includes('temporal') || p.includes('timestamp')) { focus = 'date_range'; focusLabel = 'date range consistency'; }
 
-    // Row count — always included
+    const fullSet = ['row_count', 'schema_check', 'orphan_detection', 'value_mismatch'];
+    const isOn = (id: string, defaultOn: boolean) => {
+      if (focus === null) return defaultOn;           // free-form prompt → sensible defaults
+      if (focus === 'full') return fullSet.includes(id);
+      return focus === id;                             // focused template → only that check
+    };
+
+    const keyList = keyColumns.split(',').map(s => s.trim()).filter(Boolean);
+    const cmpList = compareColumns.split(',').map(s => s.trim()).filter(Boolean);
+
+    const checks: ValidationCheck[] = [];
     checks.push({
       id: 'row_count',
       label: 'Row Count Reconciliation',
       description: 'Compare total record counts between source and target tables',
-      enabled: true, icon: '📊', color: 'blue',
+      enabled: isOn('row_count', true), icon: '📊', color: 'blue',
     });
-
-    // Schema validation — always
     checks.push({
       id: 'schema_check',
       label: 'Schema Structure Validation',
       description: 'Verify column names and data types align across both tables',
-      enabled: true, icon: '🔷', color: 'indigo',
+      enabled: isOn('schema_check', true), icon: '🔷', color: 'indigo',
     });
-
-    // Orphan detection — when key columns exist
-    const keyList = keyColumns.split(',').map(s => s.trim()).filter(Boolean);
     if (keyList.length > 0) {
       checks.push({
         id: 'orphan_detection',
         label: 'Orphan Row Detection',
         description: `Find records in source missing from target (join key: ${keyList.join(', ')})`,
-        enabled: true, icon: '🔍', color: 'amber',
+        enabled: isOn('orphan_detection', true), icon: '🔍', color: 'amber',
       });
     }
-
-    // Value mismatch — when compare columns exist
-    const cmpList = compareColumns.split(',').map(s => s.trim()).filter(Boolean);
     if (cmpList.length > 0) {
       checks.push({
         id: 'value_mismatch',
         label: 'Value Mismatch Detection',
         description: `Compare mapped column values: ${cmpList.slice(0, 3).join(', ')}${cmpList.length > 3 ? ` +${cmpList.length - 3} more` : ''}`,
-        enabled: true, icon: '⚖️', color: 'emerald',
+        enabled: isOn('value_mismatch', true), icon: '⚖️', color: 'emerald',
       });
     }
-
-    // Null / missing — from prompt
-    if (p.includes('null') || p.includes('missing') || p.includes('empty')) {
-      checks.push({
-        id: 'null_check',
-        label: 'Null & Missing Value Detection',
-        description: 'Identify null, empty, or missing values in key and compare columns',
-        enabled: true, icon: '🚫', color: 'rose',
-      });
-    }
-
-    // Duplicate keys — from prompt
-    if (p.includes('duplicate') || p.includes('unique') || p.includes('dedup')) {
+    checks.push({
+      id: 'null_check',
+      label: 'Null & Missing Value Detection',
+      description: 'Identify null, empty, or missing values in key and compare columns',
+      enabled: isOn('null_check', false), icon: '🚫', color: 'rose',
+    });
+    if (keyList.length > 0) {
       checks.push({
         id: 'duplicate_key',
         label: 'Duplicate Key Detection',
         description: `Scan both tables for duplicate values in key columns: ${keyList.join(', ')}`,
-        enabled: true, icon: '🔑', color: 'purple',
+        enabled: isOn('duplicate_key', false), icon: '🔑', color: 'purple',
       });
     }
-
-    // Date range — from prompt
-    if (p.includes('date') || p.includes('range') || p.includes('temporal') || p.includes('timestamp')) {
-      checks.push({
-        id: 'date_range',
-        label: 'Date Range Consistency',
-        description: 'Verify timestamp/date columns fall within expected ranges in both tables',
-        enabled: true, icon: '📅', color: 'teal',
-      });
-    }
+    checks.push({
+      id: 'date_range',
+      label: 'Date Range Consistency',
+      description: 'Verify timestamp/date columns fall within expected ranges in both tables',
+      enabled: isOn('date_range', false), icon: '📅', color: 'teal',
+    });
 
     return {
+      focus_label: focusLabel,
       name: buildBusinessPipelineName(fullSrc, fullTgt),
       source_conn_id: parseInt(selectedSourceId),
       target_conn_id: parseInt(selectedTargetId),
@@ -2331,8 +2367,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   const [deployedPreviewIdx, setDeployedPreviewIdx] = useState<number | null>(null);
   const [deployedPipelineIds, setDeployedPipelineIds] = useState<Record<number, number>>({});
 
-  const handleDeployFromPreview = async (msgIndex: number, preview: PipelinePreview, enabledChecks: string[], pipelineName: string) => {
-    if (isViewer) return;
+  const handleDeployFromPreview = async (msgIndex: number, preview: PipelinePreview, enabledChecks: string[], pipelineName: string): Promise<number | null> => {
+    if (isViewer) return null;
     setDeployingPreviewIdx(msgIndex);
     try {
       const payload = {
@@ -2354,10 +2390,26 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       }
       setDeployedPreviewIdx(msgIndex);
       setTimeout(() => setDeployedPreviewIdx(null), 6000);
+      return created?.id ?? null;
     } catch (err: any) {
       setValidationError(`Deployment failed: ${(err as any).message || err}`);
+      return null;
     } finally {
       setDeployingPreviewIdx(null);
+    }
+  };
+
+  // Deploy (if needed) then jump to the full Pipelines editor for advanced
+  // options: column mappings, validation rules, thresholds, scheduling, delta.
+  const handleOpenAdvancedEditor = async (msgIndex: number, preview: PipelinePreview, enabledChecks: string[], pipelineName: string) => {
+    if (isViewer) return;
+    let pipelineId: number | null = deployedPipelineIds[msgIndex] ?? null;
+    if (!pipelineId) {
+      pipelineId = await handleDeployFromPreview(msgIndex, preview, enabledChecks, pipelineName);
+    }
+    if (pipelineId) {
+      setFullPageMode(false);
+      window.location.hash = `tab=pipelines&id=${pipelineId}&returnTo=playground`;
     }
   };
 
@@ -2535,6 +2587,171 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   // Submit / WebSocket
   // ---------------------------------------------------------------------------
 
+  // Live-check intent: the user wants ACTUAL data results right now (row
+  // counts, nulls, duplicates, schema diff) — not a generated script/pipeline.
+  type LiveCheckType = 'row_count' | 'null_check' | 'duplicate_check' | 'schema_check' | 'missing_rows';
+  const detectLiveCheck = (input: string): LiveCheckType | null => {
+    const q = input.toLowerCase().trim();
+    // Generation phrasing always means script/pipeline, never a live answer
+    if (/(generate|write|create|build|synthesize|script|code|pyspark|python|pipeline|deploy|schedule)/.test(q)) return null;
+    // Definition-style questions ("what is a null check?") stay conversational
+    if (/^(what|which)\s+(is|are)\s+(a|an)\s/.test(q) || /^(explain|describe|tell me about|how do i|how to|why)\b/.test(q)) return null;
+    // Must be an execution/answer request
+    const wantsAction = /(run|execute|perform|do|show|get|give|display|what'?s|what is|what are|how many|count|check|find|detect|scan|compare|actual|current|live|now)\b/.test(q);
+    if (!wantsAction) return null;
+
+    if (/(only in (the )?source|missing (from|in) (the )?target|not (present )?in (the )?target|orphan (rows|records)|(rows|records) (that )?(don'?t|do not) exist in (the )?target)/.test(q)) return 'missing_rows';
+    if (/(row ?count|record count|number of (rows|records)|how many (rows|records)|count (of |the )?(rows|records)|total (rows|records))/.test(q)) return 'row_count';
+    if (/(null|missing value|empty value|blank value|blank field)/.test(q)) return 'null_check';
+    if (/duplicate/.test(q)) return 'duplicate_check';
+    if (/(schema (drift|check|diff|difference|comparison|structure|validation)|column (mismatch|diff|difference)|compare (the )?schemas?)/.test(q)) return 'schema_check';
+    return null;
+  };
+
+  const fmtNum = (n: number) => n.toLocaleString();
+
+  const formatLiveCheckResult = (check: LiveCheckType, data: any): string => {
+    const src = data.source, tgt = data.target, cmp = data.comparison;
+    const lines: string[] = [];
+    const sideErr = (s: any, label: string) => s?.error ? `⚠️ ${label} \`${s.table}\`: check failed — ${s.error}` : null;
+
+    if (check === 'row_count') {
+      lines.push('**⚡ Live Row Count Check** — executed against your connected tables just now');
+      lines.push('');
+      if (sideErr(src, 'Source')) lines.push(sideErr(src, 'Source')!);
+      else lines.push(`Source \`${src.table}\` (${src.connection}): **${fmtNum(src.row_count)} rows**`);
+      if (tgt) {
+        if (sideErr(tgt, 'Target')) lines.push(sideErr(tgt, 'Target')!);
+        else lines.push(`Target \`${tgt.table}\` (${tgt.connection}): **${fmtNum(tgt.row_count)} rows**`);
+      }
+      if (cmp) {
+        lines.push('');
+        if (cmp.match) lines.push('**Result:** ✅ Row counts match exactly.');
+        else {
+          const pct = src.row_count ? Math.abs(cmp.difference) / src.row_count * 100 : 0;
+          lines.push(`**Result:** ❌ Row counts do NOT match — ${cmp.difference > 0 ? 'target is missing' : 'target has'} **${fmtNum(Math.abs(cmp.difference))} row${Math.abs(cmp.difference) !== 1 ? 's' : ''}** ${cmp.difference > 0 ? 'fewer' : 'more'} than source (${pct.toFixed(2)}%).`);
+        }
+      }
+    } else if (check === 'null_check') {
+      lines.push('**⚡ Live Null / Missing Value Check** — executed just now');
+      for (const [label, s] of [['Source', src], ['Target', tgt]] as const) {
+        if (!s) continue;
+        lines.push('');
+        if (sideErr(s, label)) { lines.push(sideErr(s, label)!); continue; }
+        const withNulls = Object.entries(s.null_counts || {}).filter(([, v]) => (v as number) > 0);
+        lines.push(`${label} \`${s.table}\` — ${fmtNum(s.row_count)} rows scanned:`);
+        if (withNulls.length === 0) lines.push('✅ No NULL values found in any column.');
+        else withNulls.forEach(([c, v]) => lines.push(`• \`${c}\`: **${fmtNum(v as number)} NULLs** (${((v as number) / Math.max(1, s.row_count) * 100).toFixed(1)}%)`));
+      }
+    } else if (check === 'duplicate_check') {
+      lines.push('**⚡ Live Duplicate Key Check** — executed just now');
+      for (const [label, s] of [['Source', src], ['Target', tgt]] as const) {
+        if (!s) continue;
+        lines.push('');
+        if (sideErr(s, label)) { lines.push(sideErr(s, label)!); continue; }
+        if (!s.duplicate_keys) lines.push(`${label} \`${s.table}\`: ✅ No duplicate keys in ${fmtNum(s.row_count)} rows.`);
+        else {
+          lines.push(`${label} \`${s.table}\`: ❌ **${fmtNum(s.duplicate_keys)} duplicated key value${s.duplicate_keys !== 1 ? 's' : ''}** (${fmtNum(s.extra_rows)} extra rows) out of ${fmtNum(s.row_count)} rows.`);
+          (s.samples || []).forEach((d: any) => lines.push(`• Key \`${d.key.join(', ')}\` appears **${d.occurrences}×**`));
+        }
+      }
+    } else if (check === 'missing_rows') {
+      lines.push('**⚡ Live Missing-Row Check** — rows in source but not in target, executed just now');
+      lines.push('');
+      if (src) lines.push(`Source \`${src.table}\`: **${src.error ? '—' : fmtNum(src.row_count)} rows**${src.error ? ` (⚠️ ${src.error})` : ''}`);
+      if (tgt) lines.push(`Target \`${tgt.table}\`: **${tgt.error ? '—' : fmtNum(tgt.row_count)} rows**${tgt.error ? ` (⚠️ ${tgt.error})` : ''}`);
+      lines.push('');
+      if (cmp?.error) lines.push(`⚠️ Comparison failed: ${cmp.error}`);
+      else if (cmp) {
+        if (!cmp.missing_in_target) lines.push(`**Result:** ✅ Every source row (matched on \`${(cmp.key_columns || []).join(', ')}\`) exists in the target.`);
+        else {
+          lines.push(`**Result:** ❌ **${fmtNum(cmp.missing_in_target)} row${cmp.missing_in_target !== 1 ? 's' : ''}** exist in source but are missing from target (matched on \`${(cmp.key_columns || []).join(', ')}\`).`);
+          (cmp.samples || []).forEach((k: string[]) => lines.push(`• Missing key: \`${k.join(', ')}\``));
+        }
+        if (cmp.sampled) lines.push('⚠️ Tables are on different connections — comparison used the first 50,000 keys per side.');
+      }
+    } else if (check === 'schema_check') {
+      lines.push('**⚡ Live Schema Comparison** — executed just now');
+      lines.push('');
+      if (sideErr(src, 'Source')) lines.push(sideErr(src, 'Source')!);
+      else lines.push(`Source \`${src.table}\`: **${Object.keys(src.schema || {}).length} columns**`);
+      if (tgt) {
+        if (sideErr(tgt, 'Target')) lines.push(sideErr(tgt, 'Target')!);
+        else lines.push(`Target \`${tgt.table}\`: **${Object.keys(tgt.schema || {}).length} columns**`);
+      }
+      if (cmp) {
+        lines.push('');
+        if (cmp.match) lines.push('**Result:** ✅ Schemas match — same columns and data types on both sides.');
+        else {
+          lines.push('**Result:** ❌ Schema drift detected:');
+          if (cmp.missing_in_target?.length) lines.push(`• Missing in target: ${cmp.missing_in_target.map((c: string) => `\`${c}\``).join(', ')}`);
+          if (cmp.extra_in_target?.length) lines.push(`• Extra in target: ${cmp.extra_in_target.map((c: string) => `\`${c}\``).join(', ')}`);
+          (cmp.type_mismatches || []).forEach((m: any) => lines.push(`• \`${m.column}\`: type **${m.source_type}** (source) vs **${m.target_type}** (target)`));
+        }
+      } else if (!tgt && src?.schema) {
+        Object.entries(src.schema).slice(0, 25).forEach(([c, t]) => lines.push(`• \`${c}\` — ${t}`));
+      }
+    }
+    lines.push('');
+    lines.push('💡 These are live values queried directly from your data — not estimates. Ask me to **generate a validation script** if you want this check running on a schedule.');
+    return lines.join('\n');
+  };
+
+  const runLiveCheck = async (check: LiveCheckType, userText: string, pushUserMessage: boolean = true) => {
+    // Guard failures answer IN CHAT so chip clicks always produce a visible response
+    const guardFail = (hint: string) => {
+      setInput('');
+      setAcVisible(false);
+      if (pushUserMessage) {
+        setMessages(prev => [...prev, { sender: 'user', text: userText, timestamp: Date.now() }]);
+      }
+      setMessages(prev => [...prev, { sender: 'agent', text: `⚙️ **Almost there — one thing to configure first:** ${hint}`, timestamp: Date.now() }]);
+    };
+    if (!selectedSourceId || !sourceTable.trim()) {
+      guardFail('Select a **source connection and table** in the Pipeline Setup panel on the left, then ask me again.');
+      return;
+    }
+    if (check === 'duplicate_check' && !keyColumns.trim()) {
+      guardFail('A duplicate check needs at least one **key column** — set it in the Pipeline Setup panel on the left.');
+      return;
+    }
+    if (check === 'missing_rows') {
+      if (!selectedTargetId || !targetTable.trim()) {
+        guardFail('Finding rows missing from the target needs a **target connection and table** — configure them in the Pipeline Setup panel on the left.');
+        return;
+      }
+      if (!keyColumns.trim()) {
+        guardFail('Matching rows between source and target needs at least one **key column** — set it in the Pipeline Setup panel on the left.');
+        return;
+      }
+    }
+    setInput('');
+    setAcVisible(false);
+    setLoading(true);
+    if (pushUserMessage) {
+      setMessages(prev => [...prev, { sender: 'user', text: userText, timestamp: Date.now() }]);
+    }
+    setStreamingLogs([`⚡ Executing live ${check.replace(/_/g, ' ')} directly against your connected tables…`]);
+    try {
+      const hasTarget = !!selectedTargetId && !!targetTable.trim();
+      const payload = {
+        check,
+        source_connection_id: parseInt(selectedSourceId),
+        source_table: manualTableInput ? sourceTable : `${selectedSourceSchema}.${sourceTable}`,
+        target_connection_id: hasTarget ? parseInt(selectedTargetId) : null,
+        target_table: hasTarget ? (manualTableInput ? targetTable : `${selectedTargetSchema}.${targetTable}`) : null,
+        key_columns: keyColumns.split(',').map(s => s.trim()).filter(Boolean),
+        columns: [],
+      };
+      const res = await apiService.liveCheck(payload);
+      setMessages(prev => [...prev, { sender: 'agent', text: formatLiveCheckResult(check, res.data), timestamp: Date.now() }]);
+    } catch (err: any) {
+      setMessages(prev => [...prev, { sender: 'agent', text: `⚠️ Live check failed: ${err.message || err}\n\nVerify the source/target tables in the left panel exist and are reachable, then try again.`, timestamp: Date.now() }]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const classifyIntent = (input: string): 'chat' | 'code' => {
     const q = input.toLowerCase().trim();
 
@@ -2580,22 +2797,31 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   };
 
   const runCodeGeneration = (queryText: string) => {
+    // Guard failures answer IN CHAT so chip clicks always produce a visible response
+    const guardFail = (toastMsg: string, chatHint: string) => {
+      setValidationError(toastMsg);
+      setMessages(prev => [...prev, { sender: 'agent', text: `⚙️ **Almost there — one thing to configure first:** ${chatHint}`, timestamp: Date.now() }]);
+    };
     // Guard: require source + target connection and at least one key column
     if (!selectedSourceId || !selectedTargetId) {
-      setValidationError('Select source and target connections in the left panel before generating.');
+      guardFail('Select source and target connections in the left panel before generating.',
+        'Select **source and target connections** in the Pipeline Setup panel on the left, then ask me again.');
       return;
     }
     if (!sourceTable.trim() || !targetTable.trim()) {
-      setValidationError('Source and target table names are required. Configure them in the left panel.');
+      guardFail('Source and target table names are required. Configure them in the left panel.',
+        'Pick the **source and target tables** in the Pipeline Setup panel on the left, then ask me again.');
       return;
     }
     if (!keyColumns.trim()) {
-      setValidationError('At least one key column is required for join logic.');
+      guardFail('At least one key column is required for join logic.',
+        'Set at least one **key column** (used to join the two tables) in the Pipeline Setup panel on the left.');
       return;
     }
     // Guard: require a configured LLM provider
     if (!provider || configuredProviders.length === 0) {
-      setValidationError('No LLM provider configured. Go to Settings → AI Providers and enable at least one provider.');
+      guardFail('No LLM provider configured. Go to Settings → AI Providers and enable at least one provider.',
+        'No LLM provider is configured — go to **Settings → AI Providers** and enable at least one provider.');
       return;
     }
 
@@ -2695,7 +2921,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
                   ...prev,
                   {
                     sender: 'agent',
-                    text: `I've analysed your pipeline configuration and built a validation plan for **${sourceTable} → ${targetTable}**. Review the checks below, customise if needed, then deploy with one click.`,
+                    text: `I've analysed your pipeline configuration and prepared a **${preview.focus_label}** plan for **${sourceTable} → ${targetTable}** — ${preview.validation_checks.filter(c => c.enabled).length} of ${preview.validation_checks.length} checks enabled. Review below, toggle any extra checks you want, then deploy with one click.`,
                     pipeline_preview: preview,
                     token_usage: data.token_usage,
                     originalPrompt: queryText,
@@ -2805,6 +3031,14 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       }
     }
 
+    // --- Live-check intercept: "run a row count check" etc. should execute
+    // real queries and answer with actual data, not scaffold a pipeline ---
+    const liveCheckType = detectLiveCheck(userText);
+    if (liveCheckType) {
+      runLiveCheck(liveCheckType, userText);
+      return;
+    }
+
     // --- Classify intent FIRST so conversational questions always go to chat ---
     const intent = classifyIntent(userText);
 
@@ -2864,11 +3098,12 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
               `  - [${i.severity?.toUpperCase()}] ${i.title} (${i.pipeline_name})`
             ).join('\n') || '  None';
             const pipelineLines = (ctx.pipelines || []).map((p: any) =>
-              `  - ${p.name}: ${p.source_table} → ${p.target_table} (${p.status}, schedule: ${p.schedule})`
+              `  - ${p.name}: ${p.source_table} → ${p.target_table} (${p.status}, schedule: ${p.schedule}, created: ${p.created_at ? p.created_at.slice(0, 10) : 'unknown'})`
             ).join('\n') || '  None';
             enrichedQuery =
               `[LIVE SYSTEM CONTEXT — generated ${ctx.generated_at}]\n` +
-              `Pipelines (${s.total_pipelines ?? 0} total):\n${pipelineLines}\n` +
+              `Pipelines: ${s.total_pipelines ?? 0} total in workspace, ${s.pipelines_created_today ?? 0} created today. ` +
+              `Detail below shows only the ${(ctx.pipelines || []).length} most recent — ALWAYS use the totals above when asked for counts:\n${pipelineLines}\n` +
               `Failed jobs in last 24h (${s.failed_jobs_24h ?? 0}):\n${failedLines}\n` +
               `Open incidents (${s.open_incidents ?? 0}):\n${incidentLines}\n` +
               `[END CONTEXT]\n\nUser question: ${userText}`;
@@ -3148,7 +3383,7 @@ if __name__ == "__main__":
       ...prev,
       {
         sender: 'agent',
-        text: `I've analysed your pipeline configuration and built a validation plan for **${sourceTable} → ${targetTable}**. Review the checks below, customise if needed, then deploy with one click.`,
+        text: `I've analysed your pipeline configuration and prepared a **${preview.focus_label}** plan for **${sourceTable} → ${targetTable}** — ${preview.validation_checks.filter(c => c.enabled).length} of ${preview.validation_checks.length} checks enabled. Review below, toggle any extra checks you want, then deploy with one click.`,
         pipeline_preview: preview,
         token_usage: mockUsage,
         originalPrompt: userText,
@@ -3172,12 +3407,12 @@ if __name__ == "__main__":
   const LeftPanel = (
     <div className="card bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden h-full">
       {/* Panel header */}
-      <div className="px-4 py-3.5 border-b border-slate-100 flex items-center gap-2.5 shrink-0 playground-header">
+      <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2.5 shrink-0 playground-header">
         <div className="h-7 w-7 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
           <Sliders size={13} className="text-white" />
         </div>
         <div className="flex-1 min-w-0 flex items-center gap-1.5">
-          <span className="text-sm font-bold text-slate-800">Pipeline Setup</span>
+          <span className="text-sm font-bold text-slate-800 dark:text-slate-100">Pipeline Setup</span>
           {loadingSchemas && (
             <span className="inline-flex items-center gap-1 text-[10px] text-amber-600 font-semibold">
               <Loader2 size={10} className="animate-spin" />Syncing
@@ -3188,7 +3423,7 @@ if __name__ == "__main__":
         <button
           type="button"
           onClick={() => setLeftPanelExpanded(!leftPanelExpanded)}
-          className="hidden lg:flex p-1.5 rounded-lg hover:bg-slate-100 border border-transparent hover:border-slate-200 text-slate-500 hover:text-slate-700 transition-all mr-1"
+          className="hidden lg:flex p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-all mr-1"
           title={leftPanelExpanded ? "Compact view" : "Expand Pipeline Setup (Spacious Mode)"}
         >
           {leftPanelExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
@@ -3222,10 +3457,10 @@ if __name__ == "__main__":
         </div>
 
         {/* SOURCE */}
-        <div className="border border-slate-200 rounded-xl p-3.5 space-y-3 bg-slate-50 shadow-sm">
-          <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2">
+        <div className="border border-slate-200 dark:border-slate-700/60 rounded-xl p-3.5 space-y-3 bg-slate-50 dark:bg-slate-800/50 shadow-sm">
+          <div className="flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-700/60 pb-2">
             <span className="h-2 w-2 rounded-full bg-blue-500 shadow-sm" />
-            <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">Source Endpoint</span>
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">Source Endpoint</span>
           </div>
 
           <div>
@@ -3328,10 +3563,10 @@ if __name__ == "__main__":
         </div>
 
         {/* TARGET */}
-        <div className="border border-slate-200 rounded-xl p-3.5 space-y-3 bg-slate-50 shadow-sm">
-          <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2">
+        <div className="border border-slate-200 dark:border-slate-700/60 rounded-xl p-3.5 space-y-3 bg-slate-50 dark:bg-slate-800/50 shadow-sm">
+          <div className="flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-700/60 pb-2">
             <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-sm" />
-            <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">Target Endpoint</span>
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">Target Endpoint</span>
           </div>
 
           <div>
@@ -3692,8 +3927,8 @@ if __name__ == "__main__":
       </div>
 
       {/* Footer hint */}
-      <div className="px-4 py-2.5 border-t border-slate-100 bg-slate-50 shrink-0">
-        <p className="text-[10px] text-slate-400 leading-relaxed">
+      <div className="px-4 py-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 shrink-0">
+        <p className="text-[10px] text-slate-400 dark:text-slate-500 leading-relaxed">
           Use Visual Mapper to align mismatched column names between Source and Target tables.
         </p>
       </div>
@@ -3707,8 +3942,8 @@ if __name__ == "__main__":
   const CenterPanel = (
     <div className="card bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card flex flex-col overflow-hidden h-full min-h-0">
 
-      {/* Chat header */}
-      <div className="px-4 py-3.5 border-b border-slate-100 flex items-center gap-3 shrink-0 playground-header">
+      {/* Chat header — wraps onto extra rows when side panels squeeze the center */}
+      <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-x-2 gap-y-2 shrink-0 playground-header">
         {/* Mobile left panel toggle */}
         <button
           className="lg:hidden p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
@@ -3732,13 +3967,13 @@ if __name__ == "__main__":
           </button>
         )}
 
-        <div className="flex items-center gap-2 flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-1 min-w-[110px]">
           <div className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-blue-50 border border-blue-100">
             <Bot size={13} className="text-blue-600" />
           </div>
           <div className="min-w-0 hidden xl:block">
-            <h2 className="text-sm font-bold text-slate-800 leading-tight">AI Studio</h2>
-            <p className="text-[10px] text-slate-500 truncate">Generate & deploy validation scripts</p>
+            <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100 leading-tight whitespace-nowrap truncate">AI Studio</h2>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 whitespace-nowrap truncate">Generate & deploy validation scripts</p>
           </div>
           {sessionTotalCost > 0 && (
             <span className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-500 dark:text-slate-400 shrink-0" title="Estimated cost for this session">
@@ -4071,7 +4306,7 @@ if __name__ == "__main__":
           >
             <div
               className={`text-sm leading-relaxed min-w-0 ${msg.sender === 'user'
-                  ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-3 ml-auto max-w-[85%] shadow-sm'
+                  ? `bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-3 ml-auto max-w-[85%] shadow-sm ${editingMessageIdx === i ? 'w-full' : ''}`
                   : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-tl-sm px-4 py-3 mr-auto w-full max-w-full overflow-hidden text-slate-700 dark:text-slate-300 shadow-sm'
                 }`}
             >
@@ -4086,9 +4321,9 @@ if __name__ == "__main__":
                   <textarea
                     value={editingText}
                     onChange={e => setEditingText(e.target.value)}
-                    rows={3}
+                    rows={Math.min(12, Math.max(4, editingText.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 90)), 0)))}
                     autoFocus
-                    className="w-full px-3 py-2 bg-white/20 text-white placeholder-white/60 border border-white/30 rounded-xl text-sm resize-none focus:outline-none focus:ring-2 focus:ring-white/40"
+                    className="w-full px-3 py-2 bg-white/20 text-white placeholder-white/60 border border-white/30 rounded-xl text-sm resize-y focus:outline-none focus:ring-2 focus:ring-white/40"
                   />
                   <div className="flex gap-2 justify-end">
                     <button type="button" onClick={() => setEditingMessageIdx(null)}
@@ -4100,8 +4335,10 @@ if __name__ == "__main__":
                       if (!newText) return;
                       setEditingMessageIdx(null);
                       setMessages(prev => prev.slice(0, i + 1).map((m, idx) => idx === i ? { ...m, text: newText, timestamp: Date.now() } : m));
+                      const liveType = detectLiveCheck(newText);
                       const intent = classifyIntent(newText);
-                      if (intent === 'code') runCodeGeneration(newText);
+                      if (liveType) runLiveCheck(liveType, newText, false);
+                      else if (intent === 'code') runCodeGeneration(newText);
                       else {
                         setLoading(true);
                         setStreamingLogs([]);
@@ -4393,6 +4630,7 @@ if __name__ == "__main__":
                     deployedPipelineId={deployedPipelineIds[i] ?? null}
                     onDeploy={handleDeployFromPreview}
                     onRunNow={handleRunNow}
+                    onOpenAdvanced={handleOpenAdvancedEditor}
                   />
                 </>
               )}
@@ -4476,7 +4714,10 @@ if __name__ == "__main__":
                           key={ci}
                           type="button"
                           onClick={() => {
-                            if (classifyIntent(chip) === 'code') {
+                            const live = detectLiveCheck(chip);
+                            if (live) {
+                              runLiveCheck(live, chip);
+                            } else if (classifyIntent(chip) === 'code') {
                               setInput('');
                               setAcVisible(false);
                               setMessages(prev => [...prev, { sender: 'user', text: chip, timestamp: Date.now() }]);
@@ -4758,15 +4999,15 @@ if __name__ == "__main__":
   const RightPanel = (
     <div className="card rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden h-full bg-white dark:bg-slate-900 shadow-sm">
       {/* Header */}
-      <div className="px-4 py-3.5 border-b border-slate-100 flex items-center gap-2.5 shrink-0 playground-header bg-slate-50/50">
+      <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2.5 shrink-0 playground-header bg-slate-50/50 dark:bg-slate-800/40">
         <div
-          className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-emerald-50 border border-emerald-100"
+          className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/50"
         >
-          <Terminal size={13} className="text-emerald-600" />
+          <Terminal size={13} className="text-emerald-600 dark:text-emerald-400" />
         </div>
         <div className="flex-1">
-          <span className="text-sm font-bold text-slate-800">Agent Logs</span>
-          <span className="block text-[10px] text-slate-500">Real-time AI reasoning stream</span>
+          <span className="text-sm font-bold text-slate-800 dark:text-slate-100">Agent Logs</span>
+          <span className="block text-[10px] text-slate-500 dark:text-slate-400">Real-time AI reasoning stream</span>
         </div>
         {loading && (
           <span className="flex items-center gap-1.5 text-[10px] font-bold font-mono text-emerald-600">
@@ -4776,7 +5017,7 @@ if __name__ == "__main__":
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-1 font-mono text-xs leading-relaxed min-h-0 bg-slate-50/30">
+      <div className="flex-1 overflow-y-auto p-3 space-y-1 font-mono text-xs leading-relaxed min-h-0 bg-slate-50/30 dark:bg-slate-950/30">
         {streamingLogs.map((log, i) => (
           <div
             key={i}
@@ -4789,7 +5030,7 @@ if __name__ == "__main__":
         {streamingLogs.length === 0 && (
           <div className="h-full flex flex-col items-center justify-center text-center p-6 gap-3 text-slate-400">
             <Zap size={20} className="text-slate-400 opacity-60 animate-pulse" />
-            <p className="text-[11px] italic font-semibold text-slate-600">Waiting for pipeline kickoff…</p>
+            <p className="text-[11px] italic font-semibold text-slate-600 dark:text-slate-400">Waiting for pipeline kickoff…</p>
             <p className="text-[10px] text-slate-400 leading-relaxed max-w-[200px] mx-auto">
               Configure your source and target in the left panel, then send a prompt to start generating.
             </p>

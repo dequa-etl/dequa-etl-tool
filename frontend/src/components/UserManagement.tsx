@@ -62,6 +62,7 @@ export const UserManagement: React.FC = () => {
   });
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState<number | null>(null);
+  const [approveRoles, setApproveRoles] = useState<Record<number, string>>({});
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [searchTerm, setSearchTerm] = usePersistedState<string>('um_search', '');
@@ -140,12 +141,13 @@ export const UserManagement: React.FC = () => {
     try {
       const data = await apiService.getUsers();
       const enriched = (data || []).map((u: any) => {
-        const isInvited = u.email.includes("INVITE_TEMP_PWD") || u.password?.startsWith("INVITE_TEMP_PWD") || u.is_active === false;
+        const isPendingRequest = !!u.approval_requested_at && u.is_active === false;
+        const isInvited = !isPendingRequest && (u.email.includes("INVITE_TEMP_PWD") || u.password?.startsWith("INVITE_TEMP_PWD") || u.is_active === false);
         return {
           ...u,
-          last_login_at: isInvited ? null : u.last_login_at || new Date(Date.now() - 4 * 3600000).toISOString(),
-          last_action: isInvited ? "Pending Invitation Setup" : u.last_action || "Updated Validation Rule Set",
-          status: isInvited ? "invited" : "active"
+          last_login_at: (isInvited || isPendingRequest) ? null : u.last_login_at || new Date(Date.now() - 4 * 3600000).toISOString(),
+          last_action: isPendingRequest ? "Awaiting Access Approval" : isInvited ? "Pending Invitation Setup" : u.last_action || "Updated Validation Rule Set",
+          status: isPendingRequest ? "pending" : isInvited ? "invited" : "active"
         };
       });
       setUsers(enriched);
@@ -170,6 +172,49 @@ export const UserManagement: React.FC = () => {
     } finally {
       setActionLoading(null);
     }
+  };
+
+  const handleApproveRequest = async (user: any, role: string) => {
+    setActionLoading(user.id);
+    setError('');
+    setSuccess('');
+    try {
+      await apiService.updateUser(user.id, { is_active: true, role });
+      setSuccess(`Access approved — ${user.email} can now sign in as ${role.replace('_', ' ')}.`);
+      setTimeout(() => setSuccess(''), 4000);
+      loadUsers();
+    } catch (err: any) {
+      setError(err.message || 'Failed to approve access request.');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleRejectRequest = (user: any) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Reject Access Request',
+      message: `Reject and remove the access request from ${user.email}? They will not be able to sign in.`,
+      confirmText: 'Yes, Reject',
+      cancelText: 'Cancel',
+      variant: 'danger',
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setActionLoading(user.id);
+        setError('');
+        setSuccess('');
+        try {
+          await apiService.deleteUser(user.id);
+          setSuccess('Access request rejected.');
+          setTimeout(() => setSuccess(''), 3000);
+          loadUsers();
+        } catch (err: any) {
+          setError(err.message || 'Failed to reject access request.');
+        } finally {
+          setActionLoading(null);
+        }
+      }
+    });
   };
 
   const handleDeleteUser = (userId: number, email: string) => {
@@ -394,7 +439,7 @@ export const UserManagement: React.FC = () => {
     const matchesStatus =
       statusFilter === 'all' ||
       (statusFilter === 'active' && u.is_active && u.status !== 'invited') ||
-      (statusFilter === 'invited' && u.status === 'invited') ||
+      (statusFilter === 'invited' && (u.status === 'invited' || u.status === 'pending')) ||
       (statusFilter === 'admin' && (u.role === 'superadmin' || u.role === 'tenant_admin'));
     return matchesSearch && matchesRole && matchesStatus;
   });
@@ -455,15 +500,15 @@ export const UserManagement: React.FC = () => {
             filterKey: 'active' as string
           },
           {
-            label: 'Pending Invites',
-            value: users.filter(u => u.status === 'invited').length,
-            sub: 'Outstanding invitations',
+            label: 'Pending Approval',
+            value: users.filter(u => u.status === 'invited' || u.status === 'pending').length,
+            sub: 'Invites & access requests awaiting action',
             accent: 'border-l-orange-500',
             icon: Mail,
             iconBg: 'bg-orange-50/50 dark:bg-orange-900/20 border border-orange-100 dark:border-orange-800',
             iconColor: 'text-orange-500',
             glow: 'icon-glow-amber',
-            trend: { dir: 'neutral' as const, text: `${users.filter(u => u.status === 'invited').length} pending` },
+            trend: { dir: 'neutral' as const, text: `${users.filter(u => u.status === 'pending').length} access requests` },
             filterKey: 'invited' as string
           },
           {
@@ -579,6 +624,68 @@ export const UserManagement: React.FC = () => {
           )}
         </button>
       </div>
+
+      {/* Pending Access Requests */}
+      {activeTab === 'users' && users.some(u => u.status === 'pending') && (
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-amber-200 dark:border-amber-900/50 shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between p-4 border-b border-amber-100 dark:border-amber-900/40 bg-amber-50/60 dark:bg-amber-950/20">
+            <div className="flex items-center gap-2.5">
+              <div className="h-9 w-9 rounded-xl bg-amber-100 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 flex items-center justify-center icon-glow-amber shrink-0">
+                <UserPlus size={16} className="text-amber-600 dark:text-amber-400" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Pending Access Requests</h3>
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">People who requested to join this workspace — approve with a role, or reject</p>
+              </div>
+            </div>
+            <span className="inline-flex items-center justify-center min-w-[22px] h-5 px-2 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 text-[10px] font-black border border-amber-200 dark:border-amber-900/50">
+              {users.filter(u => u.status === 'pending').length}
+            </span>
+          </div>
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {users.filter(u => u.status === 'pending').map((user: any) => (
+              <div key={user.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 hover:bg-slate-50/50 dark:hover:bg-slate-800/20 transition-colors">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="h-9 w-9 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-white text-xs font-black shrink-0 uppercase">
+                    {user.email.slice(0, 2)}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{user.email}</p>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                      Requested {user.approval_requested_at ? new Date(user.approval_requested_at).toLocaleString() : 'recently'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <select
+                    value={approveRoles[user.id] || 'viewer'}
+                    onChange={(e) => setApproveRoles(prev => ({ ...prev, [user.id]: e.target.value }))}
+                    className="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 focus:border-blue-500 focus:outline-none cursor-pointer shadow-sm"
+                  >
+                    <option value="viewer">Viewer</option>
+                    <option value="data_engineer">Data Engineer</option>
+                    <option value="tenant_admin">Tenant Admin</option>
+                  </select>
+                  <button
+                    onClick={() => handleApproveRequest(user, approveRoles[user.id] || 'viewer')}
+                    disabled={actionLoading === user.id}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-colors shadow-sm disabled:opacity-50"
+                  >
+                    <Check size={13} /> Approve
+                  </button>
+                  <button
+                    onClick={() => handleRejectRequest(user)}
+                    disabled={actionLoading === user.id}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-800 border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg text-xs font-bold transition-colors shadow-sm disabled:opacity-50"
+                  >
+                    <X size={13} /> Reject
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {activeTab === 'users' ? (
         /* Users Panel */
@@ -701,7 +808,11 @@ export const UserManagement: React.FC = () => {
                       <span className={`rounded-full px-2 py-0.5 text-[9px] font-bold tracking-wide uppercase ${getRoleBadgeClass(user.role)}`}>
                         {user.role}
                       </span>
-                      {user.status === 'invited' ? (
+                      {user.status === 'pending' ? (
+                        <span className="rounded-full px-2 py-0.5 text-[9px] font-bold bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 border border-orange-200 dark:border-orange-800">
+                          Pending Approval
+                        </span>
+                      ) : user.status === 'invited' ? (
                         <span className="rounded-full px-2 py-0.5 text-[9px] font-bold bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800">
                           Invited
                         </span>
