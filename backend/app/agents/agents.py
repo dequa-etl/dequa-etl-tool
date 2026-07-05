@@ -245,6 +245,37 @@ def build_custom_crewai_agent(custom_agent_model, provider: str = None, api_key:
                 temperature=0.2,
                 max_tokens=1024,
             )
+        elif llm_provider_lower == "anthropic":
+            if not use_model.startswith("anthropic/"):
+                use_model = f"anthropic/{use_model}"
+            model = LLM(
+                model=use_model,
+                api_key=use_key or "",
+                temperature=0.2,
+                max_tokens=1024,
+            )
+        elif llm_provider_lower == "deepseek":
+            if not use_model.startswith("openai/"):
+                use_model = f"openai/{use_model}"
+            model = LLM(
+                model=use_model,
+                api_base="https://api.deepseek.com/v1",
+                base_url="https://api.deepseek.com/v1",
+                api_key=use_key or "",
+                temperature=0.2,
+                max_tokens=1024,
+            )
+        elif llm_provider_lower == "xai":
+            if not use_model.startswith("openai/"):
+                use_model = f"openai/{use_model}"
+            model = LLM(
+                model=use_model,
+                api_base="https://api.x.ai/v1",
+                base_url="https://api.x.ai/v1",
+                api_key=use_key or "",
+                temperature=0.2,
+                max_tokens=1024,
+            )
         elif llm_provider_lower == "custom":
             if "/" not in use_model:
                 use_model = f"openai/{use_model}"

@@ -19,7 +19,7 @@ interface ProviderConfig {
   customUrl: string;
 }
 
-type ProviderKey = 'ollama' | 'gemini' | 'openai' | 'groq' | 'mistral' | 'custom';
+type ProviderKey = 'ollama' | 'gemini' | 'openai' | 'anthropic' | 'groq' | 'mistral' | 'deepseek' | 'xai' | 'custom';
 
 interface ProviderMeta {
   key: ProviderKey;
@@ -76,6 +76,17 @@ const PROVIDERS: ProviderMeta[] = [
     docsUrl: 'https://platform.openai.com',
   },
   {
+    key: 'anthropic', label: 'Anthropic Claude', emoji: '🧠',
+    iconBg: 'bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800',
+    avatarBg: 'bg-rose-500',
+    needsKey: true, needsUrl: false, free: false,
+    defaultModel: 'claude-opus-4-8',
+    modelSuggestions: ['claude-opus-4-8', 'claude-sonnet-5', 'claude-haiku-4-5', 'claude-opus-4-7'],
+    keyPlaceholder: 'sk-ant-…',
+    keyHint: 'Claude Opus 4.8 — state-of-the-art at code generation and agentic analysis.',
+    docsUrl: 'https://platform.claude.com',
+  },
+  {
     key: 'groq', label: 'Groq', emoji: '⚡',
     iconBg: 'bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-800',
     avatarBg: 'bg-orange-500',
@@ -99,6 +110,29 @@ const PROVIDERS: ProviderMeta[] = [
     docsUrl: 'https://console.mistral.ai',
   },
   {
+    key: 'deepseek', label: 'DeepSeek', emoji: '🐋',
+    iconBg: 'bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800',
+    avatarBg: 'bg-indigo-500',
+    needsKey: true, needsUrl: false, free: false,
+    defaultModel: 'deepseek-chat',
+    modelSuggestions: ['deepseek-chat', 'deepseek-reasoner'],
+    keyPlaceholder: 'sk-…',
+    keyHint: 'Very low cost with strong coding performance.',
+    docsUrl: 'https://platform.deepseek.com',
+    badge: 'Low cost',
+  },
+  {
+    key: 'xai', label: 'xAI Grok', emoji: '🚀',
+    iconBg: 'bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700',
+    avatarBg: 'bg-slate-700',
+    needsKey: true, needsUrl: false, free: false,
+    defaultModel: 'grok-3',
+    modelSuggestions: ['grok-3', 'grok-3-mini', 'grok-2-latest'],
+    keyPlaceholder: 'xai-…',
+    keyHint: 'Grok models with real-time knowledge focus.',
+    docsUrl: 'https://console.x.ai',
+  },
+  {
     key: 'custom', label: 'Custom Endpoint', emoji: '🔌',
     iconBg: 'bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800',
     avatarBg: 'bg-violet-500',
@@ -120,12 +154,15 @@ const STORAGE_KEY = 'aegis_llm_provider_configs';
 const DEFAULT_PROVIDER_KEY = 'aegis_llm_default_provider';
 
 const DEFAULT_CONFIGS: Record<ProviderKey, ProviderConfig> = {
-  ollama:  { enabled: true,  apiKey: '', model: 'mistral',              customUrl: '' },
-  gemini:  { enabled: false, apiKey: '', model: 'gemini-2.5-flash',     customUrl: '' },
-  openai:  { enabled: false, apiKey: '', model: 'gpt-4o',               customUrl: '' },
-  groq:    { enabled: false, apiKey: '', model: 'llama3-70b-8192',      customUrl: '' },
-  mistral: { enabled: false, apiKey: '', model: 'mistral-large-latest', customUrl: '' },
-  custom:  { enabled: false, apiKey: '', model: '',                     customUrl: '' },
+  ollama:    { enabled: true,  apiKey: '', model: 'mistral',              customUrl: '' },
+  gemini:    { enabled: false, apiKey: '', model: 'gemini-2.5-flash',     customUrl: '' },
+  openai:    { enabled: false, apiKey: '', model: 'gpt-4o',               customUrl: '' },
+  anthropic: { enabled: false, apiKey: '', model: 'claude-opus-4-8',      customUrl: '' },
+  groq:      { enabled: false, apiKey: '', model: 'llama3-70b-8192',      customUrl: '' },
+  mistral:   { enabled: false, apiKey: '', model: 'mistral-large-latest', customUrl: '' },
+  deepseek:  { enabled: false, apiKey: '', model: 'deepseek-chat',        customUrl: '' },
+  xai:       { enabled: false, apiKey: '', model: 'grok-3',               customUrl: '' },
+  custom:    { enabled: false, apiKey: '', model: '',                     customUrl: '' },
 };
 
 export function loadProviderConfigs(): Record<ProviderKey, ProviderConfig> {

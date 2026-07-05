@@ -15,23 +15,35 @@ import { ConfirmModal } from './ConfirmModal';
 // ---------------------------------------------------------------------------
 
 const PROVIDER_LABELS: Record<string, string> = {
-  ollama: 'Ollama', gemini: 'Gemini', openai: 'OpenAI',
-  groq: 'Groq', mistral: 'Mistral', custom: 'Custom',
+  ollama: 'Ollama', gemini: 'Gemini', openai: 'OpenAI', anthropic: 'Claude',
+  groq: 'Groq', mistral: 'Mistral', deepseek: 'DeepSeek', xai: 'Grok', custom: 'Custom',
 };
 const PROVIDER_MODEL_HINTS: Record<string, string> = {
-  ollama: 'Local', gemini: '1.5 Flash', openai: 'GPT-4o',
-  groq: 'Llama 3 70B', mistral: 'Large', custom: 'Endpoint',
+  ollama: 'Local', gemini: '1.5 Flash', openai: 'GPT-4o', anthropic: 'Opus 4.8',
+  groq: 'Llama 3 70B', mistral: 'Large', deepseek: 'V3', xai: 'Grok 3', custom: 'Endpoint',
 };
 
 // Approximate cost rates per 1K tokens
 const PROVIDER_COST_RATES: Record<string, { input: number; output: number }> = {
-  gemini:  { input: 0.000075, output: 0.000075 },
-  openai:  { input: 0.005,    output: 0.015    },
-  groq:    { input: 0.0001,   output: 0.0001   },
-  mistral: { input: 0.002,    output: 0.006    },
-  ollama:  { input: 0,        output: 0        },
-  custom:  { input: 0,        output: 0        },
+  gemini:    { input: 0.000075, output: 0.000075 },
+  openai:    { input: 0.005,    output: 0.015    },
+  anthropic: { input: 0.005,    output: 0.025    },
+  groq:      { input: 0.0001,   output: 0.0001   },
+  mistral:   { input: 0.002,    output: 0.006    },
+  deepseek:  { input: 0.00027,  output: 0.0011   },
+  xai:       { input: 0.003,    output: 0.015    },
+  ollama:    { input: 0,        output: 0        },
+  custom:    { input: 0,        output: 0        },
 };
+
+// When the backend reports it could not use the selected provider and served
+// the reply from the offline fallback assistant, make that loudly visible.
+function buildProviderFallbackNotice(response: any, providerKey: string): string {
+  if (!response?.provider_fallback) return '';
+  const label = PROVIDER_LABELS[providerKey] || providerKey;
+  const reason = response.provider_error ? ` (${response.provider_error})` : '';
+  return `⚠️ **The selected AI provider — ${label} — could not be used**${reason}. This reply came from the built-in offline assistant instead, so it may be less capable. Check your API key and settings under **Settings → AI Providers**.\n\n`;
+}
 
 function estimateCost(promptTokens: number, completionTokens: number, providerKey: string): string {
   const rates = PROVIDER_COST_RATES[providerKey] ?? { input: 0, output: 0 };
@@ -2921,7 +2933,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
                   ...prev,
                   {
                     sender: 'agent',
-                    text: `I've analysed your pipeline configuration and prepared a **${preview.focus_label}** plan for **${sourceTable} → ${targetTable}** — ${preview.validation_checks.filter(c => c.enabled).length} of ${preview.validation_checks.length} checks enabled. Review below, toggle any extra checks you want, then deploy with one click.`,
+                    text: `${buildProviderFallbackNotice(data, provider)}I've analysed your pipeline configuration and prepared a **${preview.focus_label}** plan for **${sourceTable} → ${targetTable}** — ${preview.validation_checks.filter(c => c.enabled).length} of ${preview.validation_checks.length} checks enabled. Review below, toggle any extra checks you want, then deploy with one click.`,
                     pipeline_preview: preview,
                     token_usage: data.token_usage,
                     originalPrompt: queryText,
@@ -3111,12 +3123,12 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
         }
 
         const response = await apiService.chat(enrichedQuery, context, provider, selectedCustomAgentId || undefined);
-        setStreamingLogs((prev) => prev.length > 0 ? [...prev, '✅ Chat response received.'] : prev);
+        setStreamingLogs((prev) => prev.length > 0 ? [...prev, response.provider_fallback ? `⚠️ Provider '${provider}' unavailable — served by offline assistant.` : '✅ Chat response received.'] : prev);
         setMessages((prev) => [
           ...prev,
           {
             sender: 'agent',
-            text: response.text,
+            text: buildProviderFallbackNotice(response, provider) + response.text,
             token_usage: response.token_usage,
             recommendation,
             timestamp: Date.now(),
@@ -3383,7 +3395,7 @@ if __name__ == "__main__":
       ...prev,
       {
         sender: 'agent',
-        text: `I've analysed your pipeline configuration and prepared a **${preview.focus_label}** plan for **${sourceTable} → ${targetTable}** — ${preview.validation_checks.filter(c => c.enabled).length} of ${preview.validation_checks.length} checks enabled. Review below, toggle any extra checks you want, then deploy with one click.`,
+        text: `⚠️ **The selected AI provider — ${PROVIDER_LABELS[provider] || provider} — did not respond in time**, so this plan was generated by the built-in offline synthesizer instead. Check your API key and settings under **Settings → AI Providers**.\n\nI've analysed your pipeline configuration and prepared a **${preview.focus_label}** plan for **${sourceTable} → ${targetTable}** — ${preview.validation_checks.filter(c => c.enabled).length} of ${preview.validation_checks.length} checks enabled. Review below, toggle any extra checks you want, then deploy with one click.`,
         pipeline_preview: preview,
         token_usage: mockUsage,
         originalPrompt: userText,
@@ -4347,7 +4359,7 @@ if __name__ == "__main__":
                         apiService.chat(newText, { sourceTable, targetTable, sourceConnectionName: srcConn, targetConnectionName: tgtConn, sourceColumns, targetColumns, mappings }, provider, selectedCustomAgentId || undefined)
                           .then(r => {
                             setLoading(false);
-                            setMessages(prev => [...prev, { sender: 'agent', text: r.text, token_usage: r.token_usage, timestamp: Date.now() }]);
+                            setMessages(prev => [...prev, { sender: 'agent', text: buildProviderFallbackNotice(r, provider) + r.text, token_usage: r.token_usage, timestamp: Date.now() }]);
                           })
                           .catch(err => {
                             setLoading(false);

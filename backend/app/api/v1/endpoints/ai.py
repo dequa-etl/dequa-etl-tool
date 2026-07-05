@@ -56,6 +56,18 @@ def calculate_token_usage(prompt_text: str, completion_text: str, provider: str 
         # Rates for gemini-2.5-flash
         cost = (prompt_tokens * 0.000000075) + (completion_tokens * 0.0000003)
         model = "gemini-2.5-flash"
+    elif provider_lower == "anthropic":
+        # Rates for claude-opus-4-8: $5.00/1M input, $25.00/1M output
+        cost = (prompt_tokens * 0.000005) + (completion_tokens * 0.000025)
+        model = "claude-opus-4-8"
+    elif provider_lower == "deepseek":
+        # Rates for deepseek-chat: ~$0.27/1M input, ~$1.10/1M output
+        cost = (prompt_tokens * 0.00000027) + (completion_tokens * 0.0000011)
+        model = "deepseek-chat"
+    elif provider_lower == "xai":
+        # Rates for grok-3: ~$3.00/1M input, ~$15.00/1M output
+        cost = (prompt_tokens * 0.000003) + (completion_tokens * 0.000015)
+        model = "grok-3"
     else:
         # Ollama local models are free
         cost = 0.0
@@ -269,6 +281,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
             _db_llm.close()
 
         script = None
+        crew_failed_reason = None
         try:
             await websocket.send_text(f"🤖 Invoking CrewAI Agent topology ({provider_choice} engine)...")
             await asyncio.sleep(0.05)
@@ -289,6 +302,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
             await websocket.send_text("✅ CrewAI script kickoff completed successfully!")
             
         except Exception as crew_err:
+            crew_failed_reason = str(crew_err)[:250]
             await websocket.send_text(f"⚠️ {provider_choice.upper()} model or engine connection offline ({str(crew_err)[:70]}...).")
             await asyncio.sleep(0.05)
             await websocket.send_text("🔌 Shifting automatically to high-fidelity Local Code Synthesizer...")
@@ -472,9 +486,13 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
         
         # Send the final JSON payload with completed script and token usage cost statistics
         await websocket.send_json({
-            "status": "success", 
+            "status": "success",
             "pyspark_script": script,
-            "token_usage": usage
+            "token_usage": usage,
+            # Present when the selected LLM provider failed and the script came
+            # from the local synthesizer — the UI must tell the user.
+            "provider_fallback": bool(crew_failed_reason),
+            "provider_error": crew_failed_reason,
         })
     except WebSocketDisconnect:
         print("WebSocket client disconnected")
@@ -691,6 +709,23 @@ def chat_with_assistant(
         if custom_agent_db:
             custom_agent = build_custom_crewai_agent(custom_agent_db, provider_key, api_key=api_key, model_name=model_name, custom_url=custom_url)
 
+    # Fail fast with a clear signal when the selected provider needs an API
+    # key but none is configured — don't wait for an LLM timeout.
+    key_required = provider_key in {"gemini", "openai", "anthropic", "groq", "mistral", "deepseek", "xai"}
+    if key_required and not api_key:
+        response_text = get_fallback_chat_response(req.query, req.context)
+        usage = {
+            "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0,
+            "estimated_cost": 0.0, "provider": provider_key, "model": "local-fallback",
+        }
+        return {
+            "status": "success",
+            "text": response_text,
+            "token_usage": usage,
+            "provider_fallback": True,
+            "provider_error": f"The '{provider_key}' provider is not configured or is disabled — no API key found.",
+        }
+
     try:
         response_text = crew_engine.answer_general_query(
             query=req.query,
@@ -712,13 +747,23 @@ def chat_with_assistant(
     except Exception as e:
         print(f"General chat crew failed ({e}), falling back to local chat compiler...")
         response_text = get_fallback_chat_response(req.query, req.context)
-        prompt_full = f"{req.context}\n{req.query}"
-        usage = calculate_token_usage(prompt_full, response_text, req.provider)
+        usage = {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "estimated_cost": 0.0,
+            "provider": provider_key,
+            "model": "local-fallback",
+        }
         _log_ai_usage(db, current_user.tenant_id, usage, "chat")
         return {
             "status": "success",
             "text": response_text,
-            "token_usage": usage
+            "token_usage": usage,
+            # Tell the client the selected provider could NOT be used so the
+            # user knows this answer came from the offline fallback assistant.
+            "provider_fallback": True,
+            "provider_error": str(e)[:250],
         }
 
 
@@ -1459,7 +1504,7 @@ def get_llm_providers(
     config_map = {c.provider_key: c for c in configs}
     response_list = []
     
-    supported = ["ollama", "gemini", "openai", "groq", "mistral", "custom"]
+    supported = ["ollama", "gemini", "openai", "anthropic", "groq", "mistral", "deepseek", "xai", "custom"]
     for pk in supported:
         if pk in config_map:
             c = config_map[pk]

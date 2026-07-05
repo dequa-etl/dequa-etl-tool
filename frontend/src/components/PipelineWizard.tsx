@@ -349,7 +349,7 @@ const PremiumCanvasNode: React.FC<{
         {/* Header: Icon + Title on left, Status Badge on right */}
         <div className="flex items-center justify-between gap-2 w-full">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="h-6 w-6 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
+            <div className="h-6 w-6 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 text-slate-500 dark:text-slate-400">
               {icon}
             </div>
             <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">{title}</div>
