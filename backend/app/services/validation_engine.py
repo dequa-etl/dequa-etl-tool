@@ -1512,6 +1512,7 @@ def broadcast_job_status(job):
                 "id": job.id,
                 "pipeline_id": job.pipeline_id,
                 "tenant_id": job.tenant_id,
+                "environment_id": job.environment_id,
                 "status": job.status,
                 "progress_percent": job.progress_percent,
                 "current_step": job.current_step,
@@ -3563,13 +3564,16 @@ def execute_validation_job(job_id: int, db: Session):
         job.progress_percent = 100
         if job.status == "cancelled":
             job.current_step = "Cancelled"
-        elif job.status == "failed":
-            job.current_step = "Failed"
+        elif job.status in ("failed", "mismatch"):
+            job.current_step = "Failed" if job.status == "failed" else "Completed with Mismatches"
             
-            # Automatically create Incident on failure (E13 & E14)
+            # Automatically create Incident on failure/mismatch (E13 & E14)
             try:
                 failed_rows_cnt = total_failed_rows if 'total_failed_rows' in locals() else 0
-                incident_desc = f"ETL Pipeline validation failed for job run #{job.id}."
+                if job.status == "failed":
+                    incident_desc = f"ETL Pipeline validation failed for job run #{job.id}."
+                else:
+                    incident_desc = f"ETL Pipeline validation detected row mismatches for job run #{job.id}."
                 if failed_rows_cnt > 0:
                     incident_desc += f" Detected {failed_rows_cnt} anomalous row(s) during checks."
                 if job.ai_root_cause_analysis:
@@ -3586,10 +3590,10 @@ def execute_validation_job(job_id: int, db: Session):
                         tenant_id=tenant_id,
                         pipeline_id=pipeline.id,
                         job_id=job.id,
-                        title=f"Anomaly alert in pipeline: {pipeline.name}",
+                        title=f"Anomaly alert in pipeline: {pipeline.name}" if job.status == "failed" else f"Data mismatch in pipeline: {pipeline.name}",
                         description=incident_desc,
                         status="open",
-                        severity="critical",
+                        severity="critical" if job.status == "failed" else "warning",
                         assigned_to="engineer@aegis.com"
                     )
                     # Generate mock external Jira & ServiceNow tickets (E14)
@@ -3619,13 +3623,13 @@ def execute_validation_job(job_id: int, db: Session):
 
         from app.services.alert_service import AlertService
 
-        if job.status == "failed":
+        if job.status in ("failed", "mismatch"):
             mismatch_percent = 100.0
             if src_count > 0:
                 mismatch_percent = (total_failed_rows / src_count) * 100.0
 
             threshold = float(pipeline.alert_threshold_percent or 0)
-            if mismatch_percent <= threshold:
+            if mismatch_percent <= threshold and job.status == "mismatch":
                 log(f"Alert suppressed: discrepancy {mismatch_percent:.2f}% <= threshold {threshold:.2f}%.")
             else:
                 try:

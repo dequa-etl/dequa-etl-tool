@@ -18,7 +18,8 @@ class ArchiveRulesRequest(BaseModel):
 @router.get("/dashboard")
 def get_dashboard_metrics(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.get_current_active_user)
+    current_user: models.User = Depends(deps.get_current_active_user),
+    environment_id: int = Depends(deps.get_current_environment_id),
 ):
     """
     Returns aggregated fleet-wide metrics for the Observability Dashboard.
@@ -26,11 +27,11 @@ def get_dashboard_metrics(
     """
     tenant_id = current_user.tenant_id
     try:
-        dqs = service.calculate_fleet_dqs(db, tenant_id)
-        sre = service.calculate_sre_metrics(db, tenant_id)
-        impact = service.calculate_business_impact(db, tenant_id)
-        ai_perf = service.calculate_ai_performance(db, tenant_id)
-        predictions = service.get_predictions_and_forecasts(db, tenant_id)
+        dqs = service.calculate_fleet_dqs(db, tenant_id, environment_id)
+        sre = service.calculate_sre_metrics(db, tenant_id, environment_id)
+        impact = service.calculate_business_impact(db, tenant_id, environment_id)
+        ai_perf = service.calculate_ai_performance(db, tenant_id, environment_id)
+        predictions = service.get_predictions_and_forecasts(db, tenant_id, environment_id)
 
         return {
             "status": "success",

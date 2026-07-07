@@ -175,6 +175,7 @@ def get_tenant_alert_feeds(
     limit: int = 50,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user),
+    environment_id: int = Depends(deps.get_current_environment_id),
 ):
     deps.require_tenant_access(tenant_id, current_user)
     from sqlalchemy import or_
@@ -183,7 +184,11 @@ def get_tenant_alert_feeds(
         or_(
             models.AlertFeed.recipient_email == None,
             models.AlertFeed.recipient_email == current_user.email
-        )
+        ),
+        or_(
+            models.AlertFeed.environment_id == environment_id,
+            models.AlertFeed.environment_id == None,
+        ),
     ).order_by(models.AlertFeed.created_at.desc())
     return {"total": base.count(), "items": base.offset(skip).limit(limit).all()}
 

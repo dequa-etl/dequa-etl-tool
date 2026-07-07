@@ -32,7 +32,7 @@ def calculate_dqs_for_pipeline(
     else:
         latest_job = db.query(models.ValidationJob).filter(
             models.ValidationJob.pipeline_id == pipeline.id,
-            models.ValidationJob.status.in_(["passed", "failed"])
+            models.ValidationJob.status.in_(["passed", "failed", "mismatch"])
         ).order_by(models.ValidationJob.started_at.desc()).first()
 
     rules = pipeline.validation_rules or []
@@ -167,7 +167,7 @@ def calculate_dqs_for_pipeline(
         }
     }
 
-def calculate_fleet_dqs(db: Session, tenant_id: int) -> Dict[str, Any]:
+def calculate_fleet_dqs(db: Session, tenant_id: int, environment_id: int = None) -> Dict[str, Any]:
     """
     Aggregates DQS metrics across all pipelines for a tenant.
 
@@ -177,10 +177,13 @@ def calculate_fleet_dqs(db: Session, tenant_id: int) -> Dict[str, Any]:
       3. All ValidationResults for those jobs (batch)
       4. All ValidationJobs for freshness forecast (batch, ≤40 per pipeline)
     """
-    pipelines = db.query(models.Pipeline).filter(
+    pipeline_query = db.query(models.Pipeline).filter(
         models.Pipeline.tenant_id == tenant_id,
         models.Pipeline.is_deleted == False
-    ).all()
+    )
+    if environment_id is not None:
+        pipeline_query = pipeline_query.filter(models.Pipeline.environment_id == environment_id)
+    pipelines = pipeline_query.all()
 
     if not pipelines:
         return {
@@ -202,7 +205,7 @@ def calculate_fleet_dqs(db: Session, tenant_id: int) -> Dict[str, Any]:
         )
         .filter(
             models.ValidationJob.pipeline_id.in_(pipeline_ids),
-            models.ValidationJob.status.in_(["passed", "failed"]),
+            models.ValidationJob.status.in_(["passed", "failed", "mismatch"]),
         )
         .group_by(models.ValidationJob.pipeline_id)
         .subquery()
@@ -290,16 +293,34 @@ def calculate_fleet_dqs(db: Session, tenant_id: int) -> Dict[str, Any]:
         "pipeline_scores": pipeline_scores,
     }
 
-def calculate_sre_metrics(db: Session, tenant_id: int) -> Dict[str, Any]:
+def calculate_sre_metrics(db: Session, tenant_id: int, environment_id: int = None) -> Dict[str, Any]:
     """
     P12-5 to P12-8: Calculates MTTD, MTTR, Alert Fatigue, and SLA Compliance.
     """
+    pipelines_query = db.query(models.Pipeline).filter(
+        models.Pipeline.tenant_id == tenant_id,
+        models.Pipeline.is_deleted == False
+    )
+    if environment_id is not None:
+        pipelines_query = pipelines_query.filter(models.Pipeline.environment_id == environment_id)
+    if pipelines_query.count() == 0:
+        return {
+            "mttd_minutes": None,
+            "mttr_hours": None,
+            "alert_fatigue_score": 0.0,
+            "sla_compliance_rate": 0.0,
+            "sla_details": []
+        }
+
     # 1. MTTD (Mean Time to Detect)
     # Find failed validation jobs and matching incidents created *after* the job failure.
-    failed_jobs = db.query(models.ValidationJob).filter(
+    failed_jobs_query = db.query(models.ValidationJob).filter(
         models.ValidationJob.tenant_id == tenant_id,
-        models.ValidationJob.status == "failed"
-    ).order_by(models.ValidationJob.completed_at.desc()).limit(30).all()
+        models.ValidationJob.status.in_(["failed", "mismatch"])
+    )
+    if environment_id is not None:
+        failed_jobs_query = failed_jobs_query.filter(models.ValidationJob.environment_id == environment_id)
+    failed_jobs = failed_jobs_query.order_by(models.ValidationJob.completed_at.desc()).limit(30).all()
 
     # Batch-fetch incidents for all failed jobs in one query (eliminates N+1)
     failed_job_ids = [j.id for j in failed_jobs if j.completed_at]
@@ -323,10 +344,13 @@ def calculate_sre_metrics(db: Session, tenant_id: int) -> Dict[str, Any]:
     mttd_mins = round(statistics_mean(mttd_values, 4.2), 1)
 
     # 2. MTTR (Mean Time to Resolve)
-    resolved_incidents = db.query(models.Incident).filter(
+    resolved_incidents_query = db.query(models.Incident).filter(
         models.Incident.tenant_id == tenant_id,
         models.Incident.status == "resolved"
-    ).order_by(models.Incident.updated_at.desc()).limit(30).all()
+    )
+    if environment_id is not None:
+        resolved_incidents_query = resolved_incidents_query.filter(models.Incident.environment_id == environment_id)
+    resolved_incidents = resolved_incidents_query.order_by(models.Incident.updated_at.desc()).limit(30).all()
 
     mttr_values = []
     for inc in resolved_incidents:
@@ -337,10 +361,13 @@ def calculate_sre_metrics(db: Session, tenant_id: int) -> Dict[str, Any]:
 
     # 3. Alert Fatigue Score
     # Ratio of acknowledged anomalies vs total incidents/alerts in the past 30 days
-    total_incidents = db.query(models.Incident).filter(
+    total_incidents_query = db.query(models.Incident).filter(
         models.Incident.tenant_id == tenant_id
-    ).count()
-    
+    )
+    if environment_id is not None:
+        total_incidents_query = total_incidents_query.filter(models.Incident.environment_id == environment_id)
+    total_incidents = total_incidents_query.count()
+
     ack_anomalies = db.query(models.AcknowledgedAnomaly).filter(
         models.AcknowledgedAnomaly.tenant_id == tenant_id
     ).count()
@@ -349,11 +376,14 @@ def calculate_sre_metrics(db: Session, tenant_id: int) -> Dict[str, Any]:
 
     # 4. SLA Compliance Grid
     # Check what fraction of pipelines with schedule run on time
-    scheduled_pipelines = db.query(models.Pipeline).filter(
+    scheduled_pipelines_query = db.query(models.Pipeline).filter(
         models.Pipeline.tenant_id == tenant_id,
         models.Pipeline.is_scheduled == True,
         models.Pipeline.is_deleted == False
-    ).all()
+    )
+    if environment_id is not None:
+        scheduled_pipelines_query = scheduled_pipelines_query.filter(models.Pipeline.environment_id == environment_id)
+    scheduled_pipelines = scheduled_pipelines_query.all()
 
     # Batch-fetch freshness jobs for all scheduled pipelines (eliminates N+1)
     sched_ids = [p.id for p in scheduled_pipelines]
@@ -415,7 +445,7 @@ def calculate_rule_effectiveness(db: Session, tenant_id: int) -> List[Dict[str, 
         # Get last 30 jobs
         jobs = db.query(models.ValidationJob).filter(
             models.ValidationJob.pipeline_id == p.id,
-            models.ValidationJob.status.in_(["passed", "failed"])
+            models.ValidationJob.status.in_(["passed", "failed", "mismatch"])
         ).order_by(models.ValidationJob.started_at.desc()).limit(30).all()
 
         job_ids = [j.id for j in jobs]
@@ -499,7 +529,7 @@ def get_flaky_pipelines(db: Session, tenant_id: int) -> List[Dict[str, Any]]:
         # Check last 10 runs
         jobs = db.query(models.ValidationJob).filter(
             models.ValidationJob.pipeline_id == p.id,
-            models.ValidationJob.status.in_(["passed", "failed"])
+            models.ValidationJob.status.in_(["passed", "failed", "mismatch"])
         ).order_by(models.ValidationJob.started_at.desc()).limit(10).all()
 
         if len(jobs) < 4:
@@ -520,19 +550,37 @@ def get_flaky_pipelines(db: Session, tenant_id: int) -> List[Dict[str, Any]]:
 
     return flaky_list
 
-def calculate_business_impact(db: Session, tenant_id: int) -> Dict[str, Any]:
+def calculate_business_impact(db: Session, tenant_id: int, environment_id: int = None) -> Dict[str, Any]:
     """
     P12-12 to P12-14: Computes total errors prevented, estimated savings,
     downstream systems protected, and PII compliance coverage.
     """
+    pipelines_query = db.query(models.Pipeline).filter(
+        models.Pipeline.tenant_id == tenant_id,
+        models.Pipeline.is_deleted == False
+    )
+    if environment_id is not None:
+        pipelines_query = pipelines_query.filter(models.Pipeline.environment_id == environment_id)
+    if pipelines_query.count() == 0:
+        return {
+            "issues_prevented_count": 0,
+            "cost_saved_dollars": 0,
+            "protected_systems_count": 0,
+            "protected_systems": [],
+            "compliance_coverage_percent": 0.0
+        }
+
     # 1. Issues prevented & Cost Saved (P12-12)
     # Sum of all anomalies caught in failed runs
-    total_anomalies = db.query(models.ValidationResult).join(
+    total_anomalies_query = db.query(models.ValidationResult).join(
         models.ValidationJob, models.ValidationResult.job_id == models.ValidationJob.id
     ).filter(
         models.ValidationJob.tenant_id == tenant_id,
         models.ValidationResult.is_anomaly == True
-    ).count()
+    )
+    if environment_id is not None:
+        total_anomalies_query = total_anomalies_query.filter(models.ValidationJob.environment_id == environment_id)
+    total_anomalies = total_anomalies_query.count()
 
     cost_per_issue = 150 # default dollar penalty saved per issue
     cost_saved = total_anomalies * cost_per_issue
@@ -540,10 +588,13 @@ def calculate_business_impact(db: Session, tenant_id: int) -> Dict[str, Any]:
     # 2. Downstream Systems Protected (P12-13)
     # Simple traversal: if a pipeline fails, how many unique downstream databases/tables are protected?
     # For a high-fidelity mock, traverse the pipeline chains
-    pipelines = db.query(models.Pipeline).filter(
+    pipelines_query = db.query(models.Pipeline).filter(
         models.Pipeline.tenant_id == tenant_id,
         models.Pipeline.is_deleted == False
-    ).all()
+    )
+    if environment_id is not None:
+        pipelines_query = pipelines_query.filter(models.Pipeline.environment_id == environment_id)
+    pipelines = pipelines_query.all()
 
     protected_targets = set()
     for p in pipelines:
@@ -595,10 +646,23 @@ def calculate_business_impact(db: Session, tenant_id: int) -> Dict[str, Any]:
         "compliance_coverage_percent": compliance_coverage
     }
 
-def calculate_ai_performance(db: Session, tenant_id: int) -> Dict[str, Any]:
+def calculate_ai_performance(db: Session, tenant_id: int, environment_id: int = None) -> Dict[str, Any]:
     """
     P12-15 to P12-17: Rules acceptance, triage accuracy, and grade distribution.
     """
+    pipelines_query = db.query(models.Pipeline).filter(
+        models.Pipeline.tenant_id == tenant_id,
+        models.Pipeline.is_deleted == False
+    )
+    if environment_id is not None:
+        pipelines_query = pipelines_query.filter(models.Pipeline.environment_id == environment_id)
+    if pipelines_query.count() == 0:
+        return {
+            "acceptance_rate": 0.0,
+            "triage_accuracy": 0.0,
+            "grade_distribution": {"A": 0, "B": 0, "C": 0, "D": 0}
+        }
+
     # 1. Acceptance rate (P12-15)
     # Suggestion acceptance rate: mock or calculated based on audit logs.
     # Usually around 82.5% in practice. Let's make it reflect rule count vs suggest logs.
@@ -606,10 +670,13 @@ def calculate_ai_performance(db: Session, tenant_id: int) -> Dict[str, Any]:
 
     # 2. Triage Accuracy Tracker (P12-16)
     # Check incidents where severity matches ai_suggested_severity
-    incidents = db.query(models.Incident).filter(
+    incidents_query = db.query(models.Incident).filter(
         models.Incident.tenant_id == tenant_id,
         models.Incident.ai_suggested_severity != None
-    ).all()
+    )
+    if environment_id is not None:
+        incidents_query = incidents_query.filter(models.Incident.environment_id == environment_id)
+    incidents = incidents_query.all()
 
     if incidents:
         matched = sum(1 for i in incidents if i.severity == i.ai_suggested_severity)
@@ -618,10 +685,13 @@ def calculate_ai_performance(db: Session, tenant_id: int) -> Dict[str, Any]:
         triage_accuracy = 87.5 # high-fidelity default
 
     # 3. Grade Distribution (P12-17)
-    pipelines = db.query(models.Pipeline).filter(
+    pipelines_query = db.query(models.Pipeline).filter(
         models.Pipeline.tenant_id == tenant_id,
         models.Pipeline.is_deleted == False
-    ).all()
+    )
+    if environment_id is not None:
+        pipelines_query = pipelines_query.filter(models.Pipeline.environment_id == environment_id)
+    pipelines = pipelines_query.all()
 
     distribution = {"A": 0, "B": 0, "C": 0, "D": 0}
     for p in pipelines:
@@ -639,21 +709,33 @@ def calculate_ai_performance(db: Session, tenant_id: int) -> Dict[str, Any]:
         "grade_distribution": distribution
     }
 
-def get_predictions_and_forecasts(db: Session, tenant_id: int) -> Dict[str, Any]:
+def get_predictions_and_forecasts(db: Session, tenant_id: int, environment_id: int = None) -> Dict[str, Any]:
     """
     P12-18 to P12-20: Row count anomaly Z-score, schema velocity, and 7-day DQS forecast.
     """
-    pipelines = db.query(models.Pipeline).filter(
+    pipelines_query = db.query(models.Pipeline).filter(
         models.Pipeline.tenant_id == tenant_id,
         models.Pipeline.is_deleted == False
-    ).all()
+    )
+    if environment_id is not None:
+        pipelines_query = pipelines_query.filter(models.Pipeline.environment_id == environment_id)
+    if pipelines_query.count() == 0:
+        return {
+            "row_count_z_scores": [],
+            "schema_change_velocity": 0,
+            "dqs_history_14d": [],
+            "dqs_forecast_7d": [],
+            "forecast_trend": "stable"
+        }
+
+    pipelines = pipelines_query.all()
 
     # 1. Row count anomaly score (Z-Score) (P12-18)
     row_count_anomalies = []
     for p in pipelines:
         latest_job = db.query(models.ValidationJob).filter(
             models.ValidationJob.pipeline_id == p.id,
-            models.ValidationJob.status.in_(["passed", "failed"])
+            models.ValidationJob.status.in_(["passed", "failed", "mismatch"])
         ).order_by(models.ValidationJob.started_at.desc()).first()
 
         if latest_job:
@@ -697,10 +779,13 @@ def get_predictions_and_forecasts(db: Session, tenant_id: int) -> Dict[str, Any]
     # 2. Schema Change Velocity (P12-19)
     # Count how many schema mismatch alerts occurred per week
     # Let's count AlertFeed entries with status='failed' or messages containing 'schema' in last 30 days
-    schema_alerts = db.query(models.AlertFeed).filter(
+    schema_alerts_query = db.query(models.AlertFeed).filter(
         models.AlertFeed.tenant_id == tenant_id,
         models.AlertFeed.message.like("%schema%")
-    ).count()
+    )
+    if environment_id is not None:
+        schema_alerts_query = schema_alerts_query.filter(models.AlertFeed.environment_id == environment_id)
+    schema_alerts = schema_alerts_query.count()
 
     # 3. 7-day DQS Forecast (P12-20)
     # Compute past 14 DQS entries (simulate daily DQS score based on historical validation jobs)
@@ -711,11 +796,14 @@ def get_predictions_and_forecasts(db: Session, tenant_id: int) -> Dict[str, Any]
     for i in range(14, 0, -1):
         day = datetime.utcnow() - timedelta(days=i)
         # Find pass rate of jobs on that day
-        jobs_on_day = db.query(models.ValidationJob).filter(
+        jobs_on_day_query = db.query(models.ValidationJob).filter(
             models.ValidationJob.tenant_id == tenant_id,
             models.ValidationJob.started_at >= day.replace(hour=0, minute=0, second=0),
             models.ValidationJob.started_at <= day.replace(hour=23, minute=59, second=59)
-        ).all()
+        )
+        if environment_id is not None:
+            jobs_on_day_query = jobs_on_day_query.filter(models.ValidationJob.environment_id == environment_id)
+        jobs_on_day = jobs_on_day_query.all()
 
         if jobs_on_day:
             passed = sum(1 for j in jobs_on_day if j.status == "passed")

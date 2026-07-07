@@ -4,7 +4,7 @@ import {
   Search, ArrowLeft, ArrowRight, LayoutGrid, List,
   Download, RefreshCw, AlertTriangle, ArrowUpRight, Eye, ArrowUpDown, ArrowUp, ArrowDown,
   Check, CheckCircle, ChevronDown, ChevronLeft, ChevronRight, X, RotateCcw, Trash2, Clock,
-  ShieldAlert
+  ShieldAlert, Lock, Globe
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { apiService, apiOrigin } from '../services/api';
@@ -20,6 +20,8 @@ interface Pipeline {
   source_table: string;
   target_table: string;
   status: string;
+  is_private?: boolean;
+  format_config?: any;
 }
 
 interface Job {
@@ -76,8 +78,18 @@ export const ValidationHistory: React.FC<Props> = ({
   const [searchTerm, setSearchTerm] = usePersistedState('vh_search', '');
   const [filterStatus, setFilterStatus] = usePersistedState<'all' | 'passed' | 'failed' | 'running'>('vh_filter_status', 'all');
   const [timeRange, setTimeRange] = usePersistedState<'7d' | '30d' | '90d' | 'all'>('vh_time_range', 'all');
+  const [filterPrivacy, setFilterPrivacy] = usePersistedState<'all' | 'public' | 'private'>('vh_filter_privacy', 'all');
+  const [filterValidationMode, setFilterValidationMode] = usePersistedState<string>('vh_filter_validation_mode', 'all');
   const [viewMode, setViewMode] = usePersistedState<'card' | 'table' | 'timeline'>('vh_view_mode', 'table');
   const [currentPage, setCurrentPage] = useState(1);
+
+  const activeFilterCount = [
+    searchTerm ? 'search' : '',
+    filterStatus !== 'all' ? 'status' : '',
+    filterPrivacy !== 'all' ? 'privacy' : '',
+    filterValidationMode !== 'all' ? 'mode' : '',
+    timeRange !== 'all' ? 'time' : ''
+  ].filter(Boolean).length;
   const [sortField, setSortField] = usePersistedState<string>('vh_sort_field', 'id');
   const [sortDirection, setSortDirection] = usePersistedState<'desc' | 'asc'>('vh_sort_dir', 'desc');
   const [jobsPerPage, setJobsPerPage] = usePersistedState<number>('vh_jobs_per_page', 10);
@@ -256,6 +268,11 @@ export const ValidationHistory: React.FC<Props> = ({
               return;
             }
 
+            const activeEnv = apiService.getEnvironment();
+            if (updatedJob.environment_id != null && activeEnv && String(updatedJob.environment_id) !== activeEnv) {
+              return;
+            }
+
             setJobs(prev => {
               const prevJob = prev.find(j => j.id === updatedJob.id);
               // Fire toast notifications for state transitions
@@ -316,22 +333,23 @@ export const ValidationHistory: React.FC<Props> = ({
   // Reset page when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, filterStatus, timeRange]);
+  }, [searchTerm, filterStatus, timeRange, filterPrivacy, filterValidationMode]);
 
-  // O(1) pipeline-name lookups — the filter/sort below run them per job
-  const pipelineNameById = useMemo(() => {
-    const map = new Map<number, string>();
-    pipelines.forEach(p => map.set(p.id, p.name));
+  // O(1) pipeline lookups — the filter/sort below run them per job
+  const pipelineById = useMemo(() => {
+    const map = new Map<number, Pipeline>();
+    pipelines.forEach(p => map.set(p.id, p));
     return map;
   }, [pipelines]);
   const getPipelineName = (pipelineId: number) =>
-    pipelineNameById.get(pipelineId) || `Pipeline #${pipelineId}`;
+    pipelineById.get(pipelineId)?.name || `Pipeline #${pipelineId}`;
 
   // Filter Jobs list — recomputed only when inputs change, not on every render
   const filteredJobs = useMemo(() => {
     const term = searchTerm.toLowerCase();
     return jobs.filter(job => {
-      const pipeName = pipelineNameById.get(job.pipeline_id) || `Pipeline #${job.pipeline_id}`;
+      const pipe = pipelineById.get(job.pipeline_id);
+      const pipeName = pipe?.name || `Pipeline #${job.pipeline_id}`;
 
       const matchesSearch = searchTerm.trim() === ''
         ? true
@@ -350,9 +368,19 @@ export const ValidationHistory: React.FC<Props> = ({
         matchesTime = new Date(job.started_at).getTime() >= cutoff;
       }
 
-      return matchesSearch && matchesStatus && matchesTime;
+      const matchesPrivacy = filterPrivacy === 'all'
+        ? true
+        : filterPrivacy === 'private'
+          ? !!pipe?.is_private
+          : !pipe?.is_private;
+
+      const matchesValidationMode = filterValidationMode === 'all'
+        ? true
+        : ((pipe?.format_config as any)?.validation_mode || 'full') === filterValidationMode;
+
+      return matchesSearch && matchesStatus && matchesTime && matchesPrivacy && matchesValidationMode;
     });
-  }, [jobs, pipelineNameById, searchTerm, filterStatus, timeRange]);
+  }, [jobs, pipelineById, searchTerm, filterStatus, timeRange, filterPrivacy, filterValidationMode]);
 
   const handleSort = (field: string) => {
     if (sortField === field) {
@@ -370,8 +398,14 @@ export const ValidationHistory: React.FC<Props> = ({
     let valB: any = b[sortField as keyof Job];
 
     if (sortField === 'pipeline') {
-      valA = pipelineNameById.get(a.pipeline_id) || `Pipeline #${a.pipeline_id}`;
-      valB = pipelineNameById.get(b.pipeline_id) || `Pipeline #${b.pipeline_id}`;
+      valA = pipelineById.get(a.pipeline_id)?.name || `Pipeline #${a.pipeline_id}`;
+      valB = pipelineById.get(b.pipeline_id)?.name || `Pipeline #${b.pipeline_id}`;
+    } else if (sortField === 'privacy') {
+      valA = pipelineById.get(a.pipeline_id)?.is_private ? 1 : 0;
+      valB = pipelineById.get(b.pipeline_id)?.is_private ? 1 : 0;
+    } else if (sortField === 'validation_mode') {
+      valA = (pipelineById.get(a.pipeline_id)?.format_config as any)?.validation_mode || 'full';
+      valB = (pipelineById.get(b.pipeline_id)?.format_config as any)?.validation_mode || 'full';
     } else if (sortField === 'results') {
       valA = a.results?.length || 0;
       valB = b.results?.length || 0;
@@ -386,7 +420,7 @@ export const ValidationHistory: React.FC<Props> = ({
     if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
     if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
     return 0;
-  }), [filteredJobs, pipelineNameById, sortField, sortDirection]);
+  }), [filteredJobs, pipelineById, sortField, sortDirection]);
 
   const totalPages = Math.ceil(sortedJobs.length / jobsPerPage);
   const pagedJobs = sortedJobs.slice((currentPage - 1) * jobsPerPage, currentPage * jobsPerPage);
@@ -826,6 +860,45 @@ export const ValidationHistory: React.FC<Props> = ({
               </select>
             </div>
 
+            {/* Privacy filter dropdown */}
+            <div className="relative">
+              <ChevronDown size={11} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <select
+                value={filterPrivacy}
+                onChange={(e) => setFilterPrivacy(e.target.value as any)}
+                className={`pl-3 pr-7 py-2 rounded-lg text-xs font-semibold appearance-none cursor-pointer shadow-sm focus:outline-none focus:ring-1 focus:ring-blue-300 transition-all ${
+                  filterPrivacy !== 'all'
+                    ? 'bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400'
+                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <option value="all">All Visibility</option>
+                <option value="public">🌐 Public</option>
+                <option value="private">🔒 Private</option>
+              </select>
+            </div>
+
+            {/* Comparison Type filter dropdown */}
+            <div className="relative">
+              <ChevronDown size={11} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <select
+                value={filterValidationMode}
+                onChange={(e) => setFilterValidationMode(e.target.value)}
+                className={`pl-3 pr-7 py-2 rounded-lg text-xs font-semibold appearance-none cursor-pointer shadow-sm focus:outline-none focus:ring-1 focus:ring-blue-300 transition-all ${
+                  filterValidationMode !== 'all'
+                    ? 'bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400'
+                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <option value="all">All Modes</option>
+                <option value="full">Full Validation</option>
+                <option value="row_count_only">Row Count Only</option>
+                <option value="aggregate_only">Aggregate Only</option>
+                <option value="full_row_diff">Full Row Diff</option>
+                <option value="schema_only">Schema Only</option>
+              </select>
+            </div>
+
             {/* Time range filter dropdown */}
             <div className="relative">
               <ChevronDown size={11} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
@@ -844,6 +917,24 @@ export const ValidationHistory: React.FC<Props> = ({
                 <option value="90d">Last 90 Days</option>
               </select>
             </div>
+
+            {/* Clear all */}
+            {activeFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('');
+                  setFilterStatus('all');
+                  setFilterPrivacy('all');
+                  setFilterValidationMode('all');
+                  setTimeRange('all');
+                }}
+                className="flex items-center gap-1 px-2 py-1.5 rounded-lg border border-red-200 dark:border-red-800/50 bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-950/40 text-xs font-semibold transition-all shrink-0"
+              >
+                <X size={11} className="shrink-0" />
+                <span>Clear all</span>
+              </button>
+            )}
 
             {/* Divider */}
             <div className="h-5 w-px bg-slate-200 dark:bg-slate-700 shrink-0" />
@@ -1002,7 +1093,7 @@ export const ValidationHistory: React.FC<Props> = ({
             </p>
           </div>
           <button
-            onClick={() => { setSearchTerm(''); setFilterStatus('all'); setTimeRange('all'); }}
+            onClick={() => { setSearchTerm(''); setFilterStatus('all'); setTimeRange('all'); setFilterPrivacy('all'); setFilterValidationMode('all'); }}
             className="px-4 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-350 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 transition-all active:scale-[0.98] shadow-sm"
           >
             Reset Filters
@@ -1058,9 +1149,34 @@ export const ValidationHistory: React.FC<Props> = ({
                     )}
                     <div className="flex-1 flex items-start justify-between gap-4 min-w-0">
                       <div className="space-y-1.5 min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className={`h-2 w-2 rounded-full shrink-0 bg-${statusColor}-500`} />
-                          <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{pipeName}</h4>
+                          <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[160px]" title={pipeName}>{pipeName}</h4>
+                          {pipelineById.get(job.pipeline_id)?.is_private ? (
+                            <span className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[8px] font-bold bg-amber-50 text-amber-600 border border-amber-200/50 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50 shrink-0 select-none">
+                              <Lock size={8} /> Private
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[8px] font-bold bg-blue-50 text-blue-700 border border-blue-200/50 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 shrink-0 select-none">
+                              <Globe size={8} /> Public
+                            </span>
+                          )}
+                          {(() => {
+                            const pipe = pipelineById.get(job.pipeline_id);
+                            const mode = (pipe?.format_config as any)?.validation_mode || 'full';
+                            let color = 'slate';
+                            let label = 'Full Validation';
+                            if (mode === 'row_count_only') { color = 'cyan'; label = 'Row Count Only'; }
+                            else if (mode === 'aggregate_only') { color = 'purple'; label = 'Aggregate Only'; }
+                            else if (mode === 'full_row_diff') { color = 'indigo'; label = 'Full Row Diff'; }
+                            else if (mode === 'schema_only') { color = 'orange'; label = 'Schema Only'; }
+
+                            return (
+                              <span className={`inline-flex items-center px-1 py-0.5 rounded text-[8px] font-bold bg-${color}-50 dark:bg-${color}-950/30 border border-${color}-200 dark:border-${color}-900/40 text-${color}-700 dark:text-${color}-400 shrink-0 select-none`}>
+                                {label}
+                              </span>
+                            );
+                          })()}
                         </div>
                         <p className="text-[10px] text-slate-400 font-mono uppercase tracking-wide">
                           Run ID #{job.id} · {new Date(job.started_at).toLocaleString()}
@@ -1257,6 +1373,34 @@ export const ValidationHistory: React.FC<Props> = ({
                   <th className="px-4 py-3 whitespace-nowrap">
                     <button
                       type="button"
+                      onClick={() => handleSort('privacy')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Privacy</span>
+                      {sortField === 'privacy' ? (
+                        sortDirection === 'asc' ? <ArrowUp size={11} className="text-blue-600 shrink-0" /> : <ArrowDown size={11} className="text-blue-600 shrink-0" />
+                      ) : (
+                        <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('validation_mode')}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                    >
+                      <span>Comparison Type</span>
+                      {sortField === 'validation_mode' ? (
+                        sortDirection === 'asc' ? <ArrowUp size={11} className="text-blue-600 shrink-0" /> : <ArrowDown size={11} className="text-blue-600 shrink-0" />
+                      ) : (
+                        <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 whitespace-nowrap">
+                    <button
+                      type="button"
                       onClick={() => handleSort('status')}
                       className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                     >
@@ -1330,14 +1474,14 @@ export const ValidationHistory: React.FC<Props> = ({
               <tbody>
                 {pagedJobs.length === 0 && !loading && (
                   <tr>
-                    <td colSpan={isAdmin ? 9 : 8}>
+                    <td colSpan={isAdmin ? 11 : 10}>
                       <div className="flex flex-col items-center justify-center py-20 text-center">
                         <div className="h-16 w-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-4">
                           <CheckCircle size={32} className="text-slate-300 dark:text-slate-600" />
                         </div>
                         <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">No validation runs yet</h3>
                         <p className="text-xs text-slate-400 dark:text-slate-500 max-w-xs">
-                          {searchTerm || filterStatus !== 'all' ? 'No runs match your current filters.' : 'Run a pipeline validation to see results here.'}
+                          {searchTerm || filterStatus !== 'all' || filterPrivacy !== 'all' || filterValidationMode !== 'all' ? 'No runs match your current filters.' : 'Run a pipeline validation to see results here.'}
                         </p>
                       </div>
                     </td>
@@ -1370,6 +1514,35 @@ export const ValidationHistory: React.FC<Props> = ({
                       </td>
                       <td className="px-5 py-3.5 text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
                         {pipeName}
+                      </td>
+                      <td className="px-5 py-3.5 whitespace-nowrap select-none" onClick={(e) => e.stopPropagation()}>
+                        {pipelineById.get(job.pipeline_id)?.is_private ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 border border-amber-250 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50">
+                            <Lock size={10} /> Private
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 border border-blue-200 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50">
+                            <Globe size={10} /> Public
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5 whitespace-nowrap select-none" onClick={(e) => e.stopPropagation()}>
+                        {(() => {
+                          const pipe = pipelineById.get(job.pipeline_id);
+                          const mode = (pipe?.format_config as any)?.validation_mode || 'full';
+                          let color = 'slate';
+                          let label = 'Full Validation';
+                          if (mode === 'row_count_only') { color = 'cyan'; label = 'Row Count Only'; }
+                          else if (mode === 'aggregate_only') { color = 'purple'; label = 'Aggregate Only'; }
+                          else if (mode === 'full_row_diff') { color = 'indigo'; label = 'Full Row Diff'; }
+                          else if (mode === 'schema_only') { color = 'orange'; label = 'Schema Only'; }
+
+                          return (
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-${color}-50 dark:bg-${color}-950/30 border border-${color}-200 dark:border-${color}-900/40 text-${color}-700 dark:text-${color}-400`}>
+                              {label}
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
                         {(() => {

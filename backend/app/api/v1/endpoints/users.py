@@ -189,3 +189,82 @@ def delete_user(
     db.delete(db_user)
     db.commit()
     return None
+
+
+class EnvironmentPermissionUpdate(BaseModel):
+    environment_id: int
+    role: str
+
+
+class UserEnvironmentPermissionsUpdate(BaseModel):
+    permissions: List[EnvironmentPermissionUpdate]
+
+
+@router.get("/{user_id}/environment-permissions")
+def get_user_environment_permissions(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(verify_admin_privilege)
+):
+    db_user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User account not found.")
+
+    if current_user.role != models.RoleEnum.SUPERADMIN and db_user.tenant_id != current_user.tenant_id:
+        raise HTTPException(status_code=403, detail="Not authorized.")
+
+    envs = db.query(models.Environment).filter(
+        models.Environment.tenant_id == db_user.tenant_id
+    ).all()
+
+    perms = db.query(models.UserEnvironmentPermission).filter(
+        models.UserEnvironmentPermission.user_id == user_id,
+        models.UserEnvironmentPermission.tenant_id == db_user.tenant_id
+    ).all()
+    perm_map = {p.environment_id: p.role.value if hasattr(p.role, 'value') else str(p.role) for p in perms}
+
+    result = []
+    for env in envs:
+        result.append({
+            "environment_id": env.id,
+            "environment_name": env.label,
+            "role": perm_map.get(env.id, "viewer" if db_user.role.value == "viewer" else "none")
+        })
+    return result
+
+
+@router.post("/{user_id}/environment-permissions")
+def update_user_environment_permissions(
+    user_id: int,
+    payload: UserEnvironmentPermissionsUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(verify_admin_privilege)
+):
+    db_user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User account not found.")
+
+    if current_user.role != models.RoleEnum.SUPERADMIN and db_user.tenant_id != current_user.tenant_id:
+        raise HTTPException(status_code=403, detail="Not authorized.")
+
+    db.query(models.UserEnvironmentPermission).filter(
+        models.UserEnvironmentPermission.user_id == user_id,
+        models.UserEnvironmentPermission.tenant_id == db_user.tenant_id
+    ).delete()
+
+    for p in payload.permissions:
+        try:
+            role_enum = models.EnvironmentRoleEnum(p.role.lower())
+        except ValueError:
+            raise HTTPException(status_code=400, detail=f"Invalid environment role: {p.role}")
+
+        db_perm = models.UserEnvironmentPermission(
+            tenant_id=db_user.tenant_id,
+            user_id=user_id,
+            environment_id=p.environment_id,
+            role=role_enum
+        )
+        db.add(db_perm)
+
+    db.commit()
+    return {"detail": "Environment permissions updated successfully"}

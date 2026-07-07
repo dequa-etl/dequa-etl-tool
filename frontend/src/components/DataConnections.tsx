@@ -255,6 +255,13 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
   const [modalOpen, setModalOpen] = useState(false);
   const [isEditingId, setIsEditingId] = useState<number | null>(null);
 
+  // Connection Sharing States
+  const [environments, setEnvironments] = useState<any[]>([]);
+  const [showCloneEnvModal, setShowCloneEnvModal] = useState(false);
+  const [connectionToClone, setConnectionToClone] = useState<any | null>(null);
+  const [selectedTargetEnvId, setSelectedTargetEnvId] = useState<number | null>(null);
+  const [cloneLoading, setCloneLoading] = useState(false);
+
   // Connection Form State
   const [formName, setFormName] = useState('');
   const [formType, setFormType] = useState('postgresql');
@@ -462,6 +469,12 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
     setLoading(true);
     setError('');
     try {
+      try {
+        const envData = await apiService.getEnvironments();
+        setEnvironments(envData || []);
+      } catch (err) {
+        console.warn('Failed to load environments in connections page:', err);
+      }
       const data = await apiService.getConnections(currentUser?.tenant_id ?? 1);
       setConnections(data);
 
@@ -866,46 +879,29 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
   };
 
   const handleCloneConnection = (conn: Connection) => {
-    setIsEditingId(null);
-    setFormName(`Copy of ${conn.name}`);
-    setFormType(conn.db_type);
-    setFormHost(conn.connection_details?.host || '');
-    setFormPort(conn.connection_details?.port?.toString() || '');
-    setFormDatabase(conn.connection_details?.database || conn.connection_details?.service_name || '');
-    setFormUsername(conn.connection_details?.username || '');
-    setFormPassword(conn.connection_details?.password || '');
-    setFormServiceName(conn.connection_details?.service_name || '');
-    setFormDriver(conn.connection_details?.driver || 'ODBC Driver 17 for SQL Server');
-    setFormHttpPath(conn.connection_details?.http_path || '');
-    setFormWarehouse(conn.connection_details?.warehouse || '');
-    setFormRole(conn.connection_details?.role || '');
-    setFormSchema(conn.connection_details?.schema || '');
-    setSshEnabled(conn.connection_details?.ssh_enabled || false);
-    setSshHost(conn.connection_details?.ssh_host || '');
-    setSshPort(conn.connection_details?.ssh_port?.toString() || '22');
-    setSshUsername(conn.connection_details?.ssh_username || '');
-    setSshAuthMode(conn.connection_details?.ssh_pkey ? 'key' : 'password');
-    setSshPassword(conn.connection_details?.ssh_password || '');
-    setSshPkey(conn.connection_details?.ssh_pkey || '');
-    setSshAccordionOpen(conn.connection_details?.ssh_enabled || false);
-    setFormBucketName(conn.connection_details?.bucket_name || '');
-    setFormPrefix(conn.connection_details?.prefix || '');
-    setFormAwsKeyId(conn.connection_details?.aws_access_key_id || '');
-    setFormAwsSecret(conn.connection_details?.aws_secret_access_key || '');
-    setFormAwsRegion(conn.connection_details?.aws_region || 'us-east-1');
-    setFormEndpointUrl(conn.connection_details?.endpoint_url || '');
-    setFormAccountName(conn.connection_details?.account_name || '');
-    setFormAccountKey(conn.connection_details?.account_key || '');
-    setFormConnectionStr(conn.connection_details?.connection_string || '');
-    setFormContainerName(conn.connection_details?.container_name || '');
-    setFormProjectId(conn.connection_details?.project_id || '');
-    setFormGcsCredsJson(conn.connection_details?.credentials_json || '');
-    setPendingFiles([]);
-    setIsDragOverFileZone(false);
+    setConnectionToClone(conn);
+    setSelectedTargetEnvId(null);
+    setShowCloneEnvModal(true);
+  };
+
+  const handleConfirmCloneConnection = async () => {
+    if (!connectionToClone || !selectedTargetEnvId) return;
+    setCloneLoading(true);
     setError('');
     setSuccess('');
-    setModalOpen(true);
+    try {
+      await apiService.cloneConnection(connectionToClone.id, selectedTargetEnvId);
+      setSuccess(`Successfully shared/cloned connection "${connectionToClone.name}" to the target environment.`);
+      setShowCloneEnvModal(false);
+      loadConnections();
+    } catch (err: any) {
+      setError(err.message || "Failed to clone connection to target environment.");
+    } finally {
+      setCloneLoading(false);
+    }
   };
+
+
 
    const validateConnectionForm = (): string | null => {
     if (!formName.trim()) return 'Connection name is required.';
@@ -1199,7 +1195,28 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
     }));
   };
 
-  const canModify = currentUser.role !== 'viewer';
+  const [envRole, setEnvRole] = useState<string>('viewer');
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const isGlobalAdmin = ['superadmin', 'tenant_admin'].includes(currentUser.role?.toLowerCase() || '');
+    if (isGlobalAdmin) {
+      setEnvRole('admin');
+      return;
+    }
+    apiService.getUserEnvironmentPermissions(currentUser.id).then(perms => {
+      const activePerm = perms.find((p: any) => p.environment_id === Number(environment));
+      if (activePerm) {
+        setEnvRole(activePerm.role);
+      } else {
+        setEnvRole(currentUser.role === 'viewer' ? 'viewer' : 'none');
+      }
+    }).catch(() => {
+      setEnvRole(currentUser.role === 'viewer' ? 'viewer' : 'none');
+    });
+  }, [environment, currentUser]);
+
+  const canModify = currentUser.role !== 'viewer' && ['engineer', 'admin'].includes(envRole);
 
   const filteredConnections = connections.filter(c =>
     c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -3168,6 +3185,63 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                   Close
                 </button>
               </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Clone to Environment Modal */}
+      {showCloneEnvModal && connectionToClone && createPortal(
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-[80] flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-sm overflow-hidden">
+            <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Copy size={16} className="text-purple-650" />
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Clone/Share Connection</h3>
+              </div>
+              <button onClick={() => setShowCloneEnvModal(false)} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-slate-505 dark:text-slate-400">
+                Duplicate connection <span className="font-semibold text-slate-700 dark:text-slate-350">"{connectionToClone.name}"</span> and its quality settings to another environment.
+              </p>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Target Environment</label>
+                <select
+                  value={selectedTargetEnvId || ''}
+                  onChange={(e) => setSelectedTargetEnvId(Number(e.target.value))}
+                  className="w-full text-xs bg-white dark:bg-slate-950 border border-slate-250 dark:border-slate-850 rounded px-2.5 py-2 text-slate-750 focus:outline-none"
+                >
+                  <option value="" disabled>-- Select Environment --</option>
+                  {environments
+                    .filter(env => env.id !== connectionToClone.environment_id)
+                    .map(env => (
+                      <option key={env.id} value={env.id}>{env.label}</option>
+                    ))
+                  }
+                </select>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 p-5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40">
+              <button
+                type="button"
+                onClick={() => setShowCloneEnvModal(false)}
+                className="px-3 py-1.5 border border-slate-250 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmCloneConnection}
+                disabled={cloneLoading || !selectedTargetEnvId}
+                className="px-3.5 py-1.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5"
+              >
+                {cloneLoading && <Loader2 size={12} className="animate-spin" />}
+                {cloneLoading ? 'Cloning...' : 'Confirm Clone'}
+              </button>
             </div>
           </div>
         </div>,

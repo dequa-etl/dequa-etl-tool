@@ -55,6 +55,7 @@ interface DashboardProps {
   onViewHistoryClick: () => void;
   currentUser: any;
   environment: string;
+  environmentLabel?: string;
 }
 
 /* ── Helpers ──────────────────────────────────────────────────────────────── */
@@ -563,8 +564,29 @@ const DQSForecastChart: React.FC<{ preds: DQSPreds; obsLoading: boolean }> = ({ 
 };
 
 /* ── Main Component ──────────────────────────────────────────────────────── */
-export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onViewHistoryClick, currentUser, environment }) => {
-  const isViewer = currentUser?.role === 'viewer';
+export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onViewHistoryClick, currentUser, environment, environmentLabel }) => {
+  const [envRole, setEnvRole] = useState<string>('viewer');
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const isGlobalAdmin = ['superadmin', 'tenant_admin'].includes(currentUser.role?.toLowerCase() || '');
+    if (isGlobalAdmin) {
+      setEnvRole('admin');
+      return;
+    }
+    apiService.getUserEnvironmentPermissions(currentUser.id).then(perms => {
+      const activePerm = perms.find((p: any) => p.environment_id === Number(environment));
+      if (activePerm) {
+        setEnvRole(activePerm.role);
+      } else {
+        setEnvRole(currentUser.role === 'viewer' ? 'viewer' : 'none');
+      }
+    }).catch(() => {
+      setEnvRole(currentUser.role === 'viewer' ? 'viewer' : 'none');
+    });
+  }, [environment, currentUser]);
+
+  const isViewer = currentUser?.role === 'viewer' || !['engineer', 'admin'].includes(envRole);
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
@@ -573,7 +595,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [selectedPipelineName, setSelectedPipelineName] = useState('');
   const [timeRange, setTimeRange] = useState<'7d' | '30d' | '90d'>('7d');
-  const [heatmapDays, setHeatmapDays] = useState<number>(90);
+  const [heatmapDays, setHeatmapDays] = useState<number>(30);
   const [runningAll, setRunningAll] = useState(false);
   const [jobPage, setJobPage] = useState(1);
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -603,6 +625,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [pipelineAction, setPipelineAction] = useState<{ type: 'clone' | 'export'; id: number } | null>(null);
+
+  // Pipeline Sharing/Cloning States
+  const [environments, setEnvironments] = useState<any[]>([]);
+  const [showClonePipelineModal, setShowClonePipelineModal] = useState(false);
+  const [pipelineToClone, setPipelineToClone] = useState<number | null>(null);
+  const [pipelineNameToClone, setPipelineNameToClone] = useState('');
+  const [pipelineSourceEnvId, setPipelineSourceEnvId] = useState<number | null>(null);
+  const [selectedTargetEnvId, setSelectedTargetEnvId] = useState<number | null>(null);
+  const [cloneLoading, setCloneLoading] = useState(false);
+
   const [selectedPipelines, setSelectedPipelines] = useState<Set<number>>(new Set());
   const [bulkRunning, setBulkRunning] = useState(false);
   const [showMineOnly, setShowMineOnly] = useState(false);
@@ -683,16 +715,18 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       setError(null);
       setObsLoading(true);
       const tenantId = currentUser?.tenant_id ?? 1;
-      const [pipesData, jobsData, incidentsData, obsData] = await Promise.all([
+      const [pipesData, jobsData, incidentsData, obsData, envsData] = await Promise.all([
         apiService.getPipelines(tenantId),
         apiService.getJobs(undefined, tenantId),
         apiService.getIncidents().catch(() => []),
         observabilityIntelligenceService.getDashboardMetrics().catch(err => {
           console.error("Failed to load observability metrics", err);
           return null;
-        })
+        }),
+        apiService.getEnvironments().catch(() => [])
       ]);
       setPipelines(pipesData);
+      setEnvironments(envsData || []);
       setJobs(jobsData);
       setIncidents(incidentsData);
       setObsMetrics(obsData);
@@ -731,6 +765,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
             // Check if this job belongs to the current tenant
             if (currentUser?.tenant_id && updatedJob.tenant_id !== currentUser.tenant_id) {
+              return;
+            }
+
+            const activeEnv = apiService.getEnvironment();
+            if (updatedJob.environment_id != null && activeEnv && String(updatedJob.environment_id) !== activeEnv) {
               return;
             }
 
@@ -794,16 +833,26 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     });
   };
 
-  const handleClonePipeline = async (pipelineId: number, pipelineName: string) => {
-    setPipelineAction({ type: 'clone', id: pipelineId });
+  const handleClonePipeline = (pipelineId: number, pipelineName: string, envId: number) => {
+    setPipelineToClone(pipelineId);
+    setPipelineNameToClone(pipelineName);
+    setPipelineSourceEnvId(envId);
+    setSelectedTargetEnvId(null);
+    setShowClonePipelineModal(true);
+  };
+
+  const handleConfirmClonePipeline = async () => {
+    if (!pipelineToClone || !selectedTargetEnvId) return;
+    setCloneLoading(true);
     try {
-      await apiService.clonePipeline(pipelineId);
-      toast.success(`Pipeline "${pipelineName}" cloned`);
+      await apiService.clonePipeline(pipelineToClone, selectedTargetEnvId);
+      toast.success(`Pipeline "${pipelineNameToClone}" shared/cloned to target environment successfully.`);
+      setShowClonePipelineModal(false);
       loadData();
     } catch (err: any) {
-      toast.error('Clone failed', err?.message || 'Could not clone pipeline.');
+      toast.error(err.message || 'Clone failed');
     } finally {
-      setPipelineAction(null);
+      setCloneLoading(false);
     }
   };
 
@@ -1468,7 +1517,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           </div>
           <div class="metadata">
             <div><strong>Date Generated:</strong> ${todayStr}</div>
-            <div><strong>Environment:</strong> ${apiService.getEnvironmentsList().find(e => e.id === environment)?.label || environment}</div>
+            <div><strong>Environment:</strong> ${environmentLabel || environment}</div>
             <div><strong>Operator:</strong> ${currentUser?.email || 'System'}</div>
           </div>
         </div>
@@ -2096,7 +2145,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   /* ── MonSun Heatmap (Dynamic Days) ── */
   /* ── Per-pipeline hourly heatmap ── */
   const PipelineHourlyHeatmap: React.FC<{ jobsList: Job[]; pipelinesList: Pipeline[]; hours: number }> = ({ jobsList, pipelinesList, hours }) => {
-    const cols = hours <= 24 ? 24 : hours <= 168 ? 7 : 30;
+    const cols = hours <= 24 ? 12 : hours <= 168 ? 7 : 30;
     const colLabels: string[] = hours <= 24
       ? Array.from({ length: 12 }, (_, i) => String(i * 2).padStart(2, '0'))
       : hours <= 168
@@ -3377,12 +3426,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                             </button>
                           )}
                           <button
-                            onClick={() => handleClonePipeline(pipeline.id, pipeline.name)}
+                            onClick={() => handleClonePipeline(pipeline.id, pipeline.name, pipeline.environment_id)}
                             disabled={!!pipelineAction}
-                            title="Clone pipeline"
+                            title="Clone/Share pipeline"
                             className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-blue-950/20 disabled:opacity-40 transition-colors"
                           >
-                            {isCloning ? <Loader2 size={13} className="animate-spin" /> : <Copy size={13} />}
+                            <Copy size={13} />
                           </button>
                           <button
                             onClick={() => handleExportPipeline(pipeline.id, pipeline.name)}
@@ -3633,8 +3682,41 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
     // Donut
     const R = 48; const CX = 60; const CY = 60; const circ = 2 * Math.PI * R;
-    const onTimeDash = (onTime / total) * circ;
-    const lateDash = (late / total) * circ;
+    const freshnessSegmentsRaw = [
+      { val: onTime, color: '#22c55e', key: 'on_time' as const, isHovered: hoveredFreshnessSegment === 'on_time' },
+      { val: late, color: '#f59e0b', key: 'late' as const, isHovered: hoveredFreshnessSegment === 'late' },
+      { val: critical, color: '#ef4444', key: 'critical' as const, isHovered: hoveredFreshnessSegment === 'critical' },
+    ];
+    const activeFreshnessSegments = freshnessSegmentsRaw.filter(s => s.val > 0);
+
+    let freshnessSegments: { val: number; color: string; key: 'on_time' | 'late' | 'critical'; isHovered: boolean; dash: number; offset: number }[] = [];
+
+    if (activeFreshnessSegments.length === 1) {
+      const seg = activeFreshnessSegments[0];
+      freshnessSegments = [{
+        ...seg,
+        dash: (seg.val / total) * circ,
+        offset: 0,
+      }];
+    } else if (activeFreshnessSegments.length > 1) {
+      const visibleGap = 5;
+      const strokeWidth = 13;
+      const gapPx = strokeWidth + visibleGap;
+      const totalGaps = activeFreshnessSegments.length * gapPx;
+      const remainingCirc = circ - totalGaps;
+      
+      let currentOffset = 0;
+      freshnessSegments = activeFreshnessSegments.map(seg => {
+        const dash = (seg.val / total) * remainingCirc;
+        const offset = currentOffset;
+        currentOffset += dash + gapPx;
+        return {
+          ...seg,
+          dash,
+          offset,
+        };
+      });
+    }
 
     return (
       <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm transition-all duration-200 ${isGridMode ? 'overflow-hidden' : ''}`} style={fadeIn(320)}>
@@ -3657,41 +3739,24 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             <div className="relative self-stretch" style={{ aspectRatio: '1 / 1', minWidth: 120, maxWidth: 200 }}>
               <svg viewBox="0 0 120 120" className="w-full h-full">
                 <circle cx={CX} cy={CY} r={R} fill="none" stroke="#f1f5f9" strokeWidth="13" className="dark:stroke-slate-800" />
-                <circle 
-                  cx={CX} cy={CY} r={R} fill="none" stroke="#22c55e" 
-                  strokeWidth={hoveredFreshnessSegment === 'on_time' ? 16 : 13}
-                  strokeDasharray={`${onTimeDash} ${circ}`} 
-                  strokeDashoffset={-75 + circ * 0.25}
-                  strokeLinecap="round" 
-                  className="cursor-pointer transition-all duration-300 hover:brightness-110"
-                  onMouseEnter={() => setHoveredFreshnessSegment('on_time')}
-                  onMouseLeave={() => setHoveredFreshnessSegment(null)}
-                  style={{ transition: 'stroke-dasharray .8s ease, stroke-width .2s ease' }} 
-                />
-                <circle 
-                  cx={CX} cy={CY} r={R} fill="none" stroke="#f59e0b" 
-                  strokeWidth={hoveredFreshnessSegment === 'late' ? 16 : 13}
-                  strokeDasharray={`${lateDash} ${circ}`} 
-                  strokeDashoffset={-(75 - circ * 0.25) - onTimeDash}
-                  strokeLinecap="round" 
-                  className="cursor-pointer transition-all duration-300 hover:brightness-110"
-                  onMouseEnter={() => setHoveredFreshnessSegment('late')}
-                  onMouseLeave={() => setHoveredFreshnessSegment(null)}
-                  style={{ transition: 'stroke-dasharray .8s ease, stroke-width .2s ease' }} 
-                />
-                {critical > 0 && (
+                {freshnessSegments.map(seg => (
                   <circle 
-                    cx={CX} cy={CY} r={R} fill="none" stroke="#ef4444" 
-                    strokeWidth={hoveredFreshnessSegment === 'critical' ? 16 : 13}
-                    strokeDasharray={`${(critical / total) * circ} ${circ}`} 
-                    strokeDashoffset={-(75 - circ * 0.25) - onTimeDash - lateDash}
+                    key={seg.key} 
+                    cx={CX} 
+                    cy={CY} 
+                    r={R} 
+                    fill="none" 
+                    stroke={seg.color} 
+                    strokeWidth={seg.isHovered ? 16 : 13}
+                    strokeDasharray={`${seg.dash} ${circ}`} 
+                    strokeDashoffset={-seg.offset}
                     strokeLinecap="round" 
                     className="cursor-pointer transition-all duration-300 hover:brightness-110"
-                    onMouseEnter={() => setHoveredFreshnessSegment('critical')}
+                    onMouseEnter={() => setHoveredFreshnessSegment(seg.key)}
                     onMouseLeave={() => setHoveredFreshnessSegment(null)}
                     style={{ transition: 'stroke-dasharray .8s ease, stroke-width .2s ease' }} 
                   />
-                )}
+                ))}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none">
                 {hoveredFreshnessSegment === null ? (
@@ -4577,30 +4642,41 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
     // SVG donut
     const R = 48; const CX = 60; const CY = 60; const circ = 2 * Math.PI * R;
-    const seg = (val: number, color: string, offset: number, segmentType: 'healthy' | 'degraded' | 'unhealthy') => {
-      const dash = (val / total) * circ;
-      const isHovered = hoveredHealthSegment === segmentType;
-      return (
-        <circle 
-          key={color} 
-          cx={CX} 
-          cy={CY} 
-          r={R} 
-          fill="none" 
-          stroke={color} 
-          strokeWidth={isHovered ? 16 : 13}
-          strokeDasharray={`${dash} ${circ}`} 
-          strokeDashoffset={-offset}
-          strokeLinecap="round" 
-          className="cursor-pointer transition-all duration-300 hover:brightness-110"
-          onMouseEnter={() => setHoveredHealthSegment(segmentType)}
-          onMouseLeave={() => setHoveredHealthSegment(null)}
-          style={{ transition: 'stroke-dasharray .8s ease, stroke-width .2s ease' }} 
-        />
-      );
-    };
-    const healthyDash = (healthy / total) * circ;
-    const degradedDash = (degraded / total) * circ;
+    const healthSegmentsRaw = [
+      { val: healthy, color: '#22c55e', key: 'healthy' as const, isHovered: hoveredHealthSegment === 'healthy' },
+      { val: degraded, color: '#f59e0b', key: 'degraded' as const, isHovered: hoveredHealthSegment === 'degraded' },
+      { val: unhealthy, color: '#ef4444', key: 'unhealthy' as const, isHovered: hoveredHealthSegment === 'unhealthy' },
+    ];
+    const activeHealthSegments = healthSegmentsRaw.filter(s => s.val > 0);
+
+    let healthSegments: { val: number; color: string; key: 'healthy' | 'degraded' | 'unhealthy'; isHovered: boolean; dash: number; offset: number }[] = [];
+
+    if (activeHealthSegments.length === 1) {
+      const seg = activeHealthSegments[0];
+      healthSegments = [{
+        ...seg,
+        dash: (seg.val / total) * circ,
+        offset: 0,
+      }];
+    } else if (activeHealthSegments.length > 1) {
+      const visibleGap = 5;
+      const strokeWidth = 13;
+      const gapPx = strokeWidth + visibleGap;
+      const totalGaps = activeHealthSegments.length * gapPx;
+      const remainingCirc = circ - totalGaps;
+      
+      let currentOffset = 0;
+      healthSegments = activeHealthSegments.map(seg => {
+        const dash = (seg.val / total) * remainingCirc;
+        const offset = currentOffset;
+        currentOffset += dash + gapPx;
+        return {
+          ...seg,
+          dash,
+          offset,
+        };
+      });
+    }
 
     return (
       <div className={`w-full h-full flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl transition-all duration-200 card-hover shadow-sm ${isGridMode ? 'overflow-hidden' : ''}`} style={fadeIn(380)}>
@@ -4623,9 +4699,24 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             <div className="relative self-stretch" style={{ aspectRatio: '1 / 1', minWidth: 120, maxWidth: 200 }}>
               <svg viewBox="0 0 120 120" className="w-full h-full">
                 <circle cx={CX} cy={CY} r={R} fill="none" stroke="#f1f5f9" strokeWidth="13" className="dark:stroke-slate-800" />
-                {seg(healthy, '#22c55e', 0, 'healthy')}
-                {seg(degraded, '#f59e0b', healthyDash, 'degraded')}
-                {seg(unhealthy, '#ef4444', healthyDash + degradedDash, 'unhealthy')}
+                {healthSegments.map(seg => (
+                  <circle 
+                    key={seg.key} 
+                    cx={CX} 
+                    cy={CY} 
+                    r={R} 
+                    fill="none" 
+                    stroke={seg.color} 
+                    strokeWidth={seg.isHovered ? 16 : 13}
+                    strokeDasharray={`${seg.dash} ${circ}`} 
+                    strokeDashoffset={-seg.offset}
+                    strokeLinecap="round" 
+                    className="cursor-pointer transition-all duration-300 hover:brightness-110"
+                    onMouseEnter={() => setHoveredHealthSegment(seg.key)}
+                    onMouseLeave={() => setHoveredHealthSegment(null)}
+                    style={{ transition: 'stroke-dasharray .8s ease, stroke-width .2s ease' }} 
+                  />
+                ))}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none">
                 {hoveredHealthSegment === null ? (
@@ -5190,6 +5281,63 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         onConfirm={confirmDialog.onConfirm}
         onCancel={() => setConfirmDialog(p => ({ ...p, isOpen: false }))}
       />
+
+      {/* Clone Pipeline to Environment Modal */}
+      {showClonePipelineModal && pipelineToClone && createPortal(
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-[80] flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-sm overflow-hidden">
+            <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Copy size={16} className="text-purple-650" />
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 font-sans">Clone/Share Pipeline</h3>
+              </div>
+              <button onClick={() => setShowClonePipelineModal(false)} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-slate-505 dark:text-slate-450 leading-relaxed font-medium">
+                Duplicate pipeline <span className="font-semibold text-slate-700 dark:text-slate-350">"{pipelineNameToClone}"</span> to another environment. If target connections with the same name do not exist, they will be cloned automatically.
+              </p>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 font-sans">Target Environment</label>
+                <select
+                  value={selectedTargetEnvId || ''}
+                  onChange={(e) => setSelectedTargetEnvId(Number(e.target.value))}
+                  className="w-full text-xs bg-white dark:bg-slate-950 border border-slate-250 dark:border-slate-850 rounded px-2.5 py-2 text-slate-750 focus:outline-none"
+                >
+                  <option value="" disabled>-- Select Environment --</option>
+                  {environments
+                    .filter(env => env.id !== pipelineSourceEnvId)
+                    .map(env => (
+                      <option key={env.id} value={env.id}>{env.label}</option>
+                    ))
+                  }
+                </select>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 p-5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40">
+              <button
+                type="button"
+                onClick={() => setShowClonePipelineModal(false)}
+                className="px-3 py-1.5 border border-slate-250 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmClonePipeline}
+                disabled={cloneLoading || !selectedTargetEnvId}
+                className="px-3.5 py-1.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5"
+              >
+                {cloneLoading && <Loader2 size={12} className="animate-spin" />}
+                {cloneLoading ? 'Cloning...' : 'Confirm Clone'}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* Run Comparison Modal */}
       {compareModalOpen && (

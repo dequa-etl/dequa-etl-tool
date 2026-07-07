@@ -570,23 +570,32 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [filterSchedule, setFilterSchedule] = usePersistedState<string>('pw_filter_schedule', 'all');
   const [filterAuthor, setFilterAuthor] = usePersistedState<string>('pw_filter_author', 'all');
   const [filterPrivacy, setFilterPrivacy] = usePersistedState<string>('pw_filter_privacy', 'all');
+  const [filterValidationMode, setFilterValidationMode] = usePersistedState<string>('pw_filter_validation_mode', 'all');
   const [showFilters, setShowFilters] = useState(false);
-  // Saved filter presets — named combinations of the four filters
-  const [filterPresets, setFilterPresets] = useState<Array<{ name: string; status: string; schedule: string; privacy: string; author: string }>>(
+  // Saved filter presets — named combinations of the five filters
+  const [filterPresets, setFilterPresets] = useState<Array<{ name: string; status: string; schedule: string; privacy: string; author: string; validationMode?: string }>>(
     () => { try { return JSON.parse(localStorage.getItem('aegis_pipeline_filter_presets') || '[]'); } catch { return []; } }
   );
-  const savePreset = () => {
-    const name = window.prompt('Preset name (e.g. "My failing pipelines"):');
-    if (!name?.trim()) return;
+  const handleSavePresetClick = () => {
+    setPresetNameInput('');
+    setIsSavePresetModalOpen(true);
+  };
+  const handleSavePresetSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = presetNameInput.trim();
+    if (!name) return;
     const next = [
-      ...filterPresets.filter(p => p.name !== name.trim()),
-      { name: name.trim(), status: filterStatus, schedule: filterSchedule, privacy: filterPrivacy, author: filterAuthor },
+      ...filterPresets.filter(p => p.name !== name),
+      { name, status: filterStatus, schedule: filterSchedule, privacy: filterPrivacy, author: filterAuthor, validationMode: filterValidationMode },
     ];
     setFilterPresets(next);
     localStorage.setItem('aegis_pipeline_filter_presets', JSON.stringify(next));
+    setIsSavePresetModalOpen(false);
+    toast.success(`Preset "${name}" saved successfully!`);
   };
-  const applyPreset = (p: { status: string; schedule: string; privacy: string; author: string }) => {
+  const applyPreset = (p: { status: string; schedule: string; privacy: string; author: string; validationMode?: string }) => {
     setFilterStatus(p.status); setFilterSchedule(p.schedule); setFilterPrivacy(p.privacy); setFilterAuthor(p.author);
+    setFilterValidationMode(p.validationMode || 'all');
     setShowFilters(true);
   };
   const deletePreset = (name: string) => {
@@ -624,6 +633,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [pipelineToMove, setPipelineToMove] = useState<Pipeline | null>(null);
   const [targetFolderName, setTargetFolderName] = useState('');
   const [isMovingFolder, setIsMovingFolder] = useState(false);
+
+  // Save Preset Modal States
+  const [isSavePresetModalOpen, setIsSavePresetModalOpen] = useState(false);
+  const [presetNameInput, setPresetNameInput] = useState('');
 
   const handleMoveToFolderOpen = (pipe: Pipeline) => {
     setPipelineToMove(pipe);
@@ -2105,7 +2118,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       schedule_interval: '@daily', parent_pipeline_id: '', alert_threshold_percent: 0.0,
       is_incremental: false, watermark_column: '', last_watermark_value: '',
       tolerance: 0,
-      webhook_url: '', source_keys: '', source_watermark: '', target_keys: '', target_watermark: ''
+      webhook_url: '', source_keys: '', source_watermark: '', target_keys: '', target_watermark: '',
+      is_private: false
     };
     setFormData(emptyForm);
     savedFormDataRef.current = emptyForm;
@@ -2268,7 +2282,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
             source_keys: '',
             source_watermark: '',
             target_keys: '',
-            target_watermark: ''
+            target_watermark: '',
+            is_private: false
           });
           setMappings([]);
           setSourceColumns([]);
@@ -2657,7 +2672,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       source_keys: '',
       source_watermark: '',
       target_keys: '',
-      target_watermark: ''
+      target_watermark: '',
+      is_private: pipe.is_private || false
     });
     setEditingPipelineId(null);
     setMode('create'); setError('');
@@ -2862,7 +2878,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     return Array.from(seen).sort();
   }, [pipelines]);
 
-  const activeFilterCount = [filterStatus, filterSchedule, filterAuthor, filterPrivacy].filter(f => f !== 'all').length;
+  const activeFilterCount = [filterStatus, filterSchedule, filterAuthor, filterPrivacy, filterValidationMode].filter(f => f !== 'all').length;
 
   const filteredPipelines = useMemo(() => {
     const term = searchTerm.toLowerCase();
@@ -2875,9 +2891,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       if (filterAuthor !== 'all' && p.created_by !== filterAuthor) return false;
       if (filterPrivacy === 'private' && !p.is_private) return false;
       if (filterPrivacy === 'public' && p.is_private) return false;
+      if (filterValidationMode !== 'all') {
+        const mode = (p.format_config as any)?.validation_mode || 'full';
+        if (mode !== filterValidationMode) return false;
+      }
       return true;
     });
-  }, [pipelines, searchTerm, filterStatus, filterSchedule, filterAuthor, filterPrivacy, jobsByPipeline]);
+  }, [pipelines, searchTerm, filterStatus, filterSchedule, filterAuthor, filterPrivacy, filterValidationMode, jobsByPipeline]);
 
   const sortedPipelines = useMemo(() => [...filteredPipelines].sort((a, b) => {
     let valA = (a as any)[sortField];
@@ -2886,6 +2906,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     if (sortField === 'status') {
       valA = jobsByPipeline.get(a.id)?.[0]?.status || 'never_run';
       valB = jobsByPipeline.get(b.id)?.[0]?.status || 'never_run';
+    } else if (sortField === 'validation_mode') {
+      valA = (a.format_config as any)?.validation_mode || 'full';
+      valB = (b.format_config as any)?.validation_mode || 'full';
     }
 
     if (typeof valA === 'string') valA = valA.toLowerCase();
@@ -3127,18 +3150,20 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   <span>Group Folders</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setShowPrivacyMode(v => !v)}
-                  title="Toggle Privacy Mode — show/edit pipeline visibility"
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all ${showPrivacyMode
-                      ? 'bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-950/20 dark:border-amber-800/50 dark:text-amber-400'
-                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
-                    }`}
-                >
-                  <Lock size={13} />
-                  <span>Privacy</span>
-                </button>
+                {(selectedIds.length > 0 || showPrivacyMode) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPrivacyMode(v => !v)}
+                    title="Toggle Privacy Mode — show/edit pipeline visibility"
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all ${showPrivacyMode
+                        ? 'bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-950/20 dark:border-amber-800/50 dark:text-amber-400'
+                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
+                      }`}
+                  >
+                    <Lock size={13} />
+                    <span>Privacy</span>
+                  </button>
+                )}
 
                 {!isViewer && (
                   <>
@@ -3242,7 +3267,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
             </div>
 
             {/* ── Filter row — expands below toolbar when Filters is open or any filter is active ── */}
-            {(showFilters || activeFilterCount > 0) && (
+            {showFilters && (
               <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 mt-1">
                 <span className="text-xs text-slate-400 dark:text-slate-500 font-medium shrink-0">Filter by:</span>
 
@@ -3296,6 +3321,24 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   <option value="private">🔒 Private</option>
                 </select>
 
+                {/* Comparison Type */}
+                <select
+                  value={filterValidationMode}
+                  onChange={e => setFilterValidationMode(e.target.value)}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all ${
+                    filterValidationMode !== 'all'
+                      ? 'bg-indigo-50 border-indigo-300 text-indigo-700 dark:bg-indigo-950/30 dark:border-indigo-700/50 dark:text-indigo-300'
+                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <option value="all">All Modes</option>
+                  <option value="full">Full Validation</option>
+                  <option value="row_count_only">Row Count Only</option>
+                  <option value="aggregate_only">Aggregate Only</option>
+                  <option value="full_row_diff">Full Row Diff</option>
+                  <option value="schema_only">Schema Only</option>
+                </select>
+
                 {/* Author */}
                 {pipelineAuthors.length > 0 && (
                   <select
@@ -3322,7 +3365,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={() => { setFilterStatus('all'); setFilterSchedule('all'); setFilterAuthor('all'); setFilterPrivacy('all'); }}
+                      onClick={() => { setFilterStatus('all'); setFilterSchedule('all'); setFilterAuthor('all'); setFilterPrivacy('all'); setFilterValidationMode('all'); setSearchTerm(''); }}
                       className="flex items-center gap-1 px-2 py-1 rounded-lg border border-red-200 dark:border-red-800/50 bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-950/40 text-xs font-semibold transition-all"
                     >
                       <X size={10} />
@@ -3330,7 +3373,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={savePreset}
+                      onClick={handleSavePresetClick}
                       title="Save this filter combination as a preset"
                       className="flex items-center gap-1 px-2 py-1 rounded-lg border border-blue-200 dark:border-blue-800/50 bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-950/40 text-xs font-semibold transition-all"
                     >
@@ -3798,6 +3841,26 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     <th className="px-4 py-3">
                       <button
                         type="button"
+                        onClick={() => handleSort('is_private')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      >
+                        <span>Privacy</span>
+                        <ArrowUpDown size={11} className={sortField === 'is_private' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      </button>
+                    </th>
+                    <th className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('validation_mode')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      >
+                        <span>Comparison Type</span>
+                        <ArrowUpDown size={11} className={sortField === 'validation_mode' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      </button>
+                    </th>
+                    <th className="px-4 py-3">
+                      <button
+                        type="button"
                         onClick={() => handleSort('status')}
                         className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                       >
@@ -3916,6 +3979,38 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       <span className="h-1.5 w-1.5 rounded-full bg-green-500 shrink-0" />
                       <span className="font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold">{pipe.target_table}</span>
                     </div>
+                  </td>
+
+                  {/* Privacy Type */}
+                  <td className="px-4 py-3.5">
+                    {pipe.is_private ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-700 dark:bg-amber-950/30 dark:border-amber-900/50 dark:text-amber-400 text-[10px] font-bold">
+                        <Lock size={10} /> Private
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 dark:bg-blue-950/30 dark:border-blue-900/50 dark:text-blue-400 text-[10px] font-bold">
+                        <Globe size={10} /> Public
+                      </span>
+                    )}
+                  </td>
+
+                  {/* Comparison Type */}
+                  <td className="px-4 py-3.5 whitespace-nowrap">
+                    {(() => {
+                      const mode = (pipe.format_config as any)?.validation_mode || 'full';
+                      let color = 'slate';
+                      let label = 'Full Validation';
+                      if (mode === 'row_count_only') { color = 'cyan'; label = 'Row Count Only'; }
+                      else if (mode === 'aggregate_only') { color = 'purple'; label = 'Aggregate Only'; }
+                      else if (mode === 'full_row_diff') { color = 'indigo'; label = 'Full Row Diff'; }
+                      else if (mode === 'schema_only') { color = 'orange'; label = 'Schema Only'; }
+
+                      return (
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-${color}-50 dark:bg-${color}-950/30 border border-${color}-200 dark:border-${color}-900/40 text-${color}-700 dark:text-${color}-400`}>
+                          {label}
+                        </span>
+                      );
+                    })()}
                   </td>
 
                   {/* Status Badge */}
@@ -4287,7 +4382,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             <tbody>
                               {paginatedPipelines.map((pipe, idx) => renderPipelineRow(pipe, idx, paginatedPipelines.length))}
                               {filteredPipelines.length === 0 && (
-                                <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-400 text-sm italic font-medium">No matching pipelines found.</td></tr>
+                                <tr><td colSpan={isViewer ? 8 : 9} className="px-4 py-10 text-center text-slate-400 text-sm italic font-medium">No matching pipelines found.</td></tr>
                               )}
                             </tbody>
                           </table>
@@ -4681,7 +4776,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             last_watermark_value: '', tolerance: 0,
                             webhook_url: '', source_keys: '',
                             source_watermark: '', target_keys: '',
-                            target_watermark: ''
+                            target_watermark: '',
+                            is_private: false
                           });
                           setMappings([]);
                           setFormatConfig({ columns: {}, global: {} });
@@ -8886,6 +8982,104 @@ done`;
         document.body
       )}
 
+      {/* Save Preset Modal */}
+      {isSavePresetModalOpen && createPortal(
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[200] flex justify-center items-center p-4 sm:p-6 animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl flex flex-col border border-slate-200 dark:border-slate-800 animate-in zoom-in-95 duration-200">
+            {/* Header */}
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-850 shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="h-8 w-8 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
+                  <Save size={16} className="text-blue-600 dark:text-blue-400" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Save Filter Preset</h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Save active filters for quick access later</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setIsSavePresetModalOpen(false)}
+                className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <form onSubmit={handleSavePresetSubmit} className="flex flex-col overflow-hidden">
+              <div className="p-5 flex-1 overflow-y-auto">
+                <div className="space-y-4">
+                  {/* Current Active Filters Summary */}
+                  <div className="bg-slate-50 dark:bg-slate-850/50 border border-slate-150 dark:border-slate-800 rounded-xl p-3 space-y-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Active Filters Summary</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {filterStatus !== 'all' && (
+                        <span className="text-[10px] px-2 py-0.5 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-900/50 rounded-md font-semibold">
+                          Status: {filterStatus}
+                        </span>
+                      )}
+                      {filterSchedule !== 'all' && (
+                        <span className="text-[10px] px-2 py-0.5 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/50 rounded-md font-semibold">
+                          Schedule: {filterSchedule}
+                        </span>
+                      )}
+                      {filterPrivacy !== 'all' && (
+                        <span className="text-[10px] px-2 py-0.5 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border border-rose-100 dark:border-rose-900/50 rounded-md font-semibold">
+                          Visibility: {filterPrivacy}
+                        </span>
+                      )}
+                      {filterValidationMode !== 'all' && (
+                        <span className="text-[10px] px-2 py-0.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/50 rounded-md font-semibold">
+                          Mode: {filterValidationMode}
+                        </span>
+                      )}
+                      {filterAuthor !== 'all' && (
+                        <span className="text-[10px] px-2 py-0.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/50 rounded-md font-semibold">
+                          Author: {filterAuthor}
+                        </span>
+                      )}
+                      {searchTerm && (
+                        <span className="text-[10px] px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-750 rounded-md font-semibold max-w-[150px] truncate">
+                          Search: "{searchTerm}"
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5" htmlFor="presetName">
+                      Preset Name
+                    </label>
+                    <input
+                      id="presetName"
+                      type="text"
+                      value={presetNameInput}
+                      onChange={(e) => setPresetNameInput(e.target.value)}
+                      placeholder="e.g., Failing Finance Tables, My Public Schedules"
+                      required
+                      className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none transition-all"
+                      autoFocus
+                    />
+                    <p className="mt-1.5 text-[10px] text-slate-400">Saving a preset with an existing name will overwrite it.</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="flex items-center justify-end gap-2.5 p-5 border-t border-slate-100 dark:border-slate-850 shrink-0 bg-slate-50 dark:bg-slate-900/60 rounded-b-2xl">
+                <button type="button" onClick={() => setIsSavePresetModalOpen(false)}
+                  className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 px-4 py-2 rounded-xl text-xs font-semibold transition-colors">
+                  Cancel
+                </button>
+                <button type="submit"
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-semibold transition-all shadow-sm shadow-blue-600/20 flex items-center gap-2">
+                  <Save size={13} />
+                  Save Preset
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
 
       <ConfirmModal
         isOpen={confirmDialog.isOpen}

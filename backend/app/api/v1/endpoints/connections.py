@@ -43,10 +43,12 @@ def create_connection(
     conn: schemas.DataConnectionCreate,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.require_data_engineer),
+    environment_id: int = Depends(deps.get_current_environment_id),
+    _: None = Depends(deps.require_environment_write_access),
 ):
     deps.require_tenant_access(conn.tenant_id, current_user)
     deps.enforce_connection_quota(db, conn.tenant_id)
-    db_conn = models.DataConnection(**conn.model_dump())
+    db_conn = models.DataConnection(**conn.model_dump(), environment_id=environment_id)
     db.add(db_conn)
     db.commit()
     db.refresh(db_conn)
@@ -58,12 +60,14 @@ def import_connections(
     conns: List[schemas.DataConnectionCreate],
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.require_data_engineer),
+    environment_id: int = Depends(deps.get_current_environment_id),
+    _: None = Depends(deps.require_environment_write_access),
 ):
     created = []
     try:
         for conn in conns:
             deps.require_tenant_access(conn.tenant_id, current_user)
-            db_conn = models.DataConnection(**conn.model_dump())
+            db_conn = models.DataConnection(**conn.model_dump(), environment_id=environment_id)
             db.add(db_conn)
             created.append(db_conn)
         db.commit()
@@ -85,11 +89,14 @@ def get_tenant_connections(
     limit: int = 50,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user),
+    environment_id: int = Depends(deps.get_current_environment_id),
+    _: None = Depends(deps.require_environment_view_access),
 ):
     deps.require_tenant_access(tenant_id, current_user)
     base = db.query(models.DataConnection).filter(
         models.DataConnection.tenant_id == tenant_id,
         models.DataConnection.is_deleted == False,
+        models.DataConnection.environment_id == environment_id,
     )
     return {"total": base.count(), "items": base.offset(skip).limit(limit).all()}
 
@@ -122,6 +129,12 @@ def update_connection(
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(db_conn.tenant_id, current_user)
 
+    # Scoped environment check
+    env_role = deps.get_environment_role(db, current_user, db_conn.environment_id)
+    env_role_val = env_role.value if hasattr(env_role, 'value') else str(env_role)
+    if env_role_val not in ("engineer", "admin"):
+        raise HTTPException(status_code=403, detail="You do not have write access to this environment.")
+
     update_data = conn_update.model_dump(exclude_unset=True)
     if "connection_details" in update_data and db_conn.connection_details:
         merged = dict(db_conn.connection_details)
@@ -147,6 +160,12 @@ def delete_connection(
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(conn.tenant_id, current_user)
 
+    # Scoped environment check
+    env_role = deps.get_environment_role(db, current_user, conn.environment_id)
+    env_role_val = env_role.value if hasattr(env_role, 'value') else str(env_role)
+    if env_role_val not in ("engineer", "admin"):
+        raise HTTPException(status_code=403, detail="You do not have write access to this environment.")
+
     referenced = db.query(models.Pipeline).filter(
         models.Pipeline.is_deleted == False,
         (models.Pipeline.source_conn_id == connection_id) |
@@ -169,6 +188,80 @@ def delete_connection(
     conn.is_deleted = True
     db.commit()
     return {"detail": "Connection soft-deleted successfully"}
+
+
+@router.post("/{connection_id}/clone", response_model=schemas.DataConnectionResponse)
+def clone_connection(
+    connection_id: int,
+    target_env_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.require_data_engineer),
+):
+    orig = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
+    if not orig:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    deps.require_resource_tenant(orig.tenant_id, current_user)
+
+    tgt_role = deps.get_environment_role(db, current_user, target_env_id)
+    tgt_role_val = tgt_role.value if hasattr(tgt_role, 'value') else str(tgt_role)
+    if tgt_role_val not in ("engineer", "admin"):
+        raise HTTPException(status_code=403, detail="You do not have write access to the target environment.")
+
+    src_role = deps.get_environment_role(db, current_user, orig.environment_id)
+    src_role_val = src_role.value if hasattr(src_role, 'value') else str(src_role)
+    if src_role_val == "none":
+        raise HTTPException(status_code=403, detail="You do not have access to the source environment.")
+
+    tgt_env = db.query(models.Environment).filter(
+        models.Environment.id == target_env_id,
+        models.Environment.tenant_id == orig.tenant_id,
+    ).first()
+    if not tgt_env:
+        raise HTTPException(status_code=404, detail="Target environment not found")
+
+    cloned = models.DataConnection(
+        tenant_id=orig.tenant_id,
+        name=f"{orig.name} (Shared)",
+        db_type=orig.db_type,
+        connection_details=orig.connection_details,
+        environment_id=target_env_id,
+    )
+    db.add(cloned)
+    db.commit()
+    db.refresh(cloned)
+
+    orig_schema_cfg = db.query(models.ConnectionSchemaObservabilityConfig).filter(
+        models.ConnectionSchemaObservabilityConfig.connection_id == orig.id
+    ).first()
+    if orig_schema_cfg:
+        cloned_schema_cfg = models.ConnectionSchemaObservabilityConfig(
+            tenant_id=orig.tenant_id,
+            connection_id=cloned.id,
+            enabled=orig_schema_cfg.enabled,
+            schedule_cron=orig_schema_cfg.schedule_cron,
+            schedule_enabled=orig_schema_cfg.schedule_enabled,
+        )
+        db.add(cloned_schema_cfg)
+
+    orig_table_cfgs = db.query(models.TableObservabilityConfig).filter(
+        models.TableObservabilityConfig.connection_id == orig.id
+    ).all()
+    for otc in orig_table_cfgs:
+        cloned_otc = models.TableObservabilityConfig(
+            tenant_id=orig.tenant_id,
+            connection_id=cloned.id,
+            table_name=otc.table_name,
+            enabled=otc.enabled,
+            max_drop_percent=otc.max_drop_percent,
+            max_increase_percent=otc.max_increase_percent,
+            schedule_cron=otc.schedule_cron,
+            schedule_enabled=otc.schedule_enabled,
+        )
+        db.add(cloned_otc)
+
+    db.commit()
+    db.refresh(cloned)
+    return cloned
 
 
 @router.post("/{connection_id}/restore", response_model=schemas.DataConnectionResponse)

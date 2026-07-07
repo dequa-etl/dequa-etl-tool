@@ -87,6 +87,13 @@ export const UserManagement: React.FC = () => {
   const [provisionMode, setProvisionMode] = useState<'direct' | 'invite'>('direct');
   const [generatedInvite, setGeneratedInvite] = useState<{ email: string; role: string; url: string } | null>(null);
   const [revokeAllLoading, setRevokeAllLoading] = useState(false);
+
+  // Environment Scoped Permissions State
+  const [selectedUserForPerms, setSelectedUserForPerms] = useState<any | null>(null);
+  const [envPermissions, setEnvPermissions] = useState<{ environment_id: number; environment_name: string; role: string }[]>([]);
+  const [permsLoading, setPermsLoading] = useState(false);
+  const [permsSaving, setPermsSaving] = useState(false);
+
   const [activeSessions, setActiveSessions] = useState<any[]>([
     { id: '1', email: 'super@aegis.com', device: 'Chrome v124 on Windows 11', ip: '192.168.1.45', location: 'San Francisco, CA', activeSince: '2 hours ago', isCurrent: true },
     { id: '2', email: 'admin@aegis.com', device: 'Safari Mobile on Apple iPhone (iOS 17)', ip: '24.120.89.12', location: 'Austin, TX', activeSince: '5 hours ago', isCurrent: false },
@@ -130,6 +137,43 @@ export const UserManagement: React.FC = () => {
     setError('');
     setSuccess('');
     setModalOpen(true);
+  };
+
+  const handleManageEnvPermissionsClick = async (user: any) => {
+    setSelectedUserForPerms(user);
+    setPermsLoading(true);
+    setError('');
+    try {
+      const data = await apiService.getUserEnvironmentPermissions(user.id);
+      setEnvPermissions(data || []);
+    } catch (err: any) {
+      setError(err.message || "Failed to load environment permissions");
+    } finally {
+      setPermsLoading(false);
+    }
+  };
+
+  const handleSaveEnvPermissions = async () => {
+    if (!selectedUserForPerms) return;
+    setPermsSaving(true);
+    setError('');
+    try {
+      const payload = envPermissions.map(p => ({
+        environment_id: p.environment_id,
+        role: p.role
+      }));
+      await apiService.updateUserEnvironmentPermissions(selectedUserForPerms.id, payload);
+      setSuccess(`Successfully updated environment access for ${selectedUserForPerms.email}.`);
+      setSelectedUserForPerms(null);
+    } catch (err: any) {
+      setError(err.message || "Failed to save environment permissions");
+    } finally {
+      setPermsSaving(false);
+    }
+  };
+
+  const handleEnvRoleChange = (envId: number, newRole: string) => {
+    setEnvPermissions(prev => prev.map(p => p.environment_id === envId ? { ...p, role: newRole } : p));
   };
 
   useEffect(() => { loadUsers(); }, []);
@@ -1011,6 +1055,16 @@ export const UserManagement: React.FC = () => {
                         {/* Actions */}
                         <td className="px-4 py-3.5 text-right">
                           <div className="flex items-center justify-end gap-1.5">
+                            {/* Manage Environment Permissions */}
+                            <button
+                              onClick={() => handleManageEnvPermissionsClick(user)}
+                              disabled={actionLoading === user.id}
+                              title="Manage Environment Permissions"
+                              className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-green-600 flex items-center justify-center shrink-0 shadow-sm transition-colors disabled:opacity-50"
+                            >
+                              <ShieldCheck size={12} />
+                            </button>
+
                             {/* Circular Edit Button */}
                             <button
                               onClick={() => handleEditUserClick(user)}
@@ -1422,6 +1476,93 @@ export const UserManagement: React.FC = () => {
                 </form>
               )}
             </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Manage Environment Permissions Modal */}
+      {selectedUserForPerms && createPortal(
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-[80] flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden">
+            
+            {/* Header */}
+            <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="h-9 w-9 rounded-lg bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900/50 flex items-center justify-center">
+                  <ShieldCheck size={16} className="text-green-600 dark:text-green-450" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                    Environment Access Control
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Configure environment permissions for <span className="font-semibold text-slate-700 dark:text-slate-350">{selectedUserForPerms.email}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setSelectedUserForPerms(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-5 max-h-[300px] overflow-y-auto">
+              {permsLoading ? (
+                <div className="flex items-center justify-center py-8 gap-2">
+                  <Loader2 size={16} className="animate-spin text-blue-500" />
+                  <span className="text-xs text-slate-500">Loading configurations...</span>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {envPermissions.length === 0 ? (
+                    <p className="text-xs text-slate-500 text-center py-4">No environments configured.</p>
+                  ) : (
+                    envPermissions.map(ep => (
+                      <div key={ep.environment_id} className="flex items-center justify-between p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/30">
+                        <div>
+                          <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">{ep.environment_name}</p>
+                          <p className="text-[10px] text-slate-400 dark:text-slate-500">Environment ID: {ep.environment_id}</p>
+                        </div>
+                        <select
+                          value={ep.role}
+                          onChange={(e) => handleEnvRoleChange(ep.environment_id, e.target.value)}
+                          className="text-xs font-medium bg-white dark:bg-slate-950 border border-slate-250 dark:border-slate-850 rounded px-2 py-1 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-550"
+                        >
+                          <option value="none">No Access</option>
+                          <option value="viewer">Viewer (Read-Only)</option>
+                          <option value="engineer">Data Engineer</option>
+                          <option value="admin">Admin</option>
+                        </select>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-end gap-2 p-5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40">
+              <button
+                type="button"
+                onClick={() => setSelectedUserForPerms(null)}
+                className="px-3.5 py-1.5 border border-slate-255 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveEnvPermissions}
+                disabled={permsSaving || permsLoading}
+                className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5"
+              >
+                {permsSaving && <Loader2 size={12} className="animate-spin" />}
+                {permsSaving ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+
           </div>
         </div>,
         document.body

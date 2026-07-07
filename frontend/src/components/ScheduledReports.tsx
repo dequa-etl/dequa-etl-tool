@@ -5,7 +5,7 @@ import {
   CalendarClock, Plus, Trash2, Send, Edit3, ToggleLeft, ToggleRight,
   Loader2, CheckCircle, AlertCircle, Mail, Clock, ChevronDown, X, ArrowLeft, ArrowRight, LayoutGrid, List, Search, ChevronLeft, ChevronRight, Check, ArrowUpDown, Sparkles, RefreshCw,
 } from 'lucide-react';
-import { apiService, phase11Service } from '../services/api';
+import { apiService, phase11Service, EnvironmentConfig } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 
 interface ScheduledReport {
@@ -18,6 +18,7 @@ interface ScheduledReport {
   created_at: string;
   last_sent_at: string | null;
   next_send_at: string | null;
+  environment_id: number | null;
 }
 
 interface ReportFormState {
@@ -25,6 +26,7 @@ interface ReportFormState {
   frequency: 'daily' | 'weekly';
   recipientsRaw: string;
   include_failed_only: boolean;
+  environment_id: string;
 }
 
 const EMPTY_FORM: ReportFormState = {
@@ -32,6 +34,7 @@ const EMPTY_FORM: ReportFormState = {
   frequency: 'weekly',
   recipientsRaw: '',
   include_failed_only: false,
+  environment_id: '',
 };
 
 function fmtDate(iso: string | null) {
@@ -52,9 +55,11 @@ function validateEmails(str: string): string[] {
 
 interface Props {
   currentUser: any;
+  environments: EnvironmentConfig[];
+  environment: string;
 }
 
-export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
+export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, environment }) => {
   const tenantId: number = currentUser?.tenant_id ?? 1;
 
   const [reports, setReports] = useState<ScheduledReport[]>([]);
@@ -174,7 +179,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
 
   const openCreate = () => {
     setEditingId(null);
-    setForm(EMPTY_FORM);
+    setForm({ ...EMPTY_FORM, environment_id: environment });
     setShowForm(true);
   };
 
@@ -185,6 +190,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
       frequency: r.frequency,
       recipientsRaw: r.recipients.join(', '),
       include_failed_only: r.include_failed_only,
+      environment_id: r.environment_id != null ? String(r.environment_id) : '',
     });
     setShowForm(true);
   };
@@ -205,12 +211,14 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
         return;
       }
 
+      const environmentId = form.environment_id ? Number(form.environment_id) : undefined;
       if (editingId !== null) {
         await apiService.updateScheduledReport(editingId, {
           name: form.name,
           frequency: form.frequency,
           recipients,
           include_failed_only: form.include_failed_only,
+          environment_id: environmentId,
         });
         flash(`Report "${form.name}" updated.`);
       } else {
@@ -220,6 +228,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
           recipients,
           include_failed_only: form.include_failed_only,
           tenant_id: tenantId,
+          environment_id: environmentId,
         });
         flash(`Report "${form.name}" created.`);
       }
@@ -702,6 +711,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                     </button>
                   </th>
                   <th className="px-4 py-3 text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider text-[10px]">Recipients</th>
+                  <th className="px-4 py-3 text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider text-[10px]">Environment</th>
                   <th className="px-4 py-3">
                     <button
                       type="button"
@@ -765,6 +775,16 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                         <Mail size={11} className="text-slate-400 dark:text-slate-500" />
                         {r.recipients.length} recipient{r.recipients.length !== 1 ? 's' : ''}
                       </span>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      {(() => {
+                        const env = environments.find(e => e.id === String(r.environment_id));
+                        return env ? (
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border ${env.badge}`}>{env.label}</span>
+                        ) : (
+                          <span className="text-slate-400 dark:text-slate-500 text-xs">—</span>
+                        );
+                      })()}
                     </td>
                     <td className="px-4 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400">{fmtDate(r.last_sent_at)}</td>
                     <td className="px-4 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400">{fmtDate(r.next_send_at)}</td>
@@ -918,6 +938,24 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser }) => {
                   </select>
                   <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 </div>
+              </div>
+
+              {/* Environment */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide mb-1.5">Environment</label>
+                <div className="relative">
+                  <select
+                    value={form.environment_id}
+                    onChange={e => setForm(f => ({ ...f, environment_id: e.target.value }))}
+                    className="w-full appearance-none px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:border-blue-500 focus:outline-none transition-all pr-10"
+                  >
+                    {environments.map(env => (
+                      <option key={env.id} value={env.id}>{env.label}</option>
+                    ))}
+                  </select>
+                  <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Only pipelines in this environment are included in the digest.</p>
               </div>
 
               {/* Recipients */}

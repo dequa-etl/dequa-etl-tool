@@ -1,59 +1,17 @@
 import React, { useState } from 'react';
 import { X, Plus, Trash2, ShieldAlert, ChevronUp, ChevronDown, Box, MoreVertical } from 'lucide-react';
-import { EnvironmentConfig, DEFAULT_ENVIRONMENTS } from '../services/api';
+import { EnvironmentConfig, DEFAULT_ENVIRONMENTS, ENVIRONMENT_COLORS, EnvironmentColor, environmentColorClasses } from '../services/api';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
   environments: EnvironmentConfig[];
-  onSave: (envs: EnvironmentConfig[]) => void;
+  onSave: (envs: EnvironmentConfig[]) => void | Promise<void>;
   activeEnvironmentId: string;
 }
 
-const COLOR_MAP = {
-  indigo: {
-    badge: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800',
-    dot: 'bg-indigo-500',
-    bg: 'bg-indigo-500',
-    iconBg: 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-650 dark:text-indigo-400',
-    border: 'border-indigo-150 dark:border-indigo-950/40'
-  },
-  emerald: {
-    badge: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800',
-    dot: 'bg-emerald-500',
-    bg: 'bg-emerald-500',
-    iconBg: 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-650 dark:text-emerald-400',
-    border: 'border-emerald-150 dark:border-emerald-950/40'
-  },
-  amber: {
-    badge: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800',
-    dot: 'bg-amber-500',
-    bg: 'bg-amber-500',
-    iconBg: 'bg-amber-50 dark:bg-amber-950/30 text-amber-650 dark:text-amber-400',
-    border: 'border-amber-150 dark:border-amber-950/40'
-  },
-  cyan: {
-    badge: 'bg-cyan-50 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-400 border-cyan-200 dark:border-cyan-800',
-    dot: 'bg-cyan-500',
-    bg: 'bg-cyan-500',
-    iconBg: 'bg-cyan-50 dark:bg-cyan-950/30 text-cyan-650 dark:text-cyan-400',
-    border: 'border-cyan-150 dark:border-cyan-950/40'
-  },
-  fuchsia: {
-    badge: 'bg-fuchsia-50 dark:bg-fuchsia-950/40 text-fuchsia-700 dark:text-fuchsia-400 border-fuchsia-200 dark:border-fuchsia-800',
-    dot: 'bg-fuchsia-500',
-    bg: 'bg-fuchsia-500',
-    iconBg: 'bg-fuchsia-50 dark:bg-fuchsia-950/30 text-fuchsia-650 dark:text-fuchsia-400',
-    border: 'border-fuchsia-150 dark:border-fuchsia-950/40'
-  },
-  red: {
-    badge: 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800',
-    dot: 'bg-red-500',
-    bg: 'bg-red-500',
-    iconBg: 'bg-red-50 dark:bg-red-950/30 text-red-650 dark:text-red-400',
-    border: 'border-red-150 dark:border-red-950/40'
-  }
-};
+const COLOR_MAP: Record<EnvironmentColor, ReturnType<typeof environmentColorClasses>> =
+  Object.fromEntries(ENVIRONMENT_COLORS.map(c => [c, environmentColorClasses(c)])) as Record<EnvironmentColor, ReturnType<typeof environmentColorClasses>>;
 
 export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, environments, onSave, activeEnvironmentId }) => {
   const [localEnvs, setLocalEnvs] = useState<EnvironmentConfig[]>([...environments]);
@@ -72,20 +30,25 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
 
   const handleAddOrUpdate = () => {
     if (!newEnvLabel.trim() || !newEnvId.trim()) return;
-    
-    // Check ID uniqueness if we are adding a new environment, or if we changed the ID in edit mode
-    if (editModeId !== newEnvId.trim().toLowerCase() && localEnvs.some(e => e.id === newEnvId.trim().toLowerCase())) {
-      return; 
+
+    const slug = newEnvId.trim().toLowerCase();
+    // Check slug uniqueness if we are adding a new environment, or if we changed the slug in edit mode
+    const existing = editModeId ? localEnvs.find(e => e.id === editModeId) : null;
+    if (slug !== existing?.name && localEnvs.some(e => e.name === slug)) {
+      return;
     }
-    
+
     const { badge, dot } = COLOR_MAP[colorTheme];
 
     const updatedEnv: EnvironmentConfig = {
-      id: newEnvId.trim().toLowerCase(),
+      id: editModeId || `new-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      name: slug,
       label: newEnvLabel.trim(),
+      color: colorTheme,
       badge,
       dot,
       isProd,
+      isDefault: existing?.isDefault,
       description: newEnvDesc.trim()
     };
 
@@ -94,21 +57,17 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
     } else {
       setLocalEnvs([...localEnvs, updatedEnv]);
     }
-    
+
     resetForm();
   };
 
   const handleEdit = (env: EnvironmentConfig) => {
     setEditModeId(env.id);
-    setNewEnvId(env.id);
+    setNewEnvId(env.name);
     setNewEnvLabel(env.label);
     setNewEnvDesc(env.description || '');
     setIsProd(!!env.isProd);
-    
-    // Reverse lookup color theme from badge class
-    const foundTheme = (['indigo', 'amber', 'red', 'emerald', 'cyan', 'fuchsia'] as const)
-      .find(c => env.badge.includes(`text-${c}-`)) || 'emerald';
-    setColorTheme(foundTheme);
+    setColorTheme((ENVIRONMENT_COLORS as readonly string[]).includes(env.color) ? (env.color as EnvironmentColor) : 'emerald');
   };
 
   const resetForm = () => {
@@ -139,12 +98,19 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
   };
 
   const handleReset = () => {
-    setLocalEnvs([...DEFAULT_ENVIRONMENTS]);
+    setLocalEnvs(DEFAULT_ENVIRONMENTS.map(e => ({ ...e, id: `new-${Date.now()}-${Math.random().toString(36).slice(2)}` })));
   };
 
-  const handleSave = () => {
-    onSave(localEnvs);
-    onClose();
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await onSave(localEnvs);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   // Drag and Drop Handlers
@@ -206,8 +172,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
             <div className="space-y-2.5 overflow-y-auto pr-1 flex-1 min-h-[200px] max-h-[360px] pb-2">
               {localEnvs.map((env, index) => {
                 // Determine theme configurations
-                const themeColor = (['indigo', 'amber', 'red', 'emerald', 'cyan', 'fuchsia'] as const)
-                  .find(c => env.badge.includes(`text-${c}-`)) || 'emerald';
+                const themeColor = (ENVIRONMENT_COLORS as readonly string[]).includes(env.color) ? (env.color as EnvironmentColor) : 'emerald';
                 const colorThemeConfig = COLOR_MAP[themeColor];
 
                 return (
@@ -234,9 +199,9 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-xs text-slate-800 dark:text-slate-100 truncate">{env.label}</span>
                           <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${colorThemeConfig.badge}`}>
-                            {env.id}
+                            {env.name}
                           </span>
-                          {env.isProd && <ShieldAlert size={13} className="text-red-500 shrink-0" title="Production Data Warning" />}
+                          {env.isProd && <span title="Production Data Warning"><ShieldAlert size={13} className="text-red-500 shrink-0" /></span>}
                         </div>
                         <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-1 leading-none">{env.description || 'No description provided.'}</p>
                       </div>
@@ -455,9 +420,10 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
             </button>
             <button
               onClick={handleSave}
-              className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm transition-colors"
+              disabled={saving}
+              className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Save Changes
+              {saving ? 'Saving…' : 'Save Changes'}
             </button>
           </div>
         </div>

@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from typing import List
 from datetime import datetime
 
-from app.api.deps import get_db, get_current_user
+from app.api.deps import get_db, get_current_user, get_current_environment_id
 from app.database import models
 from app.schemas.core import (
     TableObservabilityConfigCreate,
@@ -25,12 +25,16 @@ router = APIRouter()
 def get_observability_summary(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
+    environment_id: int = Depends(get_current_environment_id),
 ):
     """Return latest row-count + mini-sparkline for every config in one shot."""
     configs = (
         db.query(models.TableObservabilityConfig)
         .join(models.DataConnection)
-        .filter(models.DataConnection.tenant_id == current_user.tenant_id)
+        .filter(
+            models.DataConnection.tenant_id == current_user.tenant_id,
+            models.DataConnection.environment_id == environment_id,
+        )
         .all()
     )
 
@@ -91,11 +95,18 @@ def get_observability_summary(
 
 
 @router.get("/", response_model=List[TableObservabilityConfigResponse])
-def get_observability_configs(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+def get_observability_configs(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+    environment_id: int = Depends(get_current_environment_id),
+):
     return (
         db.query(models.TableObservabilityConfig)
         .join(models.DataConnection, models.TableObservabilityConfig.connection_id == models.DataConnection.id)
-        .filter(models.DataConnection.tenant_id == current_user.tenant_id)
+        .filter(
+            models.DataConnection.tenant_id == current_user.tenant_id,
+            models.DataConnection.environment_id == environment_id,
+        )
         .all()
     )
 
@@ -283,11 +294,18 @@ def run_observability_now(
 @router.get("/schema-configs", response_model=List[ConnectionSchemaObservabilityConfigResponse])
 def get_all_schema_configs(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_current_user),
+    environment_id: int = Depends(get_current_environment_id),
 ):
-    return db.query(models.ConnectionSchemaObservabilityConfig).filter(
-        models.ConnectionSchemaObservabilityConfig.tenant_id == current_user.tenant_id
-    ).all()
+    return (
+        db.query(models.ConnectionSchemaObservabilityConfig)
+        .join(models.DataConnection, models.ConnectionSchemaObservabilityConfig.connection_id == models.DataConnection.id)
+        .filter(
+            models.ConnectionSchemaObservabilityConfig.tenant_id == current_user.tenant_id,
+            models.DataConnection.environment_id == environment_id,
+        )
+        .all()
+    )
 
 
 @router.get("/schema-config/{connection_id}", response_model=ConnectionSchemaObservabilityConfigResponse)

@@ -217,7 +217,7 @@ def build_completion_report_html(job: models.ValidationJob, pipeline: models.Pip
     passed_checks = [r for r in results if not r.is_anomaly]
 
     is_passed = job.status == "passed"
-    is_mismatch = job.status == "failed" and len(anomalies) > 0
+    is_mismatch = job.status == "mismatch" or (job.status == "failed" and len(anomalies) > 0)
 
     if is_passed:
         status_label = "Passed"

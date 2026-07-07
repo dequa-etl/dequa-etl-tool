@@ -46,7 +46,9 @@ def _run_job(job_id: int):
 def create_pipeline(
     pipeline: schemas.PipelineCreate,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.get_current_active_user),
+    current_user: models.User = Depends(deps.require_data_engineer),
+    environment_id: int = Depends(deps.get_current_environment_id),
+    _: None = Depends(deps.require_environment_write_access),
 ):
     deps.require_tenant_access(pipeline.tenant_id, current_user)
     deps.enforce_pipeline_quota(db, pipeline.tenant_id)
@@ -55,6 +57,7 @@ def create_pipeline(
         **pipeline.model_dump(),
         created_by=current_user.email,
         owner_user_id=current_user.id,
+        environment_id=environment_id,
     )
     db.add(db_pipeline)
     db.commit()
@@ -80,12 +83,15 @@ def get_pipelines(
     limit: int = 50,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user),
+    environment_id: int = Depends(deps.get_current_environment_id),
+    _: None = Depends(deps.require_environment_view_access),
 ):
     deps.require_tenant_access(tenant_id, current_user)
 
     base = db.query(models.Pipeline).filter(
         models.Pipeline.tenant_id == tenant_id,
         models.Pipeline.is_deleted == False,
+        models.Pipeline.environment_id == environment_id,
     )
     # Non-admins only see public pipelines + their own private ones
     if current_user.role not in ("admin", "superadmin"):
@@ -128,6 +134,12 @@ def update_pipeline(
         raise HTTPException(status_code=404, detail="Pipeline not found")
     deps.require_resource_tenant(db_pipeline.tenant_id, current_user)
 
+    # Scoped environment check
+    env_role = deps.get_environment_role(db, current_user, db_pipeline.environment_id)
+    env_role_val = env_role.value if hasattr(env_role, 'value') else str(env_role)
+    if env_role_val not in ("engineer", "admin"):
+        raise HTTPException(status_code=403, detail="You do not have write access to this environment.")
+
     changes = {}
     update_data = pipeline_update.model_dump(exclude_unset=True)
     for key, value in update_data.items():
@@ -166,6 +178,12 @@ def delete_pipeline(
     if not db_pipeline:
         raise HTTPException(status_code=404, detail="Pipeline not found")
     deps.require_resource_tenant(db_pipeline.tenant_id, current_user)
+
+    # Scoped environment check
+    env_role = deps.get_environment_role(db, current_user, db_pipeline.environment_id)
+    env_role_val = env_role.value if hasattr(env_role, 'value') else str(env_role)
+    if env_role_val not in ("engineer", "admin"):
+        raise HTTPException(status_code=403, detail="You do not have write access to this environment.")
 
     db.add(models.PipelineAuditLog(
         pipeline_id=pipeline_id,
@@ -272,7 +290,7 @@ def run_validation_job(
 
     _assert_no_active_job(db, pipeline_id)
 
-    job = models.ValidationJob(pipeline_id=pipeline_id, tenant_id=tenant_id, status="pending")
+    job = models.ValidationJob(pipeline_id=pipeline_id, tenant_id=tenant_id, status="pending", environment_id=pipeline.environment_id)
     db.add(job)
     db.commit()
     db.refresh(job)
@@ -311,6 +329,7 @@ def trigger_pipeline_job(
         pipeline_id=pipeline_id,
         tenant_id=pipeline.tenant_id,
         status="pending",
+        environment_id=pipeline.environment_id,
     )
     db.add(job)
     db.commit()
@@ -378,6 +397,7 @@ def rerun_validation_job(
         pipeline_id=original.pipeline_id,
         tenant_id=original.tenant_id,
         status="pending",
+        environment_id=original.environment_id,
     )
     db.add(job)
     db.commit()
@@ -491,10 +511,12 @@ def get_validation_jobs(
     limit: int = 50,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user),
+    environment_id: int = Depends(deps.get_current_environment_id),
 ):
     deps.require_tenant_access(tenant_id, current_user)
     base = db.query(models.ValidationJob).filter(
         models.ValidationJob.tenant_id == tenant_id,
+        models.ValidationJob.environment_id == environment_id,
     ).order_by(models.ValidationJob.started_at.desc())
     
     total = base.count()
@@ -577,6 +599,9 @@ def get_pipeline_audit_logs(
 @router.post("/{pipeline_id}/clone", response_model=schemas.PipelineResponse)
 def clone_pipeline(
     pipeline_id: int,
+    target_env_id: Optional[int] = None,
+    target_source_conn_id: Optional[int] = None,
+    target_target_conn_id: Optional[int] = None,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user),
 ):
@@ -590,12 +615,71 @@ def clone_pipeline(
     deps.require_resource_tenant(source.tenant_id, current_user)
     deps.enforce_pipeline_quota(db, source.tenant_id)
 
+    target_environment_id = target_env_id or source.environment_id
+
+    # Enforce permissions on target env
+    tgt_role = deps.get_environment_role(db, current_user, target_environment_id)
+    tgt_role_val = tgt_role.value if hasattr(tgt_role, 'value') else str(tgt_role)
+    if tgt_role_val not in ("engineer", "admin"):
+        raise HTTPException(status_code=403, detail="You do not have write access to the target environment.")
+
+    # Determine connections in target env
+    src_conn_id = target_source_conn_id
+    if src_conn_id is None and source.source_conn_id:
+        src_conn = db.query(models.DataConnection).filter(models.DataConnection.id == source.source_conn_id).first()
+        if src_conn:
+            tgt_src = db.query(models.DataConnection).filter(
+                models.DataConnection.tenant_id == source.tenant_id,
+                models.DataConnection.name == src_conn.name,
+                models.DataConnection.environment_id == target_environment_id,
+                models.DataConnection.is_deleted == False,
+            ).first()
+            if tgt_src:
+                src_conn_id = tgt_src.id
+            else:
+                cloned_conn = models.DataConnection(
+                    tenant_id=source.tenant_id,
+                    name=src_conn.name,
+                    db_type=src_conn.db_type,
+                    connection_details=src_conn.connection_details,
+                    environment_id=target_environment_id,
+                )
+                db.add(cloned_conn)
+                db.commit()
+                db.refresh(cloned_conn)
+                src_conn_id = cloned_conn.id
+
+    tgt_conn_id = target_target_conn_id
+    if tgt_conn_id is None and source.target_conn_id:
+        tgt_conn = db.query(models.DataConnection).filter(models.DataConnection.id == source.target_conn_id).first()
+        if tgt_conn:
+            tgt_tgt = db.query(models.DataConnection).filter(
+                models.DataConnection.tenant_id == source.tenant_id,
+                models.DataConnection.name == tgt_conn.name,
+                models.DataConnection.environment_id == target_environment_id,
+                models.DataConnection.is_deleted == False,
+            ).first()
+            if tgt_tgt:
+                tgt_conn_id = tgt_tgt.id
+            else:
+                cloned_conn = models.DataConnection(
+                    tenant_id=source.tenant_id,
+                    name=tgt_conn.name,
+                    db_type=tgt_conn.db_type,
+                    connection_details=tgt_conn.connection_details,
+                    environment_id=target_environment_id,
+                )
+                db.add(cloned_conn)
+                db.commit()
+                db.refresh(cloned_conn)
+                tgt_conn_id = cloned_conn.id
+
     clone = models.Pipeline(
         tenant_id=source.tenant_id,
-        name=f"Copy of {source.name}",
+        name=f"Copy of {source.name}" if target_environment_id == source.environment_id else source.name,
         description=source.description,
-        source_conn_id=source.source_conn_id,
-        target_conn_id=source.target_conn_id,
+        source_conn_id=src_conn_id,
+        target_conn_id=tgt_conn_id,
         source_table=source.source_table,
         target_table=source.target_table,
         key_columns=source.key_columns,
@@ -610,6 +694,7 @@ def clone_pipeline(
         watermark_column=source.watermark_column,
         folder=source.folder,
         created_by=current_user.email,
+        environment_id=target_environment_id,
     )
     db.add(clone)
     db.commit()
@@ -669,7 +754,7 @@ def bulk_run_pipelines(
             if not pipeline:
                 errors.append({"pipeline_id": pid, "error": "Not found"})
                 continue
-            job = models.ValidationJob(pipeline_id=pid, tenant_id=payload.tenant_id, status="pending")
+            job = models.ValidationJob(pipeline_id=pid, tenant_id=payload.tenant_id, status="pending", environment_id=pipeline.environment_id)
             db.add(job)
             db.commit()
             db.refresh(job)
@@ -731,6 +816,7 @@ def import_pipeline(
     payload: PipelineImportRequest,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user),
+    environment_id: int = Depends(deps.get_current_environment_id),
 ):
     """Create a pipeline from an exported JSON config."""
     deps.require_tenant_access(payload.tenant_id, current_user)
@@ -745,6 +831,7 @@ def import_pipeline(
         source_conn_id=payload.source_conn_id,
         target_conn_id=payload.target_conn_id,
         created_by=current_user.email,
+        environment_id=environment_id,
         **{f: cfg.get(f) for f in _EXPORT_FIELDS},
     )
     db.add(pipeline)
@@ -958,6 +1045,12 @@ def get_quality_history(
     if not pipeline:
         raise HTTPException(status_code=404, detail="Pipeline not found")
     deps.require_resource_tenant(pipeline.tenant_id, current_user)
+
+    # Scoped environment check
+    env_role = deps.get_environment_role(db, current_user, pipeline.environment_id)
+    env_role_val = env_role.value if hasattr(env_role, 'value') else str(env_role)
+    if env_role_val not in ("engineer", "admin"):
+        raise HTTPException(status_code=403, detail="You do not have write access to this environment.")
 
     jobs = (
         db.query(models.ValidationJob)
@@ -1466,7 +1559,8 @@ def webhook_trigger_pipeline(
     job = models.ValidationJob(
         pipeline_id=pipeline.id,
         tenant_id=pipeline.tenant_id,
-        status="pending"
+        status="pending",
+        environment_id=pipeline.environment_id,
     )
     db.add(job)
     db.commit()

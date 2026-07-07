@@ -31,6 +31,7 @@ class ScheduledReportCreate(BaseModel):
     recipients: List[str]
     include_failed_only: bool = False
     tenant_id: int
+    environment_id: Optional[int] = None
 
 
 class ScheduledReportUpdate(BaseModel):
@@ -39,6 +40,7 @@ class ScheduledReportUpdate(BaseModel):
     recipients: Optional[List[str]] = None
     include_failed_only: Optional[bool] = None
     is_active: Optional[bool] = None
+    environment_id: Optional[int] = None
 
 
 class ScheduledReportResponse(BaseModel):
@@ -51,6 +53,7 @@ class ScheduledReportResponse(BaseModel):
     created_at: datetime
     last_sent_at: Optional[datetime] = None
     next_send_at: Optional[datetime] = None
+    environment_id: Optional[int] = None
 
     class Config:
         from_attributes = True
@@ -90,13 +93,18 @@ def _build_report_html(pipelines, jobs, report: models.ScheduledReport) -> str:
 
 def send_report(report: models.ScheduledReport, db: Session, raise_on_error: bool = False) -> None:
     """Generate and dispatch the health digest email for a scheduled report."""
-    pipelines = db.query(models.Pipeline).filter(
+    pipeline_query = db.query(models.Pipeline).filter(
         models.Pipeline.tenant_id == report.tenant_id,
         models.Pipeline.is_deleted == False,
-    ).all()
-    jobs = db.query(models.ValidationJob).filter(
+    )
+    job_query = db.query(models.ValidationJob).filter(
         models.ValidationJob.tenant_id == report.tenant_id,
-    ).order_by(models.ValidationJob.started_at.desc()).limit(200).all()
+    )
+    if report.environment_id is not None:
+        pipeline_query = pipeline_query.filter(models.Pipeline.environment_id == report.environment_id)
+        job_query = job_query.filter(models.ValidationJob.environment_id == report.environment_id)
+    pipelines = pipeline_query.all()
+    jobs = job_query.order_by(models.ValidationJob.started_at.desc()).limit(200).all()
 
     html = _build_report_html(pipelines, jobs, report)
     subject = f"Aegis ETL — {'Daily' if report.frequency == 'daily' else 'Weekly'} Pipeline Health Report"
@@ -178,6 +186,7 @@ def create_report(
     payload: ScheduledReportCreate,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user),
+    environment_id: int = Depends(deps.get_current_environment_id),
 ):
     deps.require_tenant_access(payload.tenant_id, current_user)
     db_report = models.ScheduledReport(
@@ -188,6 +197,7 @@ def create_report(
         is_active=True,
         tenant_id=payload.tenant_id,
         next_send_at=_next_send(payload.frequency),
+        environment_id=payload.environment_id if payload.environment_id is not None else environment_id,
     )
     db.add(db_report)
     db.commit()

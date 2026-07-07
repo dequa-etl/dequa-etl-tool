@@ -339,7 +339,7 @@ def build_completion_report_html(job, pipeline, db, note: str = None) -> str:
     passed_checks = [r for r in results if not r.is_anomaly]
 
     is_passed = job.status == "passed"
-    is_mismatch = job.status == "failed" and len(anomalies) > 0
+    is_mismatch = job.status == "mismatch" or (job.status == "failed" and len(anomalies) > 0)
 
     if is_passed:
         header_grad = "135deg,#16a34a 0%,#15803d 100%"
@@ -521,7 +521,8 @@ class AlertService:
 
         tenant_id = incident.tenant_id
         pipeline_name = incident.pipeline.name if incident.pipeline else "N/A"
-        
+        environment_id = incident.environment_id
+
         # 1. Create alert feed entry
         feed_msg = f"Incident INC-{incident.id} assigned to {incident.assigned_to}: '{incident.title}'"
         alert_feed = models.AlertFeed(
@@ -533,7 +534,8 @@ class AlertService:
             channel_type="email",
             message=feed_msg,
             is_read=False,
-            recipient_email=incident.assigned_to
+            recipient_email=incident.assigned_to,
+            environment_id=environment_id,
         )
         db.add(alert_feed)
         db.commit()
@@ -570,7 +572,8 @@ class AlertService:
                 channel_type="email",
                 message=f"Incident INC-{incident.id} email skipped: SMTP not configured.",
                 is_read=False,
-                recipient_email=incident.assigned_to
+                recipient_email=incident.assigned_to,
+                environment_id=environment_id,
             ))
             db.commit()
         else:
@@ -631,7 +634,8 @@ class AlertService:
                     channel_type="email",
                     message=f"Incident INC-{incident.id} assignment notification emailed to {incident.assigned_to}.",
                     is_read=False,
-                    recipient_email=incident.assigned_to
+                    recipient_email=incident.assigned_to,
+                    environment_id=environment_id,
                 ))
                 db.commit()
             except Exception as e:
@@ -645,7 +649,8 @@ class AlertService:
                     channel_type="email",
                     message=f"Incident INC-{incident.id} email notification failed: {str(e)[:300]}",
                     is_read=False,
-                    recipient_email=incident.assigned_to
+                    recipient_email=incident.assigned_to,
+                    environment_id=environment_id,
                 ))
                 db.commit()
 
@@ -749,7 +754,8 @@ class AlertService:
                     channel_type=channel.channel_type,
                     message=f"Incident INC-{incident.id} assignment notification pushed to '{channel.name}' ({channel.channel_type}).",
                     is_read=False,
-                    recipient_email=incident.assigned_to
+                    recipient_email=incident.assigned_to,
+                    environment_id=environment_id,
                 ))
                 db.commit()
 
@@ -764,7 +770,8 @@ class AlertService:
                     channel_type=channel.channel_type,
                     message=f"Incident INC-{incident.id} alert delivery to '{channel.name}' FAILED: {str(e)[:300]}",
                     is_read=False,
-                    recipient_email=incident.assigned_to
+                    recipient_email=incident.assigned_to,
+                    environment_id=environment_id,
                 ))
                 db.commit()
 
@@ -801,8 +808,8 @@ class AlertService:
         passed_checks     = [r for r in all_results if not r.is_anomaly]
 
         is_passed  = job.status == "passed"
-        is_mismatch = job.status == "failed" and len(anomalous_metrics) > 0
-        is_failed  = job.status == "failed" and len(anomalous_metrics) == 0
+        is_mismatch = job.status == "mismatch" or (job.status == "failed" and len(anomalous_metrics) > 0)
+        is_failed  = job.status == "failed" and not is_mismatch
 
         # Load active channels
         channels = db.query(models.NotificationChannel).filter(

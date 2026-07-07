@@ -45,6 +45,34 @@ class DataConnectionResponse(DataConnectionBase):
     id: int
     tenant_id: int
     is_deleted: Optional[bool] = False
+    environment_id: Optional[int] = None
+    class Config:
+        from_attributes = True
+
+
+# --- Environment Schemas ---
+class EnvironmentBase(BaseModel):
+    name: str
+    label: str
+    color: Optional[str] = "blue"
+    description: Optional[str] = None
+    is_prod: Optional[bool] = False
+    is_default: Optional[bool] = False
+
+class EnvironmentCreate(EnvironmentBase):
+    pass
+
+class EnvironmentUpdate(BaseModel):
+    label: Optional[str] = None
+    color: Optional[str] = None
+    description: Optional[str] = None
+    is_prod: Optional[bool] = None
+    is_default: Optional[bool] = None
+
+class EnvironmentResponse(EnvironmentBase):
+    id: int
+    tenant_id: int
+    created_at: Optional[datetime] = None
     class Config:
         from_attributes = True
 
@@ -155,6 +183,7 @@ class PipelineResponse(PipelineBase):
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     created_by: Optional[str] = None
+    environment_id: Optional[int] = None
     class Config:
         from_attributes = True
 
@@ -249,6 +278,7 @@ class ValidationJobResponse(ValidationJobBase):
     has_not_in_target_export: Optional[bool] = False
     has_not_in_source_export: Optional[bool] = False
     has_value_mismatch_export: Optional[bool] = False
+    environment_id: Optional[int] = None
 
     @model_validator(mode="after")
     def compute_diagnostics(self) -> "ValidationJobResponse":
@@ -423,6 +453,7 @@ class AlertFeedResponse(AlertFeedBase):
     id: int
     tenant_id: int
     created_at: datetime
+    environment_id: Optional[int] = None
     class Config:
         from_attributes = True
 
@@ -562,6 +593,7 @@ class IncidentResponse(IncidentBase):
     is_archived: bool = False
     created_at: datetime
     updated_at: datetime
+    environment_id: Optional[int] = None
 
     class Config:
         from_attributes = True

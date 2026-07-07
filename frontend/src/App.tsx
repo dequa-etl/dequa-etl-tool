@@ -9,7 +9,7 @@ import {
 import { Login } from './components/Login';
 import { FirstBootWizard } from './components/FirstBootWizard';
 import AegisLogo from './components/AegisLogo';
-import { apiService, EnvironmentConfig, apiOrigin } from './services/api';
+import { apiService, EnvironmentConfig, DEFAULT_ENVIRONMENTS, apiOrigin } from './services/api';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ToastContainer } from './components/ToastContainer';
 import { toast } from './utils/toast';
@@ -245,7 +245,7 @@ const App: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<any | null>(() => {
     try { return JSON.parse(localStorage.getItem('aegis_user') || 'null'); } catch { return null; }
   });
-  const [environments, setEnvironments] = useState<EnvironmentConfig[]>(() => apiService.getEnvironmentsList());
+  const [environments, setEnvironments] = useState<EnvironmentConfig[]>(DEFAULT_ENVIRONMENTS);
   const [environment, setEnvironmentState] = useState<string>(() => apiService.getEnvironment());
   const [showManageEnvModal, setShowManageEnvModal] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -293,7 +293,7 @@ const App: React.FC = () => {
       if (tb === 'billing' && deploymentMode === 'on-premise') return false;
       if (tb === 'license' && deploymentMode === 'saas') return false;
       if (['management', 'health', 'agents', 'trends', 'license', 'llm-config', 'billing'].includes(tb)) return isAdmin;
-      if (['connections', 'alerts', 'playground', 'testing'].includes(tb)) return !isViewer;
+      if (['alerts', 'playground', 'testing'].includes(tb)) return !isViewer;
       return true;
     });
   }, [isAdmin, isViewer, deploymentMode]);
@@ -492,6 +492,45 @@ const App: React.FC = () => {
     };
     init();
   }, []);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    let cancelled = false;
+    
+    Promise.all([
+      apiService.getEnvironments(),
+      apiService.getUserEnvironmentPermissions(currentUser.id).catch(() => [])
+    ]).then(([envs, perms]) => {
+      if (cancelled) return;
+      
+      const isGlobalAdmin = ["superadmin", "tenant_admin"].includes(currentUser.role?.toLowerCase() || "");
+      let allowedEnvs = envs;
+      
+      if (!isGlobalAdmin) {
+        const permMap = new Map(perms.map((p: any) => [p.environment_id, p.role]));
+        allowedEnvs = envs.filter(env => {
+          const role = permMap.get(env.id);
+          if (role === "none") return false;
+          if (!role && currentUser.role?.toLowerCase() === "viewer") return true;
+          return !!role;
+        });
+      }
+      
+      if (allowedEnvs.length === 0) {
+        allowedEnvs = envs;
+      }
+      
+      setEnvironments(allowedEnvs);
+      setEnvironmentState(prev => {
+        if (allowedEnvs.some(e => e.id === prev)) return prev;
+        const fallback = allowedEnvs.find(e => e.isDefault) || allowedEnvs[0];
+        apiService.setEnvironment(fallback.id);
+        return fallback.id;
+      });
+    }).catch(err => console.error('Failed to load environments and permissions:', err));
+
+    return () => { cancelled = true; };
+  }, [currentUser]);
 
   // Handle OAuth redirect: ?oauth_token=<jwt> or ?oauth_error=<code>
   useEffect(() => {
@@ -1190,7 +1229,7 @@ const App: React.FC = () => {
           {visitedTabs.has('dashboard') && (
             <div style={{ display: activeTab === 'dashboard' ? 'block' : 'none' }} aria-hidden={activeTab !== 'dashboard'}>
               <TabErrorBoundary tabKey="dashboard"><Suspense fallback={<TabFallback />}>
-                <Dashboard onCreatePipelineClick={() => setActiveTab('pipelines')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} environment={environment} />
+                <Dashboard onCreatePipelineClick={() => setActiveTab('pipelines')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} environment={environment} environmentLabel={envCfg.label} />
               </Suspense></TabErrorBoundary>
             </div>
           )}
@@ -1201,7 +1240,7 @@ const App: React.FC = () => {
               </Suspense></TabErrorBoundary>
             </div>
           )}
-          {visitedTabs.has('connections') && !isViewer && (
+          {visitedTabs.has('connections') && (
             <div style={{ display: activeTab === 'connections' ? 'block' : 'none' }} aria-hidden={activeTab !== 'connections'}>
               <TabErrorBoundary tabKey="connections"><Suspense fallback={<TabFallback />}>
                 <DataConnections currentUser={currentUser} environment={environment} />
@@ -1225,7 +1264,7 @@ const App: React.FC = () => {
           {visitedTabs.has('reports') && (
             <div style={{ display: activeTab === 'reports' ? 'block' : 'none' }} aria-hidden={activeTab !== 'reports'}>
               <TabErrorBoundary tabKey="reports"><Suspense fallback={<TabFallback />}>
-                <ScheduledReports currentUser={currentUser} />
+                <ScheduledReports currentUser={currentUser} environments={environments} environment={environment} />
               </Suspense></TabErrorBoundary>
             </div>
           )}
@@ -1316,7 +1355,7 @@ const App: React.FC = () => {
           {visitedTabs.has('trends') && (
             <div style={{ display: activeTab === 'trends' ? 'block' : 'none' }} aria-hidden={activeTab !== 'trends'}>
               <TabErrorBoundary tabKey="trends"><Suspense fallback={<TabFallback />}>
-                <TrendValidation />
+                <TrendValidation environment={environment} />
               </Suspense></TabErrorBoundary>
             </div>
           )}
@@ -1464,10 +1503,54 @@ const App: React.FC = () => {
             onClose={() => setShowManageEnvModal(false)}
             environments={environments}
             activeEnvironmentId={environment}
-            onSave={(envs) => {
-              apiService.saveEnvironmentsList(envs);
-              setEnvironments(envs);
-              toast.success('Environments Saved', 'Environment settings have been saved successfully.');
+            onSave={async (envs: EnvironmentConfig[]) => {
+              const originalById = new Map(environments.map((e: EnvironmentConfig) => [e.id, e]));
+              const nextIds = new Set(envs.map((e: EnvironmentConfig) => e.id));
+              try {
+                // Deletions
+                for (const orig of environments) {
+                  if (!nextIds.has(orig.id)) {
+                    await apiService.deleteEnvironment(orig.id);
+                  }
+                }
+                // Creates + updates
+                for (const env of envs) {
+                  const isNew = env.id.startsWith('new-');
+                  if (isNew) {
+                    await apiService.createEnvironment({
+                      name: (env.name || env.label).toLowerCase().replace(/[^a-z0-9-]/g, '-'),
+                      label: env.label,
+                      color: env.color,
+                      description: env.description,
+                      is_prod: env.isProd,
+                      is_default: env.isDefault,
+                    });
+                  } else {
+                    const orig = originalById.get(env.id);
+                    if (!orig || orig.label !== env.label || orig.color !== env.color || orig.description !== env.description || !!orig.isProd !== !!env.isProd || !!orig.isDefault !== !!env.isDefault) {
+                      await apiService.updateEnvironment(env.id, {
+                        label: env.label,
+                        color: env.color,
+                        description: env.description,
+                        is_prod: env.isProd,
+                        is_default: env.isDefault,
+                      });
+                    }
+                  }
+                }
+                const refreshed = await apiService.getEnvironments();
+                setEnvironments(refreshed);
+                if (!refreshed.some(e => e.id === environment)) {
+                  const fallback = refreshed.find(e => e.isDefault) || refreshed[0];
+                  if (fallback) {
+                    apiService.setEnvironment(fallback.id);
+                    setEnvironmentState(fallback.id);
+                  }
+                }
+                toast.success('Environments Saved', 'Environment settings have been saved successfully.');
+              } catch (err: any) {
+                toast.error('Save Failed', err?.message || 'Failed to save environment changes.');
+              }
             }}
           />
         </Suspense>

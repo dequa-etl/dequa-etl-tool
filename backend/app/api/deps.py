@@ -1,5 +1,6 @@
 from datetime import datetime
-from fastapi import Depends, HTTPException, Security, status
+from typing import Optional
+from fastapi import Depends, Header, HTTPException, Security, status
 from fastapi.security import OAuth2PasswordBearer, APIKeyHeader
 from jose import jwt, JWTError
 from pydantic import ValidationError
@@ -131,6 +132,97 @@ def require_resource_tenant(resource_tenant_id: int, current_user: models.User) 
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have access to this resource.",
+        )
+
+
+# ---------------------------------------------------------------------------
+# Environment scoping
+# ---------------------------------------------------------------------------
+
+def get_or_create_default_environment(db: Session, tenant_id: int) -> models.Environment:
+    """Return the tenant's default environment, creating a 'Production' one if missing."""
+    env = db.query(models.Environment).filter(
+        models.Environment.tenant_id == tenant_id,
+        models.Environment.is_default == True,
+    ).first()
+    if env:
+        return env
+    env = models.Environment(
+        tenant_id=tenant_id,
+        name="production",
+        label="Production",
+        color="blue",
+        is_prod=True,
+        is_default=True,
+    )
+    db.add(env)
+    db.commit()
+    db.refresh(env)
+    return env
+
+
+def get_current_environment_id(
+    x_environment_id: Optional[int] = Header(None, alias="X-Environment-Id"),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_active_user),
+) -> int:
+    """Resolve the environment the request is scoped to: the caller-selected
+    X-Environment-Id header if it belongs to their tenant, else the tenant default."""
+    if x_environment_id is not None:
+        env = db.query(models.Environment).filter(
+            models.Environment.id == x_environment_id,
+            models.Environment.tenant_id == current_user.tenant_id,
+        ).first()
+        if not env:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid environment selected.")
+        return env.id
+    return get_or_create_default_environment(db, current_user.tenant_id).id
+
+
+def get_environment_role(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_active_user),
+    environment_id: int = Depends(get_current_environment_id),
+) -> models.EnvironmentRoleEnum:
+    """Resolve the environment-specific role of the current user."""
+    user_role_str = current_user.role.value if hasattr(current_user.role, 'value') else str(current_user.role)
+    if user_role_str in ("superadmin", "tenant_admin"):
+        return models.EnvironmentRoleEnum.ADMIN
+
+    perm = db.query(models.UserEnvironmentPermission).filter(
+        models.UserEnvironmentPermission.user_id == current_user.id,
+        models.UserEnvironmentPermission.environment_id == environment_id,
+        models.UserEnvironmentPermission.tenant_id == current_user.tenant_id,
+    ).first()
+
+    if perm:
+        return perm.role
+
+    if user_role_str == "viewer":
+        return models.EnvironmentRoleEnum.VIEWER
+
+    return models.EnvironmentRoleEnum.NONE
+
+
+def require_environment_view_access(
+    role: models.EnvironmentRoleEnum = Depends(get_environment_role),
+) -> None:
+    role_val = role.value if hasattr(role, 'value') else str(role)
+    if role_val == "none":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have access to this environment.",
+        )
+
+
+def require_environment_write_access(
+    role: models.EnvironmentRoleEnum = Depends(get_environment_role),
+) -> None:
+    role_val = role.value if hasattr(role, 'value') else str(role)
+    if role_val not in ("engineer", "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have write access to this environment.",
         )
 
 

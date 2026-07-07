@@ -3,7 +3,7 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
 import { observabilityApi, apiService } from '../services/api';
 import { toast } from '../utils/toast';
-import { BarChart2, TrendingDown, TrendingUp, Clock, Activity, Plus, Trash2, Mail, Database, Search, Check, X, CalendarClock, Play, Pause, Zap, CheckSquare, Square, PlayCircle, ArrowUpRight, ArrowDownRight, Minus, AlertTriangle, RefreshCw, Home, ChevronLeft, ChevronRight, Sliders } from 'lucide-react';
+import { BarChart2, TrendingDown, TrendingUp, Clock, Activity, Plus, Trash2, Mail, Database, Search, Check, X, CalendarClock, Play, Pause, Zap, CheckSquare, Square, PlayCircle, ArrowUpRight, ArrowDownRight, Minus, AlertTriangle, RefreshCw, Home, ChevronLeft, ChevronRight, Sliders, Edit3 } from 'lucide-react';
 import { List } from 'react-window';
 
 interface ObservabilityConfig {
@@ -90,8 +90,34 @@ const SelectedRow = ({ index, style, items, onToggle }: any) => {
   );
 };
 
-export default function TrendValidation() {
+interface TrendValidationProps {
+  environment?: string;
+}
+
+export default function TrendValidation({ environment }: TrendValidationProps = {}) {
   const currentUser = apiService.getCurrentUser();
+  const [envRole, setEnvRole] = useState<string>('viewer');
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const isGlobalAdmin = ['superadmin', 'tenant_admin'].includes(currentUser.role?.toLowerCase() || '');
+    if (isGlobalAdmin) {
+      setEnvRole('admin');
+      return;
+    }
+    apiService.getUserEnvironmentPermissions(currentUser.id).then(perms => {
+      const activePerm = perms.find((p: any) => p.environment_id === Number(environment));
+      if (activePerm) {
+        setEnvRole(activePerm.role);
+      } else {
+        setEnvRole(currentUser.role === 'viewer' ? 'viewer' : 'none');
+      }
+    }).catch(() => {
+      setEnvRole(currentUser.role === 'viewer' ? 'viewer' : 'none');
+    });
+  }, [environment, currentUser]);
+
+  const canModify = currentUser?.role !== 'viewer' && ['engineer', 'admin'].includes(envRole);
   const [configs, setConfigs] = useState<ObservabilityConfig[]>([]);
   const [connections, setConnections] = useState<any[]>([]);
   const [showCreate, setShowCreate] = useState(false);
@@ -128,6 +154,52 @@ export default function TrendValidation() {
     email_recipients: ''
   });
 
+  // ── Individual edit state ──
+  const [editingConfig, setEditingConfig] = useState<ObservabilityConfig | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editForm, setEditForm] = useState({
+    trend_type: 'daily',
+    lookback_days: 7,
+    max_drop_percent: 20.0,
+    email_recipients: '',
+    schedule_enabled: false,
+    schedule_freq: 'Daily' as 'Hourly' | 'Daily' | 'Weekly' | 'Custom',
+    schedule_hour: '09',
+    schedule_minute: '00',
+    schedule_dow: '1',
+    custom_cron: ''
+  });
+
+  const editDerivedCron = useMemo(() => {
+    if (!editForm.schedule_enabled) return null;
+    if (editForm.schedule_freq === 'Hourly') return '0 * * * *';
+    if (editForm.schedule_freq === 'Daily') return `${editForm.schedule_minute} ${editForm.schedule_hour} * * *`;
+    if (editForm.schedule_freq === 'Weekly') return `${editForm.schedule_minute} ${editForm.schedule_hour} * * ${editForm.schedule_dow}`;
+    return editForm.custom_cron.trim() || null;
+  }, [editForm.schedule_enabled, editForm.schedule_freq, editForm.schedule_hour, editForm.schedule_minute, editForm.schedule_dow, editForm.custom_cron]);
+
+  // ── Schema individual edit state ──
+  const [editingSchemaConn, setEditingSchemaConn] = useState<any | null>(null);
+  const [savingSchemaEdit, setSavingSchemaEdit] = useState(false);
+  const [schemaEditForm, setSchemaEditForm] = useState({
+    enabled: false,
+    schedule_enabled: false,
+    schedule_freq: 'Daily' as 'Hourly' | 'Daily' | 'Weekly' | 'Custom',
+    schedule_hour: '09',
+    schedule_minute: '00',
+    schedule_dow: '1',
+    custom_cron: '',
+    email_recipients: ''
+  });
+
+  const schemaEditDerivedCron = useMemo(() => {
+    if (!schemaEditForm.schedule_enabled) return null;
+    if (schemaEditForm.schedule_freq === 'Hourly') return '0 * * * *';
+    if (schemaEditForm.schedule_freq === 'Daily') return `${schemaEditForm.schedule_minute} ${schemaEditForm.schedule_hour} * * *`;
+    if (schemaEditForm.schedule_freq === 'Weekly') return `${schemaEditForm.schedule_minute} ${schemaEditForm.schedule_hour} * * ${schemaEditForm.schedule_dow}`;
+    return schemaEditForm.custom_cron.trim() || null;
+  }, [schemaEditForm.schedule_enabled, schemaEditForm.schedule_freq, schemaEditForm.schedule_hour, schemaEditForm.schedule_minute, schemaEditForm.schedule_dow, schemaEditForm.custom_cron]);
+
   // ── Bulk edit state ──
   const [showBulkEdit, setShowBulkEdit] = useState(false);
   const [bulkSaving, setBulkSaving] = useState(false);
@@ -161,7 +233,16 @@ export default function TrendValidation() {
   useEffect(() => {
     loadData();
     loadSummary();
-  }, []);
+    // Reset selection and drawer states to prevent leakage between environments
+    setActiveConfigId(null);
+    setSelectedConnectionId(0);
+    setSelectedLogs([]);
+    setSchemaConfig(null);
+    setSchemaAlerts([]);
+    setEditingConfig(null);
+    setEditingSchemaConn(null);
+    setSelectedIds(new Set());
+  }, [environment]);
 
   useEffect(() => {
     if (newConfig.connection_id > 0) {
@@ -299,6 +380,123 @@ export default function TrendValidation() {
       toast.success('Schema check triggered', 'Scanning database metadata for changes...');
       setTimeout(() => {
         loadSchemaData(selectedConnectionId);
+      }, 3000);
+    } catch (e: any) {
+      console.error(e);
+      toast.error('Failed to run schema check', e?.message || 'Unknown error');
+    } finally {
+      setSchemaRunning(false);
+    }
+  };
+
+  const toggleSchemaEnabled = async (conn: any) => {
+    try {
+      const cfg = await observabilityApi.getSchemaConfig(conn.id);
+      const updated = await observabilityApi.updateSchemaConfig(cfg.id, {
+        enabled: !cfg.enabled,
+        email_recipients: cfg.email_recipients || []
+      });
+      toast.success('Monitor updated', `${conn.name} Schema Drift Protection is now ${!cfg.enabled ? 'Enabled' : 'Disabled'}.`);
+      loadData();
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to toggle monitor.');
+    }
+  };
+
+  const openSchemaEditDrawer = async (conn: any) => {
+    try {
+      const cfg = await observabilityApi.getSchemaConfig(conn.id);
+      
+      let freq: 'Hourly' | 'Daily' | 'Weekly' | 'Custom' = 'Daily';
+      let hour = '09';
+      let minute = '00';
+      let dow = '1';
+      let custom = '';
+
+      if (cfg.schedule_cron) {
+        const parts = cfg.schedule_cron.split(' ');
+        if (cfg.schedule_cron === '0 * * * *') {
+          freq = 'Hourly';
+        } else if (parts.length === 5 && parts[2] === '*' && parts[3] === '*' && parts[4] === '*') {
+          freq = 'Daily';
+          minute = parts[0];
+          hour = parts[1];
+          dow = '*';
+        } else if (parts.length === 5 && parts[2] === '*' && parts[3] === '*' && parts[4] !== '*') {
+          freq = 'Weekly';
+          minute = parts[0];
+          hour = parts[1];
+          dow = parts[4];
+        } else {
+          freq = 'Custom';
+          custom = cfg.schedule_cron;
+        }
+      }
+
+      setSchemaEditForm({
+        enabled: cfg.enabled,
+        schedule_enabled: cfg.schedule_enabled,
+        schedule_freq: freq,
+        schedule_hour: hour,
+        schedule_minute: minute,
+        schedule_dow: dow,
+        custom_cron: custom,
+        email_recipients: Array.isArray(cfg.email_recipients) ? cfg.email_recipients.join(', ') : ''
+      });
+      setEditingSchemaConn({ conn, cfg });
+    } catch (err: any) {
+      toast.error('Failed to load monitor config', err?.message || 'Server error occurred.');
+    }
+  };
+
+  const handleSaveSchemaEdit = async () => {
+    if (!editingSchemaConn) return;
+    setSavingSchemaEdit(true);
+    try {
+      const { conn, cfg } = editingSchemaConn;
+      const emailRecipients = schemaEditForm.email_recipients
+        ? schemaEditForm.email_recipients.split(',').map((e: string) => e.trim()).filter(Boolean)
+        : null;
+
+      await observabilityApi.updateSchemaConfig(cfg.id, {
+        enabled: schemaEditForm.enabled,
+        email_recipients: emailRecipients
+      });
+
+      let cron: string | null = null;
+      if (schemaEditForm.schedule_enabled) {
+        if (schemaEditForm.schedule_freq === 'Hourly') cron = '0 * * * *';
+        else if (schemaEditForm.schedule_freq === 'Daily') cron = `${schemaEditForm.schedule_minute} ${schemaEditForm.schedule_hour} * * *`;
+        else if (schemaEditForm.schedule_freq === 'Weekly') cron = `${schemaEditForm.schedule_minute} ${schemaEditForm.schedule_hour} * * ${schemaEditForm.schedule_dow}`;
+        else cron = schemaEditForm.custom_cron.trim() || null;
+      }
+
+      await observabilityApi.scheduleSchemaConfig(cfg.id, {
+        schedule_cron: cron,
+        schedule_enabled: schemaEditForm.schedule_enabled,
+      });
+
+      toast.success('Monitor updated', `Schema Drift settings for ${conn.name} have been updated.`);
+      setEditingSchemaConn(null);
+      loadData();
+      if (selectedConnectionId === conn.id) {
+        loadSchemaData(conn.id);
+      }
+    } catch (err: any) {
+      toast.error('Failed to update monitor', err?.message || 'Server error occurred.');
+    } finally {
+      setSavingSchemaEdit(false);
+    }
+  };
+
+  const handleRunSchemaNowWithConfig = async (config: any) => {
+    setSchemaRunning(true);
+    try {
+      await observabilityApi.runSchemaNow(config.id);
+      toast.success('Schema check triggered', 'Scanning database metadata for changes...');
+      setTimeout(() => {
+        loadSchemaData(config.connection_id);
       }, 3000);
     } catch (e: any) {
       console.error(e);
@@ -588,6 +786,85 @@ export default function TrendValidation() {
     }
   };
 
+  const openEditDrawer = (c: ObservabilityConfig) => {
+    let freq: 'Hourly' | 'Daily' | 'Weekly' | 'Custom' = 'Daily';
+    let hour = '09';
+    let minute = '00';
+    let dow = '1';
+    let custom = '';
+
+    if (c.schedule_cron) {
+      const parts = c.schedule_cron.split(' ');
+      if (c.schedule_cron === '0 * * * *') {
+        freq = 'Hourly';
+      } else if (parts.length === 5 && parts[2] === '*' && parts[3] === '*' && parts[4] === '*') {
+        freq = 'Daily';
+        minute = parts[0];
+        hour = parts[1];
+      } else if (parts.length === 5 && parts[2] === '*' && parts[3] === '*' && parts[4] !== '*') {
+        freq = 'Weekly';
+        minute = parts[0];
+        hour = parts[1];
+        dow = parts[4];
+      } else {
+        freq = 'Custom';
+        custom = c.schedule_cron;
+      }
+    }
+
+    setEditForm({
+      trend_type: c.trend_type,
+      lookback_days: c.lookback_days,
+      max_drop_percent: c.max_drop_percent,
+      email_recipients: Array.isArray(c.email_recipients) ? c.email_recipients.join(', ') : '',
+      schedule_enabled: !!c.schedule_enabled,
+      schedule_freq: freq,
+      schedule_hour: hour,
+      schedule_minute: minute,
+      schedule_dow: dow,
+      custom_cron: custom
+    });
+    setEditingConfig(c);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingConfig) return;
+    setSavingEdit(true);
+    try {
+      const emailRecipients = editForm.email_recipients
+        ? editForm.email_recipients.split(',').map((e: string) => e.trim()).filter(Boolean)
+        : null;
+
+      await observabilityApi.updateConfig(editingConfig.id, {
+        trend_type: editForm.trend_type,
+        lookback_days: editForm.lookback_days,
+        max_drop_percent: editForm.max_drop_percent,
+        email_recipients: emailRecipients,
+      });
+
+      let cron: string | null = null;
+      if (editForm.schedule_enabled) {
+        if (editForm.schedule_freq === 'Hourly') cron = '0 * * * *';
+        else if (editForm.schedule_freq === 'Daily') cron = `${editForm.schedule_minute} ${editForm.schedule_hour} * * *`;
+        else if (editForm.schedule_freq === 'Weekly') cron = `${editForm.schedule_minute} ${editForm.schedule_hour} * * ${editForm.schedule_dow}`;
+        else cron = editForm.custom_cron.trim() || null;
+      }
+
+      await observabilityApi.scheduleConfig(editingConfig.id, {
+        schedule_cron: cron,
+        schedule_enabled: editForm.schedule_enabled,
+      });
+
+      toast.success('Check updated', `Trend monitor for ${editingConfig.table_name} has been successfully updated.`);
+      setEditingConfig(null);
+      loadData();
+    } catch (err: any) {
+      toast.error('Failed to update check', err?.message || 'Server error occurred.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   const viewLogs = async (id: number) => {
     setActiveConfigId(id);
     try {
@@ -646,10 +923,19 @@ export default function TrendValidation() {
   const activeChecks = configs.filter(c => c.enabled).length;
   const scheduledChecks = configs.filter(c => c.schedule_enabled).length;
 
-  const filteredConfigs = useMemo(() => configs.filter(c =>
-    c.table_name.toLowerCase().includes(configSearchQuery.toLowerCase()) ||
-    (connections.find(cn => cn.id === c.connection_id)?.name ?? '').toLowerCase().includes(configSearchQuery.toLowerCase())
-  ), [configs, connections, configSearchQuery]);
+  const filteredConfigs = useMemo(() => {
+    const currentConnIds = new Set(connections.map(cn => cn.id));
+    const envConfigs = configs.filter(c => currentConnIds.has(c.connection_id));
+    return envConfigs.filter(c =>
+      c.table_name.toLowerCase().includes(configSearchQuery.toLowerCase()) ||
+      (connections.find(cn => cn.id === c.connection_id)?.name ?? '').toLowerCase().includes(configSearchQuery.toLowerCase())
+    );
+  }, [configs, connections, configSearchQuery]);
+
+  const filteredSummary = useMemo(() => {
+    const currentConnIds = new Set(connections.map(cn => cn.id));
+    return summary.filter(s => currentConnIds.has(s.connection_id));
+  }, [summary, connections]);
 
   const allFilteredSelected = filteredConfigs.length > 0 && filteredConfigs.every(c => selectedIds.has(c.id));
   const someFilteredSelected = filteredConfigs.length > 0 && filteredConfigs.some(c => selectedIds.has(c.id)) && !allFilteredSelected;
@@ -708,23 +994,25 @@ export default function TrendValidation() {
               <>
                 <button
                   onClick={handleRunAll}
-                  disabled={runningAll || configs.filter(c => c.enabled).length === 0}
+                  disabled={runningAll || !canModify || configs.filter(c => c.enabled).length === 0}
                   className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-200/60 dark:border-slate-700/50 bg-white/60 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-blue-300 hover:text-blue-600 transition-all disabled:opacity-50"
                   title="Run all enabled checks now"
                 >
                   {runningAll ? <Activity size={15} className="animate-pulse" /> : <PlayCircle size={15} />} Run All
                 </button>
-                <button
-                  onClick={() => setShowCreate(true)}
-                  className="bg-blue-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-700 shadow-sm shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95"
-                >
-                  <Plus size={15} /> New Check
-                </button>
+                {canModify && (
+                  <button
+                    onClick={() => setShowCreate(true)}
+                    className="bg-blue-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-700 shadow-sm shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95"
+                  >
+                    <Plus size={15} /> New Check
+                  </button>
+                )}
               </>
             ) : (
               <button
                 onClick={handleRunAllSchema}
-                disabled={runningAll || schemaConfigs.filter(c => c.enabled).length === 0}
+                disabled={runningAll || !canModify || schemaConfigs.filter(c => c.enabled).length === 0}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-200/60 dark:border-slate-700/50 bg-white/60 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-blue-300 hover:text-blue-600 transition-all disabled:opacity-50"
                 title="Run all enabled schema checks now"
               >
@@ -758,6 +1046,233 @@ export default function TrendValidation() {
           <Database size={13} /> Schema Drift Monitors
         </button>
       </div>
+
+      {/* Slide-over Drawer for Editing */}
+      {editingConfig && createPortal(
+        <div className="fixed inset-0 z-[100] flex justify-end pointer-events-auto">
+          <div className="absolute inset-0 bg-slate-900/20 backdrop-blur-sm transition-opacity" onClick={() => setEditingConfig(null)} />
+          <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300 border-l border-slate-200 dark:border-slate-800">
+            <div className="flex items-center justify-between p-6 border-b border-slate-100 dark:border-slate-800">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
+                <div className="h-8 w-8 rounded-lg bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center text-amber-600 dark:text-amber-400">
+                  <Sliders size={18} />
+                </div>
+                <div>
+                  <span className="block">Edit Trend Check</span>
+                  <span className="block text-xs font-normal text-slate-500 dark:text-slate-400 mt-0.5 font-mono">{editingConfig.table_name}</span>
+                </div>
+              </h2>
+              <button onClick={() => setEditingConfig(null)} className="p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
+                <X size={20} />
+              </button>
+            </div>
+            
+            <div className="flex-1 overflow-y-auto p-6 space-y-8">
+              {/* Form Section 1: Anomaly Criteria */}
+              <div className="space-y-4">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">1. Anomaly Criteria</h3>
+                
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Trend Type</label>
+                    <div className="relative">
+                      <Clock size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                      <select 
+                        className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all appearance-none"
+                        value={editForm.trend_type}
+                        onChange={(e) => setEditForm({...editForm, trend_type: e.target.value})}
+                      >
+                        <option value="daily">Daily Comparison</option>
+                        <option value="weekly">Weekly Comparison</option>
+                        <option value="monthly">Monthly Comparison</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5" title="Average across X days">Lookback Window (Days)</label>
+                    <input 
+                      type="number" 
+                      min="1"
+                      className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                      value={editForm.lookback_days}
+                      onChange={(e) => setEditForm({...editForm, lookback_days: parseInt(e.target.value) || 1})}
+                    />
+                  </div>
+                </div>
+                
+                <div className="bg-amber-50 dark:bg-amber-900/10 border border-amber-100 dark:border-amber-800/50 rounded-xl p-4 flex items-start gap-3">
+                  <TrendingDown className="text-amber-500 shrink-0 mt-0.5" size={16} />
+                  <div>
+                    <label className="block text-[13px] font-bold text-slate-800 dark:text-slate-200 mb-1">Max Acceptable Drop (%)</label>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">Alert when the row count drops below the historical average by this percentage.</p>
+                    <div className="relative w-1/2">
+                      <input 
+                        type="number"
+                        min="0"
+                        step="0.1"
+                        className="w-full pl-4 pr-8 py-2 bg-white dark:bg-slate-950 border border-amber-200 dark:border-amber-800/50 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-mono font-medium"
+                        value={editForm.max_drop_percent}
+                        onChange={(e) => setEditForm({...editForm, max_drop_percent: parseFloat(e.target.value) || 0})}
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">%</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Form Section 2: Notifications */}
+              <div className="space-y-4">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">2. Notifications</h3>
+
+                <div>
+                  <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Alert Emails (comma-separated)</label>
+                  <div className="relative">
+                    <Mail size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                      placeholder="alerts@company.com"
+                      value={editForm.email_recipients}
+                      onChange={(e) => setEditForm({...editForm, email_recipients: e.target.value})}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Form Section 3: Schedule */}
+              <div className="space-y-4">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2 flex items-center gap-2">
+                  <CalendarClock size={14} className="text-blue-500" /> 3. Schedule
+                </h3>
+
+                {/* Enable toggle */}
+                <label className="flex items-center justify-between gap-4 p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer select-none">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-200">Enable automatic schedule</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Run this check on a recurring basis</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditForm(p => ({ ...p, schedule_enabled: !p.schedule_enabled }))}
+                    className={`w-11 h-6 rounded-full relative shrink-0 self-center transition-all duration-300 border ${editForm.schedule_enabled ? 'bg-blue-500 border-blue-600' : 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700'}`}
+                  >
+                    <span className={`absolute top-[2px] left-[2px] bg-white w-5 h-5 rounded-full shadow transition-transform duration-300 ${editForm.schedule_enabled ? 'translate-x-[18px]' : ''}`} />
+                  </button>
+                </label>
+
+                {editForm.schedule_enabled && (
+                  <div className="space-y-4 animate-in fade-in duration-200">
+                    {/* Frequency presets */}
+                    <div>
+                      <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-2">Frequency</label>
+                      <div className="flex gap-2 flex-wrap">
+                        {FREQ_PRESETS.map(p => (
+                          <button
+                            key={p.label}
+                            type="button"
+                            onClick={() => setEditForm(prev => ({ ...prev, schedule_freq: p.label as any }))}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${editForm.schedule_freq === p.label ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-700' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-blue-300'}`}
+                          >{p.label}</button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Time picker — shown for Daily & Weekly */}
+                    {(editForm.schedule_freq === 'Daily' || editForm.schedule_freq === 'Weekly') && (
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Hour (UTC)</label>
+                          <select
+                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                            value={editForm.schedule_hour}
+                            onChange={e => setEditForm(p => ({ ...p, schedule_hour: e.target.value }))}
+                          >
+                            {Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')).map(h => (
+                              <option key={h} value={h}>{h}:00</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Minute</label>
+                          <select
+                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                            value={editForm.schedule_minute}
+                            onChange={e => setEditForm(p => ({ ...p, schedule_minute: e.target.value }))}
+                          >
+                            {['00', '15', '30', '45'].map(m => (
+                              <option key={m} value={m}>:{m}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Day of week — shown for Weekly */}
+                    {editForm.schedule_freq === 'Weekly' && (
+                      <div>
+                        <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-2">Day of week</label>
+                        <div className="flex gap-1.5 flex-wrap">
+                          {DAY_OPTIONS.map(d => (
+                            <button
+                              key={d.value}
+                              type="button"
+                              onClick={() => setEditForm(p => ({ ...p, schedule_dow: d.value }))}
+                              className={`w-10 h-10 rounded-lg text-xs font-bold border transition-all ${editForm.schedule_dow === d.value ? 'bg-blue-500 text-white border-blue-600' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-blue-300'}`}
+                            >{d.label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Custom cron */}
+                    {editForm.schedule_freq === 'Custom' && (
+                      <div>
+                        <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Cron expression</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. 0 9 * * 1-5"
+                          className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                          value={editForm.custom_cron}
+                          onChange={e => setEditForm(p => ({ ...p, custom_cron: e.target.value }))}
+                        />
+                        <p className="text-xs text-slate-400 mt-1">Format: minute hour day month day-of-week</p>
+                      </div>
+                    )}
+
+                    {/* Cron preview */}
+                    {editDerivedCron && (
+                      <div className="flex items-center gap-2 px-3 py-2 bg-blue-50 dark:bg-blue-950/30 rounded-lg border border-blue-100 dark:border-blue-800/40">
+                        <CalendarClock size={13} className="text-blue-500 shrink-0" />
+                        <span className="text-xs font-medium text-blue-700 dark:text-blue-300">{describeCron(editDerivedCron)}</span>
+                        <code className="ml-auto text-[10px] text-slate-400 font-mono">{editDerivedCron}</code>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="p-6 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex justify-end gap-3 shrink-0">
+              <button onClick={() => setEditingConfig(null)} className="px-5 py-2.5 text-sm font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors">Cancel</button>
+              <button
+                onClick={handleSaveEdit}
+                disabled={savingEdit || !canModify}
+                className="px-6 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 disabled:opacity-50 transition-all shadow-sm shadow-blue-500/20 active:scale-95 flex items-center gap-2"
+              >
+                {savingEdit ? (
+                  <>
+                    <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                    Saving…
+                  </>
+                ) : (
+                  'Save Changes'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* Slide-over Drawer for Form */}
       {showCreate && createPortal(
@@ -1412,6 +1927,13 @@ export default function TrendValidation() {
                               {runningNow === c.id ? <Activity size={12} className="animate-pulse" /> : <Play size={12} />}
                             </button>
                             <button
+                              onClick={(e) => { e.stopPropagation(); openEditDrawer(c); }}
+                              className="p-1 rounded-md text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors"
+                              title="Edit"
+                            >
+                              <Edit3 size={12} />
+                            </button>
+                            <button
                               onClick={(e) => { e.stopPropagation(); handleDelete(c.id); }}
                               className="p-1 rounded-md text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
                               title="Delete"
@@ -1554,7 +2076,7 @@ export default function TrendValidation() {
                   {connections.find(cn => cn.id === configs.find(c => c.id === activeConfigId)?.connection_id)?.name ?? ''}
                 </span>
               ) : (
-                <span className="text-[10px] text-slate-400 font-medium">{summary.length} tables</span>
+                <span className="text-[10px] text-slate-400 font-medium">{filteredSummary.length} tables</span>
               )}
             </div>
 
@@ -1566,10 +2088,10 @@ export default function TrendValidation() {
                 <div className="h-full flex flex-col overflow-hidden">
                   {/* Summary stats strip */}
                   {(() => {
-                    const total = summary.length;
-                    const enabled = summary.filter(s => s.enabled).length;
-                    const withData = summary.filter(s => s.latest_count !== null).length;
-                    const anomalies = summary.filter(s => {
+                    const total = filteredSummary.length;
+                    const enabled = filteredSummary.filter(s => s.enabled).length;
+                    const withData = filteredSummary.filter(s => s.latest_count !== null).length;
+                    const anomalies = filteredSummary.filter(s => {
                       if (s.change_pct === null) return false;
                       if (s.change_pct < -s.max_drop_percent) return true;
                       if (s.max_increase_percent !== null && s.change_pct > s.max_increase_percent) return true;
@@ -1611,11 +2133,11 @@ export default function TrendValidation() {
 
                   {/* Table */}
                   <div className="flex-1 overflow-y-auto">
-                    {summaryLoading && summary.length === 0 ? (
+                    {summaryLoading && filteredSummary.length === 0 ? (
                       <div className="flex items-center justify-center h-32 text-slate-400 text-sm gap-2">
                         <Activity size={16} className="animate-pulse" /> Loading overview…
                       </div>
-                    ) : summary.length === 0 ? (
+                    ) : filteredSummary.length === 0 ? (
                       <div className="flex flex-col items-center justify-center h-full gap-3 text-slate-400">
                         <BarChart2 size={32} className="opacity-30" />
                         <p className="text-sm font-medium">No checks yet — create one to get started</p>
@@ -1633,7 +2155,7 @@ export default function TrendValidation() {
                           </tr>
                         </thead>
                         <tbody>
-                          {summary.map((row: any) => {
+                          {filteredSummary.map((row: any) => {
                             const connName = connections.find(c => c.id === row.connection_id)?.name ?? `#${row.connection_id}`;
                             const isAnomaly = row.change_pct !== null && (
                               row.change_pct < -row.max_drop_percent ||
@@ -1797,34 +2319,99 @@ export default function TrendValidation() {
       ) : (
         /* Schema drift UI */
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5" style={{ height: 'calc(100vh - 220px)' }}>
-          {/* Left pane: Connection selector list */}
+          {/* Left pane: Connection selector list styled as premium checks cards */}
           <div className="col-span-1 flex flex-col h-full bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-700/50 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
+            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50/50 dark:bg-slate-950/20">
               <h2 className="font-bold text-slate-700 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-2">
                 <Database size={13} className="text-blue-500" /> Data Connections
               </h2>
             </div>
             
-            <div className="flex-1 overflow-y-auto p-2 space-y-1">
+            <div className="flex-1 overflow-y-auto p-3 space-y-3">
               {connections.map(conn => {
                 const isSelected = selectedConnectionId === conn.id;
+                const config = schemaConfigs.find(c => c.connection_id === conn.id);
+                const isEnabled = config ? config.enabled : false;
+                const hasSchedule = config ? config.schedule_enabled : false;
+                const cron = config ? config.schedule_cron : null;
+
                 return (
                   <div
                     key={conn.id}
-                    onClick={() => setSelectedConnectionId(conn.id)}
-                    className={`flex items-center justify-between px-3 py-2.5 rounded-lg cursor-pointer transition-all ${
+                    onClick={() => { setSelectedConnectionId(conn.id); loadSchemaData(conn.id); }}
+                    className={`group p-3 rounded-xl border transition-all duration-350 cursor-pointer select-none space-y-2.5 ${
                       isSelected
-                        ? 'bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400'
-                        : 'border border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40 text-slate-700 dark:text-slate-300'
+                        ? 'bg-blue-50/70 border-blue-200 dark:bg-blue-950/20 dark:border-blue-900/40 shadow-sm shadow-blue-500/[0.02]'
+                        : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800/40'
                     }`}
                   >
-                    <div className="truncate">
-                      <div className="text-xs font-bold truncate">{conn.name}</div>
-                      <div className="text-[10px] text-slate-400 capitalize">{conn.db_type}</div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">{conn.name}</h4>
+                        <div className="flex items-center gap-1.5 mt-1.5 min-w-0">
+                          <Database size={10} className="text-slate-400 shrink-0" />
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate capitalize">{conn.db_type} Connection</span>
+                        </div>
+                      </div>
+                      
+                      {/* Hover actions + toggle */}
+                      <div className="flex items-center gap-1 shrink-0 mt-0.5">
+                        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                          {config && (
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleRunSchemaNowWithConfig(config); }}
+                              disabled={schemaRunning && selectedConnectionId === conn.id}
+                              className="p-1 rounded-md text-slate-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors disabled:opacity-50"
+                              title="Run scan now"
+                            >
+                              {schemaRunning && selectedConnectionId === conn.id ? <Activity size={12} className="animate-pulse" /> : <Play size={12} />}
+                            </button>
+                          )}
+                          <button
+                            onClick={(e) => { e.stopPropagation(); openSchemaEditDrawer(conn); }}
+                            className="p-1 rounded-md text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors"
+                            title="Edit"
+                          >
+                            <Edit3 size={12} />
+                          </button>
+                        </div>
+                        {/* Enable/disable toggle */}
+                        <button
+                          onClick={(e) => { e.stopPropagation(); toggleSchemaEnabled(conn); }}
+                          className={`w-9 h-5 rounded-full relative transition-all duration-300 shrink-0 border ${isEnabled ? 'bg-blue-500 border-blue-600' : 'bg-slate-200 dark:bg-slate-700 border-slate-300 dark:border-slate-600'}`}
+                        >
+                          <span className={`absolute top-[2px] left-[2px] bg-white w-3.5 h-3.5 rounded-full shadow-sm transition-transform duration-300 ${isEnabled ? 'translate-x-[14px]' : ''}`} />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+
+                    {/* Tags row */}
+                    <div className="flex flex-wrap gap-1.5">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border ${
+                        isEnabled
+                          ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 border-blue-100 dark:border-blue-800/30'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
+                      }`}>
+                        <Sliders size={9} /> {isEnabled ? 'Drift Active' : 'Inactive'}
+                      </span>
+                      {hasSchedule && cron && (
+                        <span
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 text-[10px] font-medium"
+                        >
+                          <CalendarClock size={9} />
+                          {describeCron(cron)}
+                        </span>
+                      )}
                     </div>
+
+                    {/* Last run */}
+                    {config?.last_run_at && (
+                      <div className="flex gap-3 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800/60">
+                        <p className="text-[10px] text-slate-400 flex items-center gap-1">
+                          <Check size={8} className="text-emerald-400" /> {relativeTime(config.last_run_at)}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1836,16 +2423,16 @@ export default function TrendValidation() {
             {!selectedConnectionId ? (
               <div className="flex-1 flex flex-col items-center justify-center text-slate-400 p-8">
                 <Database size={32} className="text-slate-300 mb-3" />
-                <p className="text-sm font-semibold">Select a database connection to configure monitoring</p>
+                <p className="text-sm font-semibold">Select a database connection to view its Schema Drift scan history and drift timeline.</p>
               </div>
             ) : schemaLoading ? (
               <div className="flex-1 flex items-center justify-center">
                 <RefreshCw className="animate-spin text-blue-500" size={24} />
               </div>
             ) : (
-              <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              <div className="flex-1 flex flex-col min-h-0 p-6 space-y-6">
                 {/* Header info */}
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
                   <div>
                     <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                       Schema Monitoring: {connections.find(c => c.id === selectedConnectionId)?.name}
@@ -1865,215 +2452,257 @@ export default function TrendValidation() {
                       Run Check Now
                     </button>
                     <button
-                      onClick={handleSaveSchemaConfig}
-                      disabled={schemaSaving || !schemaConfig}
+                      onClick={() => {
+                        const conn = connections.find(c => c.id === selectedConnectionId);
+                        if (conn) openSchemaEditDrawer(conn);
+                      }}
+                      disabled={!schemaConfig}
                       className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm shadow-blue-500/10 flex items-center gap-1.5"
                     >
-                      {schemaSaving ? <RefreshCw size={12} className="animate-spin" /> : <Check size={12} />}
-                      Save Config
+                      <Sliders size={12} />
+                      Configure Monitor
                     </button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* Left Column: Form Settings */}
-                  <div className="space-y-4">
-                    <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200/50 dark:border-slate-700/50 rounded-xl p-4 space-y-4">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <label className="text-xs font-bold text-slate-800 dark:text-slate-200">Schema Drift Protection</label>
-                          <p className="text-[10px] text-slate-400">Scan metadata and detect new tables/columns or datatype changes</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setSchemaEnabled(!schemaEnabled)}
-                          className={`w-9 h-5 rounded-full transition-colors relative shrink-0 ${
-                            schemaEnabled ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
-                          }`}
-                        >
-                          <span
-                            className={`absolute top-0.5 left-0.5 h-4 w-4 bg-white rounded-full transition-transform ${
-                              schemaEnabled ? 'translate-x-4' : 'translate-x-0'
-                            }`}
-                          />
-                        </button>
+                {/* Scan History & Drift Timeline */}
+                <div className="flex-1 flex flex-col min-h-0">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-2 shrink-0">
+                    <Clock size={12} /> Scan History & Drift Timeline
+                  </h3>
+                  
+                  <div className="flex-1 bg-slate-50 dark:bg-slate-800/20 border border-slate-200/50 dark:border-slate-700/50 rounded-xl p-4 overflow-y-auto space-y-3">
+                    {schemaAlerts.length === 0 ? (
+                      <div className="h-full flex flex-col items-center justify-center text-slate-400 text-xs py-12">
+                        <AlertTriangle size={20} className="text-slate-300 mb-2" />
+                        <p className="font-semibold">No schema changes or scans logged yet</p>
                       </div>
-
-                      <div className="h-px bg-slate-200/60 dark:bg-slate-700/40" />
-
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <label className="text-xs font-bold text-slate-800 dark:text-slate-200">Automatic Scheduler</label>
-                          <p className="text-[10px] text-slate-400">Enable scheduled background scans</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setSchemaScheduleEnabled(!schemaScheduleEnabled)}
-                          className={`w-9 h-5 rounded-full transition-colors relative shrink-0 ${
-                            schemaScheduleEnabled ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
-                          }`}
-                        >
-                          <span
-                            className={`absolute top-0.5 left-0.5 h-4 w-4 bg-white rounded-full transition-transform ${
-                              schemaScheduleEnabled ? 'translate-x-4' : 'translate-x-0'
+                    ) : (
+                      schemaAlerts.map(alert => {
+                        const isWarning = alert.severity === 'warning';
+                        const isInfo = alert.severity === 'info';
+                        return (
+                          <div
+                            key={alert.id}
+                            className={`p-3 rounded-lg border text-xs space-y-1.5 transition-all ${
+                              isWarning
+                                ? 'bg-rose-500/5 border-rose-500/10 text-rose-700 dark:text-rose-400'
+                                : isInfo
+                                  ? 'bg-blue-500/5 border-blue-500/10 text-blue-700 dark:text-rose-400' // Fixed color for warning vs info
+                                  : 'bg-slate-100/50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
                             }`}
-                          />
-                        </button>
-                      </div>
-
-                      {schemaScheduleEnabled && (
-                        <div className="space-y-3 pt-2">
-                          <div>
-                            <label className="block text-[11px] font-semibold text-slate-500 mb-1">Frequency Preset</label>
-                            <div className="grid grid-cols-4 gap-2">
-                              {(['Hourly', 'Daily', 'Weekly', 'Custom'] as const).map(freq => (
-                                <button
-                                  key={freq}
-                                  type="button"
-                                  onClick={() => setSchemaScheduleFreq(freq)}
-                                  className={`py-1.5 rounded-lg text-xs font-bold border transition-all ${
-                                    schemaScheduleFreq === freq
-                                      ? 'bg-blue-500 text-white border-blue-600'
-                                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-blue-300'
-                                  }`}
-                                >
-                                  {freq}
-                                </button>
-                              ))}
+                          >
+                            <div className="flex items-center justify-between font-bold text-[10px] uppercase tracking-wide">
+                              <span>{alert.severity} • {alert.channel_type}</span>
+                              <span>{relativeTime(alert.created_at)}</span>
                             </div>
+                            <p className="font-medium whitespace-pre-line leading-relaxed text-slate-700 dark:text-slate-300">
+                              {alert.message}
+                            </p>
                           </div>
-
-                          {schemaScheduleFreq !== 'Hourly' && schemaScheduleFreq !== 'Custom' && (
-                            <div className="grid grid-cols-2 gap-2">
-                              <div>
-                                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Hour (UTC)</label>
-                                <select
-                                  value={schemaScheduleHour}
-                                  onChange={e => setSchemaScheduleHour(e.target.value)}
-                                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs p-2 text-slate-700 dark:text-slate-300"
-                                >
-                                  {Array.from({ length: 24 }).map((_, i) => {
-                                    const val = i.toString().padStart(2, '0');
-                                    return <option key={val} value={val}>{val}:00</option>;
-                                  })}
-                                </select>
-                              </div>
-                              <div>
-                                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Minute (UTC)</label>
-                                <select
-                                  value={schemaScheduleMinute}
-                                  onChange={e => setSchemaScheduleMinute(e.target.value)}
-                                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs p-2 text-slate-700 dark:text-slate-300"
-                                >
-                                  {['00', '15', '30', '45'].map(m => (
-                                    <option key={m} value={m}>{m}</option>
-                                  ))}
-                                </select>
-                              </div>
-                            </div>
-                          )}
-
-                          {schemaScheduleFreq === 'Weekly' && (
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-500 mb-1">Day of Week</label>
-                              <div className="grid grid-cols-7 gap-1">
-                                {DAY_OPTIONS.map(d => (
-                                  <button
-                                    key={d.value}
-                                    type="button"
-                                    onClick={() => setSchemaScheduleDow(d.value)}
-                                    className={`h-8 rounded-lg text-xs font-bold border transition-all ${
-                                      schemaScheduleDow === d.value
-                                        ? 'bg-blue-500 text-white border-blue-600'
-                                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-blue-300'
-                                    }`}
-                                  >
-                                    {d.label}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {schemaScheduleFreq === 'Custom' && (
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-500 mb-1">Custom Cron Expression</label>
-                              <input
-                                type="text"
-                                placeholder="*/15 * * * *"
-                                value={schemaCustomCron}
-                                onChange={e => setSchemaCustomCron(e.target.value)}
-                                className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs p-2 text-slate-700 dark:text-slate-300 font-mono"
-                              />
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200/50 dark:border-slate-700/50 rounded-xl p-4 space-y-3">
-                      <div>
-                        <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">Alert Recipients</label>
-                        <p className="text-[10px] text-slate-400 mb-2">Send an email alert immediately when schema drift is identified</p>
-                        <div className="relative">
-                          <Mail size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                          <input
-                            type="text"
-                            placeholder="admin@company.com, engineering@company.com"
-                            value={schemaEmailRecipients}
-                            onChange={e => setSchemaEmailRecipients(e.target.value)}
-                            className="w-full pl-9 pr-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 focus:ring-1 focus:ring-blue-500 outline-none"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Right Column: Schema Drift History Logs */}
-                  <div className="flex flex-col">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-2">
-                      <Clock size={12} /> Scan History & Drift Timeline
-                    </h3>
-                    
-                    <div className="flex-1 bg-slate-50 dark:bg-slate-800/20 border border-slate-200/50 dark:border-slate-700/50 rounded-xl p-4 overflow-y-auto max-h-[360px] space-y-3">
-                      {schemaAlerts.length === 0 ? (
-                        <div className="h-full flex flex-col items-center justify-center text-slate-400 text-xs py-12">
-                          <AlertTriangle size={20} className="text-slate-300 mb-2" />
-                          <p className="font-semibold">No schema changes or scans logged yet</p>
-                        </div>
-                      ) : (
-                        schemaAlerts.map(alert => {
-                          const isWarning = alert.severity === 'warning';
-                          const isInfo = alert.severity === 'info';
-                          return (
-                            <div
-                              key={alert.id}
-                              className={`p-3 rounded-lg border text-xs space-y-1.5 transition-all ${
-                                isWarning
-                                  ? 'bg-rose-500/5 border-rose-500/10 text-rose-700 dark:text-rose-400'
-                                  : isInfo
-                                    ? 'bg-blue-500/5 border-blue-500/10 text-blue-700 dark:text-blue-400'
-                                    : 'bg-slate-100/50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between font-bold text-[10px] uppercase tracking-wide">
-                                <span>{alert.severity} • {alert.channel_type}</span>
-                                <span>{relativeTime(alert.created_at)}</span>
-                              </div>
-                              <p className="font-medium whitespace-pre-line leading-relaxed text-slate-700 dark:text-slate-300">
-                                {alert.message}
-                              </p>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
               </div>
             )}
           </div>
         </div>
+      )}
+
+      {/* Slide-over Drawer for Schema Editing */}
+      {editingSchemaConn && createPortal(
+        <div className="fixed inset-0 z-[100] flex justify-end pointer-events-auto">
+          <div className="absolute inset-0 bg-slate-900/20 backdrop-blur-sm transition-opacity" onClick={() => setEditingSchemaConn(null)} />
+          <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300 border-l border-slate-200 dark:border-slate-800">
+            <div className="flex items-center justify-between p-6 border-b border-slate-100 dark:border-slate-800">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
+                <div className="h-8 w-8 rounded-lg bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 dark:text-blue-400">
+                  <Database size={18} />
+                </div>
+                <div>
+                  <span className="block">Configure Schema Drift Protection</span>
+                  <span className="block text-xs font-normal text-slate-500 dark:text-slate-400 mt-0.5 font-mono">{editingSchemaConn.conn.name}</span>
+                </div>
+              </h2>
+              <button onClick={() => setEditingSchemaConn(null)} className="p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
+                <X size={20} />
+              </button>
+            </div>
+            
+            <div className="flex-1 overflow-y-auto p-6 space-y-8">
+              {/* Settings Group 1 */}
+              <div className="space-y-4">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">1. Monitor Enablement</h3>
+                
+                <label className="flex items-center justify-between gap-4 p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer select-none">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-200">Schema Drift Protection</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Scan database metadata and identify new tables, columns, or data type changes automatically</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSchemaEditForm(p => ({ ...p, enabled: !p.enabled }))}
+                    className={`w-11 h-6 rounded-full relative shrink-0 self-center transition-all duration-300 border ${schemaEditForm.enabled ? 'bg-blue-500 border-blue-600' : 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700'}`}
+                  >
+                    <span className={`absolute top-[2px] left-[2px] bg-white w-5 h-5 rounded-full shadow transition-transform duration-300 ${schemaEditForm.enabled ? 'translate-x-[18px]' : ''}`} />
+                  </button>
+                </label>
+              </div>
+
+              {/* Settings Group 2: Notifications */}
+              <div className="space-y-4">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">2. Notifications</h3>
+
+                <div>
+                  <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Alert Emails (comma-separated)</label>
+                  <div className="relative">
+                    <Mail size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                      placeholder="alerts@company.com"
+                      value={schemaEditForm.email_recipients}
+                      onChange={(e) => setSchemaEditForm({...schemaEditForm, email_recipients: e.target.value})}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Settings Group 3: Schedule */}
+              <div className="space-y-4">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2 flex items-center gap-2">
+                  <CalendarClock size={14} className="text-blue-500" /> 3. Schedule
+                </h3>
+
+                {/* Enable toggle */}
+                <label className="flex items-center justify-between gap-4 p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer select-none">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-200">Enable automatic schedule</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Run schema drift checks on a recurring basis</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSchemaEditForm(p => ({ ...p, schedule_enabled: !p.schedule_enabled }))}
+                    className={`w-11 h-6 rounded-full relative shrink-0 self-center transition-all duration-300 border ${schemaEditForm.schedule_enabled ? 'bg-blue-500 border-blue-600' : 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700'}`}
+                  >
+                    <span className={`absolute top-[2px] left-[2px] bg-white w-5 h-5 rounded-full shadow transition-transform duration-300 ${schemaEditForm.schedule_enabled ? 'translate-x-[18px]' : ''}`} />
+                  </button>
+                </label>
+
+                {schemaEditForm.schedule_enabled && (
+                  <div className="space-y-4 animate-in fade-in duration-200">
+                    {/* Frequency presets */}
+                    <div>
+                      <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-2">Frequency</label>
+                      <div className="flex gap-2 flex-wrap">
+                        {FREQ_PRESETS.map(p => (
+                          <button
+                            key={p.label}
+                            type="button"
+                            onClick={() => setSchemaEditForm(prev => ({ ...prev, schedule_freq: p.label as any }))}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${schemaEditForm.schedule_freq === p.label ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-700' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-blue-300'}`}
+                          >{p.label}</button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Time picker — shown for Daily & Weekly */}
+                    {(schemaEditForm.schedule_freq === 'Daily' || schemaEditForm.schedule_freq === 'Weekly') && (
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Hour (UTC)</label>
+                          <select
+                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                            value={schemaEditForm.schedule_hour}
+                            onChange={e => setSchemaEditForm(p => ({ ...p, schedule_hour: e.target.value }))}
+                          >
+                            {Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')).map(h => (
+                              <option key={h} value={h}>{h}:00</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Minute</label>
+                          <select
+                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                            value={schemaEditForm.schedule_minute}
+                            onChange={e => setSchemaEditForm(p => ({ ...p, schedule_minute: e.target.value }))}
+                          >
+                            {['00', '15', '30', '45'].map(m => (
+                              <option key={m} value={m}>:{m}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Day of week — shown for Weekly */}
+                    {schemaEditForm.schedule_freq === 'Weekly' && (
+                      <div>
+                        <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-2">Day of week</label>
+                        <div className="flex gap-1.5 flex-wrap">
+                          {DAY_OPTIONS.map(d => (
+                            <button
+                              key={d.value}
+                              type="button"
+                              onClick={() => setSchemaEditForm(p => ({ ...p, schedule_dow: d.value }))}
+                              className={`w-10 h-10 rounded-lg text-xs font-bold border transition-all ${schemaEditForm.schedule_dow === d.value ? 'bg-blue-500 text-white border-blue-600' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-blue-300'}`}
+                            >{d.label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Custom cron */}
+                    {schemaEditForm.schedule_freq === 'Custom' && (
+                      <div>
+                        <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Cron expression</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. 0 9 * * 1-5"
+                          className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                          value={schemaEditForm.custom_cron}
+                          onChange={e => setSchemaEditForm(p => ({ ...p, custom_cron: e.target.value }))}
+                        />
+                        <p className="text-xs text-slate-400 mt-1">Format: minute hour day month day-of-week</p>
+                      </div>
+                    )}
+
+                    {/* Cron preview */}
+                    {schemaEditDerivedCron && (
+                      <div className="flex items-center gap-2 px-3 py-2 bg-blue-50 dark:bg-blue-950/30 rounded-lg border border-blue-100 dark:border-blue-800/40">
+                        <CalendarClock size={13} className="text-blue-500 shrink-0" />
+                        <span className="text-xs font-medium text-blue-700 dark:text-blue-300">{describeCron(schemaEditDerivedCron)}</span>
+                        <code className="ml-auto text-[10px] text-slate-400 font-mono">{schemaEditDerivedCron}</code>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="p-6 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex justify-end gap-3 shrink-0">
+              <button onClick={() => setEditingSchemaConn(null)} className="px-5 py-2.5 text-sm font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors">Cancel</button>
+              <button
+                onClick={handleSaveSchemaEdit}
+                disabled={savingSchemaEdit || !canModify}
+                className="px-6 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 disabled:opacity-50 transition-all shadow-sm shadow-blue-500/20 active:scale-95 flex items-center gap-2"
+              >
+                {savingSchemaEdit ? (
+                  <>
+                    <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                    Saving…
+                  </>
+                ) : (
+                  'Save Changes'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );

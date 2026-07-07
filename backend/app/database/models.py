@@ -14,6 +14,12 @@ class RoleEnum(enum.Enum):
     DATA_ENGINEER = "data_engineer"
     VIEWER = "viewer"
 
+class EnvironmentRoleEnum(enum.Enum):
+    NONE = "none"
+    VIEWER = "viewer"
+    ENGINEER = "engineer"
+    ADMIN = "admin"
+
 class Tenant(Base):
     """
     Core Tenant model for SaaS Multi-tenancy.
@@ -58,6 +64,24 @@ class TenantAwareBase(Base):
     __abstract__ = True
     tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
 
+class Environment(TenantAwareBase):
+    """
+    A tenant-scoped deployment environment (e.g. Production, Staging).
+    Pipelines/connections/jobs/incidents/alerts/reports are scoped to one of these.
+    """
+    __tablename__ = "environments"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)   # slug, unique per tenant
+    label = Column(String, nullable=False)
+    color = Column(String, default="blue", nullable=False)
+    description = Column(String, nullable=True)
+    is_prod = Column(Boolean, default=False, nullable=False)
+    is_default = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    tenant = relationship("Tenant")
+
+
 class User(TenantAwareBase):
     __tablename__ = "users"
     id = Column(Integer, primary_key=True, index=True)
@@ -91,6 +115,7 @@ class User(TenantAwareBase):
 
     tenant = relationship("Tenant", back_populates="users")
     api_keys = relationship("ApiKey", back_populates="user", cascade="all, delete-orphan")
+    environment_permissions = relationship("UserEnvironmentPermission", back_populates="user", cascade="all, delete-orphan")
 
 
 class ApiKey(TenantAwareBase):
@@ -107,6 +132,16 @@ class ApiKey(TenantAwareBase):
     expires_at = Column(DateTime, nullable=True)
 
     user = relationship("User", back_populates="api_keys")
+
+class UserEnvironmentPermission(TenantAwareBase):
+    __tablename__ = "user_environment_permissions"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    environment_id = Column(Integer, ForeignKey("environments.id"), nullable=False, index=True)
+    role = Column(Enum(EnvironmentRoleEnum), default=EnvironmentRoleEnum.VIEWER, nullable=False)
+
+    user = relationship("User", back_populates="environment_permissions")
+    environment = relationship("Environment")
 
 class EncryptedJSON(TypeDecorator):
     """
@@ -163,10 +198,11 @@ class DataConnection(TenantAwareBase):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, nullable=False)
     db_type = Column(String, nullable=False) # postgres, snowflake, databricks
-    connection_details = Column(EncryptedJSON, nullable=False) 
+    connection_details = Column(EncryptedJSON, nullable=False)
     is_deleted = Column(Boolean, default=False, nullable=False)
+    environment_id = Column(Integer, ForeignKey("environments.id", ondelete="SET NULL"), nullable=True, index=True)
 
-    
+
     tenant = relationship("Tenant", back_populates="connections")
 
 class DataDictionary(TenantAwareBase):
@@ -238,6 +274,7 @@ class Pipeline(TenantAwareBase):
     # Private pipeline — only visible to owner; admins see all
     is_private = Column(Boolean, default=False, nullable=False, server_default="0")
     owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    environment_id = Column(Integer, ForeignKey("environments.id", ondelete="SET NULL"), nullable=True, index=True)
 
     tenant = relationship("Tenant", back_populates="pipelines")
     jobs = relationship("ValidationJob", back_populates="pipeline")
@@ -253,7 +290,8 @@ class ValidationJob(TenantAwareBase):
     ai_root_cause_analysis = Column(String) # Populated by the Root Cause Agent
     started_at = Column(DateTime, default=datetime.utcnow)
     completed_at = Column(DateTime)
-    
+    environment_id = Column(Integer, ForeignKey("environments.id", ondelete="SET NULL"), nullable=True, index=True)
+
     pipeline = relationship("Pipeline", back_populates="jobs")
     results = relationship("ValidationResult", back_populates="job", cascade="all, delete-orphan")
     insights = relationship("AIInsight", back_populates="job", cascade="all, delete-orphan")
@@ -357,6 +395,7 @@ class AlertFeed(TenantAwareBase):
     is_read = Column(Boolean, default=False, nullable=False)
     recipient_email = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+    environment_id = Column(Integer, ForeignKey("environments.id", ondelete="SET NULL"), nullable=True, index=True)
 
     tenant = relationship("Tenant", back_populates="alert_feeds")
 
@@ -373,6 +412,7 @@ class ScheduledReport(TenantAwareBase):
     created_at = Column(DateTime, default=datetime.utcnow)
     last_sent_at = Column(DateTime, nullable=True)
     next_send_at = Column(DateTime, nullable=True)
+    environment_id = Column(Integer, ForeignKey("environments.id", ondelete="SET NULL"), nullable=True, index=True)
 
     tenant = relationship("Tenant")
 
@@ -511,6 +551,7 @@ class Incident(TenantAwareBase):
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     ai_suggested_severity = Column(String, nullable=True)
+    environment_id = Column(Integer, ForeignKey("environments.id", ondelete="SET NULL"), nullable=True, index=True)
 
     tenant = relationship("Tenant")
     pipeline = relationship("Pipeline")

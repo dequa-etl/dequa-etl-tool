@@ -16,12 +16,14 @@ router = APIRouter()
 def list_incidents(
     archived: bool = Query(False),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.get_current_active_user)
+    current_user: models.User = Depends(deps.get_current_active_user),
+    environment_id: int = Depends(deps.get_current_environment_id),
 ):
-    """List all incidents for the active tenant."""
+    """List all incidents for the active tenant, scoped to the selected environment."""
     return db.query(models.Incident).filter(
         models.Incident.tenant_id == current_user.tenant_id,
-        models.Incident.is_archived == archived
+        models.Incident.is_archived == archived,
+        models.Incident.environment_id == environment_id,
     ).order_by(models.Incident.created_at.desc()).all()
 
 
@@ -32,6 +34,7 @@ def create_incident(
     current_user: models.User = Depends(deps.get_current_active_user)
 ):
     """Manually create an incident for the tenant."""
+    pipeline = db.query(models.Pipeline).filter(models.Pipeline.id == incident_in.pipeline_id).first()
     db_incident = models.Incident(
         pipeline_id=incident_in.pipeline_id,
         job_id=incident_in.job_id,
@@ -43,7 +46,8 @@ def create_incident(
         jira_ticket_id=incident_in.jira_ticket_id,
         servicenow_ticket_id=incident_in.servicenow_ticket_id,
         tenant_id=current_user.tenant_id,
-        ai_suggested_severity=incident_in.ai_suggested_severity or incident_in.severity or "critical"
+        ai_suggested_severity=incident_in.ai_suggested_severity or incident_in.severity or "critical",
+        environment_id=pipeline.environment_id if pipeline else None,
     )
     # E14: Trigger simulated external ticketing systems sync
     if not db_incident.jira_ticket_id:
