@@ -501,40 +501,45 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
   );
 
   const TeamsLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-    <svg className={`${className} shrink-0`} viewBox="0 0 120 120" fill="none">
-      <rect x="20" y="20" width="80" height="80" rx="16" fill="#6264A7" />
-      <path d="M45 40v30h10V40H45zm20 0v30h10V40H65z" fill="#FFFFFF" />
-      <circle cx="55" cy="40" r="4" fill="#FFFFFF" />
-      <circle cx="75" cy="40" r="4" fill="#FFFFFF" />
+    <svg className={`${className} shrink-0`} viewBox="0 0 32 32" fill="none">
+      {/* Back User */}
+      <circle cx="22" cy="11" r="2.5" fill="#7B83EB" />
+      <path d="M22 15c-2.5 0-4.5 2-4.5 4.5v1.5h9v-1.5c0-2.5-2-4.5-4.5-4.5z" fill="#7B83EB" />
+      {/* Front User */}
+      <circle cx="13" cy="9" r="3.5" fill="#505CBA" />
+      <path d="M13 14c-3.3 0-6 2.7-6 6v2h12v-2c0-3.3-2.7-6-6-6z" fill="#505CBA" />
+      {/* T Card */}
+      <rect x="2" y="13" width="9" height="9" rx="1.5" fill="#4B4E9F" stroke="#ffffff" strokeWidth="1" />
+      <path d="M3.5 15h6v1.2H7.1v4.3H5.9v-4.3H3.5V15z" fill="#FFFFFF" />
     </svg>
   );
 
   const EmailLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-    <svg className={`${className} shrink-0`} viewBox="0 0 120 120" fill="none">
-      <rect x="15" y="25" width="90" height="70" rx="14" fill="#6366F1" fillOpacity="0.15" stroke="#6366F1" strokeWidth="6" />
-      <path d="M20 30l40 32.5L100 30" stroke="#6366F1" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+    <svg className={`${className} shrink-0`} viewBox="0 0 32 32" fill="none">
+      <rect x="2" y="6" width="28" height="20" rx="4" fill="#3B82F6" fillOpacity="0.15" stroke="#3B82F6" strokeWidth="2" />
+      <path d="M4 8l12 10L28 8" stroke="#3B82F6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 
   const PagerDutyLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-    <svg className={`${className} shrink-0`} viewBox="0 0 120 120" fill="none">
-      <circle cx="60" cy="60" r="50" fill="#00A651" fillOpacity="0.1" stroke="#00A651" strokeWidth="6" />
-      <path d="M40 35h25c12 0 20 6 20 17s-8 17-20 17H48v16h-8V35zm8 26h17c7 0 12-3 12-9s-5-9-12-9H48v18z" fill="#00A651" />
+    <svg className={`${className} shrink-0`} viewBox="0 0 32 32" fill="none">
+      <rect width="32" height="32" rx="6" fill="#00A651" />
+      <path d="M9 7h7a4.5 4.5 0 0 1 0 9h-3.5v9H9V7zm3.5 5.5v3.5H16a1.75 1.75 0 1 0 0-3.5h-3.5z" fill="#FFFFFF" />
     </svg>
   );
 
   const OpsGenieLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-    <svg className={`${className} shrink-0`} viewBox="0 0 120 120" fill="none">
-      <circle cx="60" cy="60" r="50" fill="#00BFFF" fillOpacity="0.1" stroke="#00BFFF" strokeWidth="6" />
-      <path d="M60 25c-5 10-15 15-15 25 0 8 7 15 15 15s15-7 15-15c0-10-10-15-15-25z" fill="#00BFFF" />
-      <path d="M60 40c-3 6-9 9-9 15 0 5 4 9 9 9s9-4 9-9c0-6-6-9-9-15z" fill="#FFFFFF" />
+    <svg className={`${className} shrink-0`} viewBox="0 0 32 32" fill="none">
+      <rect width="32" height="32" rx="6" fill="#00BFFF" />
+      <path d="M16 6a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13z" fill="#FFFFFF" />
+      <circle cx="16" cy="16" r="3.5" fill="#FFFFFF" fillOpacity="0.6" />
     </svg>
   );
 
   const JiraLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-    <svg className={`${className} shrink-0`} viewBox="0 0 120 120" fill="none">
-      <circle cx="60" cy="60" r="50" fill="#0052CC" fillOpacity="0.1" stroke="#0052CC" strokeWidth="6" />
-      <path d="M60 40c4 0 7 3 7 7v18c0 4-3 7-7 7s-7-3-7-7V47c0-4 3-7 7-7zm-20 12c4 0 7 3 7 7v18c0 4-3 7-7 7s-7-3-7-7V59c0-4 3-7 7-7zm40-12c4 0 7 3 7 7v18c0 4-3 7-7 7s-7-3-7-7V47c0-4 3-7 7-7z" fill="#0052CC" />
+    <svg className={`${className} shrink-0`} viewBox="0 0 24 24" fill="none">
+      <path d="M11.57 2.3a.62.62 0 00-.83.02L.81 12.24a.65.65 0 000 .93l4.31 4.31a.66.66 0 00.93 0L16.5 7.02a.66.66 0 000-.93L11.57 2.3z" fill="#2684FF" />
+      <path d="M23.19 12.3L18.88 8a.65.65 0 00-.92 0l-5.32 5.32a.66.66 0 000 .93l4.31 4.31a.66.66 0 00.93 0l5.31-5.32a.66.66 0 000-.93z" fill="#0052CC" />
     </svg>
   );
 
@@ -551,11 +556,21 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
             onSubmit={handleSubmit}
             className="bg-white dark:bg-slate-900 p-6 max-w-lg w-full rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
           >
-            <div className="flex items-center gap-3 text-blue-600">
-              <Bell size={20} />
-              <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">
-                {editingChannel ? 'Edit Alert Channel' : 'Register Alert Webhook'}
-              </h3>
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2.5 text-blue-600 dark:text-blue-400">
+                <Bell size={18} />
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                  {editingChannel ? 'Edit Alert Channel' : 'Register Alert Webhook'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={resetModal}
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-350 transition-colors"
+                title="Close modal"
+              >
+                <X size={15} />
+              </button>
             </div>
 
             <p className="text-xs text-slate-500">
@@ -817,7 +832,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
 
               {/* Webhook Retry Config */}
               {newChannel.channel_type !== 'email' && (
-                <div className="space-y-3 p-4 rounded-lg bg-slate-50 dark:bg-slate-955 border border-slate-200 dark:border-slate-800">
+                <div className="space-y-3 p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                   <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide flex items-center gap-1.5">
                     <RefreshCw size={11} /> Webhook Retry on Failure
                   </span>
@@ -852,12 +867,12 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
 
               {/* Custom Payload Template */}
               {newChannel.channel_type !== 'email' && (
-                <div className="space-y-3 p-4 rounded-lg bg-slate-50 border border-slate-200">
+                <div className="space-y-3 p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                   <div>
-                    <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide flex items-center gap-1.5">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide flex items-center gap-1.5">
                       <Code2 size={11} /> Custom Webhook Payload Template
                     </span>
-                    <p className="text-xs text-slate-400 mt-1">Leave blank to use the default integration payload format.</p>
+                    <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Leave blank to use the default integration payload format.</p>
                   </div>
                   <textarea
                     id="modal-payload-template"

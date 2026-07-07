@@ -115,7 +115,8 @@ def get_pipeline_observability(
 @router.get("/rules")
 def get_rule_effectiveness_metrics(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.get_current_active_user)
+    current_user: models.User = Depends(deps.get_current_active_user),
+    environment_id: int = Depends(deps.get_current_environment_id),
 ):
     """
     Returns rules effectiveness scores and flaky pipelines.
@@ -123,9 +124,9 @@ def get_rule_effectiveness_metrics(
     """
     tenant_id = current_user.tenant_id
     try:
-        rules = service.calculate_rule_effectiveness(db, tenant_id)
-        flaky = service.get_flaky_pipelines(db, tenant_id)
-        ai_perf = service.calculate_ai_performance(db, tenant_id)
+        rules = service.calculate_rule_effectiveness(db, tenant_id, environment_id)
+        flaky = service.get_flaky_pipelines(db, tenant_id, environment_id)
+        ai_perf = service.calculate_ai_performance(db, tenant_id, environment_id)
 
         return {
             "status": "success",
@@ -192,7 +193,8 @@ def archive_dead_rules(
 @router.get("/compliance")
 def get_compliance_metrics(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(deps.get_current_active_user)
+    current_user: models.User = Depends(deps.get_current_active_user),
+    environment_id: int = Depends(deps.get_current_environment_id),
 ):
     """
     Returns compliance PII tagging statistics.
@@ -200,7 +202,7 @@ def get_compliance_metrics(
     """
     tenant_id = current_user.tenant_id
     try:
-        impact = service.calculate_business_impact(db, tenant_id)
+        impact = service.calculate_business_impact(db, tenant_id, environment_id)
         return {
             "status": "success",
             "compliance_coverage_percent": impact["compliance_coverage_percent"]

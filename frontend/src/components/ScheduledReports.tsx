@@ -3,7 +3,7 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
 import {
   CalendarClock, Plus, Trash2, Send, Edit3, ToggleLeft, ToggleRight,
-  Loader2, CheckCircle, AlertCircle, Mail, Clock, ChevronDown, X, ArrowLeft, ArrowRight, LayoutGrid, List, Search, ChevronLeft, ChevronRight, Check, ArrowUpDown, Sparkles, RefreshCw,
+  Loader2, CheckCircle, AlertCircle, Mail, Clock, ChevronDown, X, ArrowLeft, ArrowRight, LayoutGrid, List, Search, ChevronLeft, ChevronRight, Check, ArrowUpDown, Sparkles, RefreshCw, Copy,
 } from 'lucide-react';
 import { apiService, phase11Service, EnvironmentConfig } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
@@ -134,6 +134,34 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
       setLoading(false);
     }
   }, [tenantId]);
+
+  const [reportToClone, setReportToClone] = useState<number | null>(null);
+  const [reportNameToClone, setReportNameToClone] = useState('');
+  const [showCloneReportModal, setShowCloneReportModal] = useState(false);
+  const [selectedTargetEnvId, setSelectedTargetEnvId] = useState<number | null>(null);
+  const [cloneLoading, setCloneLoading] = useState(false);
+
+  const handleCloneReport = (reportId: number, reportName: string) => {
+    setReportToClone(reportId);
+    setReportNameToClone(reportName);
+    setSelectedTargetEnvId(null);
+    setShowCloneReportModal(true);
+  };
+
+  const handleConfirmCloneReport = async () => {
+    if (!reportToClone || !selectedTargetEnvId) return;
+    setCloneLoading(true);
+    try {
+      await apiService.cloneScheduledReport(reportToClone, selectedTargetEnvId);
+      toast.success(`Scheduled Report "${reportNameToClone}" cloned to target environment successfully.`);
+      setShowCloneReportModal(false);
+      load();
+    } catch (err: any) {
+      toast.error(err.message || 'Clone failed');
+    } finally {
+      setCloneLoading(false);
+    }
+  };
 
   const [searchTerm, setSearchTerm] = usePersistedState<string>('sr_search', '');
 
@@ -626,6 +654,14 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
                       {r.is_active ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
                     </button>
                     <button
+                      onClick={() => handleCloneReport(r.id, r.name)}
+                      title="Clone to environment"
+                      aria-label={`Clone report "${r.name}"`}
+                      className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
+                    >
+                      <Copy size={13} />
+                    </button>
+                    <button
                       onClick={() => openEdit(r)}
                       title="Edit report"
                       aria-label={`Edit report "${r.name}"`}
@@ -809,6 +845,11 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
                                 : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                             }`}>
                             {r.is_active ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
+                          </button>
+                          <button onClick={() => handleCloneReport(r.id, r.name)} title="Clone to environment"
+                            aria-label={`Clone report "${r.name}"`}
+                            className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-blue-600 flex items-center justify-center shadow-sm transition-colors shrink-0">
+                            <Copy size={12} />
                           </button>
                           <button onClick={() => openEdit(r)} title="Edit"
                             aria-label={`Edit report "${r.name}"`}
@@ -1010,6 +1051,59 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
                 </button>
               </div>
             </form>
+          </div>
+        </div>,
+        document.body
+      )}
+      {/* Modal: Clone/Share Scheduled Report */}
+      {showCloneReportModal && createPortal(
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[80] flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 p-6 max-w-sm w-full rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl space-y-4">
+            <div className="flex items-center gap-3 text-blue-600">
+              <Copy size={20} />
+              <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">
+                Clone Scheduled Report
+              </h3>
+            </div>
+            
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Clone report <span className="font-semibold text-slate-700 dark:text-slate-200">"{reportNameToClone}"</span> to another environment.
+            </p>
+
+            <div className="space-y-4 pt-1">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide mb-1.5">Target Environment</label>
+                <div className="relative">
+                  <select
+                    value={selectedTargetEnvId || ''}
+                    onChange={e => setSelectedTargetEnvId(Number(e.target.value))}
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg text-xs focus:border-blue-500 focus:outline-none transition-all appearance-none cursor-pointer"
+                  >
+                    <option value="">Select Environment</option>
+                    {environments.map(env => (
+                      <option key={env.id} value={env.id}>{env.label}</option>
+                    ))}
+                  </select>
+                  <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button" onClick={() => setShowCloneReportModal(false)}
+                className="flex-1 h-10 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmCloneReport}
+                disabled={cloneLoading || !selectedTargetEnvId}
+                className="flex-1 h-10 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold transition-all flex items-center justify-center gap-2"
+              >
+                {cloneLoading ? <><Loader2 size={13} className="animate-spin" />Cloning...</> : 'Clone Report'}
+              </button>
+            </div>
           </div>
         </div>,
         document.body

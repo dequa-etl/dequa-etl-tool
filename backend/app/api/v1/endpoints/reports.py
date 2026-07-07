@@ -341,3 +341,37 @@ def generate_executive_summary(
 
     result = _gen(stats=stats, provider=req.provider)
     return {"status": "success", **result}
+
+
+@router.post("/{report_id}/clone", response_model=ScheduledReportResponse)
+def clone_report(
+    report_id: int,
+    target_env_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    source = db.query(models.ScheduledReport).filter(models.ScheduledReport.id == report_id).first()
+    if not source:
+        raise HTTPException(status_code=404, detail="Scheduled report not found")
+    deps.require_resource_tenant(source.tenant_id, current_user)
+
+    # Enforce permissions on target env
+    tgt_role = deps.get_environment_role(db, current_user, target_env_id)
+    tgt_role_val = tgt_role.value if hasattr(tgt_role, 'value') else str(tgt_role)
+    if tgt_role_val not in ("engineer", "admin"):
+        raise HTTPException(status_code=403, detail="You do not have write access to the target environment.")
+
+    clone = models.ScheduledReport(
+        name=f"Copy of {source.name}" if target_env_id == source.environment_id else source.name,
+        frequency=source.frequency,
+        recipients=source.recipients,
+        include_failed_only=source.include_failed_only,
+        is_active=source.is_active,
+        tenant_id=source.tenant_id,
+        next_send_at=_next_send(source.frequency),
+        environment_id=target_env_id,
+    )
+    db.add(clone)
+    db.commit()
+    db.refresh(clone)
+    return clone

@@ -341,7 +341,7 @@ def calculate_sre_metrics(db: Session, tenant_id: int, environment_id: int = Non
             diff = (incident.created_at - job.completed_at).total_seconds() / 60.0
             mttd_values.append(max(0.1, min(diff, 120.0)))
 
-    mttd_mins = round(statistics_mean(mttd_values, 4.2), 1)
+    mttd_mins = round(statistics_mean(mttd_values, 0.0), 1)
 
     # 2. MTTR (Mean Time to Resolve)
     resolved_incidents_query = db.query(models.Incident).filter(
@@ -357,7 +357,7 @@ def calculate_sre_metrics(db: Session, tenant_id: int, environment_id: int = Non
         diff = (inc.updated_at - inc.created_at).total_seconds() / 3600.0 # in hours
         mttr_values.append(max(0.1, min(diff, 168.0))) # max 1 week
 
-    mttr_hours = round(statistics_mean(mttr_values, 2.8), 1)
+    mttr_hours = round(statistics_mean(mttr_values, 0.0), 1)
 
     # 3. Alert Fatigue Score
     # Ratio of acknowledged anomalies vs total incidents/alerts in the past 30 days
@@ -430,14 +430,17 @@ def calculate_sre_metrics(db: Session, tenant_id: int, environment_id: int = Non
         "sla_details": sla_details
     }
 
-def calculate_rule_effectiveness(db: Session, tenant_id: int) -> List[Dict[str, Any]]:
+def calculate_rule_effectiveness(db: Session, tenant_id: int, environment_id: int = None) -> List[Dict[str, Any]]:
     """
     P12-9 to P12-11: Analyzes validation rules and maps their fire rate to identify brittle or dead rules.
     """
-    pipelines = db.query(models.Pipeline).filter(
+    query = db.query(models.Pipeline).filter(
         models.Pipeline.tenant_id == tenant_id,
         models.Pipeline.is_deleted == False
-    ).all()
+    )
+    if environment_id is not None:
+        query = query.filter(models.Pipeline.environment_id == environment_id)
+    pipelines = query.all()
 
     rule_analytics = []
     for p in pipelines:
@@ -517,12 +520,15 @@ def calculate_rule_effectiveness(db: Session, tenant_id: int) -> List[Dict[str, 
 
     return rule_analytics
 
-def get_flaky_pipelines(db: Session, tenant_id: int) -> List[Dict[str, Any]]:
+def get_flaky_pipelines(db: Session, tenant_id: int, environment_id: int = None) -> List[Dict[str, Any]]:
     """P12-10: Detects pipelines that oscillate between pass and fail frequently."""
-    pipelines = db.query(models.Pipeline).filter(
+    query = db.query(models.Pipeline).filter(
         models.Pipeline.tenant_id == tenant_id,
         models.Pipeline.is_deleted == False
-    ).all()
+    )
+    if environment_id is not None:
+        query = query.filter(models.Pipeline.environment_id == environment_id)
+    pipelines = query.all()
 
     flaky_list = []
     for p in pipelines:
@@ -639,10 +645,10 @@ def calculate_business_impact(db: Session, tenant_id: int, environment_id: int =
     compliance_coverage = round((covered_pii_cols / total_pii_cols) * 100.0, 1)
 
     return {
-        "issues_prevented_count": total_anomalies or 24, # fallback to seed if empty
-        "cost_saved_dollars": cost_saved or 3600,
-        "protected_systems_count": len(protected_targets) or 3,
-        "protected_systems": list(protected_targets) or ["Gold Warehouse", "Reporting Mart", "Finance Dashboard"],
+        "issues_prevented_count": total_anomalies,
+        "cost_saved_dollars": cost_saved,
+        "protected_systems_count": len(protected_targets),
+        "protected_systems": list(protected_targets),
         "compliance_coverage_percent": compliance_coverage
     }
 

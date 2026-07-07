@@ -513,7 +513,11 @@ function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runni
   );
 }
 
-export const DataLineage: React.FC = () => {
+interface DataLineageProps {
+  environment?: string;
+}
+
+export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
   const currentUser = apiService.getCurrentUser();
   const isViewer = currentUser?.role === 'viewer';
   const tenantId = currentUser?.tenant_id ?? 1;
@@ -703,7 +707,7 @@ export const DataLineage: React.FC = () => {
       }
     };
     load();
-  }, [tenantId]);
+  }, [tenantId, environment]);
 
   // Trigger edge recalculation after data loads
   useEffect(() => {
@@ -1117,12 +1121,11 @@ export const DataLineage: React.FC = () => {
             <div
               ref={containerRef}
               id="lineage-graph-container"
-              className="relative rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden select-none"
+              className="relative rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden select-none bg-slate-50 dark:bg-slate-950/80"
               style={{
                 cursor: isDragging ? 'grabbing' : 'grab',
                 minHeight: '340px',
-                background: '#f8fafc',
-                backgroundImage: 'radial-gradient(circle, #cbd5e1 1px, transparent 1px)',
+                backgroundImage: 'radial-gradient(circle, var(--lineage-dot) 1px, transparent 1px)',
                 backgroundSize: '20px 20px',
               }}
               onMouseDown={handleMouseDown}

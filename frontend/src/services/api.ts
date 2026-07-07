@@ -2526,6 +2526,19 @@ export const apiService = {
     return res.json();
   },
 
+  cloneScheduledReport: async (reportId: number, targetEnvId: number) => {
+    if (isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      return { id: Math.floor(Math.random() * 1000) };
+    }
+    const res = await fetch(`${BASE_API_URL}/reports/${reportId}/clone?target_env_id=${targetEnvId}`, {
+      method: "POST",
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || "Failed to clone scheduled report"); }
+    return res.json();
+  },
+
   // ── #107 — Great Expectations suite import ────────────────────────────────
   importGESuite: async (suite: any, tenantId: number, pipelineId?: number) => {
     if (isSimulated) {

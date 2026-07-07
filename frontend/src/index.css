@@ -76,6 +76,13 @@
     color: #e2e8f0;
   }
 
+  :root {
+    --lineage-dot: #cbd5e1;
+  }
+  [data-theme="dark"] {
+    --lineage-dot: #334155;
+  }
+
   /* Scrollbars — light */
   ::-webkit-scrollbar {
     width: 5px;

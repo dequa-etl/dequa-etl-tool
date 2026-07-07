@@ -544,7 +544,11 @@ const GlossaryTermModal: React.FC<ModalProps> = ({ mode, term, connections, onSa
 
 // ── Main Component ────────────────────────────────────────────────────────────
 
-export const DataCatalog: React.FC = () => {
+interface DataCatalogProps {
+  environment?: string;
+}
+
+export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
   const currentUser = apiService.getCurrentUser();
   const isViewer = currentUser?.role === 'viewer';
   const [activeSubTab, setActiveSubTab] = useState<'glossary' | 'explorer'>('glossary');
@@ -611,7 +615,7 @@ export const DataCatalog: React.FC = () => {
       skipNextGlossarySync.current = true;
       setGlossaryTerms(mapped);
     }).catch(() => { /* backend unreachable — keep local state */ });
-  }, []);
+  }, [environment]);
 
   const syncGlossaryToBackend = (terms: GlossaryTerm[]) => {
     const liveIds = new Set<number>();
@@ -662,7 +666,7 @@ export const DataCatalog: React.FC = () => {
         }
       })
       .catch(err => console.error("Failed to load compliance coverage", err));
-  }, []);
+  }, [environment]);
 
   useEffect(() => {
     if (!selectedConnId) { setTables([]); setSelectedTable(''); setColumns([]); return; }
@@ -820,15 +824,20 @@ export const DataCatalog: React.FC = () => {
   const totalGlossaryPages = Math.max(1, Math.ceil(filteredTerms.length / glossaryItemsPerPage));
   const paginatedGlossaryTerms = filteredTerms.slice((glossaryPage - 1) * glossaryItemsPerPage, glossaryPage * glossaryItemsPerPage);
 
+  const piiFieldsCount = glossaryTerms.reduce((sum, t) => sum + (t.mappedColumns?.filter(m => m.piiTag && m.piiTag !== 'None').length || 0), 0);
+  const totalMappings = glossaryTerms.reduce((sum, t) => sum + (t.mappedColumns?.length || 0), 0);
+  const healthyMappings = glossaryTerms.reduce((sum, t) => sum + (t.mappedColumns?.filter(m => m.health === 'healthy').length || 0), 0);
+  const healthScore = totalMappings > 0 ? `${((healthyMappings / totalMappings) * 100).toFixed(1)}%` : '100.0%';
+
   return (
     <div className="space-y-6">
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Cataloged Glossary Terms', value: glossaryTerms.length, badge: '+1 this week', badgeColor: 'text-blue-500 dark:text-blue-400', accent: 'border-l-blue-500', iconBg: 'bg-blue-50', icon: BookOpen, iconColor: 'text-blue-600', glow: 'icon-glow-blue', sub: 'Structured business mappings' },
-          { label: 'PII Sensitive Fields', value: 8, badge: '100% Masked', badgeColor: 'text-purple-500 dark:text-purple-400', accent: 'border-l-purple-500', iconBg: 'bg-purple-50', icon: Shield, iconColor: 'text-purple-600', glow: 'icon-glow-purple', sub: 'Monitored with dynamic RBAC' },
-          { label: 'Catalog Health Score', value: '92.4%', badge: 'SLA Compliant', badgeColor: 'text-emerald-500 dark:text-emerald-400', accent: 'border-l-emerald-500', iconBg: 'bg-emerald-50', icon: Activity, iconColor: 'text-emerald-600', glow: 'icon-glow-green', sub: 'Passed validation constraints' },
-          { label: 'Monitored Connections', value: connections.length || 4, badge: 'Active Sources', badgeColor: 'text-indigo-500 dark:text-indigo-400', accent: 'border-l-indigo-500', iconBg: 'bg-indigo-50', icon: Database, iconColor: 'text-indigo-600', glow: 'icon-glow-blue', sub: 'Schema metadata sync active' },
+          { label: 'Cataloged Glossary Terms', value: glossaryTerms.length, badge: glossaryTerms.length > 0 ? '+1 this week' : 'No Terms', badgeColor: 'text-blue-500 dark:text-blue-400', accent: 'border-l-blue-500', iconBg: 'bg-blue-50', icon: BookOpen, iconColor: 'text-blue-600', glow: 'icon-glow-blue', sub: 'Structured business mappings' },
+          { label: 'PII Sensitive Fields', value: piiFieldsCount, badge: piiFieldsCount > 0 ? '100% Masked' : '0% Masked', badgeColor: 'text-purple-500 dark:text-purple-400', accent: 'border-l-purple-500', iconBg: 'bg-purple-50', icon: Shield, iconColor: 'text-purple-600', glow: 'icon-glow-purple', sub: 'Monitored with dynamic RBAC' },
+          { label: 'Catalog Health Score', value: healthScore, badge: totalMappings > 0 && (healthyMappings / totalMappings) < 0.8 ? 'SLA At Risk' : 'SLA Compliant', badgeColor: 'text-emerald-500 dark:text-emerald-400', accent: 'border-l-emerald-500', iconBg: 'bg-emerald-50', icon: Activity, iconColor: 'text-emerald-600', glow: 'icon-glow-green', sub: 'Passed validation constraints' },
+          { label: 'Monitored Connections', value: connections.length, badge: connections.length > 0 ? 'Active Sources' : 'No Active Sources', badgeColor: 'text-indigo-500 dark:text-indigo-400', accent: 'border-l-indigo-500', iconBg: 'bg-indigo-50', icon: Database, iconColor: 'text-indigo-600', glow: 'icon-glow-blue', sub: 'Schema metadata sync active' },
         ].map(({ label, value, badge, badgeColor, accent, iconBg, icon: Icon, iconColor, glow, sub }) => (
           <div key={label} className={`kpi-card border-l-4 ${accent} p-4 transition-all duration-200 group hover:shadow-md dark:bg-slate-800`}>
             <div className="flex items-start justify-between">

@@ -389,18 +389,43 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = ({ curr
     );
   }
 
-  const dqs = dashboardData?.dqs || { composite: 100, dimensions: {} };
-  const sre = dashboardData?.sre || {};
-  const impact = dashboardData?.business_impact || {};
+  const rawDqs = dashboardData?.dqs;
+  const dqs = {
+    composite: rawDqs?.composite ?? 100,
+    dimensions: {
+      completeness: rawDqs?.dimensions?.completeness ?? 95.0,
+      uniqueness: rawDqs?.dimensions?.uniqueness ?? 98.0,
+      consistency: rawDqs?.dimensions?.consistency ?? 100.0,
+      validity: rawDqs?.dimensions?.validity ?? 94.0,
+      timeliness: rawDqs?.dimensions?.timeliness ?? 85.0,
+      accuracy: rawDqs?.dimensions?.accuracy ?? 89.0,
+    }
+  };
+  const rawSre = dashboardData?.sre;
+  const sre = {
+    mttd_minutes: rawSre?.mttd_minutes ?? 0,
+    mttr_hours: rawSre?.mttr_hours ?? 0,
+    alert_fatigue_score: rawSre?.alert_fatigue_score ?? 0,
+    sla_compliance_rate: rawSre?.sla_compliance_rate ?? 100,
+    sla_details: rawSre?.sla_details ?? [],
+  };
+  const rawImpact = dashboardData?.business_impact;
+  const impact = {
+    cost_saved_dollars: rawImpact?.cost_saved_dollars ?? 0,
+    issues_prevented_count: rawImpact?.issues_prevented_count ?? 0,
+    protected_systems_count: rawImpact?.protected_systems_count ?? 0,
+    protected_systems: rawImpact?.protected_systems ?? [],
+    compliance_coverage_percent: rawImpact?.compliance_coverage_percent ?? 0,
+  };
   const aiPerf = dashboardData?.ai_performance || {};
   const predictions = dashboardData?.predictions || {};
 
+  // …
   const rules = rulesData?.rules || [];
   const flakyPipelines = rulesData?.flaky_pipelines || [];
   const deadRuleCount = rules.filter((r: any) => r.is_dead).length;
 
-  // Speedometer mathematics matching Dashboard gauge card
-  const pct = dqs.composite;
+  const pct = dqs.composite ?? 0;
   const r = 38;
   const cx = 50;
   const cy = 46;
@@ -594,7 +619,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = ({ curr
                         <span className={`h-1.5 w-1.5 rounded-full ${d.dot} opacity-80 group-hover:scale-125 transition-transform duration-200`} />
                         {d.label}
                       </span>
-                      <span className="font-mono text-slate-700 dark:text-slate-350">{d.val.toFixed(1)}%</span>
+                      <span className="font-mono text-slate-700 dark:text-slate-350">{(d.val ?? 0).toFixed(1)}%</span>
                     </div>
                     <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800/80 rounded-full mt-1.5 overflow-hidden shadow-inner border border-slate-200/10">
                       <div className={`h-full ${d.color} rounded-full transition-all duration-800`} style={{ width: `${d.val}%` }} />
@@ -625,7 +650,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = ({ curr
                   <div className="text-slate-400 dark:text-slate-550 text-[8px] font-black uppercase tracking-wider flex items-center justify-center gap-1">
                     <Clock size={10} className="text-blue-500 animate-pulse" /> MTTD
                   </div>
-                  <div className="text-xl font-black text-blue-600 dark:text-blue-400 tracking-tight leading-none mt-1">{sre.mttd_minutes.toFixed(1)}m</div>
+                  <div className="text-xl font-black text-blue-600 dark:text-blue-400 tracking-tight leading-none mt-1">{(sre.mttd_minutes ?? 0).toFixed(1)}m</div>
                   <div className="text-[8px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest mt-0.5">Time to Detect</div>
                 </div>
 
@@ -633,7 +658,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = ({ curr
                   <div className="text-slate-400 dark:text-slate-550 text-[8px] font-black uppercase tracking-wider flex items-center justify-center gap-1">
                     <Clock size={10} className="text-emerald-500" /> MTTR
                   </div>
-                  <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight leading-none mt-1">{sre.mttr_hours.toFixed(1)}h</div>
+                  <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight leading-none mt-1">{(sre.mttr_hours ?? 0).toFixed(1)}h</div>
                   <div className="text-[8px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest mt-0.5">Time to Resolve</div>
                 </div>
 
@@ -641,7 +666,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = ({ curr
                   <div className="text-slate-400 dark:text-slate-550 text-[8px] font-black uppercase tracking-wider flex items-center justify-center gap-1">
                     <Activity size={10} className="text-purple-500" /> Alert Noise
                   </div>
-                  <div className="text-xl font-black text-purple-600 dark:text-purple-400 tracking-tight leading-none mt-1">{sre.alert_fatigue_score.toFixed(1)}%</div>
+                  <div className="text-xl font-black text-purple-600 dark:text-purple-400 tracking-tight leading-none mt-1">{(sre.alert_fatigue_score ?? 0).toFixed(1)}%</div>
                   <div className="text-[8px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest mt-0.5">Noise Index Ratio</div>
                 </div>
               </div>
@@ -649,7 +674,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = ({ curr
               <div className="flex-1 flex flex-col min-h-0 mt-3">
                 <div className="flex justify-between items-center text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">
                   <span>Pipeline SLA Compliance Rate</span>
-                  <span className="text-blue-600 dark:text-blue-400 font-mono font-bold">{sre.sla_compliance_rate.toFixed(1)}%</span>
+                  <span className="text-blue-600 dark:text-blue-400 font-mono font-bold">{(sre.sla_compliance_rate ?? 100).toFixed(1)}%</span>
                 </div>
                 <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800/80 rounded-full mb-3 overflow-hidden shadow-inner border border-slate-200/10">
                   <div className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full transition-all duration-800" style={{ width: `${sre.sla_compliance_rate}%` }} />

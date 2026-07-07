@@ -1278,14 +1278,14 @@ const App: React.FC = () => {
           {visitedTabs.has('lineage') && (
             <div style={{ display: activeTab === 'lineage' ? 'block' : 'none' }} aria-hidden={activeTab !== 'lineage'}>
               <TabErrorBoundary tabKey="lineage"><Suspense fallback={<TabFallback />}>
-                <DataLineage />
+                <DataLineage environment={environment} />
               </Suspense></TabErrorBoundary>
             </div>
           )}
           {visitedTabs.has('catalog') && (
             <div style={{ display: activeTab === 'catalog' ? 'block' : 'none' }} aria-hidden={activeTab !== 'catalog'}>
               <TabErrorBoundary tabKey="catalog"><Suspense fallback={<TabFallback />}>
-                <DataCatalog />
+                <DataCatalog environment={environment} />
               </Suspense></TabErrorBoundary>
             </div>
           )}

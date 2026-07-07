@@ -4267,9 +4267,17 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   );
 
   const renderObsDqs = () => {
-    const data = obsMetrics?.dqs ?? {
-      composite: 93.5,
-      dimensions: { completeness: 95.0, uniqueness: 98.0, consistency: 100.0, validity: 94.0, timeliness: 85.0, accuracy: 89.0 }
+    const rawDqs = obsMetrics?.dqs;
+    const data = {
+      composite: rawDqs?.composite ?? 93.5,
+      dimensions: {
+        completeness: rawDqs?.dimensions?.completeness ?? 95.0,
+        uniqueness: rawDqs?.dimensions?.uniqueness ?? 98.0,
+        consistency: rawDqs?.dimensions?.consistency ?? 100.0,
+        validity: rawDqs?.dimensions?.validity ?? 94.0,
+        timeliness: rawDqs?.dimensions?.timeliness ?? 85.0,
+        accuracy: rawDqs?.dimensions?.accuracy ?? 89.0,
+      }
     };
 
     const dimensions = [
@@ -4281,7 +4289,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       { key: 'accuracy', label: 'Accuracy', val: data.dimensions.accuracy, color: 'bg-gradient-to-r from-rose-400 to-pink-500', dot: 'bg-rose-500' },
     ];
 
-    const pct = data.composite;
+    const pct = data.composite ?? 0;
     const r = 38;
     const cx = 50;
     const cy = 46;
@@ -4398,15 +4406,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   };
 
   const renderObsSre = () => {
-    const sre = obsMetrics?.sre ?? {
-      mttd_minutes: 4.2,
-      mttr_hours: 2.8,
-      alert_fatigue_score: 14.5,
-      sla_compliance_rate: 85.7,
-      sla_details: [
-        { pipeline_id: 1, pipeline_name: 'Sales Ingestion', status: 'on_schedule', compliance_rate: 100, expected_interval: '24h' },
-        { pipeline_id: 2, pipeline_name: 'Reporting Mart', status: 'at_risk', compliance_rate: 100, expected_interval: '12h' }
-      ]
+    const rawSre = obsMetrics?.sre;
+    const sre = {
+      mttd_minutes: rawSre?.mttd_minutes ?? 0.0,
+      mttr_hours: rawSre?.mttr_hours ?? 0.0,
+      alert_fatigue_score: rawSre?.alert_fatigue_score ?? 0.0,
+      sla_compliance_rate: rawSre?.sla_compliance_rate ?? 0.0,
+      sla_details: rawSre?.sla_details ?? []
     };
 
     return (
@@ -4527,12 +4533,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   };
 
   const renderObsBusiness = () => {
-    const business = obsMetrics?.business_impact ?? {
-      issues_prevented_count: 28,
-      cost_saved_dollars: 4200,
-      protected_systems_count: 3,
-      protected_systems: ['Gold Warehouse', 'Reporting Mart', 'Finance Dashboard'],
-      compliance_coverage_percent: 75.0
+    const rawBusiness = obsMetrics?.business_impact;
+    const business = {
+      issues_prevented_count: rawBusiness?.issues_prevented_count ?? 0,
+      cost_saved_dollars: rawBusiness?.cost_saved_dollars ?? 0,
+      protected_systems_count: rawBusiness?.protected_systems_count ?? 0,
+      protected_systems: rawBusiness?.protected_systems ?? [],
+      compliance_coverage_percent: rawBusiness?.compliance_coverage_percent ?? 0
     };
 
     return (
@@ -4583,7 +4590,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                     <span className="h-1.5 w-1.5 rounded-full bg-teal-500" />
                     PII / GDPR Compliance Rule Coverage
                   </span>
-                  <span className="font-mono text-slate-700 dark:text-slate-355">{business.compliance_coverage_percent.toFixed(0)}%</span>
+                  <span className="font-mono text-slate-700 dark:text-slate-355">{(business.compliance_coverage_percent ?? 0).toFixed(0)}%</span>
                 </div>
                 <div className="h-2 w-full bg-slate-100 dark:bg-slate-800/80 rounded-full mt-2 overflow-hidden shadow-inner border border-slate-200/10">
                   <div className="h-full bg-gradient-to-r from-teal-500 to-emerald-500 rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.15)]" style={{ width: `${business.compliance_coverage_percent}%`, transition: 'width 0.8s ease' }} />
