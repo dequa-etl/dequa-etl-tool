@@ -77,7 +77,7 @@ const SupportSection: React.FC = () => {
     }
   };
 
-  const tier = license?.tier || 'trial';
+  const tier = (license?.tier || 'trial') as 'trial' | 'team' | 'enterprise';
   const slaText = {
     trial: '48h best-effort response time (Email support only)',
     team: '8h business hours response time (Email, community forum)',
@@ -203,11 +203,11 @@ const SupportSection: React.FC = () => {
           ) : (
             <div className="space-y-3 overflow-y-auto max-h-[360px] pr-1">
               {tickets.map(t => {
-                const badgeColor = {
+                const badgeColor = ({
                   Open: 'bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-900/50',
                   'In Progress': 'bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/50',
                   Resolved: 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/50'
-                }[t.status] || 'bg-slate-50 text-slate-700 border border-slate-200';
+                } as Record<string, string>)[t.status || 'Open'] || 'bg-slate-50 text-slate-700 border border-slate-200';
 
                 return (
                   <div key={t.id} className="border border-slate-150 dark:border-slate-800 rounded-lg p-3 bg-slate-50/50 dark:bg-slate-950/20 text-xs">

@@ -283,7 +283,7 @@ let mockNotificationChannels: any[] = [
   }
 ];
 
-let mockAlertFeeds = [
+let mockAlertFeeds: any[] = [
   {
     id: 1,
     tenant_id: 1,
@@ -594,6 +594,51 @@ export const DEFAULT_ENVIRONMENTS: EnvironmentConfig[] = [
 export const apiService = {
   isSimulatedMode: () => isSimulated,
   apiVersion: () => 2 as const,
+
+  get: async (path: string) => {
+    if (isSimulated) {
+      if (path === '/billing/status') {
+        return { plan: 'Enterprise', status: 'active', renewal_date: '2026-12-31' };
+      }
+      if (path === '/billing/invoices') {
+        return [];
+      }
+      if (path === '/support/tickets') {
+        return [];
+      }
+      if (path === '/license/status') {
+        return { tier: 'trial' };
+      }
+      if (path === '/feedback/features') {
+        return [];
+      }
+      return {};
+    }
+    const res = await fetch(`${BASE_API_URL}${path}`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Request failed: ${res.status}`);
+    }
+    return res.json();
+  },
+
+  post: async (path: string, body?: any) => {
+    if (isSimulated) {
+      return { status: 'success' };
+    }
+    const res = await fetch(`${BASE_API_URL}${path}`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: body ? JSON.stringify(body) : undefined
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Request failed: ${res.status}`);
+    }
+    return res.json();
+  },
   
   initialize: async () => {
     await checkApiConnection();
@@ -890,8 +935,8 @@ export const apiService = {
 
   getUserEnvironmentPermissions: async (userId: number) => {
     if (isSimulated) {
-      return mockEnvironments.map(env => ({
-        environment_id: env.id,
+      return DEFAULT_ENVIRONMENTS.map((env: EnvironmentConfig) => ({
+        environment_id: Number(env.id),
         environment_name: env.label,
         role: "viewer"
       }));

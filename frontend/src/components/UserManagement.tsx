@@ -1415,11 +1415,12 @@ export const UserManagement: React.FC = () => {
                             </div>
                             <div className="flex items-center gap-1">
                               <p className={`text-xs font-semibold ${txtColor}`}>{s.label}</p>
-                              <HelpCircle
-                                size={12}
-                                className="text-slate-400 shrink-0 cursor-help"
-                                title="Min 8 characters · 1 uppercase · 1 number · 1 special character (!@#$%^&*)"
-                              />
+                              <span title="Min 8 characters · 1 uppercase · 1 number · 1 special character (!@#$%^&*)">
+                                <HelpCircle
+                                  size={12}
+                                  className="text-slate-400 shrink-0 cursor-help"
+                                />
+                              </span>
                             </div>
                           </div>
                         );

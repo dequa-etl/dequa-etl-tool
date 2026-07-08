@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { apiService, phase11Service, EnvironmentConfig } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
+import { toast } from '../utils/toast';
 
 interface ScheduledReport {
   id: number;

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Plus, Check, CheckCircle, AlertTriangle, Layers, Activity, FileCheck,
   RefreshCw, Play, Download, TrendingUp, TrendingDown,
@@ -34,6 +35,7 @@ interface Pipeline {
   is_private?: boolean;
   owner_user_id?: number | null;
   created_by?: string | null;
+  environment_id?: number;
 }
 
 interface Job {
@@ -183,7 +185,7 @@ const QualitySparkline: React.FC<{ pipelineId: number; jobs: Job[] }> = ({ pipel
 
   if (recent.length < 2) return <div className="h-6" />;
 
-  const scores = recent.map(j => j.status === 'passed' ? 100 : 0);
+  const scores: number[] = recent.map(j => j.status === 'passed' ? 100 : 0);
   const avgScore = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
   const W = 64; const H = 20;
   const pts = scores.map((v, i) => ({
@@ -3426,7 +3428,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                             </button>
                           )}
                           <button
-                            onClick={() => handleClonePipeline(pipeline.id, pipeline.name, pipeline.environment_id)}
+                            onClick={() => handleClonePipeline(pipeline.id, pipeline.name, pipeline.environment_id || 0)}
                             disabled={!!pipelineAction}
                             title="Clone/Share pipeline"
                             className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-blue-950/20 disabled:opacity-40 transition-colors"
@@ -5271,7 +5273,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       {/* ── AI Diagnostics Drawer ── */}
       {selectedJob && (
         <AIDiagnosticsDrawer
-          job={selectedJob}
+          job={selectedJob as any}
           pipelineName={selectedPipelineName}
           onClose={() => setSelectedJob(null)}
         />

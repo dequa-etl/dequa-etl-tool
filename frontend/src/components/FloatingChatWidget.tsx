@@ -309,7 +309,7 @@ export const FloatingChatWidget: React.FC<{
   const panelRef = useRef<HTMLDivElement>(null);
 
   const [isHovered, setIsHovered] = useState(false);
-  const hoverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const hoverTimeoutRef = useRef<any | null>(null);
 
   const handleMouseEnter = () => {
     if (hoverTimeoutRef.current) {

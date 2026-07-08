@@ -288,7 +288,7 @@ const ValidationMarketplace: React.FC<{ pipelineId?: number }> = ({ pipelineId }
   const applyPack = async (packId: string, replace: boolean) => {
     setApplying(true);
     try {
-      const res = await phase11Service.applyMarketplacePack(packId, pipelineId, replace);
+      const res = await phase11Service.applyMarketplacePack(packId, pipelineId || 0, replace);
       toast.success(`Applied ${res.rules_added} rules from pack`);
       setSelected(null);
     } catch (e: any) {

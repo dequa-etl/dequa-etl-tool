@@ -135,7 +135,7 @@ type Tab =
    as sub-tabs; the existing Tab ids and #tab= deep links keep working. */
 interface Hub {
   key: string;
-  icon: React.ComponentType<{ size?: number; className?: string }>;
+  icon: React.ComponentType<any>;
   label: string;
   description: string;
   tabs: Tab[];
@@ -284,7 +284,17 @@ const App: React.FC = () => {
     onConfirm: () => { }
   });
 
-  const envCfg = environments.find(e => e.id === environment) || environments[0];
+  const envCfg = environments.find(e => e.id === environment) || {
+    id: environment,
+    name: '',
+    label: localStorage.getItem('aegis_environment_label') || 'Loading...',
+    color: 'slate',
+    badge: 'bg-slate-50 text-slate-600 border border-slate-200 dark:bg-slate-905/50 dark:border-slate-850/50 dark:text-slate-400',
+    dot: 'bg-slate-400',
+    isProd: false,
+    isDefault: false,
+    description: ''
+  };
   const isAdmin = currentUser?.role === 'superadmin' || currentUser?.role === 'tenant_admin';
   const isViewer = currentUser?.role === 'viewer';
 
@@ -508,7 +518,7 @@ const App: React.FC = () => {
       
       if (!isGlobalAdmin) {
         const permMap = new Map(perms.map((p: any) => [p.environment_id, p.role]));
-        allowedEnvs = envs.filter(env => {
+        allowedEnvs = envs.filter((env: EnvironmentConfig) => {
           const role = permMap.get(env.id);
           if (role === "none") return false;
           if (!role && currentUser.role?.toLowerCase() === "viewer") return true;
@@ -522,10 +532,17 @@ const App: React.FC = () => {
       
       setEnvironments(allowedEnvs);
       setEnvironmentState(prev => {
-        if (allowedEnvs.some(e => e.id === prev)) return prev;
-        const fallback = allowedEnvs.find(e => e.isDefault) || allowedEnvs[0];
-        apiService.setEnvironment(fallback.id);
-        return fallback.id;
+        let nextId = prev;
+        if (!allowedEnvs.some((e: EnvironmentConfig) => e.id === prev)) {
+          const fallback = allowedEnvs.find((e: EnvironmentConfig) => e.isDefault) || allowedEnvs[0];
+          apiService.setEnvironment(fallback.id);
+          nextId = fallback.id;
+        }
+        const activeEnv = allowedEnvs.find((e: EnvironmentConfig) => e.id === nextId);
+        if (activeEnv) {
+          localStorage.setItem('aegis_environment_label', activeEnv.label);
+        }
+        return nextId;
       });
     }).catch(err => console.error('Failed to load environments and permissions:', err));
 
@@ -651,6 +668,10 @@ const App: React.FC = () => {
 
   const switchEnvironment = (envId: string) => {
     apiService.setEnvironment(envId);
+    const selectedEnv = environments.find(e => e.id === envId);
+    if (selectedEnv) {
+      localStorage.setItem('aegis_environment_label', selectedEnv.label);
+    }
     setEnvironmentState(envId);
     setShowEnvMenu(false);
   };
@@ -1444,7 +1465,7 @@ const App: React.FC = () => {
       {/* Global Search — chunk loads on first open */}
       {searchOpen && (
         <Suspense fallback={null}>
-          <GlobalSearch isOpen={searchOpen} onClose={() => setSearchOpen(false)} onNavigate={(tab) => { setActiveTab(tab as Tab); setSearchOpen(false); }} />
+          <GlobalSearch isOpen={searchOpen} onClose={() => setSearchOpen(false)} onNavigate={(tab: string) => { setActiveTab(tab as Tab); setSearchOpen(false); }} />
         </Suspense>
       )}
 
@@ -1453,7 +1474,7 @@ const App: React.FC = () => {
         <Suspense fallback={null}>
           <OnboardingWizard
             onComplete={() => setShowOnboarding(false)}
-            onNavigate={(tab) => { setActiveTab(tab as Tab); setSidebarOpen(false); }}
+            onNavigate={(tab: string) => { setActiveTab(tab as Tab); setSidebarOpen(false); }}
           />
         </Suspense>
       )}
