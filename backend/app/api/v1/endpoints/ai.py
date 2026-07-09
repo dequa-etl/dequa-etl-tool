@@ -769,16 +769,18 @@ def chat_with_assistant(
 
 class DataValidationRequest(BaseModel):
     source_connection_id: int
-    source_table: str
+    source_table: Optional[str] = ""
     target_connection_id: int
-    target_table: str
+    target_table: Optional[str] = ""
     key_columns: List[str]
     compare_columns: List[Any]
     provider: Optional[str] = "ollama"
     custom_agent_id: Optional[int] = None
+    source_query: Optional[str] = None
+    target_query: Optional[str] = None
 
 
-def fetch_data_sample(conn_model, table_name: str, cols: list, limit: int = 15) -> list:
+def fetch_data_sample(conn_model, table_name: str, cols: list, limit: int = 15, query: Optional[str] = None) -> list:
     db_type = conn_model.db_type.lower()
     if db_type == "api":
         import requests
@@ -803,7 +805,11 @@ def fetch_data_sample(conn_model, table_name: str, cols: list, limit: int = 15) 
         with engine.connect() as conn:
             columns_str = ", ".join(f'"{c}"' for c in cols) if cols else "*"
             try:
-                rows = conn.execute(f'SELECT {columns_str} FROM "{table_name}" LIMIT {limit}').fetchall()
+                if query:
+                    sql = f"SELECT {columns_str} FROM ({query}) AS subq LIMIT {limit}"
+                else:
+                    sql = f'SELECT {columns_str} FROM "{table_name}" LIMIT {limit}'
+                rows = conn.execute(sql).fetchall()
                 keys = cols if cols else []
                 return [dict(zip(keys, r)) for r in rows]
             except Exception:
@@ -818,7 +824,10 @@ def fetch_data_sample(conn_model, table_name: str, cols: list, limit: int = 15) 
             q = lambda x: _q(x, db_type)
             qt = lambda x: _qt(x, db_type)
             columns_str = ", ".join(q(c) for c in cols) if cols else "*"
-            sql = f"SELECT {columns_str} FROM {qt(table_name)} LIMIT {limit}"
+            if query:
+                sql = f"SELECT {columns_str} FROM ({query}) AS subq LIMIT {limit}"
+            else:
+                sql = f"SELECT {columns_str} FROM {qt(table_name)} LIMIT {limit}"
             with engine.connect() as conn:
                 res = conn.execute(text(sql))
                 rows = res.fetchall()
@@ -930,8 +939,8 @@ def validate_data_samples_endpoint(
     ]
     target_cols = list(dict.fromkeys(req.key_columns + target_compare_cols))
 
-    source_sample = fetch_data_sample(source_conn, req.source_table, source_cols, limit=15)
-    target_sample = fetch_data_sample(target_conn, req.target_table, target_cols, limit=15)
+    source_sample = fetch_data_sample(source_conn, req.source_table, source_cols, limit=15, query=req.source_query)
+    target_sample = fetch_data_sample(target_conn, req.target_table, target_cols, limit=15, query=req.target_query)
 
     tenant_id = current_user.tenant_id
     provider_key = req.provider.lower() if req.provider else "ollama"

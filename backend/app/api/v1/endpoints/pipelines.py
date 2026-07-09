@@ -1286,7 +1286,10 @@ def profile_table_columns(
             url = get_sqlalchemy_url(db_type, conn.connection_details, local_port)
             if not url:
                 raise HTTPException(status_code=400, detail="Cannot build connection URL for this connection type.")
-            eng = create_engine(url, connect_args={"connect_timeout": 10})
+            connect_args = {"connect_timeout": 10} if db_type.lower() in ("postgresql", "mysql") else {}
+            if db_type.lower() == "sqlite":
+                connect_args["check_same_thread"] = False
+            eng = create_engine(url, connect_args=connect_args)
             with eng.connect() as c:
                 insp = sa_inspect(eng)
                 all_cols = [col["name"] for col in insp.get_columns(table)]

@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 import time
 import os
 import json
@@ -724,9 +724,23 @@ def fetch_columns(db_type: str, details: dict, table_name: str):
             print(f"[Databricks] Failed to fetch columns for '{table_name}': {e}")
             return []
 
-    cached = get_cached_item("columns", db_type, details, table_name)
-    if cached is not None:
-        return cached
+    table_stripped = table_name.strip()
+    is_query = table_stripped.lower().startswith("select") or (table_stripped.startswith("(") and "select" in table_stripped.lower())
+    
+    if is_query:
+        query_str = table_stripped if table_stripped.startswith("(") else f"({table_stripped})"
+        with ssh_tunnel_context(db_type, details) as local_port:
+            url = get_sqlalchemy_url(db_type, details, local_port)
+            if not url:
+                return []
+            try:
+                engine = create_engine(url)
+                with engine.connect() as conn:
+                    res = conn.execute(text(f"SELECT * FROM {query_str} AS subq LIMIT 0"))
+                    return list(res.keys())
+            except Exception as e:
+                print(f"Failed to fetch columns from query: {e}")
+                return []
 
     schema = None
     if "." in table_name:
@@ -871,6 +885,24 @@ def fetch_columns_with_types(db_type: str, details: dict, table_name: str) -> li
         except Exception as e:
             print(f"[Databricks] Failed to fetch columns with types for '{table_name}': {e}")
             return []
+
+    table_stripped = table_name.strip()
+    is_query = table_stripped.lower().startswith("select") or (table_stripped.startswith("(") and "select" in table_stripped.lower())
+    
+    if is_query:
+        query_str = table_stripped if table_stripped.startswith("(") else f"({table_stripped})"
+        with ssh_tunnel_context(db_type, details) as local_port:
+            url = get_sqlalchemy_url(db_type, details, local_port)
+            if not url:
+                return []
+            try:
+                engine = create_engine(url)
+                with engine.connect() as conn:
+                    res = conn.execute(text(f"SELECT * FROM {query_str} AS subq LIMIT 0"))
+                    return [{"name": k, "data_type": "VARCHAR"} for k in res.keys()]
+            except Exception as e:
+                print(f"Failed to fetch columns with types from query: {e}")
+                return []
 
     # SQL databases via SQLAlchemy
     schema = None

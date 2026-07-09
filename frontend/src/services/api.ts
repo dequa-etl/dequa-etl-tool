@@ -425,6 +425,8 @@ function getSimulatedValidationResponse(payload: {
   key_columns: string[];
   compare_columns: any[];
   provider?: string;
+  source_query?: string;
+  target_query?: string;
 }) {
   const pk = payload.key_columns?.[0] || 'id';
   const compareCols = payload.compare_columns || [];
@@ -436,8 +438,8 @@ function getSimulatedValidationResponse(payload: {
     '> **Note:** This report was generated in simulated mode. Connect to the backend for live AI analysis.',
     '',
     '#### Summary Metrics',
-    `- **Source Table:** \`${payload.source_table}\``,
-    `- **Target Table:** \`${payload.target_table}\``,
+    payload.source_query ? `- **Source Query:** \`${payload.source_query}\`` : `- **Source Table:** \`${payload.source_table}\``,
+    payload.target_query ? `- **Target Query:** \`${payload.target_query}\`` : `- **Target Table:** \`${payload.target_table}\``,
     `- **Join Key:** \`${pk}\``,
     `- **Compare Columns:** ${compareCols.length > 0 ? compareCols.map((c: any) => `\`${typeof c === 'string' ? c : `${c.source} -> ${c.target}`}\``).join(', ') : 'None'}`,
     '',
@@ -2753,17 +2755,19 @@ export const apiService = {
 
   validateData: async (payload: {
     source_connection_id: number;
-    source_table: string;
+    source_table?: string;
     target_connection_id: number;
-    target_table: string;
+    target_table?: string;
     key_columns: string[];
     compare_columns: any[];
     provider?: string;
     custom_agent_id?: number;
+    source_query?: string;
+    target_query?: string;
   }) => {
     if (isSimulated) {
       await new Promise(resolve => setTimeout(resolve, 1500));
-      return getSimulatedValidationResponse(payload);
+      return getSimulatedValidationResponse(payload as any);
     }
     const res = await fetch(`${BASE_API_URL}/ai/validate-data`, {
       method: "POST",

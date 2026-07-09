@@ -318,6 +318,13 @@ def _q(identifier: str, db_type: str) -> str:
 def _qt(table: str, db_type: str) -> str:
     """Quote a possibly schema-qualified table reference.
     Produces `schema`.`table` (Databricks/MySQL) or "schema"."table" (others)."""
+    table_stripped = table.strip()
+    is_query = table_stripped.lower().startswith("select") or (table_stripped.startswith("(") and "select" in table_stripped.lower())
+    if is_query:
+        if not table_stripped.startswith("("):
+            return f"({table_stripped})"
+        return table_stripped
+
     if db_type.lower() == "file":
         return _q(table, db_type)
     if "." in table:
@@ -1455,6 +1462,18 @@ def _fetchmany(engine, sql: str, n: int = 5) -> list:
 
 
 def _col_names(engine, table_name: str) -> list:
+    table_stripped = table_name.strip()
+    is_query = table_stripped.lower().startswith("select") or (table_stripped.startswith("(") and "select" in table_stripped.lower())
+    if is_query:
+        query_str = table_stripped if table_stripped.startswith("(") else f"({table_stripped})"
+        try:
+            with engine.connect() as conn:
+                res = conn.execute(text(f"SELECT * FROM {query_str} AS subq LIMIT 0"))
+                return list(res.keys())
+        except Exception as e:
+            print(f"Failed to fetch col names from custom query: {e}")
+            return []
+
     if isinstance(engine, (_DuckDBFileEngine, _DuckDBSFTPEngine)):
         return engine.get_columns(table_name)
     if isinstance(engine, _DatabricksEngineAdapter):
@@ -1488,6 +1507,17 @@ def _col_schema(engine, table_name: str) -> dict:
     Falls back gracefully for DuckDB/Databricks engines where introspection
     via SQLAlchemy inspect is not directly available.
     """
+    table_stripped = table_name.strip()
+    is_query = table_stripped.lower().startswith("select") or (table_stripped.startswith("(") and "select" in table_stripped.lower())
+    if is_query:
+        query_str = table_stripped if table_stripped.startswith("(") else f"({table_stripped})"
+        try:
+            with engine.connect() as conn:
+                res = conn.execute(text(f"SELECT * FROM {query_str} AS subq LIMIT 0"))
+                return {k: "VARCHAR" for k in res.keys()}
+        except Exception:
+            return {}
+
     if isinstance(engine, (_DuckDBFileEngine, _DuckDBSFTPEngine, _DatabricksEngineAdapter)):
         # These engines expose column names only; return an empty type map.
         # Type-change detection will be skipped (names-only drift still works).

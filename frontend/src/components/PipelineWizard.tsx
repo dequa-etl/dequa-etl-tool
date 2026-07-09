@@ -947,6 +947,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [sourceColumnsTyped, setSourceColumnsTyped] = useState<{name: string; data_type: string}[]>([]);
   const [targetColumnsTyped, setTargetColumnsTyped] = useState<{name: string; data_type: string}[]>([]);
   const [manualTableInput, setManualTableInput] = useState(false);
+  const [useCustomQuery, setUseCustomQuery] = useState(false);
   const [isAutoGenerating, setIsAutoGenerating] = useState(false);
 
   const [loadingSchemas, setLoadingSchemas] = useState(false);
@@ -2140,6 +2141,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     setFormTagInput('');
     setIsNewFolderMode(false);
     setError('');
+    setManualTableInput(false);
+    setUseCustomQuery(false);
     setShowTemplateModal(true);
     // Land on the canvas overview — nodes open only when the user clicks them
     setActiveNode(null); setStep(0);
@@ -2183,9 +2186,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     const tgtIsFileEdit = tgtConnEdit?.db_type?.toLowerCase() === 'file';
 
     let srcSchema = 'public', srcTable = pipe.source_table || '';
-    if (!srcIsFileEdit && srcTable.includes('.')) { const p = srcTable.split('.', 2); srcSchema = p[0]; srcTable = p[1]; }
+    const isSrcSql = srcTable.toLowerCase().includes("select");
+    if (!srcIsFileEdit && srcTable.includes('.') && !isSrcSql) { const p = srcTable.split('.', 2); srcSchema = p[0]; srcTable = p[1]; }
     let tgtSchema = 'public', tgtTable = pipe.target_table || '';
-    if (!tgtIsFileEdit && tgtTable.includes('.')) { const p = tgtTable.split('.', 2); tgtSchema = p[0]; tgtTable = p[1]; }
+    const isTgtSql = tgtTable.toLowerCase().includes("select");
+    if (!tgtIsFileEdit && tgtTable.includes('.') && !isTgtSql) { const p = tgtTable.split('.', 2); tgtSchema = p[0]; tgtTable = p[1]; }
 
     setSelectedSourceSchema(srcSchema);
     setSelectedTargetSchema(tgtSchema);
@@ -2219,6 +2224,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     };
     setFormData(loadedForm);
     savedFormDataRef.current = loadedForm;
+    if (isSrcSql || isTgtSql) {
+      setManualTableInput(true);
+      setUseCustomQuery(true);
+    } else {
+      setUseCustomQuery(false);
+      setManualTableInput(false);
+    }
     setValidationRules((pipe as any).validation_rules || []);
     const savedFmtCfg = (pipe as any).format_config || {};
     setFormatConfig(savedFmtCfg && typeof savedFmtCfg === 'object'
@@ -4444,23 +4456,30 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         </div>
       )}
 
+
       {showTemplateModal && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-in fade-in duration-300">
-          <div className="bg-white rounded-2xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-300">
-            <div className="p-6 border-b border-slate-100 flex items-center justify-between">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm p-4 animate-in fade-in duration-300">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-5xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-300 border border-slate-100 dark:border-slate-800">
+            {/* Header */}
+            <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <div>
-                <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                   <Sparkles className="text-blue-500" size={24} />
                   Start from a Template
                 </h2>
-                <p className="text-sm text-slate-500 mt-1">Choose a pre-configured pipeline template to get started instantly.</p>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Choose a pre-configured pipeline template to get started instantly.</p>
               </div>
-              <button onClick={() => setShowTemplateModal(false)} className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500">
+              <button 
+                onClick={() => setShowTemplateModal(false)} 
+                className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+              >
                 <X size={20} />
               </button>
             </div>
             
-            <div className="p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 bg-slate-50">
+            {/* Template Selection Cards Area */}
+            <div className="p-6 overflow-y-auto flex flex-wrap justify-center gap-6 bg-slate-50 dark:bg-slate-950/40">
+              
               {/* Template 1: Full Data Comparison */}
               <div 
                 onClick={() => {
@@ -4471,13 +4490,20 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   setMode('create');
                   toast.success('Loaded Full Data Comparison template');
                 }}
-                className="bg-white border-2 border-transparent hover:border-blue-500 rounded-xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer group"
+                className="w-full sm:w-[260px] md:w-[270px] lg:w-[280px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 hover:border-blue-500 dark:hover:border-blue-400 hover:shadow-blue-500/5 hover:-translate-y-1 rounded-2xl p-6 shadow-sm hover:shadow-lg transition-all duration-300 cursor-pointer group flex flex-col justify-between min-h-[250px]"
               >
-                <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                  <CheckCircle2 size={24} />
+                <div>
+                  <div className="w-12 h-12 bg-gradient-to-tr from-blue-500 to-indigo-500 text-white rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 shadow-md shadow-blue-500/20 transition-transform">
+                    <CheckCircle2 size={24} />
+                  </div>
+                  <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg mb-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">Full Data Comparison</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">Full row-level diff with strict NOT NULL constraints. Alerts on &gt;5% anomalies.</p>
                 </div>
-                <h3 className="font-bold text-slate-800 text-lg mb-2">Full Data Comparison</h3>
-                <p className="text-sm text-slate-500 leading-relaxed">Full row-level diff with strict NOT NULL constraints. Alerts on &gt;5% anomalies.</p>
+                <div className="mt-4">
+                  <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300">
+                    Full Audit
+                  </span>
+                </div>
               </div>
 
               {/* Template 2: Quick Row Count Audit */}
@@ -4489,13 +4515,20 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   setMode('create');
                   toast.success('Loaded Quick Row Count Audit template');
                 }}
-                className="bg-white border-2 border-transparent hover:border-emerald-500 rounded-xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer group"
+                className="w-full sm:w-[260px] md:w-[270px] lg:w-[280px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 hover:border-emerald-500 dark:hover:border-emerald-400 hover:shadow-emerald-500/5 hover:-translate-y-1 rounded-2xl p-6 shadow-sm hover:shadow-lg transition-all duration-300 cursor-pointer group flex flex-col justify-between min-h-[250px]"
               >
-                <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                  <List size={24} />
+                <div>
+                  <div className="w-12 h-12 bg-gradient-to-tr from-emerald-500 to-teal-500 text-white rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 shadow-md shadow-emerald-500/20 transition-transform">
+                    <List size={24} />
+                  </div>
+                  <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg mb-2 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">Quick Row Count Audit</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">Fast, lightweight check to ensure source and target row counts match perfectly.</p>
                 </div>
-                <h3 className="font-bold text-slate-800 text-lg mb-2">Quick Row Count Audit</h3>
-                <p className="text-sm text-slate-500 leading-relaxed">Fast, lightweight check to ensure source and target row counts match perfectly.</p>
+                <div className="mt-4">
+                  <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300">
+                    Instant Check
+                  </span>
+                </div>
               </div>
 
               {/* Template 3: Schema Drift Monitor */}
@@ -4506,52 +4539,78 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   setMode('create');
                   toast.success('Loaded Schema Drift Monitor template');
                 }}
-                className="bg-white border-2 border-transparent hover:border-violet-500 rounded-xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer group"
+                className="w-full sm:w-[260px] md:w-[270px] lg:w-[280px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 hover:border-violet-500 dark:hover:border-violet-400 hover:shadow-violet-500/5 hover:-translate-y-1 rounded-2xl p-6 shadow-sm hover:shadow-lg transition-all duration-300 cursor-pointer group flex flex-col justify-between min-h-[250px]"
               >
-                <div className="w-12 h-12 bg-violet-50 text-violet-600 rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                  <LayoutGrid size={24} />
+                <div>
+                  <div className="w-12 h-12 bg-gradient-to-tr from-violet-500 to-fuchsia-500 text-white rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 shadow-md shadow-violet-500/20 transition-transform">
+                    <LayoutGrid size={24} />
+                  </div>
+                  <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg mb-2 group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">Schema Drift Monitor</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">Monitors schema changes, new columns, and data type mismatch without row-level diffs.</p>
                 </div>
-                <h3 className="font-bold text-slate-800 text-lg mb-2">Schema Drift Monitor</h3>
-                <p className="text-sm text-slate-500 leading-relaxed">Monitors schema changes, new columns, and data type mismatch without row-level diffs.</p>
+                <div className="mt-4">
+                  <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300">
+                    Metadata Only
+                  </span>
+                </div>
               </div>
 
               {/* Template 4: Data Aggregation Profiler */}
-              <div
+              <div 
                 onClick={() => {
                   setValidationMode('aggregate_only');
                   setShowTemplateModal(false);
                   setMode('create');
                   toast.success('Loaded Data Aggregation Profiler template');
                 }}
-                className="bg-white border-2 border-transparent hover:border-indigo-500 rounded-xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer group"
+                className="w-full sm:w-[260px] md:w-[270px] lg:w-[280px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 hover:border-amber-500 dark:hover:border-amber-400 hover:shadow-amber-500/5 hover:-translate-y-1 rounded-2xl p-6 shadow-sm hover:shadow-lg transition-all duration-300 cursor-pointer group flex flex-col justify-between min-h-[250px]"
               >
-                <div className="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                  <BarChart3 size={24} />
+                <div>
+                  <div className="w-12 h-12 bg-gradient-to-tr from-amber-500 to-orange-500 text-white rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 shadow-md shadow-amber-500/20 transition-transform">
+                    <BarChart3 size={24} />
+                  </div>
+                  <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg mb-2 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">Data Aggregation Profiler</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">Aggregate metrics (Min, Max, Sum, Length) and validate by grouped timeframes.</p>
                 </div>
-                <h3 className="font-bold text-slate-800 text-lg mb-2">Data Aggregation Profiler</h3>
-                <p className="text-sm text-slate-500 leading-relaxed">Aggregate metrics (Min, Max, Sum, Length) and validate by grouped timeframes.</p>
+                <div className="mt-4">
+                  <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300">
+                    Metrics & Aggs
+                  </span>
+                </div>
               </div>
 
               {/* Template 5: Full Row Diff */}
-              <div
+              <div 
                 onClick={() => {
                   setValidationMode('full_row_diff');
                   setShowTemplateModal(false);
                   setMode('create');
                   toast.success('Loaded Full Row Diff template');
                 }}
-                className="bg-white border-2 border-transparent hover:border-violet-500 rounded-xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer group"
+                className="w-full sm:w-[260px] md:w-[270px] lg:w-[280px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 hover:border-rose-500 dark:hover:border-rose-400 hover:shadow-rose-500/5 hover:-translate-y-1 rounded-2xl p-6 shadow-sm hover:shadow-lg transition-all duration-300 cursor-pointer group flex flex-col justify-between min-h-[250px]"
               >
-                <div className="w-12 h-12 bg-violet-50 text-violet-600 rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                  <GitCompare size={24} />
+                <div>
+                  <div className="w-12 h-12 bg-gradient-to-tr from-rose-500 to-pink-500 text-white rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 shadow-md shadow-rose-500/20 transition-transform">
+                    <GitCompare size={24} />
+                  </div>
+                  <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg mb-2 group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors">Full Row Diff</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">Row-level value comparison only — no row count or schema checks.</p>
                 </div>
-                <h3 className="font-bold text-slate-800 text-lg mb-2">Full Row Diff</h3>
-                <p className="text-sm text-slate-500 leading-relaxed">Row-level value comparison only — no row count or schema checks.</p>
+                <div className="mt-4">
+                  <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300">
+                    Row Differences
+                  </span>
+                </div>
               </div>
+
             </div>
             
-            <div className="p-6 border-t border-slate-100 bg-white flex justify-end">
-              <button onClick={() => { setShowTemplateModal(false); setMode('create'); }} className="px-4 py-2 text-slate-500 hover:bg-slate-50 rounded-lg text-sm font-semibold transition-colors">
+            {/* Footer */}
+            <div className="p-6 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex justify-end">
+              <button 
+                onClick={() => { setShowTemplateModal(false); setMode('create'); }} 
+                className="px-5 py-2.5 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-sm font-semibold transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
+              >
                 Skip & Start from Scratch
               </button>
             </div>
@@ -5743,10 +5802,30 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           <><Check size={13} className="text-green-500" /> Tables loaded from active connections</>
                         )}
                       </div>
-                      <button type="button" onClick={() => setManualTableInput(!manualTableInput)}
-                        className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline transition-colors">
-                        {manualTableInput ? "Use connection dropdown" : "Enter table name manually"}
-                      </button>
+                      <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200/50 dark:border-slate-700/50">
+                        <button
+                          type="button"
+                          onClick={() => { setManualTableInput(false); setUseCustomQuery(false); }}
+                          className={`px-2 py-0.5 text-[10px] font-bold rounded transition-all ${
+                            !manualTableInput && !useCustomQuery
+                              ? "bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm"
+                              : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                          }`}
+                        >
+                          Discovery
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setManualTableInput(true); setUseCustomQuery(true); }}
+                          className={`px-2 py-0.5 text-[10px] font-bold rounded transition-all ${
+                            manualTableInput && useCustomQuery
+                              ? "bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm"
+                              : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                          }`}
+                        >
+                          Custom SQL
+                        </button>
+                      </div>
                     </div>
 
                     {/* Source table picker */}
@@ -5783,7 +5862,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             </button>
                           )}
                         </div>
-                        {manualTableInput ? (
+                        {useCustomQuery ? (
+                          <textarea
+                            name="source_table"
+                            value={formData.source_table}
+                            onChange={handleChange}
+                            rows={4}
+                            placeholder="e.g. SELECT id, amount FROM BRONZE_SALES WHERE country = 'US'"
+                            className={inputCls + " font-mono text-xs w-full mt-1.5 resize-y p-3"}
+                            required
+                          />
+                        ) : manualTableInput ? (
                           <input type="text" name="source_table" value={formData.source_table} onChange={handleChange}
                             placeholder="e.g. BRONZE_SALES" className={inputCls + " font-mono"} required />
                         ) : loadingSchemas ? (
@@ -5887,7 +5976,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             </button>
                           )}
                         </div>
-                        {manualTableInput ? (
+                        {useCustomQuery ? (
+                          <textarea
+                            name="target_table"
+                            value={formData.target_table}
+                            onChange={handleChange}
+                            rows={4}
+                            placeholder="e.g. SELECT id, total_amount FROM GOLD_SALES_AGG"
+                            className={inputCls + " font-mono text-xs w-full mt-1.5 resize-y p-3"}
+                            required
+                          />
+                        ) : manualTableInput ? (
                           <input type="text" name="target_table" value={formData.target_table} onChange={handleChange}
                             placeholder="e.g. GOLD_SALES_AGG" className={inputCls + " font-mono"} required />
                         ) : loadingSchemas ? (

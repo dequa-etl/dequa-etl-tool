@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { apiService, apiOrigin, platformService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
+import { toast } from '../utils/toast';
 
 // ---------------------------------------------------------------------------
 // Read configured LLM providers from Settings → AI Providers (localStorage)
@@ -953,7 +954,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     return [
       {
         sender: 'agent',
-        text: "Hello! I am your AI ETL Testing Specialist. Configure the Source & Target databases in the pipeline panel on the left, then ask me to generate a custom validation script or ask specific reconciliation questions.",
+        text: "Hello! I am your AI ETL Testing Specialist. Type @ to select your source and target connections, choose tables, and ask me to generate a custom validation script or ask specific reconciliation questions.",
       },
     ];
   });
@@ -987,6 +988,10 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   const [targetColumns, setTargetColumns] = useState<string[]>([]);
   const [loadingSchemas, setLoadingSchemas] = useState(false);
   const [manualTableInput, setManualTableInput] = useState(false);
+  const [useCustomQuery, setUseCustomQuery] = useState(false);
+  const [automaticPipelineMode, setAutomaticPipelineMode] = useState(true);
+  const [sourceQuery, setSourceQuery] = useState('');
+  const [targetQuery, setTargetQuery] = useState('');
   const [connTestState, setConnTestState] = useState<Record<string, 'idle' | 'testing' | 'ok' | 'error'>>({});
   const [connTestMsg, setConnTestMsg] = useState<Record<string, string>>({});
 
@@ -1005,7 +1010,9 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   const [acVisible, setAcVisible] = useState(false);
   const [acIndex, setAcIndex] = useState(0);
   const [acCursorWord, setAcCursorWord] = useState({ start: 0, end: 0 });
+  const [acCustomSuggestions, setAcCustomSuggestions] = useState<SuggestionItem[]>([]);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const editInputRef = useRef<HTMLTextAreaElement>(null);
   const highlightRef = useRef<HTMLDivElement>(null);
 
   const handleScroll = (e: React.UIEvent<HTMLTextAreaElement>) => {
@@ -1041,7 +1048,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     if (!inputText) return null;
 
     const escapedNames = uniqueMentionItems.map(item => item.name.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'));
-    const mentionRegex = escapedNames.length > 0 ? new RegExp(`@(${escapedNames.join('|')})`, 'gi') : null;
+    const mentionRegex = escapedNames.length > 0 ? new RegExp(`@((?:${escapedNames.join('|')})(?:\\.[a-zA-Z0-9_-]+)*)`, 'gi') : null;
 
     if (!mentionRegex) return <span>{inputText}</span>;
 
@@ -1049,7 +1056,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     return parts.map((part, idx) => {
       const isMention = idx % 2 !== 0;
       if (isMention) {
-        const matchedItem = uniqueMentionItems.find(item => item.name.toLowerCase() === part.toLowerCase());
+        const basePart = part.split('.')[0];
+        const matchedItem = uniqueMentionItems.find(item => item.name.toLowerCase() === basePart.toLowerCase());
         const kind = matchedItem ? matchedItem.kind : 'object';
 
         const colorCls = kind === 'connection'
@@ -1074,7 +1082,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
     const renderInlineStyles = (inputText: string): React.ReactNode[] => {
       const escapedNames = uniqueMentionItems.map(item => item.name.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'));
-      const mentionRegex = escapedNames.length > 0 ? new RegExp(`@(${escapedNames.join('|')})`, 'g') : null;
+      const mentionRegex = escapedNames.length > 0 ? new RegExp(`@((?:${escapedNames.join('|')})(?:\\.[a-zA-Z0-9_-]+)*)`, 'g') : null;
 
       const parts = inputText.split(/\*\*([^*]+)\*\*/g);
 
@@ -1097,7 +1105,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
             return mentionParts.map((mPart, mIdx) => {
               const isMention = mIdx % 2 !== 0;
               if (isMention) {
-                const matchedItem = uniqueMentionItems.find(item => item.name.toLowerCase() === mPart.toLowerCase());
+                const basePart = mPart.split('.')[0];
+                const matchedItem = uniqueMentionItems.find(item => item.name.toLowerCase() === basePart.toLowerCase());
                 const icon = matchedItem ? matchedItem.icon : '🔍';
                 const kind = matchedItem ? matchedItem.kind : 'object';
 
@@ -1422,75 +1431,192 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     return { word, start: rawStart, end };
   };
 
-  // Handle autocomplete input changes
-  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const val = e.target.value;
-    setInput(val);
+  // Helper to run autocomplete checks for any input field
+  const runAutocompleteCheck = (val: string, cursorPos: number, setValue: (v: string) => void) => {
+    setValue(val);
     if (validationError) setValidationError(null);
 
-    const cursorPos = e.target.selectionStart ?? val.length;
-    const { word, start, end } = getWordAtCursor(val, cursorPos);
-    setAcCursorWord({ start, end });
+    const textBeforeCursor = val.slice(0, cursorPos);
+    const lastAtIdx = textBeforeCursor.lastIndexOf('@');
 
-    // Check if we should show autocomplete
-    const rawWord = val.slice(start, end);
-    if (rawWord.startsWith('@') && word.length >= 0) {
-      // Explicit @ trigger — show all if empty, filter if typing
-      const suggestions = word.length === 0 ? buildSuggestions(' ') : buildSuggestions(word);
-      if (word.length === 0) {
-        // Show everything
-        const all: SuggestionItem[] = [];
-        const seen = new Set<string>();
-        connections.forEach(c => {
-          if (!seen.has(`conn:${c.name}`)) { seen.add(`conn:${c.name}`); all.push({ label: c.name, value: c.name, kind: 'connection', icon: '🔌', detail: c.db_type?.toUpperCase() }); }
-        });
-        [...sourceSchemas, ...targetSchemas].forEach(s => {
-          if (!seen.has(`schema:${s}`)) { seen.add(`schema:${s}`); all.push({ label: s, value: s, kind: 'schema', icon: '📁', detail: 'Schema' }); }
-        });
-        [...sourceTables, ...targetTables].forEach(t => {
-          if (!seen.has(`table:${t}`)) { seen.add(`table:${t}`); all.push({ label: t, value: t, kind: 'table', icon: '📊', detail: sourceTables.includes(t) ? 'Source Table' : 'Target Table' }); }
-        });
-        [...sourceColumns, ...targetColumns].forEach(c => {
-          if (!seen.has(`col:${c}`)) { seen.add(`col:${c}`); all.push({ label: c, value: c, kind: 'column', icon: '📋', detail: sourceColumns.includes(c) ? 'Source Column' : 'Target Column' }); }
-        });
-        setAcQuery(word);
-        setAcVisible(all.length > 0);
+    if (lastAtIdx !== -1) {
+      const mentionSegment = textBeforeCursor.slice(lastAtIdx);
+      const dotIdx = mentionSegment.indexOf('.');
+
+      if (dotIdx !== -1) {
+        // We have a dot: `@ConnectionName.TableFilter`
+        const connName = mentionSegment.slice(1, dotIdx).trim();
+        const tableFilter = mentionSegment.slice(dotIdx + 1).toLowerCase();
+        
+        // Find connection matching connName
+        const conn = connections.find(c => c.name.toLowerCase() === connName.toLowerCase());
+        if (conn) {
+          // Find matching tables. Determine if it's source or target.
+          let tables: string[] = [];
+          if (selectedSourceId === conn.id.toString()) {
+            tables = sourceTables;
+          } else if (selectedTargetId === conn.id.toString()) {
+            tables = targetTables;
+          }
+          
+          // If no tables loaded yet, fetch them inline
+          if (tables.length === 0) {
+            apiService.getConnectionTables(conn.id).then(fetched => {
+              if (selectedSourceId === conn.id.toString()) {
+                setSourceTables(fetched);
+              } else {
+                setTargetTables(fetched);
+              }
+            }).catch(err => console.error(err));
+          }
+
+          const filteredTables = tables.filter(t => t.toLowerCase().includes(tableFilter));
+          const suggestions: SuggestionItem[] = filteredTables.map(t => ({
+            label: t,
+            value: t,
+            kind: 'table',
+            icon: '📊',
+            detail: `${conn.name} Table`
+          }));
+
+          const filterStart = lastAtIdx + 1 + connName.length + 1; // right after the dot
+          setAcCursorWord({ start: filterStart, end: cursorPos });
+          setAcQuery(tableFilter);
+          setAcCustomSuggestions(suggestions);
+          setAcVisible(suggestions.length > 0);
+          setAcIndex(0);
+          return;
+        }
+      } else {
+        // No dot yet: `@ConnectionFilter`
+        const connFilter = mentionSegment.slice(1);
+        
+        // Use regular connection/schema/table/column search scoped to connFilter
+        const suggestions = connFilter.length === 0 ? buildSuggestions(' ') : buildSuggestions(connFilter);
+        
+        // If empty query, build a list of all connections first
+        if (connFilter.length === 0) {
+          const all: SuggestionItem[] = [];
+          const seen = new Set<string>();
+          connections.forEach(c => {
+            if (!seen.has(`conn:${c.name}`)) {
+              seen.add(`conn:${c.name}`);
+              all.push({ label: c.name, value: c.name, kind: 'connection', icon: '🔌', detail: c.db_type?.toUpperCase() });
+            }
+          });
+          setAcQuery(connFilter);
+          setAcCustomSuggestions([]);
+          setAcVisible(all.length > 0);
+          setAcIndex(0);
+          setAcCursorWord({ start: lastAtIdx, end: cursorPos });
+          return;
+        }
+
+        setAcQuery(connFilter);
+        setAcCustomSuggestions([]);
+        setAcVisible(suggestions.length > 0);
         setAcIndex(0);
+        setAcCursorWord({ start: lastAtIdx, end: cursorPos });
         return;
       }
-      setAcQuery(word);
-      setAcVisible(suggestions.length > 0);
-      setAcIndex(0);
-    } else {
-      setAcVisible(false);
     }
+
+    setAcCustomSuggestions([]);
+    setAcVisible(false);
+  };
+
+  // Handle autocomplete input changes for main textarea
+  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    const cursorPos = e.target.selectionStart ?? val.length;
+    runAutocompleteCheck(val, cursorPos, setInput);
+  };
+
+  // Handle autocomplete input changes for editing textarea
+  const handleEditInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    const cursorPos = e.target.selectionStart ?? val.length;
+    runAutocompleteCheck(val, cursorPos, setEditingText);
   };
 
   // Accept a suggestion
   const acceptSuggestion = (suggestion: SuggestionItem) => {
     const { start, end } = acCursorWord;
-    const before = input.slice(0, start);
-    const after = input.slice(end);
-    const newInput = before + '@' + suggestion.value + ' ' + after;
-    setInput(newInput);
-    setAcVisible(false);
+    const isEditing = editingMessageIdx !== null;
+    const activeText = isEditing ? editingText : input;
+    const activeSetter = isEditing ? setEditingText : setInput;
+    const activeRef = isEditing ? editInputRef : inputRef;
 
-    // Auto-sync state based on suggestion type
-    if (suggestion.kind === 'connection') {
+    const before = activeText.slice(0, start);
+    const after = activeText.slice(end);
+    
+    let newInput = "";
+    const isConn = suggestion.kind === 'connection';
+    
+    if (before.endsWith('.')) {
+      newInput = before + suggestion.value + ' ' + after;
+    } else {
+      newInput = before + '@' + suggestion.value + (isConn ? '.' : ' ') + after;
+    }
+    
+    activeSetter(newInput);
+
+    if (isConn) {
       const conn = connections.find(c => c.name === suggestion.value);
       if (conn) {
-        // If no source is selected yet, set as source; otherwise set as target
         if (!selectedSourceId || selectedSourceId === conn.id.toString()) {
           setSelectedSourceId(conn.id.toString());
         } else {
           setSelectedTargetId(conn.id.toString());
         }
+        
+        // Trigger table load and show tables in autocomplete immediately!
+        apiService.getConnectionTables(conn.id).then(fetched => {
+          if (!selectedSourceId || selectedSourceId === conn.id.toString()) {
+            setSourceTables(fetched);
+          } else {
+            setTargetTables(fetched);
+          }
+          
+          const tableSuggestions: SuggestionItem[] = fetched.map(t => ({
+            label: t,
+            value: t,
+            kind: 'table',
+            icon: '📊',
+            detail: `${conn.name} Table`
+          }));
+          
+          const dotPos = before.length + 1 + suggestion.value.length + 1; // right after the dot
+          setAcCursorWord({ start: dotPos, end: dotPos });
+          setAcQuery('');
+          setAcCustomSuggestions(tableSuggestions);
+          setAcVisible(tableSuggestions.length > 0);
+          setAcIndex(0);
+        }).catch(err => console.error(err));
       }
-    } else if (suggestion.kind === 'table') {
-      if (sourceTables.includes(suggestion.value)) {
+    } else {
+      setAcCustomSuggestions([]);
+      setAcVisible(false);
+    }
+
+    if (suggestion.kind === 'table') {
+      const matchSource = connections.find(c => c.id.toString() === selectedSourceId);
+      const matchTarget = connections.find(c => c.id.toString() === selectedTargetId);
+      
+      const beforeLower = before.toLowerCase();
+      const isSrcMatch = matchSource && beforeLower.includes(`@${matchSource.name.toLowerCase()}`);
+      const isTgtMatch = matchTarget && beforeLower.includes(`@${matchTarget.name.toLowerCase()}`);
+      
+      if (isSrcMatch) {
         setSourceTable(suggestion.value);
-      } else if (targetTables.includes(suggestion.value)) {
+      } else if (isTgtMatch) {
         setTargetTable(suggestion.value);
+      } else {
+        if (sourceTables.includes(suggestion.value)) {
+          setSourceTable(suggestion.value);
+        } else if (targetTables.includes(suggestion.value)) {
+          setTargetTable(suggestion.value);
+        }
       }
     } else if (suggestion.kind === 'schema') {
       if (sourceSchemas.includes(suggestion.value)) {
@@ -1502,27 +1628,33 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
     // Refocus textarea
     setTimeout(() => {
-      if (inputRef.current) {
-        inputRef.current.focus();
-        const newPos = before.length + 1 + suggestion.value.length + 1;
-        inputRef.current.setSelectionRange(newPos, newPos);
+      if (activeRef.current) {
+        activeRef.current.focus();
+        let addedLength = suggestion.value.length + 1;
+        if (!before.endsWith('.')) {
+          addedLength += 1;
+        }
+        const newPos = before.length + addedLength;
+        activeRef.current.setSelectionRange(newPos, newPos);
       }
     }, 0);
   };
 
   // Compute current suggestions
   const acSuggestions = acVisible ? (
-    acQuery.length === 0
-      ? (() => {
-          const all: SuggestionItem[] = [];
-          const seen = new Set<string>();
-          connections.forEach(c => { if (!seen.has(`conn:${c.name}`)) { seen.add(`conn:${c.name}`); all.push({ label: c.name, value: c.name, kind: 'connection', icon: '🔌', detail: c.db_type?.toUpperCase() }); } });
-          [...sourceSchemas, ...targetSchemas].forEach(s => { if (!seen.has(`schema:${s}`)) { seen.add(`schema:${s}`); all.push({ label: s, value: s, kind: 'schema', icon: '📁', detail: 'Schema' }); } });
-          [...sourceTables, ...targetTables].forEach(t => { if (!seen.has(`table:${t}`)) { seen.add(`table:${t}`); all.push({ label: t, value: t, kind: 'table', icon: '📊', detail: sourceTables.includes(t) ? 'Source Table' : 'Target Table' }); } });
-          [...sourceColumns, ...targetColumns].forEach(c => { if (!seen.has(`col:${c}`)) { seen.add(`col:${c}`); all.push({ label: c, value: c, kind: 'column', icon: '📋', detail: sourceColumns.includes(c) ? 'Source Column' : 'Target Column' }); } });
-          return all.slice(0, 12);
-        })()
-      : buildSuggestions(acQuery)
+    acCustomSuggestions.length > 0
+      ? acCustomSuggestions
+      : acQuery.length === 0
+        ? (() => {
+            const all: SuggestionItem[] = [];
+            const seen = new Set<string>();
+            connections.forEach(c => { if (!seen.has(`conn:${c.name}`)) { seen.add(`conn:${c.name}`); all.push({ label: c.name, value: c.name, kind: 'connection', icon: '🔌', detail: c.db_type?.toUpperCase() }); } });
+            [...sourceSchemas, ...targetSchemas].forEach(s => { if (!seen.has(`schema:${s}`)) { seen.add(`schema:${s}`); all.push({ label: s, value: s, kind: 'schema', icon: '📁', detail: 'Schema' }); } });
+            [...sourceTables, ...targetTables].forEach(t => { if (!seen.has(`table:${t}`)) { seen.add(`table:${t}`); all.push({ label: t, value: t, kind: 'table', icon: '📊', detail: sourceTables.includes(t) ? 'Source Table' : 'Target Table' }); } });
+            [...sourceColumns, ...targetColumns].forEach(c => { if (!seen.has(`col:${c}`)) { seen.add(`col:${c}`); all.push({ label: c, value: c, kind: 'column', icon: '📋', detail: sourceColumns.includes(c) ? 'Source Column' : 'Target Column' }); } });
+            return all.slice(0, 12);
+          })()
+        : buildSuggestions(acQuery)
   ) : [];
 
   // Parse user message for table/connection mentions to generate recommendations
@@ -2038,6 +2170,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   };
 
   const loadColumns = async () => {
+    if (useCustomQuery) return;
     if (!selectedSourceId || !selectedTargetId || !sourceTable || !targetTable) return;
     setLoadingSchemas(true);
     try {
@@ -3016,6 +3149,31 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     if (!trimmedInput || loading) return;
     setInput(trimmedInput);
 
+    // Auto-parse "@Connection.Table" mentions and update playground selection
+    const mentions = [...trimmedInput.matchAll(/@([a-zA-Z0-9_\s-]+)\.([a-zA-Z0-9_-]+)/g)];
+    if (mentions.length > 0) {
+      const srcConnName = mentions[0][1].trim();
+      const srcTblName = mentions[0][2].trim();
+      const srcConn = connections.find(c => c.name.toLowerCase() === srcConnName.toLowerCase());
+      if (srcConn) {
+        setSelectedSourceId(srcConn.id.toString());
+        setSourceTable(srcTblName);
+        setManualTableInput(true);
+        toast.success(`Set Source Connection: ${srcConn.name}, Table: ${srcTblName}`);
+      }
+      if (mentions.length > 1) {
+        const tgtConnName = mentions[1][1].trim();
+        const tgtTblName = mentions[1][2].trim();
+        const tgtConn = connections.find(c => c.name.toLowerCase() === tgtConnName.toLowerCase());
+        if (tgtConn) {
+          setSelectedTargetId(tgtConn.id.toString());
+          setTargetTable(tgtTblName);
+          setManualTableInput(true);
+          toast.success(`Set Target Connection: ${tgtConn.name}, Table: ${tgtTblName}`);
+        }
+      }
+    }
+
     if (isViewer) {
       setMessages((prev) => [
         ...prev,
@@ -3159,9 +3317,16 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
         setValidationError('Select source and target connections before validating.');
         return;
       }
-      if (!sourceTable.trim() || !targetTable.trim()) {
-        setValidationError('Source and target table names must not be empty.');
-        return;
+      if (useCustomQuery) {
+        if (!sourceQuery.trim() || !targetQuery.trim()) {
+          setValidationError('Source and target SQL queries must not be empty.');
+          return;
+        }
+      } else {
+        if (!sourceTable.trim() || !targetTable.trim()) {
+          setValidationError('Source and target table names must not be empty.');
+          return;
+        }
       }
       if (!keyColumns.trim()) {
         setValidationError('At least one key column is required for validation.');
@@ -3187,8 +3352,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       const agentDisplayName = customAgentName ? `Custom Agent '${customAgentName}'` : 'AI Data Quality & Validation Specialist';
       const validationLogs = [
         `🔌 Connecting to ${agentDisplayName}...`,
-        `🔍 Fetching schema context for source table '${sourceTable}'...`,
-        `🔍 Fetching schema context for target table '${targetTable}'...`,
+        useCustomQuery ? `🔍 Preparing custom source query...` : `🔍 Fetching schema context for source table '${sourceTable}'...`,
+        useCustomQuery ? `🔍 Preparing custom target query...` : `🔍 Fetching schema context for target table '${targetTable}'...`,
         '📊 Fetching sample records from Source (limit=15)...',
         '📊 Fetching sample records from Target (limit=15)...',
         `🤖 Initiating comparative analysis on join keys: [${keyColumns}]`,
@@ -3204,13 +3369,15 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       try {
         const payload = {
           source_connection_id: parseInt(selectedSourceId),
-          source_table: fullSrcTable,
+          source_table: useCustomQuery ? "custom_query" : fullSrcTable,
           target_connection_id: parseInt(selectedTargetId),
-          target_table: fullTgtTable,
+          target_table: useCustomQuery ? "custom_query" : fullTgtTable,
           key_columns: keys,
           compare_columns: compares,
           provider: provider,
-          custom_agent_id: selectedCustomAgentId || undefined
+          custom_agent_id: selectedCustomAgentId || undefined,
+          source_query: useCustomQuery ? sourceQuery : undefined,
+          target_query: useCustomQuery ? targetQuery : undefined,
         };
         const response = await apiService.validateData(payload);
         setStreamingLogs((prev) => [...prev, '✅ Validation report generated — see results in chat.']);
@@ -3412,63 +3579,10 @@ if __name__ == "__main__":
   const inputCls =
     'w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all disabled:opacity-50 font-mono shadow-sm';
 
-  // ---------------------------------------------------------------------------
-  // Left panel (Pipeline Setup)
-  // ---------------------------------------------------------------------------
+  // LeftPanel and RightPanel removed for full-width layout.
 
   const LeftPanel = (
-    <div className="card bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden h-full">
-      {/* Panel header */}
-      <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2.5 shrink-0 playground-header">
-        <div className="h-7 w-7 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
-          <Sliders size={13} className="text-white" />
-        </div>
-        <div className="flex-1 min-w-0 flex items-center gap-1.5">
-          <span className="text-sm font-bold text-slate-800 dark:text-slate-100">Pipeline Setup</span>
-          {loadingSchemas && (
-            <span className="inline-flex items-center gap-1 text-[10px] text-amber-600 font-semibold">
-              <Loader2 size={10} className="animate-spin" />Syncing
-            </span>
-          )}
-        </div>
-        {/* Desktop Expand / Collapse Sidebar Width */}
-        <button
-          type="button"
-          onClick={() => setLeftPanelExpanded(!leftPanelExpanded)}
-          className="hidden lg:flex p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-all mr-1"
-          title={leftPanelExpanded ? "Compact view" : "Expand Pipeline Setup (Spacious Mode)"}
-        >
-          {leftPanelExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-        </button>
-        {/* Mobile close button */}
-        <button
-          className="lg:hidden p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 text-slate-400 transition-all"
-          onClick={() => setLeftPanelOpen(false)}
-        >
-          <X size={14} />
-        </button>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
-
-        {/* Discovery toggle */}
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-xs text-slate-500">
-            <span
-              className={`h-2 w-2 rounded-full ${loadingSchemas ? 'bg-amber-400 animate-pulse' : 'bg-green-500 animate-pulse'}`}
-            />
-            {loadingSchemas ? 'Syncing…' : 'Discovery active'}
-          </span>
-          <button
-            type="button"
-            onClick={() => setManualTableInput(!manualTableInput)}
-            className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline"
-          >
-            {manualTableInput ? 'Use discovery' : 'Enter manually'}
-          </button>
-        </div>
-
-        {/* SOURCE */}
+    <>
         <div className="border border-slate-200 dark:border-slate-700/60 rounded-xl p-3.5 space-y-3 bg-slate-50 dark:bg-slate-800/50 shadow-sm">
           <div className="flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-700/60 pb-2">
             <span className="h-2 w-2 rounded-full bg-blue-500 shadow-sm" />
@@ -3519,59 +3633,74 @@ if __name__ == "__main__":
             )}
           </div>
 
-          {!manualTableInput && sourceSchemas.length > 0 && (
+          {useCustomQuery ? (
             <div>
-              <FieldLabel>Schema</FieldLabel>
-              <select
-                value={selectedSourceSchema}
-                onChange={(e) => { setSelectedSourceSchema(e.target.value); loadSourceTablesForSchema(e.target.value); }}
+              <FieldLabel>Source SQL Query</FieldLabel>
+              <textarea
+                value={sourceQuery}
+                onChange={(e) => setSourceQuery(e.target.value)}
                 disabled={loading || isViewer}
-                className={selectCls}
-              >
-                {sourceSchemas.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
+                placeholder="e.g. SELECT id, amount FROM BRONZE_SALES WHERE amount > 100"
+                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 dark:focus:ring-blue-900/40 transition-all h-24"
+              />
             </div>
-          )}
-
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <FieldLabel>Table</FieldLabel>
-              <button type="button" title="Refresh tables"
-                onClick={() => loadSourceSide(false)}
-                disabled={loadingSourceTables || loading || isViewer}
-                className="flex items-center gap-1 text-[10px] text-blue-600 hover:text-blue-700 font-semibold transition-colors disabled:opacity-40">
-                <RefreshCw size={9} className={loadingSourceTables ? 'animate-spin' : ''} />
-                {loadingSourceTables ? 'Loading…' : 'Refresh'}
-              </button>
-            </div>
-            <div className="relative">
-              <Layers size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-              {loadingSourceTables ? (
-                <div className={`${selectCls} pl-8 flex items-center gap-2 text-slate-400`}>
-                  <Loader2 size={11} className="animate-spin shrink-0" /> Loading tables…
+          ) : (
+            <>
+              {!manualTableInput && sourceSchemas.length > 0 && (
+                <div>
+                  <FieldLabel>Schema</FieldLabel>
+                  <select
+                    value={selectedSourceSchema}
+                    onChange={(e) => { setSelectedSourceSchema(e.target.value); loadSourceTablesForSchema(e.target.value); }}
+                    disabled={loading || isViewer}
+                    className={selectCls}
+                  >
+                    {sourceSchemas.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
                 </div>
-              ) : manualTableInput || sourceTables.length === 0 ? (
-                <input
-                  type="text"
-                  value={sourceTable}
-                  onChange={(e) => setSourceTable(e.target.value)}
-                  disabled={loading || isViewer}
-                  placeholder="e.g. BRONZE_SALES"
-                  className={`${inputCls} pl-8`}
-                />
-              ) : (
-                <select
-                  value={sourceTable}
-                  onChange={(e) => setSourceTable(e.target.value)}
-                  disabled={loading || isViewer}
-                  className={`${selectCls} pl-8`}
-                >
-                  <option value="">Select Table</option>
-                  {sourceTables.map((t) => <option key={t} value={t}>{t}</option>)}
-                </select>
               )}
-            </div>
-          </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <FieldLabel>Table</FieldLabel>
+                  <button type="button" title="Refresh tables"
+                    onClick={() => loadSourceSide(false)}
+                    disabled={loadingSourceTables || loading || isViewer}
+                    className="flex items-center gap-1 text-[10px] text-blue-600 hover:text-blue-700 font-semibold transition-colors disabled:opacity-40">
+                    <RefreshCw size={9} className={loadingSourceTables ? 'animate-spin' : ''} />
+                    {loadingSourceTables ? 'Loading…' : 'Refresh'}
+                  </button>
+                </div>
+                <div className="relative">
+                  <Layers size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                  {loadingSourceTables ? (
+                    <div className={`${selectCls} pl-8 flex items-center gap-2 text-slate-400`}>
+                      <Loader2 size={11} className="animate-spin shrink-0" /> Loading tables…
+                    </div>
+                  ) : manualTableInput || sourceTables.length === 0 ? (
+                    <input
+                      type="text"
+                      value={sourceTable}
+                      onChange={(e) => setSourceTable(e.target.value)}
+                      disabled={loading || isViewer}
+                      placeholder="e.g. BRONZE_SALES"
+                      className={`${inputCls} pl-8`}
+                    />
+                  ) : (
+                    <select
+                      value={sourceTable}
+                      onChange={(e) => setSourceTable(e.target.value)}
+                      disabled={loading || isViewer}
+                      className={`${selectCls} pl-8`}
+                    >
+                      <option value="">Select Table</option>
+                      {sourceTables.map((t) => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         {/* TARGET */}
@@ -3625,59 +3754,74 @@ if __name__ == "__main__":
             )}
           </div>
 
-          {!manualTableInput && targetSchemas.length > 0 && (
+          {useCustomQuery ? (
             <div>
-              <FieldLabel>Schema</FieldLabel>
-              <select
-                value={selectedTargetSchema}
-                onChange={(e) => { setSelectedTargetSchema(e.target.value); loadTargetTablesForSchema(e.target.value); }}
+              <FieldLabel>Target SQL Query</FieldLabel>
+              <textarea
+                value={targetQuery}
+                onChange={(e) => setTargetQuery(e.target.value)}
                 disabled={loading || isViewer}
-                className={selectCls}
-              >
-                {targetSchemas.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
+                placeholder="e.g. SELECT id, total_amount AS amount FROM GOLD_SALES_AGG WHERE total_amount > 100"
+                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 dark:focus:ring-blue-900/40 transition-all h-24"
+              />
             </div>
-          )}
-
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <FieldLabel>Table</FieldLabel>
-              <button type="button" title="Refresh tables"
-                onClick={() => loadTargetSide(false)}
-                disabled={loadingTargetTables || loading || isViewer}
-                className="flex items-center gap-1 text-[10px] text-emerald-600 hover:text-emerald-700 font-semibold transition-colors disabled:opacity-40">
-                <RefreshCw size={9} className={loadingTargetTables ? 'animate-spin' : ''} />
-                {loadingTargetTables ? 'Loading…' : 'Refresh'}
-              </button>
-            </div>
-            <div className="relative">
-              <Layers size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-              {loadingTargetTables ? (
-                <div className={`${selectCls} pl-8 flex items-center gap-2 text-slate-400`}>
-                  <Loader2 size={11} className="animate-spin shrink-0" /> Loading tables…
+          ) : (
+            <>
+              {!manualTableInput && targetSchemas.length > 0 && (
+                <div>
+                  <FieldLabel>Schema</FieldLabel>
+                  <select
+                    value={selectedTargetSchema}
+                    onChange={(e) => { setSelectedTargetSchema(e.target.value); loadTargetTablesForSchema(e.target.value); }}
+                    disabled={loading || isViewer}
+                    className={selectCls}
+                  >
+                    {targetSchemas.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
                 </div>
-              ) : manualTableInput || targetTables.length === 0 ? (
-                <input
-                  type="text"
-                  value={targetTable}
-                  onChange={(e) => setTargetTable(e.target.value)}
-                  disabled={loading || isViewer}
-                  placeholder="e.g. GOLD_SALES_AGG"
-                  className={`${inputCls} pl-8`}
-                />
-              ) : (
-                <select
-                  value={targetTable}
-                  onChange={(e) => setTargetTable(e.target.value)}
-                  disabled={loading || isViewer}
-                  className={`${selectCls} pl-8`}
-                >
-                  <option value="">Select Table</option>
-                  {targetTables.map((t) => <option key={t} value={t}>{t}</option>)}
-                </select>
               )}
-            </div>
-          </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <FieldLabel>Table</FieldLabel>
+                  <button type="button" title="Refresh tables"
+                    onClick={() => loadTargetSide(false)}
+                    disabled={loadingTargetTables || loading || isViewer}
+                    className="flex items-center gap-1 text-[10px] text-emerald-600 hover:text-emerald-700 font-semibold transition-colors disabled:opacity-40">
+                    <RefreshCw size={9} className={loadingTargetTables ? 'animate-spin' : ''} />
+                    {loadingTargetTables ? 'Loading…' : 'Refresh'}
+                  </button>
+                </div>
+                <div className="relative">
+                  <Layers size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                  {loadingTargetTables ? (
+                    <div className={`${selectCls} pl-8 flex items-center gap-2 text-slate-400`}>
+                      <Loader2 size={11} className="animate-spin shrink-0" /> Loading tables…
+                    </div>
+                  ) : manualTableInput || targetTables.length === 0 ? (
+                    <input
+                      type="text"
+                      value={targetTable}
+                      onChange={(e) => setTargetTable(e.target.value)}
+                      disabled={loading || isViewer}
+                      placeholder="e.g. GOLD_SALES_AGG"
+                      className={`${inputCls} pl-8`}
+                    />
+                  ) : (
+                    <select
+                      value={targetTable}
+                      onChange={(e) => setTargetTable(e.target.value)}
+                      disabled={loading || isViewer}
+                      className={`${selectCls} pl-8`}
+                    >
+                      <option value="">Select Table</option>
+                      {targetTables.map((t) => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Column Mapper */}
@@ -3936,7 +4080,39 @@ if __name__ == "__main__":
           )}
         </div>
 
-      </div>
+        {/* Automatic pipeline mode actions panel */}
+        {automaticPipelineMode && (
+          <div className="mt-4 p-3.5 border border-blue-100 dark:border-blue-900/60 rounded-xl bg-blue-50/40 dark:bg-blue-950/20 space-y-2.5 shadow-sm">
+            <div className="flex items-center gap-1.5">
+              <Sparkles size={14} className="text-blue-600 dark:text-blue-400 animate-pulse shrink-0" />
+              <span className="text-xs font-bold text-blue-800 dark:text-blue-300">Automatic Pipeline Setup</span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              Select your source and target endpoints, and Aegis will automatically analyze tables, align column schemas, and synthesize your validation rules.
+            </p>
+            
+            <button
+              type="button"
+              disabled={loading || !selectedSourceId || !selectedTargetId || !sourceTable || !targetTable}
+              onClick={() => {
+                runCodeGeneration("Generate a full data reconciliation pipeline comparing the source and target tables, verifying counts, duplicates, nulls, and value mapping parity.");
+              }}
+              className="w-full py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-500/10 hover:shadow-blue-500/20 flex items-center justify-center gap-1.5 focus:outline-none"
+            >
+              {loading ? (
+                <>
+                  <Loader2 size={12} className="animate-spin" /> Synthesizing...
+                </>
+              ) : (
+                <>
+                  <Sparkles size={12} /> Auto-Generate Pipeline
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
+
 
       {/* Footer hint */}
       <div className="px-4 py-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 shrink-0">
@@ -3944,7 +4120,7 @@ if __name__ == "__main__":
           Use Visual Mapper to align mismatched column names between Source and Target tables.
         </p>
       </div>
-    </div>
+    </>
   );
 
   // ---------------------------------------------------------------------------
@@ -3954,30 +4130,8 @@ if __name__ == "__main__":
   const CenterPanel = (
     <div className="card bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card flex flex-col overflow-hidden h-full min-h-0">
 
-      {/* Chat header — wraps onto extra rows when side panels squeeze the center */}
+      {/* Chat header */}
       <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-x-2 gap-y-2 shrink-0 playground-header">
-        {/* Mobile left panel toggle */}
-        <button
-          className="lg:hidden p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
-          onClick={() => setLeftPanelOpen(true)}
-          title="Open pipeline setup"
-        >
-          <PanelLeftOpen size={15} />
-        </button>
-
-        {/* Desktop left panel toggle — hidden in focus mode */}
-        {!chatFocused && (
-          <button
-            className="hidden lg:flex p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
-            onClick={() => {
-              if (fullPageMode) setFullPageLeftOpen(prev => !prev);
-              else setLeftPanelOpenDesktop(prev => !prev);
-            }}
-            title={(fullPageMode ? fullPageLeftOpen : leftPanelOpenDesktop) ? "Hide Pipeline Setup" : "Show Pipeline Setup"}
-          >
-            <PanelLeftOpen size={15} className={`transition-transform duration-300 ${(fullPageMode ? fullPageLeftOpen : leftPanelOpenDesktop) ? 'rotate-180' : ''}`} />
-          </button>
-        )}
 
         <div className="flex items-center gap-2 flex-1 min-w-[110px]">
           <div className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-blue-50 border border-blue-100">
@@ -4093,7 +4247,7 @@ if __name__ == "__main__":
                 setMessages([
                   {
                     sender: 'agent',
-                    text: "Hello! I am your AI ETL Testing Specialist. Configure the Source & Target databases in the pipeline panel on the left, then ask me to generate a custom validation script or ask specific reconciliation questions.",
+                    text: "Hello! I am your AI ETL Testing Specialist. Type @ to select your source and target connections, choose tables, and ask me to generate a custom validation script or ask specific reconciliation questions.",
                   },
                 ]);
               }
@@ -4105,54 +4259,20 @@ if __name__ == "__main__":
           <Trash2 size={13} />
         </button>
 
-        {/* Toggle logs panel — hidden in focus mode */}
-        {!chatFocused && (
+        {/* Full Page Mode */}
+        {!fullPageMode && (
           <button
             type="button"
-            onClick={() => {
-              if (fullPageMode) setFullPageRightOpen(prev => !prev);
-              else setRightPanelOpen(prev => !prev);
-            }}
-            className={`flex items-center gap-1 px-2 py-1.5 text-xs font-semibold rounded-lg transition-colors border shadow-sm shrink-0 ${(fullPageMode ? fullPageRightOpen : rightPanelOpen)
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
-              }`}
-            title={(fullPageMode ? fullPageRightOpen : rightPanelOpen) ? "Hide Agent Logs" : "Show Agent Logs"}
+            onClick={() => setFullPageMode(true)}
+            className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-indigo-600 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/20 hover:border-indigo-200 rounded-lg transition-colors shrink-0 flex items-center justify-center gap-1 cursor-pointer"
+            title="Expand to Full Page mode"
           >
-            <Terminal size={12} className={(fullPageMode ? fullPageRightOpen : rightPanelOpen) ? "text-emerald-600 animate-pulse" : "text-slate-400"} />
-            <span className="hidden xl:inline ml-0.5">Logs</span>
-            {(fullPageMode ? fullPageRightOpen : rightPanelOpen)
-              ? <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              : streamingLogs.length > 0 && (
-                <span className="px-1 text-[8px] bg-indigo-600 text-white rounded-full leading-none font-bold">
-                  {streamingLogs.length}
-                </span>
-              )
-            }
+            <Maximize2 size={13} />
+            <span className="text-[10px] font-bold px-0.5 hidden sm:inline">Full Page</span>
           </button>
         )}
 
-        {/* Full-page toggle */}
-        <button
-          type="button"
-          onClick={() => {
-            if (fullPageMode) {
-              setFullPageMode(false);
-            } else {
-              setFullPageMode(true);
-              setFullPageLeftOpen(true);
-              setFullPageRightOpen(true);
-              setChatFocused(false);
-            }
-          }}
-          title={fullPageMode ? "Exit full page (Esc)" : "Open full page — all panels visible"}
-          className={`p-1.5 rounded-lg border transition-colors shrink-0 ${fullPageMode
-            ? 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
-            : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
-          }`}
-        >
-          {fullPageMode ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-        </button>
+        {/* Header content placeholder or spacers */}
 
         {isViewer && (
           <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider bg-slate-100 px-2 py-1 rounded-lg border border-slate-200 shrink-0">
@@ -4161,41 +4281,6 @@ if __name__ == "__main__":
         )}
       </div>
 
-      {/* Context chip bar — shows active tables, connection, provider */}
-      {(sourceTable || targetTable || selectedSourceId) && (
-        <div className="px-4 py-1.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 flex items-center gap-1.5 shrink-0 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
-          <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest shrink-0 mr-0.5">Context</span>
-          {sourceTable && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-[10px] font-semibold text-blue-700 dark:text-blue-300 shrink-0">
-              <Database size={9} className="shrink-0" />
-              {sourceTable.split('.').pop()}
-            </span>
-          )}
-          {sourceTable && targetTable && (
-            <span className="text-slate-300 dark:text-slate-600 text-[10px] shrink-0">→</span>
-          )}
-          {targetTable && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
-              <Database size={9} className="shrink-0" />
-              {targetTable.split('.').pop()}
-            </span>
-          )}
-          {keyColumns && (
-            <span
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-[10px] font-semibold text-amber-700 dark:text-amber-300 shrink-0 cursor-default"
-              title={`Key columns: ${keyColumns.split(',').map(k => k.trim()).join(', ')}`}
-            >
-              Key: {keyColumns.split(',').slice(0, 2).map(k => k.trim()).join(', ')}{keyColumns.split(',').length > 2 ? ` +${keyColumns.split(',').length - 2} more` : ''}
-            </span>
-          )}
-          {provider && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 shrink-0 ml-auto">
-              <Cpu size={9} className="shrink-0" />
-              {PROVIDER_LABELS[provider] || provider}
-            </span>
-          )}
-        </div>
-      )}
 
       {/* Sessions bar */}
       <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center gap-3 shrink-0 overflow-x-auto">
@@ -4292,25 +4377,59 @@ if __name__ == "__main__":
         )}
 
         {/* Empty-state prompt suggestions — shown when only the welcome message exists */}
-        {messages.length === 1 && messages[0].sender === 'agent' && !isViewer && (
-          <div className="mt-2 mb-4">
-            <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-3 text-center">Try one of these to get started</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {PROMPT_TEMPLATES.map((t, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setInput(t.prompt)}
-                  className="text-left px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/20 hover:shadow-sm transition-all group"
-                >
-                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-blue-700 dark:group-hover:text-blue-400 mb-0.5">{t.label}</p>
-                  <p className="text-[10px] text-slate-400 dark:text-slate-500 leading-relaxed line-clamp-2">{t.prompt.substring(0, 90)}…</p>
-                </button>
-              ))}
+        {messages.length === 1 && messages[0].sender === 'agent' ? (
+          <div className="flex flex-col items-center justify-center text-center py-12 max-w-2xl mx-auto space-y-6 animate-fade-in">
+            <div className="relative">
+              <div className="absolute inset-0 bg-blue-500/25 dark:bg-blue-400/10 rounded-full blur-2xl animate-pulse" />
+              <div className="h-16 w-16 rounded-3xl bg-gradient-to-br from-blue-600 to-indigo-600 border border-blue-400/30 flex items-center justify-center shadow-lg shadow-blue-500/20 relative z-10">
+                <Sparkles size={28} className="text-white animate-pulse" />
+              </div>
             </div>
+            
+            <div className="space-y-2">
+              <h1 className="text-2xl font-black tracking-tight bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 dark:from-blue-400 dark:to-indigo-400 bg-clip-text text-transparent uppercase">
+                Aegis AI Studio
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-md mx-auto">
+                Design data reconciliation pipelines, align column schemas, and compile validation scripts in a single conversational thread. Mention database connections with <span className="font-bold text-blue-600 dark:text-blue-400">@</span>.
+              </p>
+            </div>
+
+            {!isViewer && (
+              <div className="w-full pt-4">
+                <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-3.5 text-center">Try one of these to get started</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-left">
+                  {PROMPT_TEMPLATES.map((t, idx) => {
+                    const colors = [
+                      'border-blue-100 hover:border-blue-300 dark:border-blue-900/40 hover:dark:border-blue-800',
+                      'border-emerald-100 hover:border-emerald-300 dark:border-emerald-900/40 hover:dark:border-emerald-800',
+                      'border-amber-100 hover:border-amber-300 dark:border-amber-900/40 hover:dark:border-amber-800',
+                      'border-indigo-100 hover:border-indigo-300 dark:border-indigo-900/40 hover:dark:border-indigo-800',
+                      'border-rose-100 hover:border-rose-300 dark:border-rose-900/40 hover:dark:border-rose-800',
+                      'border-violet-100 hover:border-violet-300 dark:border-violet-900/40 hover:dark:border-violet-800',
+                    ];
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setInput(t.prompt)}
+                        className={`p-4 rounded-2xl border bg-white dark:bg-slate-900 hover:shadow-md transition-all group cursor-pointer ${colors[idx % colors.length]}`}
+                      >
+                        <span className="text-xs font-black text-slate-800 dark:text-slate-200 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors block mb-1">
+                          {t.label}
+                        </span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 leading-normal line-clamp-2">
+                          {t.prompt}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
-        )}
-        {messages.map((msg, i) => (
+        ) : (
+          messages.map((msg, i) => (
           <div
             key={i}
             id={i === messages.length - 1 ? "latest-message-anchor" : undefined}
@@ -4331,8 +4450,33 @@ if __name__ == "__main__":
               {editingMessageIdx === i ? (
                 <div className="space-y-2">
                   <textarea
+                    ref={editInputRef}
                     value={editingText}
-                    onChange={e => setEditingText(e.target.value)}
+                    onChange={handleEditInputChange}
+                    onKeyDown={(e) => {
+                      if (acVisible && acSuggestions.length > 0) {
+                        if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          setAcIndex(prev => (prev + 1) % acSuggestions.length);
+                          return;
+                        }
+                        if (e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          setAcIndex(prev => (prev - 1 + acSuggestions.length) % acSuggestions.length);
+                          return;
+                        }
+                        if (e.key === 'Enter' || e.key === 'Tab') {
+                          e.preventDefault();
+                          acceptSuggestion(acSuggestions[acIndex]);
+                          return;
+                        }
+                        if (e.key === 'Escape') {
+                          e.preventDefault();
+                          setAcVisible(false);
+                          return;
+                        }
+                      }
+                    }}
                     rows={Math.min(12, Math.max(4, editingText.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 90)), 0)))}
                     autoFocus
                     className="w-full px-3 py-2 bg-white/20 text-white placeholder-white/60 border border-white/30 rounded-xl text-sm resize-y focus:outline-none focus:ring-2 focus:ring-white/40"
@@ -4773,7 +4917,8 @@ if __name__ == "__main__":
               )}
             </div>
           </div>
-        ))}
+          ))
+        )}
 
         {/* Loading indicator */}
         {loading && (
@@ -4850,6 +4995,8 @@ if __name__ == "__main__":
             </div>
           </div>
         )}
+
+
 
         {/* Premium Floating Bottom-Right Toast Card Stack for Validation Errors */}
         {validationError && createPortal(
@@ -5004,115 +5151,27 @@ if __name__ == "__main__":
     </div>
   );
 
-  // ---------------------------------------------------------------------------
-  // Right panel (Agent Logs)
-  // ---------------------------------------------------------------------------
-
-  const RightPanel = (
-    <div className="card rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden h-full bg-white dark:bg-slate-900 shadow-sm">
-      {/* Header */}
-      <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2.5 shrink-0 playground-header bg-slate-50/50 dark:bg-slate-800/40">
-        <div
-          className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/50"
-        >
-          <Terminal size={13} className="text-emerald-600 dark:text-emerald-400" />
-        </div>
-        <div className="flex-1">
-          <span className="text-sm font-bold text-slate-800 dark:text-slate-100">Agent Logs</span>
-          <span className="block text-[10px] text-slate-500 dark:text-slate-400">Real-time AI reasoning stream</span>
-        </div>
-        {loading && (
-          <span className="flex items-center gap-1.5 text-[10px] font-bold font-mono text-emerald-600">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            LIVE
-          </span>
-        )}
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-3 space-y-1 font-mono text-xs leading-relaxed min-h-0 bg-slate-50/30 dark:bg-slate-950/30">
-        {streamingLogs.map((log, i) => (
-          <div
-            key={i}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] transition-all font-mono ${getLogStyles(log)}`}
-          >
-            {log}
-          </div>
-        ))}
-
-        {streamingLogs.length === 0 && (
-          <div className="h-full flex flex-col items-center justify-center text-center p-6 gap-3 text-slate-400">
-            <Zap size={20} className="text-slate-400 opacity-60 animate-pulse" />
-            <p className="text-[11px] italic font-semibold text-slate-600 dark:text-slate-400">Waiting for pipeline kickoff…</p>
-            <p className="text-[10px] text-slate-400 leading-relaxed max-w-[200px] mx-auto">
-              Configure your source and target in the left panel, then send a prompt to start generating.
-            </p>
-          </div>
-        )}
-
-        <div ref={logsEndRef} />
-      </div>
-    </div>
-  );
+  // RightPanel content removed for full-width chat layout.
 
   // ---------------------------------------------------------------------------
   // Render
   // ---------------------------------------------------------------------------
 
   const normalLayout = (
-    <div className="flex-1 min-h-0 flex flex-col">
-      {/* Mobile overlay for left panel */}
-      {leftPanelOpen && (
-        <div
-          className="fixed inset-0 bg-black/30 z-[70] lg:hidden"
-          onClick={() => setLeftPanelOpen(false)}
-        />
-      )}
-
-      {/* Mobile left panel drawer */}
-      <div
-        className={`
-          fixed inset-y-0 left-0 z-[80] w-[300px] lg:hidden transition-transform duration-300
-          ${leftPanelOpen ? 'translate-x-0' : '-translate-x-full'}
-        `}
-      >
-        {LeftPanel}
-      </div>
-
-      {/* Desktop 2 or 3-column layout */}
-      <div
-        className={`hidden lg:grid gap-4 h-full min-h-0 transition-all duration-300 ${
-          chatFocused
-            ? 'grid-cols-1'
-            : leftPanelOpenDesktop
-              ? (leftPanelExpanded
-                ? (rightPanelOpen ? 'grid-cols-[420px_1fr_280px]' : 'grid-cols-[420px_1fr]')
-                : (rightPanelOpen ? 'grid-cols-[280px_1fr_280px]' : 'grid-cols-[280px_1fr]'))
-              : (rightPanelOpen ? 'grid-cols-[1fr_280px]' : 'grid-cols-1')
-        }`}
-      >
-        {leftPanelOpenDesktop && !chatFocused && LeftPanel}
-        {CenterPanel}
-        {rightPanelOpen && !chatFocused && RightPanel}
-      </div>
-
-      {/* Mobile: chat only + agent logs stacked conditionally */}
-      <div className="lg:hidden flex flex-col gap-4 h-full min-h-0">
-        <div className="flex-1 min-h-0">{CenterPanel}</div>
-        {rightPanelOpen && <div className="h-48 shrink-0">{RightPanel}</div>}
-      </div>
+    <div className="flex-1 min-h-0 flex flex-col h-full overflow-hidden">
+      {CenterPanel}
     </div>
   );
 
   return (
     <>
-      {/* Normal (embedded) layout — hidden when full-page is active */}
+      {/* Normal (embedded) layout */}
       {!fullPageMode && normalLayout}
 
-      {/* Full-page overlay — covers sidebar + header, shows all 3 panels */}
+      {/* Full-page overlay — covers sidebar + header */}
       {fullPageMode && createPortal(
-        <div className="fixed inset-0 z-[9998] bg-slate-100 dark:bg-slate-950 flex flex-col overflow-hidden">
-          {/* Full-page top bar */}
-          <div className="flex items-center gap-3 px-4 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0 shadow-sm">
+        <div className="fixed inset-0 z-[9998] bg-slate-100 dark:bg-slate-950 flex flex-col overflow-hidden p-3">
+          <div className="flex items-center gap-3 px-4 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0 shadow-sm rounded-t-xl">
             <div
               className="flex items-center justify-center h-7 w-7 rounded-lg shrink-0"
               style={{ background: 'linear-gradient(135deg, #3b82f6, #6366f1)' }}
@@ -5122,7 +5181,7 @@ if __name__ == "__main__":
             <span className="text-sm font-bold text-slate-800 dark:text-slate-100">AI Studio</span>
             <span className="text-[10px] font-semibold text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full">Full Page</span>
             <div className="flex-1" />
-            <span className="text-[10px] text-slate-400 hidden sm:block">Press Esc to exit</span>
+            <span className="text-[10px] text-slate-400 hidden sm:block mr-3">Press Esc to exit</span>
             <button
               type="button"
               onClick={() => setFullPageMode(false)}
@@ -5131,20 +5190,8 @@ if __name__ == "__main__":
               <Minimize2 size={12} /> Exit Full Page
             </button>
           </div>
-
-          {/* 3-panel grid — panels toggle independently */}
-          <div className={`flex-1 min-h-0 grid gap-3 p-3 ${
-            fullPageLeftOpen && fullPageRightOpen
-              ? leftPanelExpanded ? 'grid-cols-[420px_1fr_320px]' : 'grid-cols-[300px_1fr_300px]'
-              : fullPageLeftOpen
-                ? leftPanelExpanded ? 'grid-cols-[420px_1fr]' : 'grid-cols-[300px_1fr]'
-                : fullPageRightOpen
-                  ? 'grid-cols-[1fr_300px]'
-                  : 'grid-cols-1'
-          }`}>
-            {fullPageLeftOpen && LeftPanel}
+          <div className="flex-1 min-h-0 bg-white dark:bg-slate-900 rounded-b-xl border border-t-0 border-slate-200 dark:border-slate-800 shadow-card flex flex-col overflow-hidden">
             {CenterPanel}
-            {fullPageRightOpen && RightPanel}
           </div>
         </div>,
         document.body
