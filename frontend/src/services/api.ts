@@ -485,7 +485,7 @@ async function checkApiConnection(): Promise<boolean> {
 }
 
 function getAuthHeaders(headers: Record<string, string> = {}) {
-  const token = localStorage.getItem("dequa_token");
+  const token = localStorage.getItem("aegis_token");
   const authHeaders: Record<string, string> = { ...headers };
   if (token) {
     authHeaders["Authorization"] = `Bearer ${token}`;
@@ -493,7 +493,7 @@ function getAuthHeaders(headers: Record<string, string> = {}) {
   // Only forward a numeric backend environment id — legacy/placeholder values
   // (e.g. 'dev' from the old client-only scheme) are omitted so the backend
   // falls back to the tenant's default environment instead of erroring.
-  const envId = localStorage.getItem("dequa_environment");
+  const envId = localStorage.getItem("aegis_environment");
   if (envId && /^\d+$/.test(envId)) {
     authHeaders["X-Environment-Id"] = envId;
   }
@@ -501,15 +501,15 @@ function getAuthHeaders(headers: Record<string, string> = {}) {
 }
 
 export function getActiveEnvironmentId(): number {
-  const envId = localStorage.getItem("dequa_environment");
+  const envId = localStorage.getItem("aegis_environment");
   return envId ? Number(envId) : 0;
 }
 
 export function handleAuthError(res: Response): void {
   if (res.status === 401 || res.status === 403) {
-    localStorage.removeItem("dequa_token");
-    localStorage.removeItem("dequa_user");
-    window.dispatchEvent(new CustomEvent("dequa:auth-expired"));
+    localStorage.removeItem("aegis_token");
+    localStorage.removeItem("aegis_user");
+    window.dispatchEvent(new CustomEvent("aegis:auth-expired"));
   }
 }
 
@@ -661,8 +661,8 @@ export const apiService = {
       // Simulated mode accepts any non-empty password — no hardcoded credentials
       if (!password) throw new Error("Incorrect email or password");
       const mockToken = `mock-jwt-token-for-${user.role}`;
-      localStorage.setItem("dequa_token", mockToken);
-      localStorage.setItem("dequa_user", JSON.stringify(user));
+      localStorage.setItem("aegis_token", mockToken);
+      localStorage.setItem("aegis_user", JSON.stringify(user));
       return { access_token: mockToken, token_type: "bearer", requires_2fa: false, partial_token: "", user };
     }
 
@@ -686,11 +686,11 @@ export const apiService = {
       return { ...data, user: null };
     }
 
-    localStorage.setItem("dequa_token", data.access_token);
+    localStorage.setItem("aegis_token", data.access_token);
     const profileRes = await fetch(`${BASE_API_URL}/users/me`, { headers: getAuthHeaders() });
     if (profileRes.ok) {
       const userProfile = await profileRes.json();
-      localStorage.setItem("dequa_user", JSON.stringify(userProfile));
+      localStorage.setItem("aegis_user", JSON.stringify(userProfile));
       return { ...data, user: userProfile };
     }
     return data;
@@ -749,11 +749,11 @@ export const apiService = {
       throw new Error(err.detail || "Invalid 2FA code");
     }
     const data = await res.json();
-    localStorage.setItem("dequa_token", data.access_token);
+    localStorage.setItem("aegis_token", data.access_token);
     const profileRes = await fetch(`${BASE_API_URL}/users/me`, { headers: getAuthHeaders() });
     if (profileRes.ok) {
       const userProfile = await profileRes.json();
-      localStorage.setItem("dequa_user", JSON.stringify(userProfile));
+      localStorage.setItem("aegis_user", JSON.stringify(userProfile));
       return { ...data, user: userProfile };
     }
     return data;
@@ -851,13 +851,13 @@ export const apiService = {
   },
 
   getCurrentUser: () => {
-    const userStr = localStorage.getItem("dequa_user");
+    const userStr = localStorage.getItem("aegis_user");
     return userStr ? JSON.parse(userStr) : null;
   },
 
   logout: async () => {
-    localStorage.removeItem("dequa_token");
-    localStorage.removeItem("dequa_user");
+    localStorage.removeItem("aegis_token");
+    localStorage.removeItem("aegis_user");
   },
 
   // --- Users Management ---
@@ -2518,11 +2518,11 @@ export const apiService = {
   },
 
   getEnvironment: (): string => {
-    return localStorage.getItem('dequa_environment') || '';
+    return localStorage.getItem('aegis_environment') || '';
   },
 
   setEnvironment: (env: string) => {
-    localStorage.setItem('dequa_environment', env);
+    localStorage.setItem('aegis_environment', env);
   },
 
   // ── #104 — Scheduled Reports CRUD ────────────────────────────────────────
@@ -2849,10 +2849,10 @@ export const apiService = {
   getProviderConfigs: async () => {
     if (isSimulated) {
       try {
-        const raw = localStorage.getItem('dequa_llm_provider_configs');
+        const raw = localStorage.getItem('aegis_llm_provider_configs');
         if (raw) {
           const stored = JSON.parse(raw);
-          const defaultKey = localStorage.getItem('dequa_llm_default_provider') || 'ollama';
+          const defaultKey = localStorage.getItem('aegis_llm_default_provider') || 'ollama';
           return Object.entries(stored).map(([k, v]: [string, any]) => ({
             provider_key: k,
             enabled: v.enabled,
@@ -2881,7 +2881,7 @@ export const apiService = {
   saveProviderConfig: async (providerKey: string, payload: { enabled?: boolean; apiKey?: string; model?: string; customUrl?: string; is_default?: boolean }) => {
     if (isSimulated) {
       try {
-        const raw = localStorage.getItem('dequa_llm_provider_configs');
+        const raw = localStorage.getItem('aegis_llm_provider_configs');
         const configs = raw ? JSON.parse(raw) : {};
         configs[providerKey] = {
           enabled: payload.enabled !== undefined ? payload.enabled : (configs[providerKey]?.enabled || false),
@@ -2889,9 +2889,9 @@ export const apiService = {
           model: payload.model !== undefined ? payload.model : (configs[providerKey]?.model || ""),
           customUrl: payload.customUrl !== undefined ? payload.customUrl : (configs[providerKey]?.customUrl || ""),
         };
-        localStorage.setItem('dequa_llm_provider_configs', JSON.stringify(configs));
+        localStorage.setItem('aegis_llm_provider_configs', JSON.stringify(configs));
         if (payload.is_default) {
-          localStorage.setItem('dequa_llm_default_provider', providerKey);
+          localStorage.setItem('aegis_llm_default_provider', providerKey);
         }
         return {
           provider_key: providerKey,
@@ -2926,7 +2926,7 @@ export const apiService = {
 
   setDefaultProvider: async (providerKey: string) => {
     if (isSimulated) {
-      localStorage.setItem('dequa_llm_default_provider', providerKey);
+      localStorage.setItem('aegis_llm_default_provider', providerKey);
       return { status: "success", default_provider: providerKey };
     }
     const res = await fetch(`${BASE_API_URL}/ai/llm-providers/default/${providerKey}`, {

@@ -238,18 +238,18 @@ const App: React.FC = () => {
   useEffect(() => {
     if (activeTab === 'playground') {
       setPlaygroundVisited(true);
-      localStorage.setItem('dequa_ai_studio_used', 'true');
+      localStorage.setItem('aegis_ai_studio_used', 'true');
     }
     setVisitedTabs(prev => { const next = new Set(prev); next.add(activeTab); return next; });
   }, [activeTab]);
   const [currentUser, setCurrentUser] = useState<any | null>(() => {
-    try { return JSON.parse(localStorage.getItem('dequa_user') || 'null'); } catch { return null; }
+    try { return JSON.parse(localStorage.getItem('aegis_user') || 'null'); } catch { return null; }
   });
   const [environments, setEnvironments] = useState<EnvironmentConfig[]>(DEFAULT_ENVIRONMENTS);
   const [environment, setEnvironmentState] = useState<string>(() => apiService.getEnvironment());
   const [showManageEnvModal, setShowManageEnvModal] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('dequa_sidebar_collapsed') === 'true');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('aegis_sidebar_collapsed') === 'true');
   const [searchOpen, setSearchOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isSimulated, setIsSimulated] = useState(false);
@@ -257,12 +257,12 @@ const App: React.FC = () => {
   const [showEnvMenu, setShowEnvMenu] = useState(false);
   const [deploymentMode, setDeploymentMode] = useState<'on-premise' | 'saas'>('on-premise');
   const [globalError, setGlobalError] = useState<string | null>(null);
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('dequa_theme') as 'light' | 'dark') || 'light');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('aegis_theme') as 'light' | 'dark') || 'light');
   const [chatWidgetVisible, setChatWidgetVisible] = useState(() => {
-    return localStorage.getItem('dequa_chat_widget_visible') !== 'false';
+    return localStorage.getItem('aegis_chat_widget_visible') !== 'false';
   });
   const [showCookieBanner, setShowCookieBanner] = useState(() => {
-    return localStorage.getItem('dequa_cookie_consent') !== 'accepted';
+    return localStorage.getItem('aegis_cookie_consent') !== 'accepted';
   });
   const [showChangelog, setShowChangelog] = useState(false);
   const [showHelpMenu, setShowHelpMenu] = useState(false);
@@ -287,7 +287,7 @@ const App: React.FC = () => {
   const envCfg = environments.find(e => e.id === environment) || {
     id: environment,
     name: '',
-    label: localStorage.getItem('dequa_environment_label') || 'Loading...',
+    label: localStorage.getItem('aegis_environment_label') || 'Loading...',
     color: 'slate',
     badge: 'bg-slate-50 text-slate-600 border border-slate-200 dark:bg-slate-905/50 dark:border-slate-850/50 dark:text-slate-400',
     dot: 'bg-slate-400',
@@ -540,7 +540,7 @@ const App: React.FC = () => {
         }
         const activeEnv = allowedEnvs.find((e: EnvironmentConfig) => e.id === nextId);
         if (activeEnv) {
-          localStorage.setItem('dequa_environment_label', activeEnv.label);
+          localStorage.setItem('aegis_environment_label', activeEnv.label);
         }
         return nextId;
       });
@@ -573,21 +573,21 @@ const App: React.FC = () => {
     if (!oauthToken) return;
 
     window.history.replaceState({}, '', window.location.pathname);
-    localStorage.setItem('dequa_token', oauthToken);
+    localStorage.setItem('aegis_token', oauthToken);
 
     const base = `${apiOrigin}/api/v1`;
 
     fetch(`${base}/users/me`, { headers: { Authorization: `Bearer ${oauthToken}` } })
       .then(r => { if (!r.ok) throw new Error('profile fetch failed'); return r.json(); })
       .then(user => {
-        localStorage.setItem('dequa_user', JSON.stringify(user));
+        localStorage.setItem('aegis_user', JSON.stringify(user));
         setCurrentUser(user);
-        if (!localStorage.getItem('dequa_onboarded')) {
-          localStorage.setItem('dequa_onboarded', 'true');
+        if (!localStorage.getItem('aegis_onboarded')) {
+          localStorage.setItem('aegis_onboarded', 'true');
           setTimeout(() => setShowOnboarding(true), 600);
         }
       })
-      .catch(() => { localStorage.removeItem('dequa_token'); });
+      .catch(() => { localStorage.removeItem('aegis_token'); });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -670,7 +670,7 @@ const App: React.FC = () => {
     apiService.setEnvironment(envId);
     const selectedEnv = environments.find(e => e.id === envId);
     if (selectedEnv) {
-      localStorage.setItem('dequa_environment_label', selectedEnv.label);
+      localStorage.setItem('aegis_environment_label', selectedEnv.label);
     }
     setEnvironmentState(envId);
     setShowEnvMenu(false);
@@ -706,8 +706,8 @@ const App: React.FC = () => {
         verificationError={verificationError}
         onLoginSuccess={(user) => {
           setCurrentUser(user);
-          if (!localStorage.getItem('dequa_onboarded')) {
-            localStorage.setItem('dequa_onboarded', 'true');
+          if (!localStorage.getItem('aegis_onboarded')) {
+            localStorage.setItem('aegis_onboarded', 'true');
             setTimeout(() => setShowOnboarding(true), 600);
           }
         }}
@@ -845,7 +845,7 @@ const App: React.FC = () => {
               onClick={() => {
                 const next = !sidebarCollapsed;
                 setSidebarCollapsed(next);
-                localStorage.setItem('dequa_sidebar_collapsed', String(next));
+                localStorage.setItem('aegis_sidebar_collapsed', String(next));
               }}
               title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               className="hidden md:flex p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors mr-0.5"
@@ -1111,7 +1111,7 @@ const App: React.FC = () => {
             <button
               onClick={() => setChatWidgetVisible(v => {
                 const next = !v;
-                localStorage.setItem('dequa_chat_widget_visible', String(next));
+                localStorage.setItem('aegis_chat_widget_visible', String(next));
                 if (next) {
                   toast.success('Assistant Visible', 'The floating chat assistant button is now visible.');
                 }

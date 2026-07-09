@@ -177,7 +177,11 @@ function HeaderSelect({
         <div
           ref={listRef}
           className="fixed z-[9999] min-w-[180px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl py-1.5 overflow-hidden"
-          style={{ top: dropRect.bottom + 4, left: dropRect.left }}
+          style={
+            dropRect.top > window.innerHeight / 2
+              ? { bottom: window.innerHeight - dropRect.top + 4, left: dropRect.left }
+              : { top: dropRect.bottom + 4, left: dropRect.left }
+          }
         >
           {options.map((opt, i) =>
             opt.isGroupHeader ? (
@@ -909,9 +913,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   const [configuredProviders, setConfiguredProviders] = useState(() => getConfiguredProviders());
   const [activeAgent, setActiveAgent] = useState<string>('pyspark_generator');
   const [customAgents, setCustomAgents] = useState<any[]>([]);
-  const [liveContextEnabled, setLiveContextEnabled] = useState<boolean>(
-    () => localStorage.getItem('aegis_live_context') === 'true'
-  );
+  const [liveContextEnabled, setLiveContextEnabled] = useState<boolean>(true);
   const [ragContext, setRagContext] = useState<any | null>(null);
   const [ragContextLoading, setRagContextLoading] = useState(false);
   const [selectedCustomAgentId, setSelectedCustomAgentId] = useState<number | null>(null);
@@ -1578,7 +1580,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
             setTargetTables(fetched);
           }
           
-          const tableSuggestions: SuggestionItem[] = fetched.map(t => ({
+          const tableSuggestions: SuggestionItem[] = fetched.map((t: string) => ({
             label: t,
             value: t,
             kind: 'table',
@@ -2266,6 +2268,22 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       }
     };
     loadCustomAgents();
+  }, []);
+
+  // Fetch live RAG context automatically on mount
+  useEffect(() => {
+    const fetchRagContext = async () => {
+      setRagContextLoading(true);
+      try {
+        const ctx = await apiService.getRagContext();
+        setRagContext(ctx);
+      } catch (err) {
+        console.error('Failed to load RAG context for AI Playground:', err);
+      } finally {
+        setRagContextLoading(false);
+      }
+    };
+    fetchRagContext();
   }, []);
 
   // Load AI provider configurations and default provider from database on mount
@@ -4149,77 +4167,11 @@ if __name__ == "__main__":
           )}
         </div>
 
-        {/* Agent selector */}
-        <HeaderSelect
-          value={activeAgent}
-          onChange={(val) => {
-            setActiveAgent(val);
-            if (val.startsWith('custom_')) {
-              setSelectedCustomAgentId(parseInt(val.replace('custom_', ''), 10));
-            } else {
-              setSelectedCustomAgentId(null);
-            }
-          }}
-          options={[
-            { value: '__grp_sys__', label: 'System Agents', isGroupHeader: true },
-            { value: 'pyspark_generator', label: 'Code Generator' },
-            { value: 'data_validator', label: 'Data Validator' },
-            ...(customAgents.length > 0 ? [
-              { value: '__grp_custom__', label: 'Custom Agents', isGroupHeader: true },
-              ...customAgents.map((a: any) => ({ value: `custom_${a.id}`, label: a.name })),
-            ] : []),
-          ]}
-          icon={Bot}
-          disabled={loading || isViewer}
-        />
-
-        {/* LLM Engine selector — shows only providers enabled in Settings → AI Providers */}
-        <HeaderSelect
-          value={provider}
-          onChange={setProvider}
-          options={configuredProviders.length === 0
-            ? [{ value: '', label: 'No providers configured' }]
-            : configuredProviders.map(p => ({
-                value: p.key,
-                label: p.label,
-                sublabel: p.model || undefined,
-              }))
-          }
-          icon={Cpu}
-          disabled={loading || isViewer}
-        />
-
-        {/* Live Context toggle */}
-        <button
-          type="button"
-          onClick={async () => {
-            const next = !liveContextEnabled;
-            setLiveContextEnabled(next);
-            localStorage.setItem('aegis_live_context', String(next));
-            if (next && !ragContext) {
-              setRagContextLoading(true);
-              try {
-                const ctx = await apiService.getRagContext();
-                setRagContext(ctx);
-              } catch { /* ignore */ } finally {
-                setRagContextLoading(false);
-              }
-            }
-            if (!next) setRagContext(null);
-          }}
-          disabled={loading}
-          title={liveContextEnabled ? 'Live Context ON — AI sees your pipelines, incidents, and job history' : 'Enable Live Context — inject real-time pipeline data into every AI message'}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all border shadow-sm shrink-0 ${
-            liveContextEnabled
-              ? 'bg-indigo-600 text-white border-indigo-700 hover:bg-indigo-700'
-              : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 hover:text-indigo-600 hover:border-indigo-300'
-          }`}
-        >
-          {ragContextLoading
-            ? <Loader2 size={12} className="animate-spin" />
-            : <Zap size={12} className={liveContextEnabled ? 'text-white' : ''} />}
-          <span className="hidden sm:inline">{liveContextEnabled ? 'Live Context' : 'Live Context'}</span>
-        </button>
+        {/* Live Context Active Status Indicator */}
+        <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-250 dark:border-emerald-900 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+          Live Context Active
+        </div>
 
         {/* Copy Chat History */}
         <button
@@ -5022,11 +4974,12 @@ if __name__ == "__main__":
         )}
 
         {/* Input row */}
-        <form onSubmit={handleSubmit} className="relative flex items-center gap-2 p-3">
+        {/* Input row */}
+        <form onSubmit={handleSubmit} className="relative flex flex-col gap-2 p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/10 transition-all shadow-inner overflow-hidden m-3">
           {/* Autocomplete dropdown */}
           {acVisible && acSuggestions.length > 0 && (
             <div
-              className="absolute bottom-full left-3 right-16 mb-1 z-50 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden backdrop-blur-sm"
+              className="absolute bottom-full left-3 right-3 mb-1 z-50 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden backdrop-blur-sm"
               style={{ maxHeight: '280px' }}
             >
               <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between">
@@ -5076,11 +5029,12 @@ if __name__ == "__main__":
               </div>
             </div>
           )}
-          <div className="flex-1 relative rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus-within:bg-white dark:focus-within:bg-slate-800 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/10 transition-all shadow-inner overflow-hidden flex">
+
+          <div className="flex-1 relative min-h-[40px] flex">
             {/* Scroll-synchronized highlights overlay */}
             <div
               ref={highlightRef}
-              className="absolute inset-0 px-3.5 py-2.5 pointer-events-none whitespace-pre-wrap break-words text-sm leading-relaxed font-sans overflow-hidden select-none"
+              className="absolute inset-0 px-2.5 py-2 pointer-events-none whitespace-pre-wrap break-words text-sm leading-relaxed font-sans overflow-hidden select-none"
               style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
             >
               {renderHighlightedInput(input)}
@@ -5127,24 +5081,69 @@ if __name__ == "__main__":
                   ? 'Viewers cannot trigger generation.'
                   : 'Ask me to generate a validation script… Type @ to browse schemas & tables (Enter to send)'
               }
-              className="relative w-full block px-3.5 py-2.5 bg-transparent border-0 ring-0 focus:ring-0 focus:outline-none text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 text-sm leading-relaxed resize-none overflow-y-auto font-sans"
+              className="relative w-full block px-2.5 py-2 bg-transparent border-0 ring-0 focus:ring-0 focus:outline-none text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 text-sm leading-relaxed resize-none overflow-y-auto font-sans"
               style={{ minHeight: '40px', maxHeight: '120px', overflowY: 'auto' }}
             />
           </div>
-          <div className="flex flex-col items-center gap-1">
-            {input.trim().length > 0 && (
-              <span className="text-[9px] font-mono text-slate-400 dark:text-slate-500 leading-none">
-                ~{Math.ceil(input.trim().split(/\s+/).length * 1.3)} tok
-              </span>
-            )}
-            <button
-              type="submit"
-              disabled={loading || !input.trim() || isViewer}
-              className="p-2.5 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-sm disabled:opacity-40 transition-all shrink-0 flex items-center justify-center"
-              title="Send"
-            >
-              <Send size={16} />
-            </button>
+
+          <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800/80 pt-2 px-1 gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {/* Agent selector */}
+              <HeaderSelect
+                value={activeAgent}
+                onChange={(val) => {
+                  setActiveAgent(val);
+                  if (val.startsWith('custom_')) {
+                    setSelectedCustomAgentId(parseInt(val.replace('custom_', ''), 10));
+                  } else {
+                    setSelectedCustomAgentId(null);
+                  }
+                }}
+                options={[
+                  { value: '__grp_sys__', label: 'System Agents', isGroupHeader: true },
+                  { value: 'pyspark_generator', label: 'Code Generator' },
+                  { value: 'data_validator', label: 'Data Validator' },
+                  ...(customAgents.length > 0 ? [
+                    { value: '__grp_custom__', label: 'Custom Agents', isGroupHeader: true },
+                    ...customAgents.map((a: any) => ({ value: `custom_${a.id}`, label: a.name })),
+                  ] : []),
+                ]}
+                icon={Bot}
+                disabled={loading || isViewer}
+              />
+
+              {/* LLM Engine selector */}
+              <HeaderSelect
+                value={provider}
+                onChange={setProvider}
+                options={configuredProviders.length === 0
+                  ? [{ value: '', label: 'No providers configured' }]
+                  : configuredProviders.map(p => ({
+                      value: p.key,
+                      label: p.label,
+                      sublabel: p.model || undefined,
+                    }))
+                }
+                icon={Cpu}
+                disabled={loading || isViewer}
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              {input.trim().length > 0 && (
+                <span className="text-[9px] font-mono text-slate-400 dark:text-slate-500 leading-none">
+                  ~{Math.ceil(input.trim().split(/\s+/).length * 1.3)} tok
+                </span>
+              )}
+              <button
+                type="submit"
+                disabled={loading || !input.trim() || isViewer}
+                className="p-2 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-sm disabled:opacity-40 transition-all shrink-0 flex items-center justify-center"
+                title="Send"
+              >
+                <Send size={14} />
+              </button>
+            </div>
           </div>
         </form>
       </div>
