@@ -195,8 +195,9 @@ const NodeDrawer: React.FC<{
   icon?: React.ReactNode;
   wide?: boolean;
   onClose: () => void;
+  onDone?: () => void;
   children: React.ReactNode;
-}> = ({ title, subtitle, icon, wide, onClose, children }) => {
+}> = ({ title, subtitle, icon, wide, onClose, onDone, children }) => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
@@ -225,7 +226,7 @@ const NodeDrawer: React.FC<{
         </div>
         <div className="flex-1 overflow-y-auto p-5">{children}</div>
         <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 flex justify-end shrink-0 bg-slate-50/60 dark:bg-slate-950/40">
-          <button type="button" onClick={onClose}
+          <button type="button" onClick={onDone || onClose}
             className="flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors">
             <Check size={14} /> Done
           </button>
@@ -775,8 +776,97 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   // mapping→4, format→5; 0 = canvas home, no drawer open.
   const NODE_STEP = { source: 2, target: 2, settings: 3, schedule: 3, notify: 3, mapping: 4, column_rules: 5, format: 5, schema: 5, ai_diagnostics: 6 } as const;
   const [activeNode, setActiveNode] = useState<keyof typeof NODE_STEP | null>(null);
-  const openNode = (n: keyof typeof NODE_STEP) => { pushToHistory(formData, mappings); setError(''); setActiveNode(n); setStep(NODE_STEP[n]); document.body.dataset.rightPanel = '1'; };
+  const openNode = (n: keyof typeof NODE_STEP) => {
+    pushToHistory(formData, mappings);
+    setError('');
+    setActiveNode(n);
+    setStep(NODE_STEP[n]);
+    document.body.dataset.rightPanel = '1';
+    // Reset inline preview each time a drawer opens
+    setNodePreviewOpen(false);
+    setNodePreviewColumns([]);
+    setNodePreviewRows([]);
+    setNodePreviewError(null);
+  };
   const closeNode = () => { setActiveNode(null); setStep(0); delete document.body.dataset.rightPanel; setWatermarkPickerOpen(false); };
+
+  const saveNodeAndValidate = () => {
+    if (activeNode === 'source') {
+      if (!formData.source_conn_id) {
+        toast.error('Please select a Source Connection.');
+        return;
+      }
+      if (formData.source_conn_id === 'direct_upload') {
+        if (!srcUploadFile) {
+          toast.error('Please upload a Source file first.');
+          return;
+        }
+      } else {
+        if (!formData.source_table || !formData.source_table.trim()) {
+          if (useCustomQuery) {
+            toast.error('Please enter a Source SQL query.');
+          } else {
+            toast.error('Please select a Source Table.');
+          }
+          return;
+        }
+      }
+    } else if (activeNode === 'target') {
+      if (!formData.target_conn_id) {
+        toast.error('Please select a Destination Connection.');
+        return;
+      }
+      if (formData.target_conn_id === 'direct_upload') {
+        if (!tgtUploadFile) {
+          toast.error('Please upload a Destination file first.');
+          return;
+        }
+      } else {
+        if (!formData.target_table || !formData.target_table.trim()) {
+          if (useCustomQuery) {
+            toast.error('Please enter a Destination SQL query.');
+          } else {
+            toast.error('Please select a Destination Table.');
+          }
+          return;
+        }
+      }
+    }
+    closeNode();
+  };
+
+  const handleNodePreview = async () => {
+    const isSrc = activeNode === 'source';
+    const connId = isSrc ? parseInt(formData.source_conn_id) : parseInt(formData.target_conn_id);
+    const tableOrQuery = isSrc ? formData.source_table : formData.target_table;
+
+    if (!connId || !tableOrQuery?.trim()) {
+      toast.error('Please select a connection and table/query first.');
+      return;
+    }
+
+    // Toggle off if already open
+    if (nodePreviewOpen) {
+      setNodePreviewOpen(false);
+      return;
+    }
+
+    setNodePreviewOpen(true);
+    setNodePreviewLoading(true);
+    setNodePreviewError(null);
+    setNodePreviewColumns([]);
+    setNodePreviewRows([]);
+
+    try {
+      const result = await apiService.previewTableData(connId, tableOrQuery, useCustomQuery, 50);
+      setNodePreviewColumns(result.columns || []);
+      setNodePreviewRows(result.rows || []);
+    } catch (err: any) {
+      setNodePreviewError(err.message || 'Failed to load preview data.');
+    } finally {
+      setNodePreviewLoading(false);
+    }
+  };
 
   const closeValidationStrategyNode = () => {
     closeNode();
@@ -971,7 +1061,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [previewDataSrc, setPreviewDataSrc] = useState<any[]>([]);
   const [previewDataTgt, setPreviewDataTgt] = useState<any[]>([]);
   const [loadingPreview, setLoadingPreview] = useState(false);
-  
+
+  // Node drawer inline preview
+  const [nodePreviewOpen, setNodePreviewOpen] = useState(false);
+  const [nodePreviewColumns, setNodePreviewColumns] = useState<string[]>([]);
+  const [nodePreviewRows, setNodePreviewRows] = useState<any[][]>([]);
+  const [nodePreviewLoading, setNodePreviewLoading] = useState(false);
+  const [nodePreviewError, setNodePreviewError] = useState<string | null>(null);
+
   const [testRunProgress, setTestRunProgress] = useState<'idle' | 'running' | 'success' | 'failed'>('idle');
   const [testRunningNode, setTestRunningNode] = useState<string | null>(null);
   const [testRunCompletedAt, setTestRunCompletedAt] = useState<Date | null>(null);
@@ -5664,6 +5761,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     subtitle={activeNode === 'source' ? 'Where the data comes from' : 'Where the data should match'}
                     icon={<Database size={16} className="text-blue-600" />}
                     onClose={closeNode}
+                    onDone={saveNodeAndValidate}
                   >
                   <div className="space-y-4">
                     {/* Connection selector (formerly wizard step 1) */}
@@ -6054,6 +6152,79 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         </div>
                       )}
                     </div>
+                    )}
+
+                    {/* ── Inline Data Preview ── */}
+                    {((activeNode === 'source' && formData.source_conn_id && formData.source_conn_id !== 'direct_upload' && formData.source_table) ||
+                      (activeNode === 'target' && formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && formData.target_table)) && (
+                      <div className={cardCls + " p-0 overflow-hidden"}>
+                        <button
+                          type="button"
+                          onClick={handleNodePreview}
+                          className="w-full flex items-center justify-between px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                        >
+                          <div className="flex items-center gap-2">
+                            <div className="h-6 w-6 rounded-lg bg-violet-50 dark:bg-violet-950/40 border border-violet-100 dark:border-violet-900/50 flex items-center justify-center">
+                              <Eye size={12} className="text-violet-600 dark:text-violet-400" />
+                            </div>
+                            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Preview Data</span>
+                            {nodePreviewRows.length > 0 && !nodePreviewLoading && (
+                              <span className="text-[10px] bg-violet-100 dark:bg-violet-950/40 text-violet-700 dark:text-violet-400 rounded-full px-2 py-0.5 font-semibold">
+                                {nodePreviewRows.length} rows
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {nodePreviewLoading && <Loader2 size={12} className="animate-spin text-violet-500" />}
+                            <ChevronDown size={14} className={`text-slate-400 transition-transform duration-200 ${nodePreviewOpen ? 'rotate-180' : ''}`} />
+                          </div>
+                        </button>
+
+                        {nodePreviewOpen && (
+                          <div className="border-t border-slate-100 dark:border-slate-800">
+                            {nodePreviewLoading ? (
+                              <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-500">
+                                <Loader2 size={14} className="animate-spin text-violet-500" />
+                                Fetching preview data…
+                              </div>
+                            ) : nodePreviewError ? (
+                              <div className="p-4 flex items-start gap-2 text-xs text-red-600 bg-red-50 dark:bg-red-950/20">
+                                <AlertTriangle size={13} className="shrink-0 mt-0.5" />
+                                <span>{nodePreviewError}</span>
+                              </div>
+                            ) : nodePreviewColumns.length > 0 ? (
+                              <div className="overflow-x-auto max-h-64">
+                                <table className="w-full text-xs border-collapse">
+                                  <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800/80">
+                                    <tr>
+                                      {nodePreviewColumns.map(col => (
+                                        <th key={col} className="px-3 py-2 text-left font-semibold text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700 whitespace-nowrap">
+                                          {col}
+                                        </th>
+                                      ))}
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {nodePreviewRows.map((row, ri) => (
+                                      <tr key={ri} className={ri % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/50 dark:bg-slate-800/30'}>
+                                        {nodePreviewColumns.map((col, ci) => (
+                                          <td key={ci} className="px-3 py-1.5 text-slate-700 dark:text-slate-300 border-b border-slate-100 dark:border-slate-800/50 whitespace-nowrap font-mono max-w-[180px] truncate">
+                                            {row[ci] === null || row[ci] === undefined ? (
+                                              <span className="italic text-slate-400">null</span>
+                                            ) : String(row[ci])}
+                                          </td>
+                                        ))}
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            ) : (
+                              <div className="py-6 text-center text-xs text-slate-400">No data returned.</div>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                   </NodeDrawer>

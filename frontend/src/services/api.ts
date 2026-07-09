@@ -4415,4 +4415,28 @@ export const platformService = {
     if (!res.ok) throw new Error('Failed to load audit logs');
     return res.json();
   },
+
+  // --- Data Preview ---
+  previewTableData: async (connectionId: number, tableOrQuery: string, isQuery = false, limit = 50): Promise<{ columns: string[]; rows: any[][] }> => {
+    if (isSimulated) {
+      const cols = ['id', 'name', 'amount', 'date', 'status'];
+      const rows = Array.from({ length: 5 }, (_, i) => [
+        1000 + i, `Record_${i}`, (Math.random() * 1000).toFixed(2),
+        new Date(Date.now() - i * 86400000).toISOString().split('T')[0],
+        ['active', 'pending', 'completed'][i % 3]
+      ]);
+      return { columns: cols, rows };
+    }
+    const sql = isQuery ? `${tableOrQuery.trim()}` : `SELECT * FROM ${tableOrQuery} LIMIT ${limit}`;
+    const res = await fetch(`${BASE_API_URL}/connections/test/${connectionId}/query`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ query: isQuery ? `${sql.replace(/;?\s*$/, '')} LIMIT ${limit}` : sql }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Preview query failed');
+    }
+    return res.json();
+  },
 };
