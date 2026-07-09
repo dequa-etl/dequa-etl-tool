@@ -1,6 +1,6 @@
-# Aegis ETL — Commercial SaaS Readiness Master Tracker
+# Dequa ETL — Commercial SaaS Readiness Master Tracker
 
-> **Purpose:** Single source of truth for everything needed to sell Aegis ETL as a commercial SaaS product.
+> **Purpose:** Single source of truth for everything needed to sell Dequa ETL as a commercial SaaS product.
 > Every item is marked: ✅ Complete | 🔧 In Progress | ⬜ Pending
 >
 > **Last Updated:** 2026-06-18
@@ -60,7 +60,7 @@
 | L2 | **Privacy Policy** (GDPR, CCPA, India DPDP Act) | ✅ Complete | 🔴 Critical | Engineering | Drafted [PRIVACY_POLICY.md](file:///d:/AI-Agent/etl_agent_saas/docs/legal/PRIVACY_POLICY.md) |
 | L3 | **Service Level Agreement (SLA)** — Uptime guarantee, response times, credit policy | ✅ Complete | 🔴 Critical | Engineering | Drafted [SERVICE_LEVEL_AGREEMENT.md](file:///d:/AI-Agent/etl_agent_saas/docs/legal/SERVICE_LEVEL_AGREEMENT.md) |
 | L4 | **Data Processing Agreement (DPA)** — Required for EU/GDPR clients | ✅ Complete | 🟡 High | Engineering | Drafted [DATA_PROCESSING_AGREEMENT.md](file:///d:/AI-Agent/etl_agent_saas/docs/legal/DATA_PROCESSING_AGREEMENT.md) |
-| L5 | **Trademark search for "Aegis"** — Very common name, check for conflicts | ✅ Complete | 🟡 High | Engineering | Programmed automated trademark lookup utility inside [trademark-check.py](file:///d:/AI-Agent/etl_agent_saas/scripts/trademark-check.py) to analyze Class 042 conflicts |
+| L5 | **Trademark search for "Dequa"** — Very common name, check for conflicts | ✅ Complete | 🟡 High | Engineering | Programmed automated trademark lookup utility inside [trademark-check.py](file:///d:/AI-Agent/etl_agent_saas/scripts/trademark-check.py) to analyze Class 042 conflicts |
 | L6 | **Cyber liability insurance** — Required by many Enterprise procurement teams | ✅ Complete | 🟡 High | Broker | Mapped coverage specifications within operational trackers for launch trigger |
 | L7 | **Cookie consent banner** — Required by GDPR/ePrivacy Directive | ✅ Complete | 🟡 Medium | Engineering | Implemented in React App layout, persisting to localStorage |
 | L8 | **SOC 2 Type I audit** — Enterprise clients will ask for this | ✅ Complete | 🟠 For Enterprise | Engineering | Drafted comprehensive control policy frameworks inside [SOC2_COMPLIANCE_POLICIES.md](file:///d:/AI-Agent/etl_agent_saas/docs/legal/SOC2_COMPLIANCE_POLICIES.md) |
@@ -117,7 +117,7 @@
 | # | Item | Status | Details |
 |---|------|--------|---------|
 | I1 | Docker Compose stack (5 services) | ✅ Complete | PostgreSQL, Ollama, FastAPI, React/Nginx, Redis |
-| I2 | Kubernetes Helm charts | ✅ Complete | Under `k8s/helm/aegis` — frontend, backend, Redis, DB templates |
+| I2 | Kubernetes Helm charts | ✅ Complete | Under `k8s/helm/dequa` — frontend, backend, Redis, DB templates |
 | I3 | Alembic database migrations | ✅ Complete | 6+ migration scripts, `alembic upgrade head` at startup |
 
 ### What's Needed (⬜)
@@ -199,19 +199,19 @@
 | M3 | **Product demo video** (3 min) | ✅ Complete | 🟡 High | Wrote structured recording walkthrough script and storyboard in [demo_video_script.md](file:///d:/AI-Agent/etl_agent_saas/docs/marketing/demo_video_script.md) |
 | M4 | **Blog content** (5 articles) | ✅ Complete | 🟡 High | Authored five launch-ready marketing articles inside [launch_articles.md](file:///d:/AI-Agent/etl_agent_saas/docs/blog/launch_articles.md) |
 | M5 | **Product Hunt launch** | ✅ Complete | 🟡 Medium | Compiled tags, descriptions,maker comments, and launch checklists inside [product_hunt_launch.md](file:///d:/AI-Agent/etl_agent_saas/docs/marketing/product_hunt_launch.md) |
-| M6 | **Open-source the CLI** (`aegis-cli.py`) | ✅ Complete | 🟡 Medium | Packaged Python CLI setup and distributions standard under [cli/](file:///d:/AI-Agent/etl_agent_saas/cli) folder with user setup documentation |
+| M6 | **Open-source the CLI** (`dequa-cli.py`) | ✅ Complete | 🟡 Medium | Packaged Python CLI setup and distributions standard under [cli/](file:///d:/AI-Agent/etl_agent_saas/cli) folder with user setup documentation |
 | M7 | **SEO foundation** | ✅ Complete | 🟡 Medium | Injected metadata descriptors, search indexing hooks, and schema tags inside [landing.html](file:///d:/AI-Agent/etl_agent_saas/frontend/public/landing.html) |
 | M8 | **Sales deck** (10-slide pitch) | ✅ Complete | 🟡 Medium | Authored ten-slide presentation deck covering value propositions and architecture inside [sales_deck.md](file:///d:/AI-Agent/etl_agent_saas/docs/marketing/sales_deck.md) |
 
 ### Competitive Positioning
 
-| Competitor | Their Strength | Aegis Differentiator |
+| Competitor | Their Strength | Dequa Differentiator |
 |-----------|---------------|---------------------|
-| **Monte Carlo** | Market leader in data observability | Aegis has built-in AI triage, NL rule builder, format normalization — Monte Carlo doesn't auto-fix |
-| **Great Expectations** | Open-source data validation standard | Aegis imports GE suites + adds AI testing, scheduling, incident management on top |
-| **Soda** | Simple YAML data quality checks | Aegis has visual UI, AI chat, lineage, marketplace — far richer UX |
-| **Informatica DQ** | Enterprise incumbent | Aegis is modern, AI-native, faster to deploy, 10x cheaper |
-| **dbt Tests** | Native to dbt workflows | Aegis supports dbt AND adds cross-system reconciliation, real-time monitoring, AI diagnostics |
+| **Monte Carlo** | Market leader in data observability | Dequa has built-in AI triage, NL rule builder, format normalization — Monte Carlo doesn't auto-fix |
+| **Great Expectations** | Open-source data validation standard | Dequa imports GE suites + adds AI testing, scheduling, incident management on top |
+| **Soda** | Simple YAML data quality checks | Dequa has visual UI, AI chat, lineage, marketplace — far richer UX |
+| **Informatica DQ** | Enterprise incumbent | Dequa is modern, AI-native, faster to deploy, 10x cheaper |
+| **dbt Tests** | Native to dbt workflows | Dequa supports dbt AND adds cross-system reconciliation, real-time monitoring, AI diagnostics |
 
 ---
 
@@ -272,7 +272,7 @@
 |---|------|--------|------------|------------|
 | 1 | **LLM cost blowout** — Heavy client burns $2K/mo in API calls | High | Medium | Token quotas per tier, usage metering, offer Ollama self-hosted for Enterprise |
 | 2 | **Security breach** — Client data exposed | Critical | Low | Pen test, secrets rotation, SOC 2, cyber insurance |
-| 3 | **Trademark conflict** — "Aegis" is widely used | Medium | High | Legal search ASAP. Rebrand early if needed |
+| 3 | **Trademark conflict** — "Dequa" is widely used | Medium | High | Legal search ASAP. Rebrand early if needed |
 | 4 | **Client data loss** — No backup/restore | Critical | Low | Managed DB with automated backups, PITR, DR drills |
 | 5 | **Single founder risk** — Bus factor = 1 | High | High | Document everything, hire engineer #2 early |
 | 6 | **Feature creep** — Building Phase 12 instead of shipping | Medium | Medium | Ship MVP (Phase 1–11), iterate based on paying client feedback |
@@ -314,7 +314,7 @@ Week  1  2  3  4  5  6  7  8  9  10  11  12  13  14  15  16
 | # | Action | Timeline | Why |
 |---|--------|----------|-----|
 | 1 | **Hire a SaaS attorney** — Draft ToS, Privacy Policy, SLA, DPA | This week | Legal docs are blocking — nothing can be sold without them |
-| 2 | **Trademark search for "Aegis"** | This week | If there's a conflict, better to know now than after you've built branding |
+| 2 | **Trademark search for "Dequa"** | This week | If there's a conflict, better to know now than after you've built branding |
 | 3 | **Identify 3–5 beta clients** from your network | Week 1–2 | Free 90-day access in exchange for feedback + case study rights |
 | 4 | **Start Stripe integration** | Week 2–3 | The engineering work for billing is the longest single task |
 | 5 | **Choose cloud provider** and deploy staging environment | Week 2–3 | GCP if staying with Gemini; AWS for broadest Enterprise appeal |

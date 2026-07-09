@@ -1,6 +1,6 @@
-# Aegis ETL Platform — On-Premises Client Installation Guide
+# Dequa ETL Platform — On-Premises Client Installation Guide
 
-This document outlines the complete steps to install and deploy the Aegis ETL Platform at a client's on-premises site or private cloud. By merging the React frontend and FastAPI backend into a single, unified container service, clients do not need to pull or deploy separate images.
+This document outlines the complete steps to install and deploy the Dequa ETL Platform at a client's on-premises site or private cloud. By merging the React frontend and FastAPI backend into a single, unified container service, clients do not need to pull or deploy separate images.
 
 ---
 
@@ -21,7 +21,7 @@ Before starting the installation, ensure the target hosting environment matches 
 This option is best for standalone virtual machines or single dedicated servers.
 
 ### Step 1: Configure Environment Variables
-1. Create a directory for the deployment config (e.g., `/opt/aegis-etl/`) and place the `.env` file there.
+1. Create a directory for the deployment config (e.g., `/opt/dequa-etl/`) and place the `.env` file there.
 2. Edit `.env` to configure production parameters:
    * Set `ENVIRONMENT=production`
    * Set `SEED_DEV_DATA=false` (prevents default demo accounts from seeding)
@@ -31,8 +31,8 @@ This option is best for standalone virtual machines or single dedicated servers.
      ```
    * Set the public URLs:
      ```bash
-     FRONTEND_URL=https://aegis.clientdomain.com
-     BACKEND_URL=https://aegis-api.clientdomain.com
+     FRONTEND_URL=https://dequa.clientdomain.com
+     BACKEND_URL=https://dequa-api.clientdomain.com
      ```
    * Configure database credentials for the PostgreSQL instance.
 
@@ -51,14 +51,14 @@ docker compose up --build -d
 docker compose up -d
 ```
 The services will be exposed at:
-* Web UI: `http://localhost:3000` (or `https://aegis.clientdomain.com`)
+* Web UI: `http://localhost:3000` (or `https://dequa.clientdomain.com`)
 * API Documentation & Health: `http://localhost:3000/docs`
 
 ---
 
 ## 🔒 Securing Deployments: Hiding Source Code from Clients
 
-To deploy the Aegis ETL Platform to a client environment **without exposing your source code (Python backend, React source, or Dockerfiles)**, follow this compiled image distribution model:
+To deploy the Dequa ETL Platform to a client environment **without exposing your source code (Python backend, React source, or Dockerfiles)**, follow this compiled image distribution model:
 
 ### Step 1: Build the Image on your Secure Build Machine
 Perform the Docker build on your own secure internal server or CI pipeline where the source code repository is cloned:
@@ -73,22 +73,22 @@ This compiles the React frontend assets and bundles them along with the compiled
 #### Option A: Private Container Registry (Recommended)
 Tag and push the compiled image to a private container registry (e.g. Docker Hub, Google Artifact Registry, AWS ECR, or private Harbor) that your client machine can access:
 ```bash
-docker tag etl_agent_saas-fastapi-backend:latest registry.yourdomain.com/aegis-etl-unified:v1.0.0
-docker push registry.yourdomain.com/aegis-etl-unified:v1.0.0
+docker tag etl_agent_saas-fastapi-backend:latest registry.yourdomain.com/dequa-etl-unified:v1.0.0
+docker push registry.yourdomain.com/dequa-etl-unified:v1.0.0
 ```
 
 #### Option B: Offline Tar Archive Export (For Air-Gapped / Isolated client environments)
 If the client machine has no internet or registry access, export the compiled image into a tar archive file:
 ```bash
 # Save image to tarball
-docker save -o aegis-etl-unified.tar etl_agent_saas-fastapi-backend:latest
+docker save -o dequa-etl-unified.tar etl_agent_saas-fastapi-backend:latest
 ```
 
 ### Step 3: Set up Client Machines with Zero Source Code
 Copy **ONLY** the following files onto the client VM:
 1. `docker-compose.yml` (Modified to reference the compiled image directly — see below).
 2. `.env` (Containing their local database and API configuration keys).
-3. `aegis-etl-unified.tar` (If using the offline Option B).
+3. `dequa-etl-unified.tar` (If using the offline Option B).
 
 #### Minimal Client `docker-compose.yml`
 ```yaml
@@ -97,7 +97,7 @@ version: '3.8'
 services:
   postgres:
     image: postgres:15-alpine
-    container_name: aegis-postgres
+    container_name: dequa-postgres
     restart: unless-stopped
     ports:
       - "5433:5432"
@@ -110,17 +110,17 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: aegis-redis
+    container_name: dequa-redis
     restart: unless-stopped
     ports:
       - "6379:6379"
 
   fastapi-backend:
     # Pull pre-built image from registry
-    image: registry.yourdomain.com/aegis-etl-unified:v1.0.0
-    # OR if using local tarball, run `docker load -i aegis-etl-unified.tar`
+    image: registry.yourdomain.com/dequa-etl-unified:v1.0.0
+    # OR if using local tarball, run `docker load -i dequa-etl-unified.tar`
     # and set image to `etl_agent_saas-fastapi-backend:latest`
-    container_name: aegis-backend
+    container_name: dequa-backend
     restart: unless-stopped
     ports:
       - "3000:8000"
@@ -132,7 +132,7 @@ services:
       API_V1_STR: ${API_V1_STR}
       SECRET_KEY: ${SECRET_KEY}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      REDIS_URL: redis://aegis-redis:6379/0
+      REDIS_URL: redis://dequa-redis:6379/0
       # LLM Provider settings
       LLM_PROVIDER: gemini
       GEMINI_API_KEY: ${GEMINI_API_KEY}
@@ -149,7 +149,7 @@ volumes:
 On the client machine, navigate to the folder with the above files and run:
 ```bash
 # If using Option B (tar file), load the image first:
-docker load -i aegis-etl-unified.tar
+docker load -i dequa-etl-unified.tar
 
 # Run the stack
 docker compose up -d
@@ -160,13 +160,13 @@ The client can access the platform at `http://localhost:3000`. They have **zero 
 
 ## ☸️ Deployment Option 2: Kubernetes Cluster (K8s)
 
-Because the service is unified, you only need to run a single deployment/service for the Aegis application layer (there is no separate frontend manifest).
+Because the service is unified, you only need to run a single deployment/service for the Dequa application layer (there is no separate frontend manifest).
 
 ### Step 1: Push Image to Registry
 Push the unified image built in the secure environment to the Kubernetes cluster's accessible registry.
 
 ### Step 2: Apply Manifests
-Deploy PostgreSQL, Redis, and the `aegis-backend` deployment.
+Deploy PostgreSQL, Redis, and the `dequa-backend` deployment.
 Configure your Ingress Controller (e.g. NGINX Ingress) to route user traffic directly to the `fastapi-backend` service.
 
 ---
@@ -176,6 +176,6 @@ Configure your Ingress Controller (e.g. NGINX Ingress) to route user traffic dir
 Once the application is running:
 1. Navigate to the frontend URL in a browser (`http://localhost:3000`).
 2. Log in using the default Super Admin credentials:
-   * **Username:** `super@aegis.com`
+   * **Username:** `super@dequa.com`
    * **Password:** `super_password` *(Change this password immediately in profile settings!)*
 3. Create your company tenant and invite your team members.

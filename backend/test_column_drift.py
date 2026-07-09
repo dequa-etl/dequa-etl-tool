@@ -51,7 +51,7 @@ def cleanup():
 
 def run_tests():
     print("=====================================================================")
-    print("🚀 Aegis ETL SaaS — Column-level Drift Backend Verification 🚀")
+    print("🚀 Dequa ETL SaaS — Column-level Drift Backend Verification 🚀")
     print("=====================================================================")
 
     cleanup()

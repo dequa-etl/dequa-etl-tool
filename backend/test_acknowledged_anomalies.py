@@ -54,7 +54,7 @@ def cleanup_files():
 
 def run_tests():
     print("=====================================================================")
-    print("🚀 Aegis ETL SaaS — Acknowledged Anomaly Backend Verification 🚀")
+    print("🚀 Dequa ETL SaaS — Acknowledged Anomaly Backend Verification 🚀")
     print("=====================================================================")
 
     cleanup_files()
@@ -120,7 +120,7 @@ def run_tests():
         key_value="2",
         column_name=None,
         reason="Expected database maintenance lag",
-        acknowledged_by="test_user@aegis.com"
+        acknowledged_by="test_user@dequa.com"
     )
     # 2. Key 3 (value mismatch in column 'val')
     ack_mismatch = models.AcknowledgedAnomaly(
@@ -129,7 +129,7 @@ def run_tests():
         key_value="3",
         column_name="val",
         reason="Intended sandbox price override",
-        acknowledged_by="test_user@aegis.com"
+        acknowledged_by="test_user@dequa.com"
     )
     db.add(ack_orphan)
     db.add(ack_mismatch)

@@ -123,7 +123,7 @@ def _bulk_insert(conn, table_name, rows):
 
 def run_performance_test():
     print("=====================================================================")
-    print("🚀 Aegis 3-Tier Hashing Engine — Wide 20-Column Schema Benchmark 🚀")
+    print("🚀 Dequa 3-Tier Hashing Engine — Wide 20-Column Schema Benchmark 🚀")
     print("=====================================================================")
     
     engine = create_engine(DATABASE_URL)

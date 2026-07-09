@@ -1,6 +1,6 @@
-# Aegis — AI-Powered Data Pipeline Testing & Observability Platform
+# Dequa — AI-Powered Data Pipeline Testing & Observability Platform
 
-Aegis is a production-ready, enterprise-grade SaaS platform for validating, monitoring, and governing data pipelines. It combines a glassmorphic React frontend with a FastAPI backend, APScheduler-driven automation, and a suite of Claude-powered AI services to automate schema validation, incident triage, trend monitoring, and data quality analysis across heterogeneous database systems.
+Dequa is a production-ready, enterprise-grade SaaS platform for validating, monitoring, and governing data pipelines. It combines a glassmorphic React frontend with a FastAPI backend, APScheduler-driven automation, and a suite of Claude-powered AI services to automate schema validation, incident triage, trend monitoring, and data quality analysis across heterogeneous database systems.
 
 ---
 
@@ -341,10 +341,10 @@ http://localhost:8000/force-seed
 
 | Role | Email | Password |
 |---|---|---|
-| Super Admin | `super@aegis.com` | `password` |
-| Tenant Admin | `admin@aegis.com` | `password` |
-| Data Engineer | `engineer@aegis.com` | `password` |
-| Viewer (read-only) | `viewer@aegis.com` | `password` |
+| Super Admin | `super@dequa.com` | `password` |
+| Tenant Admin | `admin@dequa.com` | `password` |
+| Data Engineer | `engineer@dequa.com` | `password` |
+| Viewer (read-only) | `viewer@dequa.com` | `password` |
 
 ---
 
@@ -360,7 +360,7 @@ docker compose up -d --build react-frontend
 docker compose restart airflow-scheduler airflow-webserver
 
 # Remove conflicting containers
-docker rm -f aegis-postgres aegis-ollama aegis-redis aegis-backend aegis-frontend
+docker rm -f dequa-postgres dequa-ollama dequa-redis dequa-backend dequa-frontend
 
 # Full reset (drops all volumes / data)
 docker compose down -v && docker compose up -d

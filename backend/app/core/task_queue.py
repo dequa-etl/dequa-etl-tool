@@ -29,14 +29,14 @@ REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 # ── Celery Initialization ───────────────────────────────────────────────────
 celery_app = None
 if CELERY_AVAILABLE:
-    celery_app = Celery("aegis_tasks")
+    celery_app = Celery("dequa_tasks")
     celery_app.conf.update(
         broker_url=REDIS_URL,
         result_backend=REDIS_URL,
         task_ignore_result=True,
     )
 
-    @celery_app.task(name="aegis.run_validation_job")
+    @celery_app.task(name="dequa.run_validation_job")
     def celery_run_validation_job(job_id: int):
         from app.database.session import SessionLocal
         from app.services.validation_engine import execute_validation_job
@@ -53,7 +53,7 @@ if CELERY_AVAILABLE:
 # ── Local ThreadPoolExecutor ───────────────────────────────────────────────
 _executor = ThreadPoolExecutor(
     max_workers=4,
-    thread_name_prefix="aegis-job",
+    thread_name_prefix="dequa-job",
 )
 
 # Concurrency tracking state

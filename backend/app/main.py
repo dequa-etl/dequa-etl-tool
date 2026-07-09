@@ -294,21 +294,21 @@ def get_metrics():
         threads = 1
 
     metrics_lines = [
-        "# HELP aegis_cpu_usage_percent CPU usage percentage of the application process.",
-        "# TYPE aegis_cpu_usage_percent gauge",
-        f"aegis_cpu_usage_percent {cpu_percent}",
+        "# HELP dequa_cpu_usage_percent CPU usage percentage of the application process.",
+        "# TYPE dequa_cpu_usage_percent gauge",
+        f"dequa_cpu_usage_percent {cpu_percent}",
         
-        "# HELP aegis_memory_rss_bytes Resident Set Size (RSS) memory consumption in bytes.",
-        "# TYPE aegis_memory_rss_bytes gauge",
-        f"aegis_memory_rss_bytes {memory_info.rss}",
+        "# HELP dequa_memory_rss_bytes Resident Set Size (RSS) memory consumption in bytes.",
+        "# TYPE dequa_memory_rss_bytes gauge",
+        f"dequa_memory_rss_bytes {memory_info.rss}",
         
-        "# HELP aegis_memory_vms_bytes Virtual Memory Size (VMS) consumption in bytes.",
-        "# TYPE aegis_memory_vms_bytes gauge",
-        f"aegis_memory_vms_bytes {memory_info.vms}",
+        "# HELP dequa_memory_vms_bytes Virtual Memory Size (VMS) consumption in bytes.",
+        "# TYPE dequa_memory_vms_bytes gauge",
+        f"dequa_memory_vms_bytes {memory_info.vms}",
         
-        "# HELP aegis_active_threads_count Total number of active threads running in the server process.",
-        "# TYPE aegis_active_threads_count gauge",
-        f"aegis_active_threads_count {threads}",
+        "# HELP dequa_active_threads_count Total number of active threads running in the server process.",
+        "# TYPE dequa_active_threads_count gauge",
+        f"dequa_active_threads_count {threads}",
     ]
     
     return Response(content="\n".join(metrics_lines) + "\n", media_type="text/plain; version=0.0.4")
@@ -325,7 +325,7 @@ def healthz():
     """
     Returns 200 OK if the application process is running. Used for liveness probes.
     """
-    return {"status": "healthy", "service": "aegis-backend"}
+    return {"status": "healthy", "service": "dequa-backend"}
 
 @app.get("/readyz", summary="Unauthenticated database readiness check")
 def readyz(db: Session = Depends(get_db)):
@@ -384,7 +384,7 @@ def seed_db():
         tenant = db.query(models.Tenant).first()
         if not tenant:
             tenant = models.Tenant(
-                name="Aegis Enterprise",
+                name="Dequa Enterprise",
                 branding_config={"primary_color": "#6366f1"},
                 subscription_tier="enterprise",
             )
@@ -394,10 +394,10 @@ def seed_db():
 
         if db.query(models.User).count() == 0:
             for email, password, role in [
-                ("super@aegis.com", "super_password", models.RoleEnum.SUPERADMIN),
-                ("admin@aegis.com", "admin_password", models.RoleEnum.TENANT_ADMIN),
-                ("engineer@aegis.com", "engineer_password", models.RoleEnum.DATA_ENGINEER),
-                ("viewer@aegis.com", "viewer_password", models.RoleEnum.VIEWER),
+                ("super@dequa.com", "super_password", models.RoleEnum.SUPERADMIN),
+                ("admin@dequa.com", "admin_password", models.RoleEnum.TENANT_ADMIN),
+                ("engineer@dequa.com", "engineer_password", models.RoleEnum.DATA_ENGINEER),
+                ("viewer@dequa.com", "viewer_password", models.RoleEnum.VIEWER),
             ]:
                 db.add(models.User(
                     email=email,

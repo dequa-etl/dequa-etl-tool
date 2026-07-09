@@ -15,7 +15,7 @@ def verify_api():
     # Form data login
     login_response = client.post(
         "/api/v1/auth/login",
-        data={"username": "admin@aegis.com", "password": "admin_password"}
+        data={"username": "admin@dequa.com", "password": "admin_password"}
     )
     print("Login status:", login_response.status_code)
     if login_response.status_code != 200:

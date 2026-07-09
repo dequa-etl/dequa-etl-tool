@@ -1,4 +1,4 @@
-# Aegis ETL SaaS Platform — Deployment Guide
+# Dequa ETL SaaS Platform — Deployment Guide
 
 This guide provides step-by-step instructions to deploy your ETL SaaS platform privately using two different approaches:
 - **Option A**: Render + Upstash (Zero configuration & quick testing)
@@ -13,16 +13,16 @@ Render hosts your application code split (FastAPI backend & static React fronten
 ### Step 1: Set Up Upstash Redis
 1. Visit [Upstash Console](https://console.upstash.com/) and create a free account.
 2. Click **Create Database**.
-3. Set a name (e.g., `aegis-redis`) and select your preferred region.
+3. Set a name (e.g., `dequa-redis`) and select your preferred region.
 4. Under the **Connect** section, copy the **Redis URL** (it looks like `rediss://default:password@endpoint.upstash.io:port`).
 
 ### Step 2: Create a PostgreSQL Database on Render
 1. Sign in to [Render Dashboard](https://dashboard.render.com/).
 2. Click **New** (top-right) and select **PostgreSQL**.
 3. Enter the following details:
-   - **Name**: `aegis-postgres`
-   - **Database Name**: `aegis`
-   - **User**: `aegis_user`
+   - **Name**: `dequa-postgres`
+   - **Database Name**: `dequa`
+   - **User**: `dequa_user`
    - **Instance Type**: Select **Free**
 4. Click **Create Database**.
 5. Once active, copy the **Internal Database URL** (for internal Render traffic) or **External Database URL** (for local migrations).
@@ -32,7 +32,7 @@ Render hosts your application code split (FastAPI backend & static React fronten
 2. In the Render Dashboard, click **New** -> **Web Service**.
 3. Connect your private repository.
 4. Set the following parameters:
-   - **Name**: `aegis-etl-platform`
+   - **Name**: `dequa-etl-platform`
    - **Environment**: **Docker**
    - **Instance Type**: **Free**
    - **Dockerfile Path**: `backend/Dockerfile` (in the settings, set this path since the Dockerfile is located inside the backend folder)
@@ -79,7 +79,7 @@ graph LR
 1. Sign up/Log in to the [Oracle Cloud Console](https://www.oracle.com/cloud/free/).
 2. Under Quick Actions, click **Create a VM instance**.
 3. Configure the VM parameters:
-   - **Name**: `aegis-production-srv`
+   - **Name**: `dequa-production-srv`
    - **Placement**: Choose default AD.
    - **Image and Shape**:
      - Click *Change Image* -> Select **Canonical Ubuntu (22.04 or 20.04)**.
@@ -130,8 +130,8 @@ sudo usermod -aG docker $USER
 ### Step 4: Clone Code and Configure Environment
 1. Copy or clone your repository to the VPS:
    ```bash
-   git clone <your-private-repo-url> aegis-etl
-   cd aegis-etl
+   git clone <your-private-repo-url> dequa-etl
+   cd dequa-etl
    ```
 2. Create your production environment file `.env`:
    ```bash
@@ -141,12 +141,12 @@ sudo usermod -aG docker $USER
    ```env
    ENV=production
    SECRET_KEY=generate_a_very_secure_string_key
-   POSTGRES_DB=aegis
-   POSTGRES_USER=aegis_admin
+   POSTGRES_DB=dequa
+   POSTGRES_USER=dequa_admin
    POSTGRES_PASSWORD=choose_a_strong_password
    # Update database URLs to point to your postgres docker container
-   DATABASE_URL=postgresql://aegis_admin:choose_a_strong_password@aegis-postgres:5432/aegis
-   REDIS_URL=redis://aegis-redis:6379/0
+   DATABASE_URL=postgresql://dequa_admin:choose_a_strong_password@dequa-postgres:5432/dequa
+   REDIS_URL=redis://dequa-redis:6379/0
    ```
 
 ### Step 5: Start the Platform
@@ -159,4 +159,4 @@ docker compose up -d --build
 1. Keep Tailscale active on your local machine.
 2. Open your web browser and navigate to:
    `http://<your-vps-tailscale-ip>:3000` (e.g. `http://100.111.22.33:3000`).
-3. You can log in using your admin credentials (e.g., `super@aegis.com`). No one outside your Tailscale account can access this URL!
+3. You can log in using your admin credentials (e.g., `super@dequa.com`). No one outside your Tailscale account can access this URL!

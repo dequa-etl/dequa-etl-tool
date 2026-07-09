@@ -53,7 +53,7 @@ BUILTIN_DOCS: List[Dict[str, str]] = [
         "id": "validation-rules",
         "title": "Validation Rule Types",
         "body": (
-            "Aegis supports the following built-in rule types: "
+            "Dequa supports the following built-in rule types: "
             "not_null — column must have no NULL values. "
             "unique — all values in the column must be distinct. "
             "min_value / max_value — numeric column must be within bounds. "
@@ -93,7 +93,7 @@ BUILTIN_DOCS: List[Dict[str, str]] = [
         "id": "anomaly-detection",
         "title": "Anomaly Detection & Trend Validation",
         "body": (
-            "Aegis uses seasonality-aware statistical anomaly detection. "
+            "Dequa uses seasonality-aware statistical anomaly detection. "
             "Baselines are computed per day-of-week so Monday volume spikes are not compared against Tuesday baselines. "
             "Enable trend validation for a pipeline under Monitor → System Health → Table Observability. "
             "Supported anomaly types: row count deviation, null rate inflation, duplicate row detection, distribution drift. "
@@ -217,7 +217,7 @@ BUILTIN_DOCS: List[Dict[str, str]] = [
             "Cause: Database is unreachable, credentials changed, or firewall blocks the connection. "
             "Resolution steps: "
             "1. Go to Connections and click 'Test' on the affected connection. "
-            "2. Check if the host/port is reachable from the Aegis server. "
+            "2. Check if the host/port is reachable from the Dequa server. "
             "3. Verify the username and password have not been rotated — update in Connections if needed. "
             "4. If behind a firewall, check the SSH tunnel configuration. "
             "5. After fixing: re-test the connection, then re-run the pipeline."
@@ -297,9 +297,9 @@ def _try_llm_answer(question: str, context_chunks: List[str]) -> Optional[str]:
 
         agent = Agent(
             role="Documentation Assistant",
-            goal="Answer user questions about the Aegis ETL platform using only the provided context.",
+            goal="Answer user questions about the Dequa ETL platform using only the provided context.",
             backstory=(
-                "You are a helpful support engineer for Aegis ETL. "
+                "You are a helpful support engineer for Dequa ETL. "
                 "You answer questions concisely and accurately based on the documentation excerpts provided. "
                 "If the answer is not in the context, say so."
             ),
@@ -327,7 +327,7 @@ def _try_llm_answer(question: str, context_chunks: List[str]) -> Optional[str]:
 
 def query(question: str, top_k: int = 3, provider: str = "ollama") -> Dict[str, Any]:
     """
-    Answer a question about the Aegis platform.
+    Answer a question about the Dequa platform.
 
     Returns:
       {
@@ -341,7 +341,7 @@ def query(question: str, top_k: int = 3, provider: str = "ollama") -> Dict[str, 
     if not results:
         return {
             "sources": [],
-            "answer": "I couldn't find relevant documentation for that question. Please check the Aegis docs or contact support.",
+            "answer": "I couldn't find relevant documentation for that question. Please check the Dequa docs or contact support.",
             "engine": "retrieval",
         }
 

@@ -56,7 +56,7 @@ def _get_redis_key(prefix: str, db_type: str, details: dict, *args) -> str:
     username = details.get('username', '')
     service_name = details.get('service_name', '')
     args_str = ":".join(str(a) for a in args)
-    return f"aegis:cache:{prefix}:{db_type}:{host}:{port}:{database}:{username}:{service_name}:{args_str}"
+    return f"dequa:cache:{prefix}:{db_type}:{host}:{port}:{database}:{username}:{service_name}:{args_str}"
 
 def get_cached_item(prefix: str, db_type: str, details: dict, *args) -> Any:
     # Try Redis cache first
@@ -374,10 +374,10 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
             if not os.listdir(folder):
                 import pandas as pd
                 df_sample = pd.DataFrame([
-                    {"id": 1, "name": "Admin User", "email": "admin@aegis.com", "role": "tenant_admin", "status": "ACTIVE"},
-                    {"id": 2, "name": "Data Engineer", "email": "engineer@aegis.com", "role": "data_engineer", "status": "ACTIVE"},
-                    {"id": 3, "name": "Super Admin", "email": "super@aegis.com", "role": "superadmin", "status": "ACTIVE"},
-                    {"id": 4, "name": "Test User", "email": "test@aegis.com", "role": "viewer", "status": "ACTIVE"},
+                    {"id": 1, "name": "Admin User", "email": "admin@dequa.com", "role": "tenant_admin", "status": "ACTIVE"},
+                    {"id": 2, "name": "Data Engineer", "email": "engineer@dequa.com", "role": "data_engineer", "status": "ACTIVE"},
+                    {"id": 3, "name": "Super Admin", "email": "super@dequa.com", "role": "superadmin", "status": "ACTIVE"},
+                    {"id": 4, "name": "Test User", "email": "test@dequa.com", "role": "viewer", "status": "ACTIVE"},
                 ])
                 df_sample.to_csv(os.path.join(folder, "customers.csv"), index=False)
                 df_sample.to_json(os.path.join(folder, "orders.json"), orient="records", indent=2)

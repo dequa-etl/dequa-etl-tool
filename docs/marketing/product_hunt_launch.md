@@ -1,14 +1,14 @@
-# Product Hunt Launch Kit — Aegis ETL
+# Product Hunt Launch Kit — Dequa ETL
 
-This document outlines the assets, descriptions, and comments prepared for the Product Hunt launch of Aegis ETL.
+This document outlines the assets, descriptions, and comments prepared for the Product Hunt launch of Dequa ETL.
 
 ---
 
 ## 1. Launch Metadata
-- **Product Name**: Aegis ETL
+- **Product Name**: Dequa ETL
 - **Tagline**: AI-Native Data Quality and Observability Platform
 - **Topic Tags**: Developer Tools, Artificial Intelligence, SaaS, Data Observability
-- **Primary CTA Link**: `https://aegis-etl.io`
+- **Primary CTA Link**: `https://dequa-etl.io`
 
 ---
 
@@ -18,7 +18,7 @@ This document outlines the assets, descriptions, and comments prepared for the P
 > AI-powered data validation and observability. Auto-generate assertions, normalise formatting, detect drift, and let AI diagnose failures.
 
 ### 2.2 Detailed Description (260 characters max)
-> Aegis ETL is an enterprise-ready, AI-native data quality platform. We bridge the gap between traditional assertions and real-time monitoring. Connect to 10+ databases, dynamically map column schemas, identify structural shifts, and let AI explain root causes of pipeline failures instantly.
+> Dequa ETL is an enterprise-ready, AI-native data quality platform. We bridge the gap between traditional assertions and real-time monitoring. Connect to 10+ databases, dynamically map column schemas, identify structural shifts, and let AI explain root causes of pipeline failures instantly.
 
 ---
 
@@ -26,19 +26,19 @@ This document outlines the assets, descriptions, and comments prepared for the P
 ```markdown
 Hello Product Hunt! 👋
 
-We built Aegis ETL because traditional data quality tools are too manual, too slow, and too expensive. 
+We built Dequa ETL because traditional data quality tools are too manual, too slow, and too expensive. 
 
 Data engineers shouldn't have to manually write thousands of lines of SQL assertions just to verify dates, formats, or null values. And when a test fails, you shouldn't have to spend hours checking logs to find out why.
 
-Aegis ETL solves this:
+Dequa ETL solves this:
 1. ✨ **Smart Assertions**: Let AI profile your data and construct validation checks automatically.
 2. 🔍 **AI Root-Cause Analysis**: Get clear explanations of pipeline failure causes.
 3. ⚡ **Data Drift Detection**: Track column distributions and structural shifts.
 4. 💓 **Self-Hosted Flexibility**: Available as a SaaS subscription or a private on-premise node.
 
-We'd love to hear your feedback, queries, and thoughts. Try Aegis free today!
+We'd love to hear your feedback, queries, and thoughts. Try Dequa free today!
 
-— The Aegis ETL Team
+— The Dequa ETL Team
 ```
 
 ---

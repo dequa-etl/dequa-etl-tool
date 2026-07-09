@@ -1,4 +1,4 @@
-# Aegis ETL Platform — UX Improvements Roadmap
+# Dequa ETL Platform — UX Improvements Roadmap
 
 > Audited: 2026-06-18 | 15 pages reviewed | Status tracked inline
 
@@ -279,7 +279,7 @@
 - `usePersistedState` — created at `src/hooks/usePersistedState.ts`
 - `ValidationHelper` — create `src/utils/validation.ts` with `isValidEmail`, `isValidCron`, `isValidJSON`
 
-### Key localStorage keys added (user-namespaced: `aegis_ps_{userId}_{key}`)
+### Key localStorage keys added (user-namespaced: `dequa_ps_{userId}_{key}`)
 | Key | Component | What |
 |-----|-----------|------|
 | `vh_search` | ValidationHistory | Search term |

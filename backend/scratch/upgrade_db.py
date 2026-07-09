@@ -3,32 +3,35 @@ import os
 
 db_paths = ["backend/etl_saas.db", "etl_saas.db"]
 
+COLUMNS_TO_ADD = [
+    ("tenants", "ip_allowlist", "JSON"),
+    ("tenants", "stripe_customer_id", "VARCHAR"),
+    ("tenants", "stripe_subscription_id", "VARCHAR"),
+    ("tenants", "stripe_price_id", "VARCHAR"),
+    ("tenants", "stripe_status", "VARCHAR DEFAULT 'active'"),
+    ("tenants", "trial_ends_at", "DATETIME"),
+    ("tenants", "license_key", "VARCHAR"),
+    ("tenants", "license_tier", "VARCHAR DEFAULT 'trial'"),
+    ("tenants", "license_expires_at", "DATETIME"),
+    ("tenants", "license_max_users", "INTEGER DEFAULT 4"),
+    ("tenants", "license_customer_name", "VARCHAR"),
+    ("pipeline_audit_logs", "previous_hash", "VARCHAR"),
+    ("pipeline_audit_logs", "entry_hash", "VARCHAR")
+]
+
 for path in db_paths:
     if os.path.exists(path):
         print(f"Upgrading database: {path}")
         conn = sqlite3.connect(path)
         cursor = conn.cursor()
         
-        # Add ip_allowlist column to tenants if not exists
-        try:
-            cursor.execute("ALTER TABLE tenants ADD COLUMN ip_allowlist JSON;")
-            print("  Added ip_allowlist to tenants")
-        except sqlite3.OperationalError as e:
-            print(f"  tenants ip_allowlist: {e}")
-            
-        # Add previous_hash and entry_hash columns to pipeline_audit_logs if not exists
-        try:
-            cursor.execute("ALTER TABLE pipeline_audit_logs ADD COLUMN previous_hash VARCHAR;")
-            print("  Added previous_hash to pipeline_audit_logs")
-        except sqlite3.OperationalError as e:
-            print(f"  pipeline_audit_logs previous_hash: {e}")
-            
-        try:
-            cursor.execute("ALTER TABLE pipeline_audit_logs ADD COLUMN entry_hash VARCHAR;")
-            print("  Added entry_hash to pipeline_audit_logs")
-        except sqlite3.OperationalError as e:
-            print(f"  pipeline_audit_logs entry_hash: {e}")
-            
+        for table, col, col_type in COLUMNS_TO_ADD:
+            try:
+                cursor.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_type};")
+                print(f"  Added {col} to {table}")
+            except sqlite3.OperationalError as e:
+                print(f"  {table} {col}: {e}")
+                
         conn.commit()
         conn.close()
     else:

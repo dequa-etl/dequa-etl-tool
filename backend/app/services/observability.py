@@ -176,7 +176,7 @@ def _send_trend_email(db: Session, config: TableObservabilityConfig, incident: I
             content_html=content_html,
             cta_url=settings.FRONTEND_URL,
             cta_text="View Incident Details",
-            footer_text="Aegis ETL · Automated Trend Validation System"
+            footer_text="Dequa ETL · Automated Trend Validation System"
         )
         
         _send_smtp_email(
@@ -267,11 +267,11 @@ def _dispatch_trend_webhooks(db: Session, config: TableObservabilityConfig, inci
                 payload = {
                     "routing_key": channel.destination,
                     "event_action": "trigger",
-                    "dedup_key": f"aegis-trend-{config.id}-{incident.id}",
+                    "dedup_key": f"dequa-trend-{config.id}-{incident.id}",
                     "payload": {
                         "summary": summary,
                         "severity": "warning",
-                        "source": "Aegis Trend Validation",
+                        "source": "Dequa Trend Validation",
                         "custom_details": {
                             "table": config.table_name,
                             "current_count": current_count,

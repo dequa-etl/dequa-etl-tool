@@ -1,7 +1,7 @@
 version: '3.8'
 
 networks:
-  aegis-net:
+  dequa-net:
     driver: bridge
 
 volumes:
@@ -13,10 +13,10 @@ services:
   # ── 1. PostgreSQL Database ─────────────────────────────────────────────────
   postgres:
     image: postgres:15-alpine
-    container_name: aegis-postgres
+    container_name: dequa-postgres
     restart: unless-stopped
     networks:
-      - aegis-net
+      - dequa-net
     ports:
       - "5433:5432"
     environment:
@@ -42,10 +42,10 @@ services:
   # ── 2. Redis Cache Store ───────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
-    container_name: aegis-redis
+    container_name: dequa-redis
     restart: unless-stopped
     networks:
-      - aegis-net
+      - dequa-net
     ports:
       - "6379:6379"
     healthcheck:
@@ -61,23 +61,23 @@ services:
 
   # ── 3. FastAPI Backend (Unified Service) ───────────────────────────────────
   fastapi-backend:
-    image: mohanrajvelu/aegis-etl-tool:v1.1.0
-    container_name: aegis-backend
+    image: mohanrajvelu/dequa-etl-tool:v1.1.0
+    container_name: dequa-backend
     restart: unless-stopped
     networks:
-      - aegis-net
+      - dequa-net
     ports:
       - "3000:8000"
       - "8000:8000"
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql://postgres_user:postgres_pass@postgres:5432/etl_saas_db}
       RUNNING_IN_DOCKER: "true"
-      PROJECT_NAME: ${PROJECT_NAME:-Aegis ETL AI Platform}
+      PROJECT_NAME: ${PROJECT_NAME:-Dequa ETL AI Platform}
       API_V1_STR: ${API_V1_STR:-/api/v1}
       SECRET_KEY: ${SECRET_KEY}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      REDIS_URL: redis://aegis-redis:6379/0
+      REDIS_URL: redis://dequa-redis:6379/0
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       BACKEND_URL: ${BACKEND_URL:-http://localhost:3000}
 
@@ -91,7 +91,7 @@ services:
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME}
       SMTP_PASSWORD: ${SMTP_PASSWORD}
-      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-alerts@aegis-etl.io}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-alerts@dequa-etl.io}
       SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
 
       # Session & Security lifetimes

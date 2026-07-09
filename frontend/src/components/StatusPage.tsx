@@ -4,7 +4,7 @@ import {
   Activity, Clock, RefreshCw, Layers, Database, Calendar
 } from 'lucide-react';
 import { apiService } from '../services/api';
-import AegisLogo from './AegisLogo';
+import DequaLogo from './DequaLogo';
 
 interface PipelineStatus {
   id: number;
@@ -139,10 +139,10 @@ export const StatusPage: React.FC = () => {
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800/80 pb-6">
           <div className="flex items-center gap-3">
-            <AegisLogo className="h-9 w-9 text-blue-550" />
+            <DequaLogo className="h-9 w-9 text-blue-550" />
             <div>
               <h1 className="text-xl font-black tracking-tight text-white flex items-center gap-2">
-                AEGIS <span className="text-xs font-semibold px-2 py-0.5 bg-slate-900 border border-slate-800 rounded-full text-slate-450 uppercase tracking-widest">STATUS</span>
+                DEQUA <span className="text-xs font-semibold px-2 py-0.5 bg-slate-900 border border-slate-800 rounded-full text-slate-450 uppercase tracking-widest">STATUS</span>
               </h1>
               <p className="text-xs text-slate-450">Public Data Pipeline Quality & Health Monitoring</p>
             </div>

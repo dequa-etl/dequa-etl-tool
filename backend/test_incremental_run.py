@@ -59,7 +59,7 @@ def cleanup():
 
 def run_incremental_tests():
     print("=====================================================================")
-    print("🚀 Aegis ETL SaaS — Incremental Validation SQLite E2E Verification 🚀")
+    print("🚀 Dequa ETL SaaS — Incremental Validation SQLite E2E Verification 🚀")
     print("=====================================================================")
 
     cleanup()

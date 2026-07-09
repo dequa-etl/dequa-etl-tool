@@ -72,8 +72,8 @@ def test_jira_alert_dispatch():
             channel_type="jira",
             destination="http://mock-jira.atlassian.net",
             is_active=True,
-            smtp_host="AEGIS", # project key
-            smtp_username="admin@aegis.com",
+            smtp_host="DEQUA", # project key
+            smtp_username="admin@dequa.com",
             smtp_password="API_TOKEN",
             notify_on_severities=["error"],
             tenant_id=tenant.id
@@ -96,7 +96,7 @@ def test_jira_alert_dispatch():
         
         assert feed_entry is not None, "Expected an AlertFeed entry for the Jira channel"
         assert feed_entry.severity == "error", f"Expected severity 'error', got {feed_entry.severity}"
-        expected_ticket_key = f"AEGIS-{100 + job.id}"
+        expected_ticket_key = f"DEQUA-{100 + job.id}"
         assert expected_ticket_key in feed_entry.message, f"Expected ticket key {expected_ticket_key} in message, got: {feed_entry.message}"
         
         print(f"✅ Captured AlertFeed entry: {feed_entry.message}")

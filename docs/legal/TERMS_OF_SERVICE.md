@@ -1,14 +1,14 @@
-# Aegis ETL — Terms of Service
+# Dequa ETL — Terms of Service
 
 **Last Updated: June 28, 2026**
 
-Welcome to Aegis ETL. Please read these Terms of Service ("Terms") carefully. By accessing or using our data quality, reconciliation, and observability software platform (the "Service"), whether deployed as a cloud SaaS subscription or as an on-premise installation, you agree to be bound by these Terms and all terms incorporated by reference. If you do not agree to these terms, do not use our Service.
+Welcome to Dequa ETL. Please read these Terms of Service ("Terms") carefully. By accessing or using our data quality, reconciliation, and observability software platform (the "Service"), whether deployed as a cloud SaaS subscription or as an on-premise installation, you agree to be bound by these Terms and all terms incorporated by reference. If you do not agree to these terms, do not use our Service.
 
 ---
 
 ## 1. Description of Service
 
-Aegis ETL ("we", "us", "our") provides an automated data quality testing, schema monitoring, and anomaly detection platform. The Service includes backend APIs, frontend client interfaces, machine learning model integration, database introspection connectors, and alerting integrations (collectively, "Service Features").
+Dequa ETL ("we", "us", "our") provides an automated data quality testing, schema monitoring, and anomaly detection platform. The Service includes backend APIs, frontend client interfaces, machine learning model integration, database introspection connectors, and alerting integrations (collectively, "Service Features").
 
 ---
 
@@ -17,13 +17,13 @@ Aegis ETL ("we", "us", "our") provides an automated data quality testing, schema
 To access the Service, you must register for an account:
 * You must provide accurate, current, and complete information during registration.
 * You are responsible for maintaining the confidentiality of account credentials (passwords, API keys, TOTP 2FA configurations).
-* You agree to notify us immediately at `security@aegis-etl.io` of any unauthorized use or security breach of your workspace.
+* You agree to notify us immediately at `security@dequa-etl.io` of any unauthorized use or security breach of your workspace.
 
 ---
 
 ## 3. Subscription Tiers & Billing
 
-Aegis ETL offers Starter, Professional, and Enterprise subscription plans.
+Dequa ETL offers Starter, Professional, and Enterprise subscription plans.
 * **Fees:** You agree to pay the subscription fees specified on our pricing page or custom enterprise insertion orders. Fees are billed in advance on a recurring monthly or annual basis.
 * **Auto-Renewal:** Subscriptions automatically renew at the end of each billing cycle unless cancelled through the self-serve Billing portal.
 * **Trial Period:** We offer a 14-day free trial of our Professional tier. Upon trial expiry, account limits will automatically contract to the Starter tier limits unless upgraded.
@@ -35,7 +35,7 @@ Aegis ETL offers Starter, Professional, and Enterprise subscription plans.
 ## 4. License Grants & Limitations
 
 * **SaaS Subscription:** We grant you a non-exclusive, non-transferable, revocable license to access the cloud-hosted Service interface for internal business operations.
-* **On-Premise Licensing:** For on-premise deployments, we grant you a restricted machine-specific node-locked license key to run Aegis ETL container images on your local hardware environment subject to active license seat allocations.
+* **On-Premise Licensing:** For on-premise deployments, we grant you a restricted machine-specific node-locked license key to run Dequa ETL container images on your local hardware environment subject to active license seat allocations.
 * **Restrictions:** You shall not:
   * Reverse engineer, decompile, or disassemble the binary modules of the Service.
   * Share client licenses or credentials across multiple corporate entities without prior written approval.
@@ -46,7 +46,7 @@ Aegis ETL offers Starter, Professional, and Enterprise subscription plans.
 ## 5. Client Data Security & Multi-Tenancy
 
 * **Ownership:** You retain all intellectual property rights in data processed, queried, or verified by our connections ("Client Data").
-* **Access Control:** Aegis ETL backend databases leverage row-level multi-tenant policies (`TenantAwareBase` models) ensuring strict logic segregation.
+* **Access Control:** Dequa ETL backend databases leverage row-level multi-tenant policies (`TenantAwareBase` models) ensuring strict logic segregation.
 * **Local Processing:** Where possible, database query evaluations are pushed down directly to your local database connections, minimizing the transfer of raw data rows to cloud servers.
 * **AI Provider Terms:** In-line AI validation requests utilize third-party LLM providers (e.g. OpenAI, Google Gemini). Users configuration settings define which provider is active, and usage remains subject to the selected provider's enterprise privacy terms.
 
@@ -60,7 +60,7 @@ THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTY OF ANY KIND,
 
 ## 7. Limitation of Liability
 
-IN NO EVENT SHALL AEGIS ETL, ITS DIRECTORS, OR EMPLOYEES BE LIABLE FOR ANY INDIRECT, SPECIAL, INCIDENTAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, INCLUDING LOSS OF PROFITS, DATA LOSS, OR SYSTEM HEALTH OUTAGES, ARISING FROM YOUR USE OF THE SERVICE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. OUR AGGREGATE LIABILITY SHALL NOT EXCEED THE TOTAL FEES PAID BY YOU IN THE TWELVE (12) MONTHS PRECEDING THE CLAIM.
+IN NO EVENT SHALL DEQUA ETL, ITS DIRECTORS, OR EMPLOYEES BE LIABLE FOR ANY INDIRECT, SPECIAL, INCIDENTAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, INCLUDING LOSS OF PROFITS, DATA LOSS, OR SYSTEM HEALTH OUTAGES, ARISING FROM YOUR USE OF THE SERVICE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. OUR AGGREGATE LIABILITY SHALL NOT EXCEED THE TOTAL FEES PAID BY YOU IN THE TWELVE (12) MONTHS PRECEDING THE CLAIM.
 
 ---
 

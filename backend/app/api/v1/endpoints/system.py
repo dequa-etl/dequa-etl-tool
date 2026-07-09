@@ -4,7 +4,7 @@ Provides live service status polling and basic system resource metrics
 for the System Health monitoring dashboard.
 Also exposes:
   POST /system/digest/trigger  — trigger a weekly pipeline health email digest
-  POST /slack/events           — Slack slash-command receiver (/aegis status|run)
+  POST /slack/events           — Slack slash-command receiver (/dequa status|run)
 """
 import asyncio
 import collections
@@ -307,7 +307,7 @@ def _send_digest_email(summary: dict) -> dict:
         smtp_port = int(getattr(settings, "SMTP_PORT", 587))
         smtp_user = getattr(settings, "SMTP_USERNAME", None) or ""
         smtp_pass = getattr(settings, "SMTP_PASSWORD", None) or ""
-        from_email = getattr(settings, "SMTP_FROM_EMAIL", None) or smtp_user or "alerts@aegis-etl.io"
+        from_email = getattr(settings, "SMTP_FROM_EMAIL", None) or smtp_user or "alerts@dequa-etl.io"
         to_email = getattr(settings, "DIGEST_RECIPIENT_EMAIL", None) or from_email
 
         if not smtp_user or not smtp_pass:
@@ -319,7 +319,7 @@ def _send_digest_email(summary: dict) -> dict:
         html_body = build_system_digest_html(summary)
 
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"Aegis ETL — Weekly Health Digest — {summary['pass_rate']}% Pass Rate"
+        msg["Subject"] = f"Dequa ETL — Weekly Health Digest — {summary['pass_rate']}% Pass Rate"
         msg["From"] = from_email
         msg["To"] = to_email
         msg.attach(MIMEText(html_body, "html"))
@@ -482,14 +482,14 @@ def trigger_digest(background_tasks: BackgroundTasks, db: Session = Depends(get_
 # #110 — Slack Bot Slash-Command Receiver
 # ---------------------------------------------------------------------------
 
-@router.post("/slack/events", summary="Slack slash-command receiver (/aegis status | run <name>)")
+@router.post("/slack/events", summary="Slack slash-command receiver (/dequa status | run <name>)")
 async def slack_events(request: Request, db: Session = Depends(get_db)):
     """
     Handles Slack slash-command payloads.
 
     Supported commands:
-      /aegis status           — Returns a compact pipeline health table
-      /aegis run <name>       — Triggers a validation run for matching pipeline
+      /dequa status           — Returns a compact pipeline health table
+      /dequa run <name>       — Triggers a validation run for matching pipeline
 
     Responds with Slack Block Kit-formatted messages within 200ms.
     """
@@ -518,10 +518,10 @@ async def slack_events(request: Request, db: Session = Depends(get_db)):
         if not pipeline_rows:
             return JSONResponse({
                 "response_type": "in_channel",
-                "text": "🛡️ *Aegis ETL Status* — No pipelines found."
+                "text": "🛡️ *Dequa ETL Status* — No pipelines found."
             }, status_code=200)
 
-        lines = ["🛡️ *Aegis ETL — Pipeline Status*\n"]
+        lines = ["🛡️ *Dequa ETL — Pipeline Status*\n"]
         for row in pipeline_rows:
             pid, name, status, started_at = row
             emoji = "✅" if status == "passed" else "❌" if status == "failed" else "⏳" if status in ("pending", "running") else "❓"
@@ -549,7 +549,7 @@ async def slack_events(request: Request, db: Session = Depends(get_db)):
         if not matched:
             return JSONResponse({
                 "response_type": "ephemeral",
-                "text": f"❓ No pipeline found matching *{pipeline_name_query}*. Use `/aegis status` to list available pipelines."
+                "text": f"❓ No pipeline found matching *{pipeline_name_query}*. Use `/dequa status` to list available pipelines."
             }, status_code=200)
 
         pid, pname = matched[0]
@@ -573,12 +573,12 @@ async def slack_events(request: Request, db: Session = Depends(get_db)):
 
         return JSONResponse({
             "response_type": "in_channel",
-            "text": f"🚀 *Aegis ETL* — Run triggered for *{pname}* by @{user_name}. Check back in a moment for results."
+            "text": f"🚀 *Dequa ETL* — Run triggered for *{pname}* by @{user_name}. Check back in a moment for results."
         }, status_code=200)
 
     else:
         return JSONResponse({
             "response_type": "ephemeral",
-            "text": "🛡️ *Aegis ETL Bot* — Unknown command.\n\nUsage:\n• `/aegis status` — View pipeline health\n• `/aegis run <name>` — Trigger a pipeline run"
+            "text": "🛡️ *Dequa ETL Bot* — Unknown command.\n\nUsage:\n• `/dequa status` — View pipeline health\n• `/dequa run <name>` — Trigger a pipeline run"
         }, status_code=200)
 

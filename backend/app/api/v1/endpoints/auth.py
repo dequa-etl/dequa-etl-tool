@@ -98,7 +98,7 @@ def _send_reset_email(to_email: str, reset_url: str) -> None:
     """Best-effort SMTP send — logs on failure, never crashes the endpoint."""
     try:
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = "Aegis ETL — Password Reset"
+        msg["Subject"] = "Dequa ETL — Password Reset"
         msg["From"] = settings.SMTP_FROM_EMAIL
         msg["To"] = to_email
         from app.services.email_template_service import build_password_reset_html
@@ -121,7 +121,7 @@ def _send_verification_email(to_email: str, token: str) -> None:
     try:
         verify_url = f"{settings.FRONTEND_URL}/verify-email?token={token}"
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = "Welcome to Aegis ETL — Please Verify Your Email"
+        msg["Subject"] = "Welcome to Dequa ETL — Please Verify Your Email"
         msg["From"] = settings.SMTP_FROM_EMAIL
         msg["To"] = to_email
         
@@ -129,19 +129,19 @@ def _send_verification_email(to_email: str, token: str) -> None:
         <html>
           <body style="font-family: sans-serif; color: #334155; padding: 24px; max-width: 600px; margin: auto;">
             <div style="text-align: center; margin-bottom: 24px;">
-              <h1 style="color: #4f46e5; margin: 0; font-size: 24px;">Aegis ETL</h1>
+              <h1 style="color: #4f46e5; margin: 0; font-size: 24px;">Dequa ETL</h1>
               <p style="color: #64748b; font-size: 14px; margin: 4px 0 0 0;">Commercial Data Quality & Observability Platform</p>
             </div>
             <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 24px; rounded: 12px; border-radius: 12px;">
               <h2 style="font-size: 18px; margin-top: 0; color: #1e293b;">Verify your email address</h2>
               <p style="font-size: 14px; line-height: 1.5; color: #475569;">
-                Thank you for registering with Aegis! Please confirm your email address by clicking the button below to activate your workspace and start building validation pipelines.
+                Thank you for registering with Dequa! Please confirm your email address by clicking the button below to activate your workspace and start building validation pipelines.
               </p>
               <div style="text-align: center; margin: 24px 0;">
                 <a href="{verify_url}" style="background: #4f46e5; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 14px; display: inline-block;">Verify Email Address</a>
               </div>
               <p style="font-size: 11px; color: #94a3b8; line-height: 1.4; margin-bottom: 0;">
-                If you did not create this account, please ignore this email or contact support at support@aegis-etl.io.
+                If you did not create this account, please ignore this email or contact support at support@dequa-etl.io.
               </p>
             </div>
           </body>
@@ -538,7 +538,7 @@ def sso_login(tenant_name: str = "Default Tenant"):
     """
     if SSO_OIDC_ISSUER_URL:
         # Redirect to real OIDC authorize endpoint
-        auth_url = f"{SSO_OIDC_ISSUER_URL}/protocol/openid-connect/auth?client_id=aegis&response_type=code&redirect_uri={settings.FRONTEND_URL}/sso/callback"
+        auth_url = f"{SSO_OIDC_ISSUER_URL}/protocol/openid-connect/auth?client_id=dequa&response_type=code&redirect_uri={settings.FRONTEND_URL}/sso/callback"
         return {"redirect_url": auth_url}
     else:
         # Simulator fallback: return redirect to local callback endpoint with simulated auth code
@@ -558,7 +558,7 @@ def sso_callback(payload: SsoCallbackPayload, db: Session = Depends(get_db)):
     logger.info(f"[SSO Callback] Processing auth code: {code}")
     
     # Extract tenant name or simulate user email
-    email = "sso_user@aegis-tenant.com"
+    email = "sso_user@dequa-tenant.com"
     tenant_name = "Default Tenant"
     if code.startswith("mock_code_for_"):
         tenant_name = code.replace("mock_code_for_", "").replace("_", " ")

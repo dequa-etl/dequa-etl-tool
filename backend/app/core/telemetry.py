@@ -2,7 +2,7 @@ import time
 import logging
 from contextlib import contextmanager
 
-logger = logging.getLogger("aegis.telemetry")
+logger = logging.getLogger("dequa.telemetry")
 
 try:
     from opentelemetry import trace
@@ -11,7 +11,7 @@ except ImportError:
     OTEL_AVAILABLE = False
 
 if OTEL_AVAILABLE:
-    tracer = trace.get_tracer("aegis-etl")
+    tracer = trace.get_tracer("dequa-etl")
 else:
     class MockSpan:
         def __init__(self, name):

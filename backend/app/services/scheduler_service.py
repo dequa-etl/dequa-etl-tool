@@ -428,7 +428,7 @@ class SchedulerService:
                 trigger=trigger,
                 args=[pipeline_id, tenant_id],
                 id=job_id,
-                name=f"Aegis | {pipeline_name}",
+                name=f"Dequa | {pipeline_name}",
                 replace_existing=True,
             )
             job = cls._scheduler.get_job(job_id)

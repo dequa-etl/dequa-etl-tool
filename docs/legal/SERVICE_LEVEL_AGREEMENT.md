@@ -1,8 +1,8 @@
-# Aegis ETL — Service Level Agreement (SLA)
+# Dequa ETL — Service Level Agreement (SLA)
 
 **Last Updated: June 28, 2026**
 
-This Service Level Agreement ("SLA") governs the availability and support response times of the Aegis ETL cloud-hosted SaaS platform. This SLA is incorporated into and subject to the active Terms of Service.
+This Service Level Agreement ("SLA") governs the availability and support response times of the Dequa ETL cloud-hosted SaaS platform. This SLA is incorporated into and subject to the active Terms of Service.
 
 ---
 

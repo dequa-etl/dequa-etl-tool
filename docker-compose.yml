@@ -1,13 +1,13 @@
 # ============================================================================
-# Aegis ETL SaaS — Production-Ready Docker Compose Stack
+# Dequa ETL SaaS — Production-Ready Docker Compose Stack
 # All secrets are sourced from the .env file (copy .env.example → .env)
 # ============================================================================
 
 networks:
-  aegis-net:
+  dequa-net:
     # Use the existing bridge network created by prior compose runs
     external: true
-    name: aegis-network
+    name: dequa-network
 
 volumes:
   postgres_data:
@@ -18,10 +18,10 @@ services:
   # ── 1. PostgreSQL Database ─────────────────────────────────────────────────
   postgres:
     image: postgres:15-alpine
-    container_name: aegis-postgres
+    container_name: dequa-postgres
     restart: unless-stopped
     networks:
-      - aegis-net
+      - dequa-net
     ports:
       - "5433:5432"
     environment:
@@ -52,10 +52,10 @@ services:
       context: .
       dockerfile: backend/Dockerfile
       target: production
-    container_name: aegis-backend
+    container_name: dequa-backend
     restart: unless-stopped
     networks:
-      - aegis-net
+      - dequa-net
     ports:
       - "3000:8000"
     environment:
@@ -68,7 +68,7 @@ services:
       SECRET_KEY: ${SECRET_KEY}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      REDIS_URL: ${REDIS_URL:-redis://aegis-redis:6379/0}
+      REDIS_URL: ${REDIS_URL:-redis://dequa-redis:6379/0}
       FRONTEND_URL: ${FRONTEND_URL}
 
       # LLM Provider settings
@@ -126,10 +126,10 @@ services:
   # ── 5. Redis Cache Store ───────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
-    container_name: aegis-redis
+    container_name: dequa-redis
     restart: unless-stopped
     networks:
-      - aegis-net
+      - dequa-net
     ports:
       - "6379:6379"
     healthcheck:

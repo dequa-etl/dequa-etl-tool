@@ -1,14 +1,14 @@
 from setuptools import setup, find_packages
 
 setup(
-    name="aegis-cli",
+    name="dequa-cli",
     version="1.0.0",
-    author="Aegis ETL Team",
-    author_email="open-source@aegis-etl.io",
-    description="Declarative IaC client tool for Aegis ETL data validation pipelines",
+    author="Dequa ETL Team",
+    author_email="open-source@dequa-etl.io",
+    description="Declarative IaC client tool for Dequa ETL data validation pipelines",
     long_description=open("README.md").read(),
     long_description_content_type="text/markdown",
-    url="https://github.com/aegis-etl/aegis-cli",
+    url="https://github.com/dequa-etl/dequa-cli",
     packages=find_packages(),
     install_requires=[
         "requests>=2.28.0",
@@ -22,7 +22,7 @@ setup(
     python_requires=">=3.8",
     entry_points={
         "console_scripts": [
-            "aegis=aegis_cli.main:main",
+            "dequa=dequa_cli.main:main",
         ],
     },
 )

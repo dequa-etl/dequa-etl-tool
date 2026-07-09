@@ -1,6 +1,6 @@
-# Aegis ETL AI Platform — Client Deployment Guide
+# Dequa ETL AI Platform — Client Deployment Guide
 
-This folder contains all configuration files required to run the Aegis ETL AI Platform on a VM or single-host machine. The platform operates as a secure, pre-compiled container service, meaning **no source code is exposed**.
+This folder contains all configuration files required to run the Dequa ETL AI Platform on a VM or single-host machine. The platform operates as a secure, pre-compiled container service, meaning **no source code is exposed**.
 
 ---
 
@@ -19,7 +19,7 @@ Ensure the target hosting environment matches or exceeds these specifications:
 Follow these 4 steps to deploy the application on your server:
 
 ### Step 1: Authenticate with the Container Registry
-Before pulling the image, you must authenticate your server with the Docker registry (if your image is configured as private). Run the following command and enter the access credentials provided by the Aegis team:
+Before pulling the image, you must authenticate your server with the Docker registry (if your image is configured as private). Run the following command and enter the access credentials provided by the Dequa team:
 
 ```bash
 docker login -u mohanrajvelu
@@ -71,6 +71,6 @@ You can now access the application:
 
 1.  Open the Web UI in your browser: `http://<your-server-ip>:3000`.
 2.  Log in using the default Super Admin credentials:
-    *   **Username:** `super@aegis.com`
+    *   **Username:** `super@dequa.com`
     *   **Password:** `super_password`
 3.  **Action Item:** Navigate to profile settings and change the default admin password immediately.

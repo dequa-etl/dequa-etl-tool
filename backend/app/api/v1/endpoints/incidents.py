@@ -51,7 +51,7 @@ def create_incident(
     )
     # E14: Trigger simulated external ticketing systems sync
     if not db_incident.jira_ticket_id:
-        db_incident.jira_ticket_id = f"AEGIS-{100 + (db.query(models.Incident).count() or 0)}"
+        db_incident.jira_ticket_id = f"DEQUA-{100 + (db.query(models.Incident).count() or 0)}"
     if not db_incident.servicenow_ticket_id:
         db_incident.servicenow_ticket_id = f"INC{1000 + (db.query(models.Incident).count() or 0)}"
 
@@ -368,7 +368,7 @@ def comment_mention_endpoint(
                 print(f"[Incidents] Skipping mention email to {email}: SMTP not configured")
                 continue
 
-            subject = f"[Aegis] You were mentioned in INC-{db_incident.id}: {db_incident.title}"
+            subject = f"[Dequa] You were mentioned in INC-{db_incident.id}: {db_incident.title}"
 
             from app.core.config import settings
             from app.services.email_template_service import wrap_email_layout
@@ -397,7 +397,7 @@ def comment_mention_endpoint(
                 content_html=content_html,
                 cta_url=f"{settings.FRONTEND_URL}/#tab=incidents",
                 cta_text="View Incident Board",
-                footer_text="Aegis ETL · Incident Triage Board"
+                footer_text="Dequa ETL · Incident Triage Board"
             )
 
             _send_smtp_email(

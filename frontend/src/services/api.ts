@@ -382,11 +382,11 @@ function getSimulatedChatResponse(query: string, context: any, provider = 'ollam
   let text = '';
 
   if (/who are you|your name|what are you|about you|introduce yourself/.test(q)) {
-    text = `I am **Aegis AI Assistant**, your intelligent data operations companion inside the Aegis ETL SaaS platform.\n\nI can help you:\n- **Understand** your data connections, schemas, and pipelines\n- **Generate** PySpark reconciliation scripts\n- **Diagnose** pipeline failures and data anomalies\n- **Validate** data quality between source and target systems\n\nJust ask me anything about your ETL workflows!`;
+    text = `I am **Dequa AI Assistant**, your intelligent data operations companion inside the Dequa ETL SaaS platform.\n\nI can help you:\n- **Understand** your data connections, schemas, and pipelines\n- **Generate** PySpark reconciliation scripts\n- **Diagnose** pipeline failures and data anomalies\n- **Validate** data quality between source and target systems\n\nJust ask me anything about your ETL workflows!`;
   } else if (/hello|hi |hey |greet|good morning|good afternoon/.test(q)) {
-    text = `Hello! I'm Aegis AI Assistant, ready to help you with your ETL data operations.\n\nCurrently monitoring:\n- **Source:** ${srcConn} → \`${srcTable}\`\n- **Target:** ${tgtConn} → \`${tgtTable}\`\n\nWhat can I help you with today?`;
+    text = `Hello! I'm Dequa AI Assistant, ready to help you with your ETL data operations.\n\nCurrently monitoring:\n- **Source:** ${srcConn} → \`${srcTable}\`\n- **Target:** ${tgtConn} → \`${tgtTable}\`\n\nWhat can I help you with today?`;
   } else if (/etl|what is an etl|explain etl|etl pipeline/.test(q)) {
-    text = `An **ETL pipeline** (Extract, Transform, Load) is a data integration process that:\n\n1. **Extracts** raw data from source systems (databases, APIs, files)\n2. **Transforms** the data (cleaning, validation, aggregation, enrichment)\n3. **Loads** the result into a target destination (data warehouse, analytics layer)\n\nIn Aegis, you configure pipelines to reconcile data between your **${srcConn}** (source) and **${tgtConn}** (target), automatically detecting row count discrepancies, schema drift, and value mismatches.`;
+    text = `An **ETL pipeline** (Extract, Transform, Load) is a data integration process that:\n\n1. **Extracts** raw data from source systems (databases, APIs, files)\n2. **Transforms** the data (cleaning, validation, aggregation, enrichment)\n3. **Loads** the result into a target destination (data warehouse, analytics layer)\n\nIn Dequa, you configure pipelines to reconcile data between your **${srcConn}** (source) and **${tgtConn}** (target), automatically detecting row count discrepancies, schema drift, and value mismatches.`;
   } else if (/schema|column|table|data|active|mapping|connection/.test(q)) {
     const mappingsStr = mappings.length > 0
       ? mappings.map((m: any) => `- \`${m.source}\` ${m.isKey ? '🔑 (Join Key)' : '➡️'} \`${m.target || m.source}\``).join('\n')
@@ -483,7 +483,7 @@ async function checkApiConnection(): Promise<boolean> {
 }
 
 function getAuthHeaders(headers: Record<string, string> = {}) {
-  const token = localStorage.getItem("aegis_token");
+  const token = localStorage.getItem("dequa_token");
   const authHeaders: Record<string, string> = { ...headers };
   if (token) {
     authHeaders["Authorization"] = `Bearer ${token}`;
@@ -491,18 +491,23 @@ function getAuthHeaders(headers: Record<string, string> = {}) {
   // Only forward a numeric backend environment id — legacy/placeholder values
   // (e.g. 'dev' from the old client-only scheme) are omitted so the backend
   // falls back to the tenant's default environment instead of erroring.
-  const envId = localStorage.getItem("aegis_environment");
+  const envId = localStorage.getItem("dequa_environment");
   if (envId && /^\d+$/.test(envId)) {
     authHeaders["X-Environment-Id"] = envId;
   }
   return authHeaders;
 }
 
-function handleAuthError(res: Response): void {
+export function getActiveEnvironmentId(): number {
+  const envId = localStorage.getItem("dequa_environment");
+  return envId ? Number(envId) : 0;
+}
+
+export function handleAuthError(res: Response): void {
   if (res.status === 401 || res.status === 403) {
-    localStorage.removeItem("aegis_token");
-    localStorage.removeItem("aegis_user");
-    window.dispatchEvent(new CustomEvent("aegis:auth-expired"));
+    localStorage.removeItem("dequa_token");
+    localStorage.removeItem("dequa_user");
+    window.dispatchEvent(new CustomEvent("dequa:auth-expired"));
   }
 }
 
@@ -654,8 +659,8 @@ export const apiService = {
       // Simulated mode accepts any non-empty password — no hardcoded credentials
       if (!password) throw new Error("Incorrect email or password");
       const mockToken = `mock-jwt-token-for-${user.role}`;
-      localStorage.setItem("aegis_token", mockToken);
-      localStorage.setItem("aegis_user", JSON.stringify(user));
+      localStorage.setItem("dequa_token", mockToken);
+      localStorage.setItem("dequa_user", JSON.stringify(user));
       return { access_token: mockToken, token_type: "bearer", requires_2fa: false, partial_token: "", user };
     }
 
@@ -679,11 +684,11 @@ export const apiService = {
       return { ...data, user: null };
     }
 
-    localStorage.setItem("aegis_token", data.access_token);
+    localStorage.setItem("dequa_token", data.access_token);
     const profileRes = await fetch(`${BASE_API_URL}/users/me`, { headers: getAuthHeaders() });
     if (profileRes.ok) {
       const userProfile = await profileRes.json();
-      localStorage.setItem("aegis_user", JSON.stringify(userProfile));
+      localStorage.setItem("dequa_user", JSON.stringify(userProfile));
       return { ...data, user: userProfile };
     }
     return data;
@@ -742,11 +747,11 @@ export const apiService = {
       throw new Error(err.detail || "Invalid 2FA code");
     }
     const data = await res.json();
-    localStorage.setItem("aegis_token", data.access_token);
+    localStorage.setItem("dequa_token", data.access_token);
     const profileRes = await fetch(`${BASE_API_URL}/users/me`, { headers: getAuthHeaders() });
     if (profileRes.ok) {
       const userProfile = await profileRes.json();
-      localStorage.setItem("aegis_user", JSON.stringify(userProfile));
+      localStorage.setItem("dequa_user", JSON.stringify(userProfile));
       return { ...data, user: userProfile };
     }
     return data;
@@ -844,13 +849,13 @@ export const apiService = {
   },
 
   getCurrentUser: () => {
-    const userStr = localStorage.getItem("aegis_user");
+    const userStr = localStorage.getItem("dequa_user");
     return userStr ? JSON.parse(userStr) : null;
   },
 
   logout: async () => {
-    localStorage.removeItem("aegis_token");
-    localStorage.removeItem("aegis_user");
+    localStorage.removeItem("dequa_token");
+    localStorage.removeItem("dequa_user");
   },
 
   // --- Users Management ---
@@ -2511,11 +2516,11 @@ export const apiService = {
   },
 
   getEnvironment: (): string => {
-    return localStorage.getItem('aegis_environment') || '';
+    return localStorage.getItem('dequa_environment') || '';
   },
 
   setEnvironment: (env: string) => {
-    localStorage.setItem('aegis_environment', env);
+    localStorage.setItem('dequa_environment', env);
   },
 
   // ── #104 — Scheduled Reports CRUD ────────────────────────────────────────
@@ -2687,8 +2692,8 @@ export const apiService = {
     if (isSimulated) {
       return {
         jobs: [
-          { pipeline_id: 1, job_id: 'pipeline_1', name: 'Aegis | Bronze Sales Reconciliation', next_run_time: new Date(Date.now() + 3600000).toISOString(), paused: false, trigger: 'cron[hour=\'0\', minute=\'0\']' },
-          { pipeline_id: 2, job_id: 'pipeline_2', name: 'Aegis | Gold Aggregation Check', next_run_time: new Date(Date.now() + 7200000).toISOString(), paused: false, trigger: 'cron[hour=\'12\', minute=\'0\']' },
+          { pipeline_id: 1, job_id: 'pipeline_1', name: 'Dequa | Bronze Sales Reconciliation', next_run_time: new Date(Date.now() + 3600000).toISOString(), paused: false, trigger: 'cron[hour=\'0\', minute=\'0\']' },
+          { pipeline_id: 2, job_id: 'pipeline_2', name: 'Dequa | Gold Aggregation Check', next_run_time: new Date(Date.now() + 7200000).toISOString(), paused: false, trigger: 'cron[hour=\'12\', minute=\'0\']' },
         ]
       };
     }
@@ -2840,10 +2845,10 @@ export const apiService = {
   getProviderConfigs: async () => {
     if (isSimulated) {
       try {
-        const raw = localStorage.getItem('aegis_llm_provider_configs');
+        const raw = localStorage.getItem('dequa_llm_provider_configs');
         if (raw) {
           const stored = JSON.parse(raw);
-          const defaultKey = localStorage.getItem('aegis_llm_default_provider') || 'ollama';
+          const defaultKey = localStorage.getItem('dequa_llm_default_provider') || 'ollama';
           return Object.entries(stored).map(([k, v]: [string, any]) => ({
             provider_key: k,
             enabled: v.enabled,
@@ -2872,7 +2877,7 @@ export const apiService = {
   saveProviderConfig: async (providerKey: string, payload: { enabled?: boolean; apiKey?: string; model?: string; customUrl?: string; is_default?: boolean }) => {
     if (isSimulated) {
       try {
-        const raw = localStorage.getItem('aegis_llm_provider_configs');
+        const raw = localStorage.getItem('dequa_llm_provider_configs');
         const configs = raw ? JSON.parse(raw) : {};
         configs[providerKey] = {
           enabled: payload.enabled !== undefined ? payload.enabled : (configs[providerKey]?.enabled || false),
@@ -2880,9 +2885,9 @@ export const apiService = {
           model: payload.model !== undefined ? payload.model : (configs[providerKey]?.model || ""),
           customUrl: payload.customUrl !== undefined ? payload.customUrl : (configs[providerKey]?.customUrl || ""),
         };
-        localStorage.setItem('aegis_llm_provider_configs', JSON.stringify(configs));
+        localStorage.setItem('dequa_llm_provider_configs', JSON.stringify(configs));
         if (payload.is_default) {
-          localStorage.setItem('aegis_llm_default_provider', providerKey);
+          localStorage.setItem('dequa_llm_default_provider', providerKey);
         }
         return {
           provider_key: providerKey,
@@ -2917,7 +2922,7 @@ export const apiService = {
 
   setDefaultProvider: async (providerKey: string) => {
     if (isSimulated) {
-      localStorage.setItem('aegis_llm_default_provider', providerKey);
+      localStorage.setItem('dequa_llm_default_provider', providerKey);
       return { status: "success", default_provider: providerKey };
     }
     const res = await fetch(`${BASE_API_URL}/ai/llm-providers/default/${providerKey}`, {
@@ -3108,7 +3113,7 @@ export const apiService = {
             }
           });
 
-          window.dispatchEvent(new CustomEvent('aegis:new-alert'));
+          window.dispatchEvent(new CustomEvent('dequa:new-alert'));
         }
       }
       return newIncident;
@@ -3222,7 +3227,7 @@ export const apiService = {
           created_at: new Date().toISOString()
         });
       });
-      window.dispatchEvent(new CustomEvent('aegis:new-alert'));
+      window.dispatchEvent(new CustomEvent('dequa:new-alert'));
       return { status: 'success', notified: mentionedEmails };
     }
     const res = await fetch(`${BASE_API_URL}/incidents/${incidentId}/comment-mention`, {

@@ -1,11 +1,11 @@
-# Aegis ETL SaaS — Kubernetes Deployment Guide
+# Dequa ETL SaaS — Kubernetes Deployment Guide
 
-This directory contains all Kubernetes manifests to run the complete Aegis ETL SaaS stack in a production K8s cluster.
+This directory contains all Kubernetes manifests to run the complete Dequa ETL SaaS stack in a production K8s cluster.
 
 ## Architecture
 
 ```
-aegis (namespace)
+dequa (namespace)
 ├── postgres          → PostgreSQL 15 (StatefulSet, PVC 20Gi)
 ├── ollama            → Ollama AI inference (StatefulSet, PVC 50Gi)
 ├── fastapi-backend   → FastAPI + Gunicorn (Deployment, replicas: 2, HPA: 2–10)
@@ -26,19 +26,19 @@ aegis (namespace)
 
 ```bash
 # Build backend image
-docker build -t aegis-etl-backend:latest ./backend
+docker build -t dequa-etl-backend:latest ./backend
 
 # Build frontend image
-docker build -t aegis-etl-frontend:latest ./frontend
+docker build -t dequa-etl-frontend:latest ./frontend
 
 # Build airflow image
-docker build -t aegis-etl-airflow:latest ./airflow
+docker build -t dequa-etl-airflow:latest ./airflow
 ```
 
 > **For remote clusters**: Tag and push images to your container registry:
 > ```bash
-> docker tag aegis-etl-backend:latest your-registry/aegis-etl-backend:latest
-> docker push your-registry/aegis-etl-backend:latest
+> docker tag dequa-etl-backend:latest your-registry/dequa-etl-backend:latest
+> docker push your-registry/dequa-etl-backend:latest
 > # Update image references in backend.yaml, frontend.yaml, airflow.yaml
 > ```
 
@@ -65,7 +65,7 @@ Edit the `Secret` block in `configmap.yaml` with your encoded values.
 kubectl apply -k k8s/
 
 # Watch pods come up
-kubectl get pods -n aegis --watch
+kubectl get pods -n dequa --watch
 ```
 
 Expected startup order:
@@ -80,14 +80,14 @@ Expected startup order:
 
 ```bash
 # Check all pods are Running/Completed
-kubectl get pods -n aegis
+kubectl get pods -n dequa
 
 # Test the backend health endpoint
-kubectl port-forward -n aegis svc/fastapi-backend 8000:8000
+kubectl port-forward -n dequa svc/fastapi-backend 8000:8000
 curl http://localhost:8000/health
 
 # Access the frontend via Ingress
-kubectl get ingress -n aegis
+kubectl get ingress -n dequa
 ```
 
 ## Teardown
@@ -97,7 +97,7 @@ kubectl get ingress -n aegis
 kubectl delete -k k8s/
 
 # Remove PVCs (WARNING: deletes all data!)
-kubectl delete pvc -n aegis --all
+kubectl delete pvc -n dequa --all
 ```
 
 ## Resource Summary

@@ -1,6 +1,6 @@
-# Aegis ETL — SOC 2 Security & Compliance Policies
+# Dequa ETL — SOC 2 Security & Compliance Policies
 
-This document establishes the security, operational, and administrative policies for Aegis ETL, designed in alignment with the SOC 2 Trust Services Criteria (Security, Availability, and Confidentiality).
+This document establishes the security, operational, and administrative policies for Dequa ETL, designed in alignment with the SOC 2 Trust Services Criteria (Security, Availability, and Confidentiality).
 
 ---
 

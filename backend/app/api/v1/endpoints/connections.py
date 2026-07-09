@@ -357,7 +357,7 @@ _SFTP_EXTS = ('.csv', '.json', '.xlsx', '.xls')
 # Cache key: {uid}_{mtime}_{filename}  where uid = md5(conn_id:remote_path/fname)
 # ---------------------------------------------------------------------------
 import os as _os, hashlib as _hashlib, tempfile as _tempfile
-_SFTP_CACHE_DIR = _os.path.join(_tempfile.gettempdir(), "aegis_sftp_cache")
+_SFTP_CACHE_DIR = _os.path.join(_tempfile.gettempdir(), "dequa_sftp_cache")
 _os.makedirs(_SFTP_CACHE_DIR, exist_ok=True)
 
 

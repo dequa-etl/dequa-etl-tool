@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Mail, Lock, Loader2, KeyRound, RotateCcw, Smartphone, Eye, EyeOff, ArrowRight, Database, Cpu, TrendingUp } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
-import AegisLogo from './AegisLogo';
+import DequaLogo from './DequaLogo';
 
 const _API_BASE = `${apiOrigin}/api/v1`;
 
@@ -28,7 +28,7 @@ const NEWS_FEED: NewsItem[] = [
     tag: "RELEASE V2.4",
     tagColor: "bg-indigo-500/10 text-indigo-300 border-indigo-500/30",
     title: "Zero-Latency Schema Drift Detection",
-    description: "Aegis V2.4 introduces real-time pipeline monitoring that automatically halts corrupted data formats and warns team nodes instantly.",
+    description: "Dequa V2.4 introduces real-time pipeline monitoring that automatically halts corrupted data formats and warns team nodes instantly.",
     date: "July 2026",
   },
   {
@@ -337,7 +337,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
                   <Smartphone size={28} className="text-indigo-300" />
                 </div>
               )
-              : <AegisLogo size={64} />
+              : <DequaLogo size={64} />
             }
           </div>
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-50 -tracking-[0.02em]">
@@ -347,7 +347,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
                 ? 'Reset Password'
                 : step === 'signup' || step === 'request_sent'
                   ? 'Request Access'
-                  : 'Aegis ETL Platform'}
+                  : 'Dequa ETL Platform'}
           </h1>
           <p className="text-xs mt-1.5 font-medium text-slate-400/90">
             {step === '2fa'
@@ -688,10 +688,10 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
         {/* Logo/Branding in right panel header */}
         <div className="z-10 flex items-center gap-3">
           <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500/20 to-purple-500/20 border border-indigo-500/30 flex items-center justify-center shadow-[0_0_15px_rgba(99,102,241,0.15)]">
-            <AegisLogo size={28} />
+            <DequaLogo size={28} />
           </div>
           <div>
-            <div className="font-bold text-sm text-slate-100 tracking-wide">Aegis AI Engine</div>
+            <div className="font-bold text-sm text-slate-100 tracking-wide">Dequa AI Engine</div>
             <div className="text-[10px] text-slate-400 font-semibold tracking-wider uppercase">Data Intelligence Hub</div>
           </div>
         </div>

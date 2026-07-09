@@ -1,6 +1,6 @@
 # Architecture and Security Models
 
-Aegis ETL supports three primary authentication options. Depending on your organization's infrastructure and network model, you can configure these options inside the main environment file ([.env](file:///D:/AI-Agent/etl_agent_saas/.env)).
+Dequa ETL supports three primary authentication options. Depending on your organization's infrastructure and network model, you can configure these options inside the main environment file ([.env](file:///D:/AI-Agent/etl_agent_saas/.env)).
 
 ---
 
@@ -31,7 +31,7 @@ When configured, users can log in using their public Google or Microsoft account
 * **Best For:** Small-to-medium SaaS deployments where users are already hosted on Google Workspace or Microsoft 365, and the server has outbound internet access.
 
 ### 3. Enterprise SSO (OpenID Connect / OIDC)
-For true enterprise grade deployments, Aegis ETL integrates with open protocols like OpenID Connect (OIDC).
+For true enterprise grade deployments, Dequa ETL integrates with open protocols like OpenID Connect (OIDC).
 * **Integration Details:** By setting the `SSO_OIDC_ISSUER_URL`, the application integrates with identity gateways such as Okta, Keycloak, Ping Identity, or Azure AD.
-* **Security Strengths:** Centralized credential management. If an employee leaves the company, revoking their account in the central directory instantly blocks access to Aegis ETL.
+* **Security Strengths:** Centralized credential management. If an employee leaves the company, revoking their account in the central directory instantly blocks access to Dequa ETL.
 * **Best For:** Mid-to-large enterprises deploying on-premises or in a private cloud who mandate single sign-on compliance.

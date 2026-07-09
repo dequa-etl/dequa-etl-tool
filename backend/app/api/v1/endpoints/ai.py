@@ -339,7 +339,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
             
             script_lines = [
                 f'# =========================================================================',
-                f'# 🚀 AUTO-GENERATED AEGIS ETL RECONCILIATION TEST SCRIPT',
+                f'# 🚀 AUTO-GENERATED DEQUA ETL RECONCILIATION TEST SCRIPT',
                 f'# Pipeline: Reconciliation for {source_table} -> {target_table}',
                 f'# Generated At: {datetime.utcnow().isoformat()}Z',
                 f'# Connection Source: {source_conn_name} ({source_db_type})',
@@ -565,8 +565,8 @@ def get_fallback_chat_response(query: str, context: Optional[dict] = None) -> st
 
     if any(k in user_q for k in ["who are you", "what is your name", "your role", "what are you"]):
         return (
-            "I am **Aegis AI Assistant**, your dedicated intelligent companion built to assist with ETL validations, "
-            "automated data reconciliation, schema checks, and data quality debugging within the Aegis ETL framework.\n\n"
+            "I am **Dequa AI Assistant**, your dedicated intelligent companion built to assist with ETL validations, "
+            "automated data reconciliation, schema checks, and data quality debugging within the Dequa ETL framework.\n\n"
             "Here's what I can do for you:\n"
             "1. 🛠️ **Reconciliation Generation**: Construct robust validation scripts that compare data from source databases with target targets.\n"
             "2. 🔀 **Schema Mapping Assistance**: Map column mappings, align keys, and assert data value constraints.\n"
@@ -637,7 +637,7 @@ def get_fallback_chat_response(query: str, context: Optional[dict] = None) -> st
             "1. **Extracts** raw data from source systems (databases, APIs, files)\n"
             "2. **Transforms** the data (cleaning, validation, aggregation, enrichment)\n"
             "3. **Loads** the result into a target system (data warehouse, analytics layer)\n\n"
-            "In Aegis, you configure pipelines to reconcile data between a source and target connection, "
+            "In Dequa, you configure pipelines to reconcile data between a source and target connection, "
             "automatically detecting row count mismatches, schema drift, and value discrepancies."
         )
 
@@ -655,7 +655,7 @@ def chat_with_assistant(
     current_user: models.User = Depends(deps.get_current_active_user)
 ):
     """
-    HTTP POST endpoint for conversational chat interactions with Aegis AI Assistant.
+    HTTP POST endpoint for conversational chat interactions with Dequa AI Assistant.
     """
     tenant_id = current_user.tenant_id
     provider_key = req.provider.lower() if req.provider else "ollama"

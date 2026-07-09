@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Aegis ETL — Automated Dynamic Application Security Testing (DAST) Baseline Scan
+# Dequa ETL — Automated Dynamic Application Security Testing (DAST) Baseline Scan
 # =============================================================================
 
 TARGET_URL=${1:-"http://localhost:8000"}
 REPORT_FILE="zap_report.html"
 
 echo "====================================================================="
-echo " Aegis ETL • Automated Security Penetration Scan"
+echo " Dequa ETL • Automated Security Penetration Scan"
 echo " Target URL: $TARGET_URL"
 echo "====================================================================="
 

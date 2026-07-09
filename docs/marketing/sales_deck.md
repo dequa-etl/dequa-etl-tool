@@ -1,13 +1,13 @@
-# Aegis ETL — Enterprise Sales Pitch Deck (10 Slides)
+# Dequa ETL — Enterprise Sales Pitch Deck (10 Slides)
 
-This presentation outlines the problem, product value, technology stack, competitive ROI, and subscription structures of Aegis ETL for enterprise buyers.
+This presentation outlines the problem, product value, technology stack, competitive ROI, and subscription structures of Dequa ETL for enterprise buyers.
 
 ---
 
 ## Slide 1: Title
-- **Main Heading**: Aegis ETL: AI-Native Data Observability & Quality
+- **Main Heading**: Dequa ETL: AI-Native Data Observability & Quality
 - **Sub-Heading**: Accelerating Data Quality Triage for Modern Enterprise Pipelines
-- **Presenter**: Sales Team, Aegis ETL Inc.
+- **Presenter**: Sales Team, Dequa ETL Inc.
 
 ---
 
@@ -20,7 +20,7 @@ This presentation outlines the problem, product value, technology stack, competi
 
 ---
 
-## Slide 3: The Aegis Solution
+## Slide 3: The Dequa Solution
 - **Headline**: Data Quality at the Speed of Thought
 - **Features**:
   - **AI Assertions**: Automated profiling and validation suite generation.
@@ -42,7 +42,7 @@ This presentation outlines the problem, product value, technology stack, competi
 ## Slide 5: AI Root-Cause Analysis (RCA)
 - **Headline**: Zero-Effort Debugging
 - **Description**:
-  - When tests break, Aegis compiles the differences in row counts, null rates, and date formats.
+  - When tests break, Dequa compiles the differences in row counts, null rates, and date formats.
   - AI engine synthesizes these anomalies and explains: *"Row mismatch caused by a duplicate entry in primary key ID 392 during the 4 AM ETL sync."*
   - Reduces Mean Time to Detection (MTTD) and Resolution (MTTR) by up to 90%.
 
@@ -66,11 +66,11 @@ This presentation outlines the problem, product value, technology stack, competi
 ---
 
 ## Slide 8: Competitive Comparison
-- **Headline**: Why Aegis ETL Wins
+- **Headline**: Why Dequa ETL Wins
 - **Comparison Matrix**:
-  - **vs Monte Carlo**: Aegis adds automated AI test generation and Root-Cause Analysis.
-  - **vs Great Expectations**: Aegis provides visual UI dashboarding, scheduling, alert channels, and zero manual code.
-  - **vs Soda**: Aegis includes column-level lineage, multi-env sync, and AI support out of the box.
+  - **vs Monte Carlo**: Dequa adds automated AI test generation and Root-Cause Analysis.
+  - **vs Great Expectations**: Dequa provides visual UI dashboarding, scheduling, alert channels, and zero manual code.
+  - **vs Soda**: Dequa includes column-level lineage, multi-env sync, and AI support out of the box.
 
 ---
 
@@ -85,5 +85,5 @@ This presentation outlines the problem, product value, technology stack, competi
 
 ## Slide 10: Call to Action
 - **Headline**: Build Trust in Your Data Pipeline Today
-- **Contact**: `sales@aegis-etl.io`
-- **Link**: Visit `aegis-etl.io/signup` for a free 14-day Professional trial.
+- **Contact**: `sales@dequa-etl.io`
+- **Link**: Visit `dequa-etl.io/signup` for a free 14-day Professional trial.

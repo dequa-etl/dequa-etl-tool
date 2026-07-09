@@ -296,7 +296,7 @@ async def slack_slash_command(
     db: Session = Depends(get_db),
 ):
     """
-    Handle Slack slash commands (e.g. /aegis status).
+    Handle Slack slash commands (e.g. /dequa status).
     Verifies the request signature and returns a JSON response for Slack.
     The Slack signing secret is read from the first notification channel with
     channel_type='slack_bot' for the tenant matching the team_domain.
@@ -352,7 +352,7 @@ async def slack_slash_command(
         rate = round(passed / total * 100, 1) if total else 100.0
 
         text_resp = (
-            f"*Aegis ETL — Pipeline Status* :shield:\n"
+            f"*Dequa ETL — Pipeline Status* :shield:\n"
             f">*Pipelines:* {len(pipelines)}   *Jobs (last 50):* {total}\n"
             f">:white_check_mark: Passed: {passed}   :x: Failed: {failed}   Pass rate: {rate}%"
         )
@@ -362,10 +362,10 @@ async def slack_slash_command(
         return {
             "response_type": "ephemeral",
             "text": (
-                "*Aegis ETL Slack Bot* — available commands:\n"
-                "• `/aegis status` — pipeline health summary\n"
-                "• `/aegis help` — show this message"
+                "*Dequa ETL Slack Bot* — available commands:\n"
+                "• `/dequa status` — pipeline health summary\n"
+                "• `/dequa help` — show this message"
             ),
         }
 
-    return {"response_type": "ephemeral", "text": f"Unknown sub-command `{sub}`. Try `/aegis help`."}
+    return {"response_type": "ephemeral", "text": f"Unknown sub-command `{sub}`. Try `/dequa help`."}

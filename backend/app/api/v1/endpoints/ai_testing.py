@@ -404,7 +404,7 @@ def rag_query(
     req: RagQueryRequest,
     _auth=Depends(get_current_user),
 ):
-    """P11-2: Answer a question about Aegis using retrieval-augmented generation."""
+    """P11-2: Answer a question about Dequa using retrieval-augmented generation."""
     from app.services.rag_service import query as rag_search
     result = rag_search(question=req.question, top_k=req.top_k, provider=req.provider)
     return {"status": "success", **result}

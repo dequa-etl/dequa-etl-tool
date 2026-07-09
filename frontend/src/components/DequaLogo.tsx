@@ -1,12 +1,12 @@
 import React from 'react';
 
-interface AegisLogoProps {
+interface DequaLogoProps {
   size?: number;
   className?: string;
   showBackground?: boolean;
 }
 
-const AegisLogo: React.FC<AegisLogoProps> = ({ size = 36, className = '', showBackground = true }) => (
+const DequaLogo: React.FC<DequaLogoProps> = ({ size = 36, className = '', showBackground = true }) => (
   <svg
     width={size}
     height={size}
@@ -16,33 +16,33 @@ const AegisLogo: React.FC<AegisLogoProps> = ({ size = 36, className = '', showBa
     className={className}
   >
     <defs>
-      <radialGradient id="aegis-bg" cx="38" cy="32" r="68" fx="38" fy="32" gradientUnits="userSpaceOnUse">
+      <radialGradient id="dequa-bg" cx="38" cy="32" r="68" fx="38" fy="32" gradientUnits="userSpaceOnUse">
         <stop offset="0%" stopColor="#0e2d6b" />
         <stop offset="55%" stopColor="#061430" />
         <stop offset="100%" stopColor="#020b1f" />
       </radialGradient>
 
-      <linearGradient id="aegis-ring1" x1="18" y1="22" x2="82" y2="82" gradientUnits="userSpaceOnUse">
+      <linearGradient id="dequa-ring1" x1="18" y1="22" x2="82" y2="82" gradientUnits="userSpaceOnUse">
         <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.35" />
         <stop offset="30%" stopColor="#0ea5e9" stopOpacity="1" />
         <stop offset="68%" stopColor="#2563eb" stopOpacity="0.9" />
         <stop offset="100%" stopColor="#1e40af" stopOpacity="0.25" />
       </linearGradient>
 
-      <linearGradient id="aegis-ring2" x1="82" y1="26" x2="18" y2="78" gradientUnits="userSpaceOnUse">
+      <linearGradient id="dequa-ring2" x1="82" y1="26" x2="18" y2="78" gradientUnits="userSpaceOnUse">
         <stop offset="0%" stopColor="#67e8f9" stopOpacity="0.25" />
         <stop offset="38%" stopColor="#22d3ee" stopOpacity="0.88" />
         <stop offset="72%" stopColor="#0891b2" stopOpacity="0.7" />
         <stop offset="100%" stopColor="#0e7490" stopOpacity="0.15" />
       </linearGradient>
 
-      <radialGradient id="aegis-ambient" cx="42" cy="40" r="48" fx="42" fy="40" gradientUnits="userSpaceOnUse">
+      <radialGradient id="dequa-ambient" cx="42" cy="40" r="48" fx="42" fy="40" gradientUnits="userSpaceOnUse">
         <stop offset="0%" stopColor="#1e4fbb" stopOpacity="0.55" />
         <stop offset="70%" stopColor="#0d2457" stopOpacity="0.2" />
         <stop offset="100%" stopColor="#020b1f" stopOpacity="0" />
       </radialGradient>
 
-      <filter id="aegis-ring-glow" x="-20%" y="-20%" width="140%" height="140%">
+      <filter id="dequa-ring-glow" x="-20%" y="-20%" width="140%" height="140%">
         <feGaussianBlur stdDeviation="1.4" result="blur" />
         <feMerge>
           <feMergeNode in="blur" />
@@ -50,7 +50,7 @@ const AegisLogo: React.FC<AegisLogoProps> = ({ size = 36, className = '', showBa
         </feMerge>
       </filter>
 
-      <filter id="aegis-star-core" x="-150%" y="-150%" width="400%" height="400%">
+      <filter id="dequa-star-core" x="-150%" y="-150%" width="400%" height="400%">
         <feGaussianBlur stdDeviation="3" result="blur" />
         <feMerge>
           <feMergeNode in="blur" />
@@ -58,7 +58,7 @@ const AegisLogo: React.FC<AegisLogoProps> = ({ size = 36, className = '', showBa
         </feMerge>
       </filter>
 
-      <filter id="aegis-halo" x="-80%" y="-80%" width="260%" height="260%">
+      <filter id="dequa-halo" x="-80%" y="-80%" width="260%" height="260%">
         <feGaussianBlur stdDeviation="5" result="blur" />
         <feMerge>
           <feMergeNode in="blur" />
@@ -68,10 +68,10 @@ const AegisLogo: React.FC<AegisLogoProps> = ({ size = 36, className = '', showBa
     </defs>
 
     {/* Rounded background */}
-    {showBackground && <rect width="100" height="100" rx="22" fill="url(#aegis-bg)" />}
+    {showBackground && <rect width="100" height="100" rx="22" fill="url(#dequa-bg)" />}
 
     {/* Deep ambient glow blob */}
-    <ellipse cx="44" cy="47" rx="38" ry="36" fill="url(#aegis-ambient)" />
+    <ellipse cx="44" cy="47" rx="38" ry="36" fill="url(#dequa-ambient)" />
 
     {/* Subtle secondary glow ring */}
     <circle cx="46" cy="53" r="32" stroke="#1e4fbb" strokeWidth="0.5" strokeOpacity="0.3" />
@@ -79,18 +79,18 @@ const AegisLogo: React.FC<AegisLogoProps> = ({ size = 36, className = '', showBa
     {/* Main orbital ring — large circle */}
     <circle
       cx="46" cy="53" r="25"
-      stroke="url(#aegis-ring1)"
+      stroke="url(#dequa-ring1)"
       strokeWidth="2.8"
-      filter="url(#aegis-ring-glow)"
+      filter="url(#dequa-ring-glow)"
     />
 
     {/* Tilted planetary ring — ellipse at ~−18° */}
     <ellipse
       cx="46" cy="53" rx="35" ry="11"
-      stroke="url(#aegis-ring2)"
+      stroke="url(#dequa-ring2)"
       strokeWidth="2.2"
       transform="rotate(-18 46 53)"
-      filter="url(#aegis-ring-glow)"
+      filter="url(#dequa-ring-glow)"
     />
 
     {/* Particle dot trail (lower-right arc, pre-calculated) */}
@@ -122,10 +122,10 @@ const AegisLogo: React.FC<AegisLogoProps> = ({ size = 36, className = '', showBa
     />
 
     {/* Star outer halo */}
-    <circle cx="70" cy="20" r="7" fill="white" opacity="0.06" filter="url(#aegis-halo)" />
+    <circle cx="70" cy="20" r="7" fill="white" opacity="0.06" filter="url(#dequa-halo)" />
 
     {/* Star mid glow */}
-    <circle cx="70" cy="20" r="4.5" fill="#e0f2fe" opacity="0.35" filter="url(#aegis-star-core)" />
+    <circle cx="70" cy="20" r="4.5" fill="#e0f2fe" opacity="0.35" filter="url(#dequa-star-core)" />
 
     {/* Star body */}
     <circle cx="70" cy="20" r="2.4" fill="white" opacity="0.92" />
@@ -138,4 +138,4 @@ const AegisLogo: React.FC<AegisLogoProps> = ({ size = 36, className = '', showBa
   </svg>
 );
 
-export default AegisLogo;
+export default DequaLogo;

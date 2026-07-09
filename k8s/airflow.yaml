@@ -1,5 +1,5 @@
 # =============================================================================
-# Aegis ETL SaaS — Apache Airflow (Kubernetes)
+# Dequa ETL SaaS — Apache Airflow (Kubernetes)
 # Includes: airflow-init Job, webserver Deployment, scheduler Deployment,
 #           shared DAGs PVC, and Airflow-specific ConfigMap
 # =============================================================================
@@ -9,7 +9,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: airflow-dags-pvc
-  namespace: aegis
+  namespace: dequa
   labels:
     app: airflow
 spec:
@@ -25,7 +25,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: airflow-logs-pvc
-  namespace: aegis
+  namespace: dequa
   labels:
     app: airflow
 spec:
@@ -41,13 +41,13 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: airflow-config
-  namespace: aegis
+  namespace: dequa
 data:
   AIRFLOW__CORE__EXECUTOR: "LocalExecutor"
   AIRFLOW__CORE__LOAD_EXAMPLES: "False"
   AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "False"
   AIRFLOW__WEBSERVER__RBAC: "True"
-  AIRFLOW_VAR_API_URL: "http://fastapi-backend.aegis.svc.cluster.local:8000/api/v1"
+  AIRFLOW_VAR_API_URL: "http://fastapi-backend.dequa.svc.cluster.local:8000/api/v1"
 
 ---
 # ── Airflow DB Init Job (runs once, idempotent) ───────────────────────────────
@@ -55,7 +55,7 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: airflow-init
-  namespace: aegis
+  namespace: dequa
   labels:
     app: airflow
     component: init
@@ -83,11 +83,11 @@ spec:
             - name: POSTGRES_USER
               valueFrom:
                 configMapKeyRef:
-                  name: aegis-config
+                  name: dequa-config
                   key: DATABASE_USER
       containers:
         - name: airflow-init
-          image: aegis-etl-airflow:latest
+          image: dequa-etl-airflow:latest
           imagePullPolicy: IfNotPresent
           command:
             - bash
@@ -100,22 +100,22 @@ spec:
                 --firstname Admin \
                 --lastname Admin \
                 --role Admin \
-                --email admin@aegis-etl.com || true
+                --email admin@dequa-etl.com || true
           env:
             - name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
               valueFrom:
                 secretKeyRef:
-                  name: aegis-secrets
+                  name: dequa-secrets
                   key: AIRFLOW_DB_CONN
             - name: AIRFLOW__CORE__FERNET_KEY
               valueFrom:
                 secretKeyRef:
-                  name: aegis-secrets
+                  name: dequa-secrets
                   key: AIRFLOW_FERNET_KEY
             - name: AIRFLOW_ADMIN_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: aegis-secrets
+                  name: dequa-secrets
                   key: AIRFLOW_ADMIN_PASSWORD
           envFrom:
             - configMapRef:
@@ -127,7 +127,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: airflow-webserver
-  namespace: aegis
+  namespace: dequa
   labels:
     app: airflow
     component: webserver
@@ -148,7 +148,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: airflow-webserver
-  namespace: aegis
+  namespace: dequa
   labels:
     app: airflow
     component: webserver
@@ -166,7 +166,7 @@ spec:
     spec:
       containers:
         - name: airflow-webserver
-          image: aegis-etl-airflow:latest
+          image: dequa-etl-airflow:latest
           imagePullPolicy: IfNotPresent
           command: ["airflow", "webserver"]
           ports:
@@ -183,12 +183,12 @@ spec:
             - name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
               valueFrom:
                 secretKeyRef:
-                  name: aegis-secrets
+                  name: dequa-secrets
                   key: AIRFLOW_DB_CONN
             - name: AIRFLOW__CORE__FERNET_KEY
               valueFrom:
                 secretKeyRef:
-                  name: aegis-secrets
+                  name: dequa-secrets
                   key: AIRFLOW_FERNET_KEY
           envFrom:
             - configMapRef:
@@ -225,7 +225,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: airflow-scheduler
-  namespace: aegis
+  namespace: dequa
   labels:
     app: airflow
     component: scheduler
@@ -243,7 +243,7 @@ spec:
     spec:
       containers:
         - name: airflow-scheduler
-          image: aegis-etl-airflow:latest
+          image: dequa-etl-airflow:latest
           imagePullPolicy: IfNotPresent
           command: ["airflow", "scheduler"]
           resources:
@@ -257,12 +257,12 @@ spec:
             - name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
               valueFrom:
                 secretKeyRef:
-                  name: aegis-secrets
+                  name: dequa-secrets
                   key: AIRFLOW_DB_CONN
             - name: AIRFLOW__CORE__FERNET_KEY
               valueFrom:
                 secretKeyRef:
-                  name: aegis-secrets
+                  name: dequa-secrets
                   key: AIRFLOW_FERNET_KEY
           envFrom:
             - configMapRef:

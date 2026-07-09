@@ -1,8 +1,8 @@
-# Default values for Aegis ETL SaaS Stack
+# Default values for Dequa ETL SaaS Stack
 replicaCount: 1
 
 image:
-  repository: aegis-etl
+  repository: dequa-etl
   pullPolicy: IfNotPresent
   # Overrides the image tag whose default is the chart appVersion.
   tag: "latest"
@@ -10,7 +10,7 @@ image:
 backend:
   replicaCount: 2
   image:
-    repository: aegis-backend
+    repository: dequa-backend
     tag: "latest"
   service:
     type: ClusterIP
@@ -24,13 +24,13 @@ backend:
       memory: 256Mi
   env:
     USE_CELERY: "true"
-    REDIS_URL: "redis://aegis-redis-master:6379/0"
-    DATABASE_URL: "postgresql://postgres:postgres@aegis-postgres:5432/aegis"
+    REDIS_URL: "redis://dequa-redis-master:6379/0"
+    DATABASE_URL: "postgresql://postgres:postgres@dequa-postgres:5432/dequa"
 
 frontend:
   replicaCount: 1
   image:
-    repository: aegis-frontend
+    repository: dequa-frontend
     tag: "latest"
   service:
     type: ClusterIP
@@ -53,13 +53,13 @@ postgresql:
   enabled: true
   auth:
     postgresPassword: postgres
-    database: aegis
+    database: dequa
 
 ingress:
   enabled: true
   className: "nginx"
   hosts:
-    - host: aegis.local
+    - host: dequa.local
       paths:
         - path: /api
           pathType: Prefix

@@ -102,10 +102,10 @@ def export_backup(
     current_user: models.User = Depends(deps.require_admin),
 ):
     """Download a JSON archive of the tenant's configuration.
-    For a full binary backup use: docker exec aegis-postgres pg_dump -U <user> <db> > backup.sql
+    For a full binary backup use: docker exec dequa-postgres pg_dump -U <user> <db> > backup.sql
     """
     archive = {
-        "format": "aegis-backup-v1",
+        "format": "dequa-backup-v1",
         "exported_at": datetime.now(tz=timezone.utc).isoformat(),
         "tenant_id": current_user.tenant_id,
         "tables": {},
@@ -126,7 +126,7 @@ def export_backup(
     return StreamingResponse(
         io.BytesIO(payload.encode("utf-8")),
         media_type="application/json",
-        headers={"Content-Disposition": f'attachment; filename="aegis-backup-{stamp}.json"'},
+        headers={"Content-Disposition": f'attachment; filename="dequa-backup-{stamp}.json"'},
     )
 
 
@@ -147,10 +147,10 @@ def send_test_email(
     try:
         _send_smtp_email(
             to_addresses=[body.to_address],
-            subject="Aegis ETL — SMTP test",
+            subject="Dequa ETL — SMTP test",
             html_body=(
                 "<h3>SMTP is configured correctly 🎉</h3>"
-                "<p>This test email was sent from your Aegis ETL instance by "
+                "<p>This test email was sent from your Dequa ETL instance by "
                 f"<strong>{current_user.email}</strong> at "
                 f"{datetime.now(tz=timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}.</p>"
                 "<p>Alert and report emails will be delivered with these settings.</p>"

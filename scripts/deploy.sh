@@ -1,11 +1,11 @@
 #!/bin/bash
 # =============================================================================
-# Aegis ETL SaaS Deployment Script for Unix / macOS / WSL
+# Dequa ETL SaaS Deployment Script for Unix / macOS / WSL
 # =============================================================================
 set -e
 
 # Initialize default parameters
-DOCKER_REPO="mohanrajvelu/aegis-etl"
+DOCKER_REPO="mohanrajvelu/dequa-etl"
 TAG=""
 COMMIT_MESSAGE=""
 DRY_RUN=false
@@ -65,7 +65,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-log_header "Aegis ETL SaaS Deployment Script"
+log_header "Dequa ETL SaaS Deployment Script"
 
 # Resolve root directory
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

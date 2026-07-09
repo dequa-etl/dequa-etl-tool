@@ -107,7 +107,7 @@ def send_report(report: models.ScheduledReport, db: Session, raise_on_error: boo
     jobs = job_query.order_by(models.ValidationJob.started_at.desc()).limit(200).all()
 
     html = _build_report_html(pipelines, jobs, report)
-    subject = f"Aegis ETL — {'Daily' if report.frequency == 'daily' else 'Weekly'} Pipeline Health Report"
+    subject = f"Dequa ETL — {'Daily' if report.frequency == 'daily' else 'Weekly'} Pipeline Health Report"
 
     # SMTP resolution order: legacy tenant-level smtp_settings (kept for
     # backward compatibility) → any active email notification channel with
@@ -137,7 +137,7 @@ def send_report(report: models.ScheduledReport, db: Session, raise_on_error: boo
     smtp_port = global_smtp.get("smtp_port") or settings.SMTP_PORT
     smtp_username = global_smtp.get("smtp_username") or settings.SMTP_USERNAME
     smtp_password = global_smtp.get("smtp_password") or settings.SMTP_PASSWORD
-    smtp_from_email = global_smtp.get("smtp_from_email") or settings.SMTP_FROM_EMAIL or "alerts@aegis-etl.io"
+    smtp_from_email = global_smtp.get("smtp_from_email") or settings.SMTP_FROM_EMAIL or "alerts@dequa-etl.io"
     smtp_use_tls = global_smtp.get("smtp_use_tls") if "smtp_use_tls" in global_smtp else settings.SMTP_USE_TLS
 
     send_error = None

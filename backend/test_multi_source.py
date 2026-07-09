@@ -25,10 +25,10 @@ def run_multi_source_tests():
         # Injects some dummy file data
         print("📁 Auto-creating source CSV file...")
         source_df = pd.DataFrame([
-            {"id": 1, "name": "Admin User", "email": "admin@aegis.com", "role": "tenant_admin", "status": "ACTIVE"},
-            {"id": 2, "name": "Data Engineer", "email": "engineer@aegis.com", "role": "data_engineer", "status": "ACTIVE"},
-            {"id": 3, "name": "Super Admin", "email": "super@aegis.com", "role": "superadmin", "status": "ACTIVE"},
-            {"id": 4, "name": "Test User", "email": "test@aegis.com", "role": "viewer", "status": "ACTIVE"},
+            {"id": 1, "name": "Admin User", "email": "admin@dequa.com", "role": "tenant_admin", "status": "ACTIVE"},
+            {"id": 2, "name": "Data Engineer", "email": "engineer@dequa.com", "role": "data_engineer", "status": "ACTIVE"},
+            {"id": 3, "name": "Super Admin", "email": "super@dequa.com", "role": "superadmin", "status": "ACTIVE"},
+            {"id": 4, "name": "Test User", "email": "test@dequa.com", "role": "viewer", "status": "ACTIVE"},
         ])
         source_df.to_csv("test_files/customers_source.csv", index=False)
         

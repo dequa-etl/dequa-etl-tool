@@ -1279,7 +1279,7 @@ def _spark_full_recon(
         f"(src={src_count:,} rows, tgt={tgt_count:,} rows) ...")
 
     spark = (SparkSession.builder
-             .appName("AegisETL-FullRecon")
+             .appName("DequaETL-FullRecon")
              .master("local[*]")
              .config("spark.driver.memory", os.getenv("SPARK_DRIVER_MEMORY", "4g"))
              .config("spark.sql.shuffle.partitions", "8")
@@ -1782,10 +1782,10 @@ def execute_validation_job(job_id: int, db: Session):
                 if not os.path.exists(filepath):
                     log(f"File '{filepath}' not found. Generating sample dataset...")
                     df_sample = pd.DataFrame([
-                        {"id": 1, "name": "Admin User",    "email": "admin@aegis.com",    "role": "tenant_admin",   "status": "ACTIVE"},
-                        {"id": 2, "name": "Data Engineer", "email": "engineer@aegis.com", "role": "data_engineer",  "status": "ACTIVE"},
-                        {"id": 3, "name": "Super Admin",   "email": "super@aegis.com",    "role": "superadmin",     "status": "ACTIVE"},
-                        {"id": 4, "name": "Test User",     "email": "test@aegis.com",     "role": "viewer",         "status": "ACTIVE"},
+                        {"id": 1, "name": "Admin User",    "email": "admin@dequa.com",    "role": "tenant_admin",   "status": "ACTIVE"},
+                        {"id": 2, "name": "Data Engineer", "email": "engineer@dequa.com", "role": "data_engineer",  "status": "ACTIVE"},
+                        {"id": 3, "name": "Super Admin",   "email": "super@dequa.com",    "role": "superadmin",     "status": "ACTIVE"},
+                        {"id": 4, "name": "Test User",     "email": "test@dequa.com",     "role": "viewer",         "status": "ACTIVE"},
                     ])
                     if table_name.endswith(".csv"):
                         df_sample.to_csv(filepath, index=False)
@@ -3594,10 +3594,10 @@ def execute_validation_job(job_id: int, db: Session):
                         description=incident_desc,
                         status="open",
                         severity="critical" if job.status == "failed" else "warning",
-                        assigned_to="engineer@aegis.com"
+                        assigned_to="engineer@dequa.com"
                     )
                     # Generate mock external Jira & ServiceNow tickets (E14)
-                    incident.jira_ticket_id = f"AEGIS-{100 + (db.query(models.Incident).count() or 0)}"
+                    incident.jira_ticket_id = f"DEQUA-{100 + (db.query(models.Incident).count() or 0)}"
                     incident.servicenow_ticket_id = f"INC{1000 + (db.query(models.Incident).count() or 0)}"
                     db.add(incident)
                     db.commit()

@@ -43,7 +43,7 @@ def wrap_email_layout(
 
     # Footer Text
     if not footer_text:
-        footer_text = "Aegis ETL · Automated Data Quality Assurance Platform"
+        footer_text = "Dequa ETL · Automated Data Quality Assurance Platform"
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -62,7 +62,7 @@ def wrap_email_layout(
           <tr>
             <td style="background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);padding:28px 36px;border-bottom:3px solid #4f46e5;">
               <div style="font-size:10px;font-weight:750;color:#818cf8;text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px;">
-                Aegis ETL System
+                Dequa ETL System
               </div>
               <h1 style="font-size:22px;font-weight:800;color:#ffffff;margin:0;line-height:1.2;">
                 {title}
@@ -83,7 +83,7 @@ def wrap_email_layout(
           <tr>
             <td style="background-color:#f1f5f9;border-top:1px solid #e2e8f0;padding:20px 36px;text-align:center;">
               <span style="font-size:11px;color:#64748b;display:block;margin-bottom:4px;">{footer_text}</span>
-              <span style="font-size:11px;color:#94a3b8;">&copy; {current_year} Aegis ETL. All rights reserved.</span>
+              <span style="font-size:11px;color:#94a3b8;">&copy; {current_year} Dequa ETL. All rights reserved.</span>
             </td>
           </tr>
           
@@ -352,8 +352,8 @@ def build_completion_report_html(job: models.ValidationJob, pipeline: models.Pip
         subtitle=f"Execution Report — {status_label}",
         content_html=content_html,
         cta_url=settings.FRONTEND_URL,
-        cta_text="Open Aegis Dashboard",
-        footer_text="Aegis ETL · Automated Pipeline Completion Report"
+        cta_text="Open Dequa Dashboard",
+        footer_text="Dequa ETL · Automated Pipeline Completion Report"
     )
 
 
@@ -381,7 +381,7 @@ def build_digest_html(buffer: list, digest_mode: str) -> str:
 
     content_html = f"""
     <p style="margin:0 0 20px 0;font-size:14px;color:#334155;line-height:1.6;">
-      Your Aegis workspace detected <strong>{len(buffer)} reconciliation failure{'s' if len(buffer) > 1 else ''}</strong> during the last {digest_mode} cycle. 
+      Your Dequa workspace detected <strong>{len(buffer)} reconciliation failure{'s' if len(buffer) > 1 else ''}</strong> during the last {digest_mode} cycle. 
       Please review the details below.
     </p>
     
@@ -404,8 +404,8 @@ def build_digest_html(buffer: list, digest_mode: str) -> str:
         subtitle=f"{len(buffer)} failure{'s' if len(buffer) > 1 else ''} detected",
         content_html=content_html,
         cta_url=settings.FRONTEND_URL,
-        cta_text="Open Aegis Dashboard",
-        footer_text=f"Aegis ETL · Automated {digest_mode.capitalize()} Failure Digest"
+        cta_text="Open Dequa Dashboard",
+        footer_text=f"Dequa ETL · Automated {digest_mode.capitalize()} Failure Digest"
     )
 
 
@@ -429,7 +429,7 @@ def build_test_alert_html(channel_name: str, destination: str) -> str:
 
     content_html = f"""
     <p style="margin:0 0 20px 0;font-size:14px;color:#334155;line-height:1.6;">
-      This is a verification email from your <strong>Aegis ETL</strong> workspace confirming that your alert channel is correctly configured. 
+      This is a verification email from your <strong>Dequa ETL</strong> workspace confirming that your alert channel is correctly configured. 
       Pipeline alerts will be delivered to this address automatically when execution anomalies are detected.
     </p>
     
@@ -448,7 +448,7 @@ def build_test_alert_html(channel_name: str, destination: str) -> str:
         content_html=content_html,
         cta_url=settings.FRONTEND_URL,
         cta_text="Open Dashboard",
-        footer_text="Aegis ETL · Alert Integration Verification"
+        footer_text="Dequa ETL · Alert Integration Verification"
     )
 
 
@@ -458,7 +458,7 @@ def build_password_reset_html(reset_url: str) -> str:
     """
     content_html = f"""
     <p style="margin:0 0 16px 0;font-size:14px;color:#334155;line-height:1.6;">
-      You requested a password reset for your Aegis ETL account. Please click the button below to set a new password.
+      You requested a password reset for your Dequa ETL account. Please click the button below to set a new password.
     </p>
     
     <p style="margin:0 0 24px 0;font-size:13px;color:#64748b;">
@@ -469,11 +469,11 @@ def build_password_reset_html(reset_url: str) -> str:
 
     return wrap_email_layout(
         title="Password Reset Request",
-        subtitle="Aegis ETL Account Security",
+        subtitle="Dequa ETL Account Security",
         content_html=content_html,
         cta_url=reset_url,
         cta_text="Reset Password",
-        footer_text="Aegis ETL · Identity &amp; Access Management"
+        footer_text="Dequa ETL · Identity &amp; Access Management"
     )
 
 
@@ -562,8 +562,8 @@ def build_scheduled_report_html(pipelines: list, jobs: list, report: models.Sche
         subtitle=f"Report Date: {date_str}",
         content_html=content_html,
         cta_url=settings.FRONTEND_URL,
-        cta_text="Open Aegis Dashboard",
-        footer_text=f"Aegis ETL · Automated {report.frequency.capitalize()} Digest Report"
+        cta_text="Open Dequa Dashboard",
+        footer_text=f"Dequa ETL · Automated {report.frequency.capitalize()} Digest Report"
     )
 
 
@@ -602,7 +602,7 @@ def build_system_digest_html(summary: dict) -> str:
 
     content_html = f"""
     <p style="margin:0 0 20px 0;font-size:14px;color:#334155;line-height:1.6;">
-      Here is the weekly health overview for your Aegis ETL workspace.
+      Here is the weekly health overview for your Dequa ETL workspace.
     </p>
     
     <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin-bottom:20px;">
@@ -617,6 +617,6 @@ def build_system_digest_html(summary: dict) -> str:
         subtitle=f"Workspace Health Overview — {summary['pass_rate']}% Pass Rate",
         content_html=content_html,
         cta_url=settings.FRONTEND_URL,
-        cta_text="Open Aegis Dashboard",
-        footer_text="Aegis ETL · Weekly System Health Digest"
+        cta_text="Open Dequa Dashboard",
+        footer_text="Dequa ETL · Weekly System Health Digest"
     )

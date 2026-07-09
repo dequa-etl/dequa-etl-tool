@@ -109,7 +109,7 @@ def get_totp_uri(secret: str, email: str) -> str:
     """Return an otpauth:// URI suitable for QR code generation."""
     try:
         import pyotp
-        return pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name="Aegis ETL")
+        return pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name="Dequa ETL")
     except ImportError:
         raise RuntimeError("pyotp is required for 2FA.")
 
@@ -136,8 +136,8 @@ def generate_api_key() -> tuple[str, str, str]:
     raw_key is shown to the user once and never stored.
     Only prefix and key_hash are persisted.
     """
-    raw = "aegis_" + secrets.token_urlsafe(32)
-    prefix = raw[:_API_KEY_PREFIX_LEN + 6]  # "aegis_" + 8 chars
+    raw = "dequa_" + secrets.token_urlsafe(32)
+    prefix = raw[:_API_KEY_PREFIX_LEN + 6]  # "dequa_" + 8 chars
     key_hash = hashlib.sha256(raw.encode()).hexdigest()
     return raw, prefix, key_hash
 

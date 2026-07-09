@@ -9,9 +9,9 @@ def test_custom_agent_lifecycle():
     print("=====================================================")
 
     # 1. Login
-    print("\n🔐 1. Authenticating as admin@aegis.com...")
+    print("\n🔐 1. Authenticating as admin@dequa.com...")
     login_data = {
-        "username": "admin@aegis.com",
+        "username": "admin@dequa.com",
         "password": "admin_password"
     }
     r = requests.post(f"{BASE_URL}/api/v1/auth/login", data=login_data)

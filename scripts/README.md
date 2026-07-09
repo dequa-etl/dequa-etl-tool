@@ -1,4 +1,4 @@
-# Aegis Scripts
+# Dequa Scripts
 
 ## generate_license.py — License Key Generator
 
@@ -6,11 +6,11 @@ Generates license keys to send to paying customers.
 
 **Usage:**
 ```
-export AEGIS_LICENSE_SECRET=your-production-secret-here
+export DEQUA_LICENSE_SECRET=your-production-secret-here
 python scripts/generate_license.py
 ```
 
-**Important:** Use the same `AEGIS_LICENSE_SECRET` value that's set in your backend `.env` file. Without it, keys you generate won't validate.
+**Important:** Use the same `DEQUA_LICENSE_SECRET` value that's set in your backend `.env` file. Without it, keys you generate won't validate.
 
 **Pricing tiers to use:**
 | Tier | Price | Users | Duration |
@@ -31,7 +31,7 @@ These scripts automate the process of committing/pushing changes to GitHub and b
 ### Usage & Options
 Both scripts accept the same options:
 
-*   **Docker Repository**: `--repo <name>` (sh) or `-DockerRepo <name>` (ps1) — Defaults to `mohanrajvelu/aegis-etl`.
+*   **Docker Repository**: `--repo <name>` (sh) or `-DockerRepo <name>` (ps1) — Defaults to `mohanrajvelu/dequa-etl`.
 *   **Version Tag**: `--tag <tag>` (sh) or `-Tag <tag>` (ps1) — Defaults to the short git commit SHA.
 *   **Commit Message**: `--message "<msg>"` / `-m "<msg>"` (sh) or `-CommitMessage "<msg>"` (ps1) — Used for auto-commit if the workspace is dirty.
 *   **Dry Run**: `--dry-run` (sh) or `-DryRun` (ps1) — Simulates the deployment steps without executing modifications or pushes.
@@ -47,9 +47,9 @@ Both scripts accept the same options:
 ./scripts/deploy.sh --dry-run
 
 # Run a full deploy using custom repo and auto-commit message
-./scripts/deploy.sh --repo "mohanrajvelu/aegis-etl" -m "deploy: fix validation engine"
+./scripts/deploy.sh --repo "mohanrajvelu/dequa-etl" -m "deploy: fix validation engine"
 
-sed -i 's/\r//' /mnt/d/AI-Agent/etl_agent_saas/scripts/deploy.sh && chmod +x /mnt/d/AI-Agent/etl_agent_saas/scripts/deploy.sh && ./scripts/deploy.sh --repo "mohanrajvelu/aegis-etl" -m "deploy: fix validation engine"
+sed -i 's/\r//' /mnt/d/AI-Agent/etl_agent_saas/scripts/deploy.sh && chmod +x /mnt/d/AI-Agent/etl_agent_saas/scripts/deploy.sh && ./scripts/deploy.sh --repo "mohanrajvelu/dequa-etl" -m "deploy: fix validation engine"
 
 # Deploy docker images without syncing Git
 ./scripts/deploy.sh --no-git
@@ -61,7 +61,7 @@ sed -i 's/\r//' /mnt/d/AI-Agent/etl_agent_saas/scripts/deploy.sh && chmod +x /mn
 .\scripts\deploy.ps1 -DryRun
 
 # Run a full deploy using custom repo and auto-commit message
-.\scripts\deploy.ps1 -DockerRepo "myusername/aegis-etl" -CommitMessage "deploy: fix validation engine"
+.\scripts\deploy.ps1 -DockerRepo "myusername/dequa-etl" -CommitMessage "deploy: fix validation engine"
 
 # Deploy docker images without syncing Git
 .\scripts\deploy.ps1 -NoGit

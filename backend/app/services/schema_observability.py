@@ -254,7 +254,7 @@ def _send_schema_drift_email(db: Session, config: models.ConnectionSchemaObserva
             content_html=content_html,
             cta_url=settings.FRONTEND_URL,
             cta_text="View Alert Dashboard",
-            footer_text="Aegis ETL · Automated Schema Observability System"
+            footer_text="Dequa ETL · Automated Schema Observability System"
         )
         
         _send_smtp_email(

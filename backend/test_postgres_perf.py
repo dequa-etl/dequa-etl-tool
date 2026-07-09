@@ -87,7 +87,7 @@ def seed_postgres_data(engine):
 
 def run_performance_test():
     print("=====================================================================")
-    print("🚀 Aegis 3-Tier Hashing Engine — PostgreSQL Performance Benchmark 🚀")
+    print("🚀 Dequa 3-Tier Hashing Engine — PostgreSQL Performance Benchmark 🚀")
     print("=====================================================================")
     
     engine = create_engine(DATABASE_URL)

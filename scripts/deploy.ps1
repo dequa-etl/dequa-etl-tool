@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Aegis ETL SaaS Deployment Script for Windows PowerShell.
+    Dequa ETL SaaS Deployment Script for Windows PowerShell.
 .DESCRIPTION
     Automates the process of committing/pushing to GitHub and building/pushing production
     images to Docker Hub. Supports dry-run execution.
 .PARAMETER DockerRepo
-    The Docker Hub repository prefix/namespace. Example: "username/aegis-etl".
+    The Docker Hub repository prefix/namespace. Example: "username/dequa-etl".
 .PARAMETER Tag
     The image version tag to apply. Defaults to the short git commit SHA.
 .PARAMETER DryRun
@@ -17,12 +17,12 @@
 .PARAMETER NoDocker
     If specified, bypasses all Docker login, build, and push steps.
 .EXAMPLE
-    .\scripts\deploy.ps1 -DockerRepo "username/aegis-etl" -DryRun
+    .\scripts\deploy.ps1 -DockerRepo "username/dequa-etl" -DryRun
 #>
 
 param (
     [Parameter(Mandatory=$false)]
-    [string]$DockerRepo = "mohanrajvelu/aegis-etl",
+    [string]$DockerRepo = "mohanrajvelu/dequa-etl",
 
     [Parameter(Mandatory=$false)]
     [string]$Tag = "",
@@ -66,7 +66,7 @@ function Write-ErrorLocal ($text) {
     Write-Host "❌ $text" -ForegroundColor Red
 }
 
-Write-Header "Aegis ETL SaaS Deployment Script"
+Write-Header "Dequa ETL SaaS Deployment Script"
 
 # Determine path
 $RootDirectory = Resolve-Path "$PSScriptRoot\.." | Select-Object -ExpandProperty Path

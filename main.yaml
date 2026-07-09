@@ -1,5 +1,5 @@
-# Aegis ETL — Infrastructure as Code Manifest
-# Apply with:  python aegis-cli.py apply main.yaml
+# Dequa ETL — Infrastructure as Code Manifest
+# Apply with:  python dequa-cli.py apply main.yaml
 
 tenant_id: 1
 
@@ -10,7 +10,7 @@ connections:
       host: "db.example.com"
       port: 5432
       database: "production"
-      username: "aegis_reader"
+      username: "dequa_reader"
       password: "changeme"
 
   - name: "Analytics Snowflake"
@@ -20,7 +20,7 @@ connections:
       database: "ANALYTICS_DB"
       schema: "PUBLIC"
       warehouse: "COMPUTE_WH"
-      username: "aegis_svc"
+      username: "dequa_svc"
       password: "changeme"
 
 pipelines:

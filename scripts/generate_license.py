@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Aegis License Key Generator
+Dequa License Key Generator
 Run: python scripts/generate_license.py
-Set AEGIS_LICENSE_SECRET env var to your production secret.
+Set DEQUA_LICENSE_SECRET env var to your production secret.
 """
 import os
 import sys
@@ -12,7 +12,7 @@ import hashlib
 import base64
 from datetime import datetime, timezone, timedelta
 
-LICENSE_SECRET = os.environ.get('AEGIS_LICENSE_SECRET', 'aegis-license-secret-change-in-production')
+LICENSE_SECRET = os.environ.get('DEQUA_LICENSE_SECRET', 'dequa-license-secret-change-in-production')
 
 TIERS = {0: 'trial', 1: 'team', 2: 'enterprise'}
 TIER_IDS = {'trial': 0, 'team': 1, 'enterprise': 2}
@@ -34,11 +34,11 @@ def generate_license_key(expires_at, tier, max_users):
     payload_b32 = base64.b32encode(payload).decode().rstrip('=')
     check = _hmac_check(payload_b32)
     parts = [payload_b32[i:i+5] for i in range(0, len(payload_b32), 5)]
-    return 'AEGIS-' + '-'.join(parts) + '-' + check
+    return 'DEQUA-' + '-'.join(parts) + '-' + check
 
 def main():
     print("=" * 60)
-    print("  Aegis License Key Generator")
+    print("  Dequa License Key Generator")
     print("=" * 60)
     print()
     print("Tier options:")

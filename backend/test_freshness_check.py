@@ -50,7 +50,7 @@ def cleanup():
 
 def run_tests():
     print("=====================================================================")
-    print("🚀 Aegis ETL SaaS — Freshness Check Backend Verification 🚀")
+    print("🚀 Dequa ETL SaaS — Freshness Check Backend Verification 🚀")
     print("=====================================================================")
 
     cleanup()

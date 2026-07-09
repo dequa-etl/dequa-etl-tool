@@ -42,18 +42,18 @@ def run_tests():
         
         # Test a greeting query
         req_greeting = ChatRequest(query="who are you", provider="gemini")
-        res_greeting = chat_with_assistant(req_greeting, db, current_user=models.User(tenant_id=1, email="admin@aegis.com"))
+        res_greeting = chat_with_assistant(req_greeting, db, current_user=models.User(tenant_id=1, email="admin@dequa.com"))
         
         print(f"   Query: 'who are you'")
         print(f"   Response: '{res_greeting['text'][:100]}...'")
         print(f"   Estimated Cost: ${res_greeting['token_usage']['estimated_cost']}")
         
-        assert "Aegis" in res_greeting['text'] or "assistant" in res_greeting['text'] or "generate" in res_greeting['text']
+        assert "Dequa" in res_greeting['text'] or "assistant" in res_greeting['text'] or "generate" in res_greeting['text']
         assert res_greeting['token_usage']['estimated_cost'] == 0.0, "Expected cost to be 0 for heuristic routing"
 
         # Test an ETL definition query
         req_etl = ChatRequest(query="what is etl", provider="openai")
-        res_etl = chat_with_assistant(req_etl, db, current_user=models.User(tenant_id=1, email="admin@aegis.com"))
+        res_etl = chat_with_assistant(req_etl, db, current_user=models.User(tenant_id=1, email="admin@dequa.com"))
         
         print(f"   Query: 'what is etl'")
         print(f"   Response: '{res_etl['text'][:100]}...'")

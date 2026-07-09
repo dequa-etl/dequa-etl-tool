@@ -24,7 +24,7 @@ class Settings(BaseSettings):
 
     SECRET_KEY: str = os.getenv("SECRET_KEY", os.getenv("JWT_SECRET_KEY", "super-secret-key-for-jwt"))
 
-    # When True, seed demo users (admin@aegis.com, etc.) on startup.
+    # When True, seed demo users (admin@dequa.com, etc.) on startup.
     # MUST be False in production.
     SEED_DEV_DATA: bool = os.getenv("SEED_DEV_DATA", "true").lower() in ("true", "1", "yes")
 
@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
     SMTP_USERNAME: str = os.getenv("SMTP_USERNAME", "")
     SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
-    SMTP_FROM_EMAIL: str = os.getenv("SMTP_FROM_EMAIL", "alerts@aegis-etl.io")
+    SMTP_FROM_EMAIL: str = os.getenv("SMTP_FROM_EMAIL", "alerts@dequa-etl.io")
     SMTP_USE_TLS: bool = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
 
     # Frontend base URL (used in password-reset emails and OAuth redirects)
@@ -81,10 +81,10 @@ class Settings(BaseSettings):
     ALLOWED_EMAIL_DOMAINS: str = os.getenv("ALLOWED_EMAIL_DOMAINS", "")
 
     # License key signing secret — MUST match the secret used in generate_license.py
-    LICENSE_SECRET: str = os.getenv("LICENSE_SECRET", "aegis-license-secret-change-in-production")
+    LICENSE_SECRET: str = os.getenv("LICENSE_SECRET", "dequa-license-secret-change-in-production")
 
     # Contact email shown in the trial banner — set to your sales/support address
-    LICENSE_CONTACT_EMAIL: str = os.getenv("LICENSE_CONTACT_EMAIL", "license@aegis-etl.io")
+    LICENSE_CONTACT_EMAIL: str = os.getenv("LICENSE_CONTACT_EMAIL", "license@dequa-etl.io")
 
     # Deployment mode: "on-premise" or "saas"
     DEPLOYMENT_MODE: str = os.getenv("DEPLOYMENT_MODE", "on-premise")

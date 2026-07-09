@@ -17,12 +17,12 @@ Standardizing on local credentials or formal enterprise single-sign-on (SSO) off
 For enterprise SaaS or on-premises tools, removing social networking branding (such as Google and Microsoft logos) maintains a highly professional, white-labeled appearance that aligns with corporate guidelines.
 
 ### 2. Localized Security Control
-Aegis ETL implements advanced database-level protection rules (configured via [config.py](file:///D:/AI-Agent/etl_agent_saas/backend/app/core/config.py) and [.env](file:///D:/AI-Agent/etl_agent_saas/.env)) that apply globally:
+Dequa ETL implements advanced database-level protection rules (configured via [config.py](file:///D:/AI-Agent/etl_agent_saas/backend/app/core/config.py) and [.env](file:///D:/AI-Agent/etl_agent_saas/.env)) that apply globally:
 * **Account Lockouts:** Prevents brute-force attacks by automatically locking an account for 30 minutes after 5 consecutive failed login attempts.
 * **Session Controls:** Short-lived JWT access tokens (defaulting to 1 day) and 30-day "Remember Me" tokens ensure sessions expire according to corporate compliance requirements.
 
 ### 3. Out-of-the-Box Two-Factor Authentication (2FA)
-Aegis ETL has native **TOTP (Time-Based One-Time Password)** support. 
+Dequa ETL has native **TOTP (Time-Based One-Time Password)** support. 
 * Users can set up 2FA directly inside their profile settings.
 * It works with standard authenticator applications such as **Google Authenticator**, **Microsoft Authenticator**, or **Authy**.
 * Once enabled, the login screen redirects to a secure 2FA verification step.

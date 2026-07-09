@@ -1,22 +1,22 @@
 # =============================================================================
-# Aegis ETL SaaS — Kubernetes ConfigMap & Secrets
+# Dequa ETL SaaS — Kubernetes ConfigMap & Secrets
 # =============================================================================
 
 # ── Application ConfigMap ─────────────────────────────────────────────────────
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: aegis-config
-  namespace: aegis
+  name: dequa-config
+  namespace: dequa
   labels:
-    app.kubernetes.io/name: aegis-etl
+    app.kubernetes.io/name: dequa-etl
 data:
-  PROJECT_NAME: "Aegis ETL AI Platform"
+  PROJECT_NAME: "Dequa ETL AI Platform"
   API_V1_STR: "/api/v1"
-  OLLAMA_API_URL: "http://ollama-service.aegis.svc.cluster.local:11434"
+  OLLAMA_API_URL: "http://ollama-service.dequa.svc.cluster.local:11434"
   DATABASE_NAME: "etl_saas_db"
   DATABASE_USER: "postgres_user"
-  DATABASE_HOST: "postgres-service.aegis.svc.cluster.local"
+  DATABASE_HOST: "postgres-service.dequa.svc.cluster.local"
   DATABASE_PORT: "5432"
   LOG_LEVEL: "info"
   # Airflow env vars
@@ -32,10 +32,10 @@ data:
 apiVersion: v1
 kind: Secret
 metadata:
-  name: aegis-secrets
-  namespace: aegis
+  name: dequa-secrets
+  namespace: dequa
   labels:
-    app.kubernetes.io/name: aegis-etl
+    app.kubernetes.io/name: dequa-etl
 type: Opaque
 data:
   # postgres_pass (base64)

@@ -1,6 +1,6 @@
-# Aegis ETL Platform — Authentication Guide for Business Stakeholders
+# Dequa ETL Platform — Authentication Guide for Business Stakeholders
 
-This directory contains a suite of business-oriented documentation detailing the authentication strategies, options, and security considerations for the Aegis ETL Platform. It is designed to help business decision-makers, product managers, and security officers evaluate the platform's security controls and choose the right authentication model for their deployment.
+This directory contains a suite of business-oriented documentation detailing the authentication strategies, options, and security considerations for the Dequa ETL Platform. It is designed to help business decision-makers, product managers, and security officers evaluate the platform's security controls and choose the right authentication model for their deployment.
 
 1. **[Interactive Presentation Slideshow](file:///D:/AI-Agent/etl_agent_saas/docs/auth-business-guide/presentation.html)**
    * A clean, interactive slide deck that runs fully offline. Best for presenting to business stakeholders and security officers.

@@ -1,18 +1,18 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "aegis.fullname" . }}-frontend
+  name: {{ include "dequa.fullname" . }}-frontend
   labels:
-    app: aegis-frontend
+    app: dequa-frontend
 spec:
   replicas: {{ .Values.frontend.replicaCount }}
   selector:
     matchLabels:
-      app: aegis-frontend
+      app: dequa-frontend
   template:
     metadata:
       labels:
-        app: aegis-frontend
+        app: dequa-frontend
     spec:
       containers:
         - name: frontend
@@ -27,7 +27,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "aegis.fullname" . }}-frontend
+  name: {{ include "dequa.fullname" . }}-frontend
 spec:
   type: {{ .Values.frontend.service.type }}
   ports:
@@ -36,4 +36,4 @@ spec:
       protocol: TCP
       name: http
   selector:
-    app: aegis-frontend
+    app: dequa-frontend

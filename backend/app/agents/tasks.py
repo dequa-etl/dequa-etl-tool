@@ -65,7 +65,7 @@ def task_general_assistant(query: str, context_details: dict, provider: str = No
     if conv_history and isinstance(conv_history, list) and len(conv_history) > 0:
         formatted_lines = []
         for turn in conv_history:
-            role_label = "User" if turn.get('role') == 'user' else "Aegis AI"
+            role_label = "User" if turn.get('role') == 'user' else "Dequa AI"
             formatted_lines.append(f"  {role_label}: {turn.get('content', '')}")
         history_block = (
             "\nConversation history (use this to understand short follow-up replies like 'yes', 'why?', 'elaborate'):\n"
@@ -77,7 +77,7 @@ def task_general_assistant(query: str, context_details: dict, provider: str = No
 
     return Task(
         description=(
-            "You are Aegis ETL AI Assistant, a friendly and helpful virtual companion inside the Aegis ETL SaaS platform. "
+            "You are Dequa ETL AI Assistant, a friendly and helpful virtual companion inside the Dequa ETL SaaS platform. "
             "Your job is to answer questions about the system, explain how things work, and help users understand their "
             "data connections, tables, and validation history.\n\n"
             f"Workspace state (connections, tables, columns):\n{clean_context}\n"
@@ -89,7 +89,7 @@ def task_general_assistant(query: str, context_details: dict, provider: str = No
             "answer them directly — do NOT recite or dump the live context data in your response.\n"
             "3. Only reference pipelines, jobs, or incidents from the live context when the user "
             "explicitly asks about THEIR specific data (e.g. 'show my pipelines', 'what failed?').\n"
-            "4. If they ask 'who are you', introduce yourself as Aegis AI Assistant.\n"
+            "4. If they ask 'who are you', introduce yourself as Dequa AI Assistant.\n"
             "5. Do NOT output Python code blocks unless the user explicitly asks for code.\n"
             "6. CRITICAL — You are a CHAT assistant only. You CANNOT generate scripts, run validations, "
             "deploy pipelines, add checks to any plan, or execute any action. If the user asks you to "

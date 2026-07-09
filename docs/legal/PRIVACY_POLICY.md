@@ -1,8 +1,8 @@
-# Aegis ETL — Privacy Policy
+# Dequa ETL — Privacy Policy
 
 **Last Updated: June 28, 2026**
 
-Aegis ETL ("we", "us", "our") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our data quality, reconciliation, and observability software platform (the "Service").
+Dequa ETL ("we", "us", "our") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our data quality, reconciliation, and observability software platform (the "Service").
 
 ---
 
@@ -29,15 +29,15 @@ We process collected information to:
 ## 3. Data Processing & Storage (GDPR & CCPA Compliance)
 
 * **Multi-Tenant Segregation:** All client configurations and database tables are logically separated via row-level security scopes (`tenant_id`).
-* **Database Connection Credentials:** Database passwords and keys are parsed through cryptographic decorators (`EncryptedJSON`) using unique server keys. Aegis ETL never stores database credentials in plain text.
-* **Minimal Transfer Policy:** When running comparisons on heterogeneous databases, Aegis ETL performs local push-down queries to extract row aggregates or checksum fingerprints. We do not download or cache entire databases to our central SaaS infrastructure.
-* **Your Rights:** Under GDPR (EU) and CCPA (California), you have the right to access, rectify, or request deletion of your account records. Contact us at `privacy@aegis-etl.io` to execute these rights.
+* **Database Connection Credentials:** Database passwords and keys are parsed through cryptographic decorators (`EncryptedJSON`) using unique server keys. Dequa ETL never stores database credentials in plain text.
+* **Minimal Transfer Policy:** When running comparisons on heterogeneous databases, Dequa ETL performs local push-down queries to extract row aggregates or checksum fingerprints. We do not download or cache entire databases to our central SaaS infrastructure.
+* **Your Rights:** Under GDPR (EU) and CCPA (California), you have the right to access, rectify, or request deletion of your account records. Contact us at `privacy@dequa-etl.io` to execute these rights.
 
 ---
 
 ## 4. AI Features & Third-Party LLM Policy
 
-Aegis ETL features inline Documentation Copilots, Smart Assertions generators, and AI Root-Cause Analysis tools.
+Dequa ETL features inline Documentation Copilots, Smart Assertions generators, and AI Root-Cause Analysis tools.
 * **User Control:** Users configure which LLM provider handles automated analysis (Ollama, OpenAI, or Google Gemini).
 * **PII Redaction:** We advise users not to include personally identifiable information (PII) or customer records inside custom SQL comments sent to LLM prompt wrappers.
 * **No Model Training:** When using Google Gemini or OpenAI enterprise connections, data sent via API is processed only to generate verification outputs and is not used to train underlying models.
@@ -46,7 +46,7 @@ Aegis ETL features inline Documentation Copilots, Smart Assertions generators, a
 
 ## 5. Cookie Policy
 
-Aegis ETL uses local storage and cookies to provide basic platform functionality:
+Dequa ETL uses local storage and cookies to provide basic platform functionality:
 * **Session Cookies:** Maintain authentication status during your active browser session.
 * **Preferences Cookies:** Store custom styling settings (light or dark theme) and save sidebar layout preferences.
 * **Banners:** Our Cookie Consent Banner records cookie preferences and respects local privacy options.
@@ -56,6 +56,6 @@ Aegis ETL uses local storage and cookies to provide basic platform functionality
 ## 6. International Compliance (DPDP Act)
 
 In compliance with the **Digital Personal Data Protection Act (DPDP Act, India)**:
-* Aegis ETL processes personal data solely based on explicit, revocable consent.
+* Dequa ETL processes personal data solely based on explicit, revocable consent.
 * All Indian resident personal records are processed under standard data principal protection bounds.
 * Requests for consent withdrawal can be submitted via the Support Ticketing channel.

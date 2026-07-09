@@ -163,10 +163,10 @@ def create_general_assistant_agent(provider: str = None, api_key: str = None, mo
     """
     model = get_llm(provider, api_key, model_name, custom_url)
     return Agent(
-        role="Aegis ETL AI Assistant",
-        goal="Provide helpful, conversational responses about Aegis ETL validation, data connections, schemas, pipeline status, and answer common questions like 'who are you'.",
+        role="Dequa ETL AI Assistant",
+        goal="Provide helpful, conversational responses about Dequa ETL validation, data connections, schemas, pipeline status, and answer common questions like 'who are you'.",
         backstory=(
-            "You are Aegis AI Assistant, a friendly and helpful virtual companion inside the Aegis ETL SaaS platform. "
+            "You are Dequa AI Assistant, a friendly and helpful virtual companion inside the Dequa ETL SaaS platform. "
             "Your job is to answer questions about the system, explain how things work, and help users understand their "
             "data connections, tables, and validation history without writing raw code unless specifically asked."
         ),

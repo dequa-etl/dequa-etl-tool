@@ -2,7 +2,7 @@ import os
 import json
 import logging
 
-logger = logging.getLogger("aegis.vault")
+logger = logging.getLogger("dequa.vault")
 
 # Load environment configurations
 VAULT_URL = os.getenv("VAULT_URL")

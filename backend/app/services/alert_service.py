@@ -150,7 +150,7 @@ def _send_smtp_email(
 
     msg = MIMEMultipart("alternative")
     msg["Subject"] = subject
-    msg["From"] = smtp_from_email or "alerts@aegis-etl.io"
+    msg["From"] = smtp_from_email or "alerts@dequa-etl.io"
     msg["To"] = ", ".join(to_addresses)
     if cc_addresses:
         msg["Cc"] = ", ".join(cc_addresses)
@@ -457,7 +457,7 @@ def build_completion_report_html(job, pipeline, db, note: str = None) -> str:
           <div style="display:inline-block;background:rgba(255,255,255,0.15);border-radius:6px;padding:5px 11px;
                       font-size:11px;font-weight:700;color:rgba(255,255,255,0.9);text-transform:uppercase;
                       letter-spacing:1px;margin-bottom:12px;">
-            &#128293; Aegis ETL — Pipeline Report
+            &#128293; Dequa ETL — Pipeline Report
           </div>
           <div style="font-size:24px;font-weight:800;color:#ffffff;margin-bottom:4px;">{pipeline.name}</div>
           <div style="display:inline-block;margin-top:8px;background:rgba(255,255,255,0.2);border-radius:20px;
@@ -491,7 +491,7 @@ def build_completion_report_html(job, pipeline, db, note: str = None) -> str:
             <a href="{settings.FRONTEND_URL}"
                style="display:inline-block;background:#2563eb;color:#ffffff;font-size:14px;font-weight:700;
                       text-decoration:none;padding:13px 28px;border-radius:8px;letter-spacing:.3px;">
-              Open Aegis Dashboard &#8594;
+              Open Dequa Dashboard &#8594;
             </a>
           </div>
 
@@ -499,8 +499,8 @@ def build_completion_report_html(job, pipeline, db, note: str = None) -> str:
 
         <!-- Footer -->
         <tr><td style="background:#f8fafc;border-top:1px solid #e5e7eb;padding:16px 32px;text-align:center;">
-          <span style="font-size:11px;color:#9ca3af;">Aegis ETL &middot; Pipeline Completion Report &middot; {datetime.utcnow().year}</span><br>
-          <span style="font-size:11px;color:#d1d5db;">Sent manually from the Aegis dashboard by a team member.</span>
+          <span style="font-size:11px;color:#9ca3af;">Dequa ETL &middot; Pipeline Completion Report &middot; {datetime.utcnow().year}</span><br>
+          <span style="font-size:11px;color:#d1d5db;">Sent manually from the Dequa dashboard by a team member.</span>
         </td></tr>
 
       </table>
@@ -577,13 +577,13 @@ class AlertService:
             ))
             db.commit()
         else:
-            subject = f"Aegis Incident INC-{incident.id} Assigned: {incident.title}"
+            subject = f"Dequa Incident INC-{incident.id} Assigned: {incident.title}"
 
             from app.services.email_template_service import wrap_email_layout
             
             content_html = f"""
             <p style="font-size:14px;color:#334155;line-height:1.6;margin-bottom:20px;">
-              Hello, you have been assigned to the following incident in Aegis ETL:
+              Hello, you have been assigned to the following incident in Dequa ETL:
             </p>
             <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;margin-bottom:24px;">
               <tr style="background:#f8fafc;">
@@ -616,7 +616,7 @@ class AlertService:
                 content_html=content_html,
                 cta_url=f"{settings.FRONTEND_URL}/#tab=incidents",
                 cta_text="Open Incident Board",
-                footer_text="Aegis ETL · Incident Triage Board"
+                footer_text="Dequa ETL · Incident Triage Board"
             )
             try:
                 _send_smtp_email(
@@ -673,9 +673,9 @@ class AlertService:
 
                 if channel.channel_type == "slack":
                     payload = {
-                        "text": f"🚨 Aegis Incident INC-{incident.id} Assigned to {incident.assigned_to}",
+                        "text": f"🚨 Dequa Incident INC-{incident.id} Assigned to {incident.assigned_to}",
                         "blocks": [
-                            {"type": "header", "text": {"type": "plain_text", "text": "🚨 Aegis Incident Assigned", "emoji": True}},
+                            {"type": "header", "text": {"type": "plain_text", "text": "🚨 Dequa Incident Assigned", "emoji": True}},
                             {"type": "context", "elements": [{"type": "mrkdwn", "text": f"*Incident:* `INC-{incident.id}`  |  *Assignee:* `{incident.assigned_to}`"}]},
                             {"type": "divider"},
                             {"type": "section", "fields": [
@@ -714,11 +714,11 @@ class AlertService:
                     payload = {
                         "routing_key": channel.destination,
                         "event_action": "trigger",
-                        "dedup_key": f"aegis-incident-{incident.id}",
+                        "dedup_key": f"dequa-incident-{incident.id}",
                         "payload": {
                             "summary": f"Incident INC-{incident.id} Assigned to {incident.assigned_to}: {incident.title}",
                             "severity": "critical" if incident.severity == "critical" else "warning",
-                            "source": "Aegis ETL SaaS",
+                            "source": "Dequa ETL SaaS",
                             "custom_details": {
                                 "incident_id": incident.id,
                                 "assignee": incident.assigned_to,
@@ -820,7 +820,7 @@ class AlertService:
             return
 
         tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
-        tenant_name = tenant.name if tenant else "Aegis Tenant"
+        tenant_name = tenant.name if tenant else "Dequa Tenant"
 
         # Anomaly summary text (for failure notifications)
         anomalies_summary = ""
@@ -958,8 +958,8 @@ class AlertService:
 
                 # ── JIRA TICKET AUTO-CREATION ──────────────────────────────
                 if channel.channel_type == "jira":
-                    project_key = channel.smtp_host or "AEGIS"
-                    email = channel.smtp_username or "admin@aegis.com"
+                    project_key = channel.smtp_host or "DEQUA"
+                    email = channel.smtp_username or "admin@dequa.com"
                     api_token = channel.smtp_password or "API_TOKEN"
                     jira_url = channel.destination.rstrip('/')
                     
@@ -968,7 +968,7 @@ class AlertService:
                             "project": {
                                 "key": project_key
                             },
-                            "summary": f"🚨 Aegis ETL - Reconciliation Failure: {pipeline.name}",
+                            "summary": f"🚨 Dequa ETL - Reconciliation Failure: {pipeline.name}",
                             "description": f"Reconciliation job #{job_id} failed for pipeline {pipeline.name}.\n\nSource Table: {pipeline.source_table}\nTarget Table: {pipeline.target_table}\nCompleted At: {run_time}\nDuration: {duration_label or '—'}\n\n*Anomalies Detected:*\n{anomalies_summary}\n\n*AI Root Cause & Remediation Suggestion:*\n{diagnostics}",
                             "issuetype": {
                                 "name": "Bug"
@@ -1026,7 +1026,7 @@ class AlertService:
                     else:
                         status_label = "Execution Failed"
                         severity_val = "error"
-                    subject = f"Aegis ETL — {pipeline.name} — {status_label}"
+                    subject = f"Dequa ETL — {pipeline.name} — {status_label}"
 
                     _send_smtp_email(
                         to_addresses=to_addrs, subject=subject, html_body=html_body,
@@ -1077,7 +1077,7 @@ class AlertService:
                 elif channel.channel_type == "slack":
                     if is_passed:
                         payload = {"blocks": [
-                            {"type": "header", "text": {"type": "plain_text", "text": "✅ Aegis — Reconciliation Passed!", "emoji": True}},
+                            {"type": "header", "text": {"type": "plain_text", "text": "✅ Dequa — Reconciliation Passed!", "emoji": True}},
                             {"type": "context", "elements": [{"type": "mrkdwn",
                                 "text": f"*Pipeline:* `{pipeline.name}`  |  *Tenant:* `{tenant_name}`  |  *Job ID:* `{job_id}`"}]},
                             {"type": "divider"},
@@ -1091,12 +1091,12 @@ class AlertService:
                             ]},
                             {"type": "divider"},
                             {"type": "actions", "elements": [{"type": "button",
-                                "text": {"type": "plain_text", "text": "Open Aegis Dashboard", "emoji": True},
+                                "text": {"type": "plain_text", "text": "Open Dequa Dashboard", "emoji": True},
                                 "url": settings.FRONTEND_URL}]},
                         ]}
                     elif is_mismatch:
                         payload = {"blocks": [
-                            {"type": "header", "text": {"type": "plain_text", "text": "⚠️ Aegis — Completed with Mismatches", "emoji": True}},
+                            {"type": "header", "text": {"type": "plain_text", "text": "⚠️ Dequa — Completed with Mismatches", "emoji": True}},
                             {"type": "context", "elements": [{"type": "mrkdwn",
                                 "text": f"*Pipeline:* `{pipeline.name}`  |  *Tenant:* `{tenant_name}`  |  *Job ID:* `{job_id}`"}]},
                             {"type": "divider"},
@@ -1114,7 +1114,7 @@ class AlertService:
                                 "text": f"*🤖 AI Root Cause:*\n{markdown_to_slack(diagnostics)}"}},
                             {"type": "divider"},
                             {"type": "actions", "elements": [{"type": "button",
-                                "text": {"type": "plain_text", "text": "Open Aegis Dashboard", "emoji": True},
+                                "text": {"type": "plain_text", "text": "Open Dequa Dashboard", "emoji": True},
                                 "url": settings.FRONTEND_URL}]},
                         ]}
                     else:
@@ -1122,7 +1122,7 @@ class AlertService:
                         if job.status == "cancelled":
                             status_str = "Cancelled"
                         payload = {"blocks": [
-                            {"type": "header", "text": {"type": "plain_text", "text": f"🚨 Aegis — {status_str}!", "emoji": True}},
+                            {"type": "header", "text": {"type": "plain_text", "text": f"🚨 Dequa — {status_str}!", "emoji": True}},
                             {"type": "context", "elements": [{"type": "mrkdwn",
                                 "text": f"*Pipeline:* `{pipeline.name}`  |  *Tenant:* `{tenant_name}`  |  *Job ID:* `{job_id}`"}]},
                             {"type": "divider"},
@@ -1137,7 +1137,7 @@ class AlertService:
                                 "text": f"*🤖 AI Root Cause:*\n{markdown_to_slack(diagnostics)}"}},
                             {"type": "divider"},
                             {"type": "actions", "elements": [{"type": "button",
-                                "text": {"type": "plain_text", "text": "Open Aegis Dashboard", "emoji": True},
+                                "text": {"type": "plain_text", "text": "Open Dequa Dashboard", "emoji": True},
                                 "url": settings.FRONTEND_URL}]},
                         ]}
 
@@ -1145,8 +1145,8 @@ class AlertService:
                     if is_passed:
                         payload = {
                             "@type": "MessageCard", "@context": "http://schema.org/extensions",
-                            "themeColor": "16A34A", "summary": f"Aegis — {pipeline.name} Passed",
-                            "sections": [{"activityTitle": f"✅ Aegis — {pipeline.name} Passed",
+                            "themeColor": "16A34A", "summary": f"Dequa — {pipeline.name} Passed",
+                            "sections": [{"activityTitle": f"✅ Dequa — {pipeline.name} Passed",
                                 "activitySubtitle": f"Tenant: {tenant_name}",
                                 "facts": [
                                     {"name": "Job ID", "value": str(job_id)},
@@ -1163,9 +1163,9 @@ class AlertService:
                     elif is_mismatch:
                         payload = {
                             "@type": "MessageCard", "@context": "http://schema.org/extensions",
-                            "themeColor": "F59E0B", "summary": f"Aegis — {pipeline.name} Completed with Mismatches",
+                            "themeColor": "F59E0B", "summary": f"Dequa — {pipeline.name} Completed with Mismatches",
                             "sections": [
-                                {"activityTitle": f"⚠️ Aegis — {pipeline.name} Completed with Mismatches",
+                                {"activityTitle": f"⚠️ Dequa — {pipeline.name} Completed with Mismatches",
                                     "activitySubtitle": f"Tenant: {tenant_name}",
                                     "facts": [
                                         {"name": "Job ID", "value": str(job_id)},
@@ -1190,9 +1190,9 @@ class AlertService:
                             status_val = "⚪ Cancelled"
                         payload = {
                             "@type": "MessageCard", "@context": "http://schema.org/extensions",
-                            "themeColor": theme_color, "summary": f"Aegis — {pipeline.name} {status_str}",
+                            "themeColor": theme_color, "summary": f"Dequa — {pipeline.name} {status_str}",
                             "sections": [
-                                {"activityTitle": f"🚨 Aegis — {pipeline.name} {status_str}",
+                                {"activityTitle": f"🚨 Dequa — {pipeline.name} {status_str}",
                                     "activitySubtitle": f"Tenant: {tenant_name}",
                                     "facts": [
                                         {"name": "Job ID", "value": str(job_id)},
@@ -1223,11 +1223,11 @@ class AlertService:
                     payload = {
                         "routing_key": channel.destination,
                         "event_action": "resolve" if is_passed else "trigger",
-                        "dedup_key": f"aegis-pipeline-{pipeline.id}",
+                        "dedup_key": f"dequa-pipeline-{pipeline.id}",
                         "payload": {
                             "summary": pd_summary,
                             "severity": pd_severity,
-                            "source": "Aegis ETL SaaS",
+                            "source": "Dequa ETL SaaS",
                             "custom_details": {
                                 "job_id": job_id, "pipeline": pipeline.name,
                                 "status": job.status, "duration": duration_label,
@@ -1239,14 +1239,14 @@ class AlertService:
                 elif channel.channel_type == "opsgenie":
                     if is_passed:
                         payload = {
-                            "message": f"✅ Aegis Reconciliation Passed: {pipeline.name}",
+                            "message": f"✅ Dequa Reconciliation Passed: {pipeline.name}",
                             "description": f"Job #{job_id} completed successfully.\nSource: {pipeline.source_table}\nTarget: {pipeline.target_table}\nDuration: {duration_label}",
                             "priority": "P5",
                             "details": {"job_id": str(job_id), "status": "passed", "pipeline": pipeline.name},
                         }
                     elif is_mismatch:
                         payload = {
-                            "message": f"⚠️ Aegis Reconciliation Completed with Mismatches: {pipeline.name}",
+                            "message": f"⚠️ Dequa Reconciliation Completed with Mismatches: {pipeline.name}",
                             "description": f"Job #{job_id}\nTenant: {tenant_name}\nAnomalies:\n{markdown_to_teams(anomalies_summary)}\nDiagnostics:\n{markdown_to_teams(diagnostics)}",
                             "priority": "P3",
                             "details": {"job_id": str(job_id), "tenant": tenant_name, "pipeline": pipeline.name},
@@ -1255,7 +1255,7 @@ class AlertService:
                         status_str = "Execution Failed" if job.status != "cancelled" else "Cancelled"
                         priority = "P1" if job.status != "cancelled" else "P5"
                         payload = {
-                            "message": f"❌ Aegis Reconciliation {status_str}: {pipeline.name}",
+                            "message": f"❌ Dequa Reconciliation {status_str}: {pipeline.name}",
                             "description": f"Job #{job_id}\nTenant: {tenant_name}\nDiagnostics:\n{markdown_to_teams(diagnostics)}",
                             "priority": priority,
                             "details": {"job_id": str(job_id), "tenant": tenant_name, "pipeline": pipeline.name},
@@ -1383,7 +1383,7 @@ class AlertService:
 
                 _send_smtp_email(
                     to_addresses=to_addresses,
-                    subject=f"Aegis ETL — {channel.digest_mode.capitalize()} Digest: {len(buffer)} Pipeline Failures",
+                    subject=f"Dequa ETL — {channel.digest_mode.capitalize()} Digest: {len(buffer)} Pipeline Failures",
                     html_body=html_body,
                     cc_addresses=channel.cc_addresses or None,
                     bcc_addresses=channel.bcc_addresses or None,
@@ -1429,7 +1429,7 @@ class AlertService:
                             "type": "header",
                             "text": {
                                 "type": "plain_text",
-                                "text": "\U0001f514 Aegis Notification Channel Connected!",
+                                "text": "\U0001f514 Dequa Notification Channel Connected!",
                                 "emoji": True
                             }
                         },
@@ -1437,7 +1437,7 @@ class AlertService:
                             "type": "section",
                             "text": {
                                 "type": "mrkdwn",
-                                "text": f"Success! Aegis connection test was triggered. This alert feed is now successfully linked to receive automatic pipeline failure alerts.\n\n*Channel Name:* `{channel.name}`\n*Destination Webhook:* `{channel.destination[:25]}...`"
+                                "text": f"Success! Dequa connection test was triggered. This alert feed is now successfully linked to receive automatic pipeline failure alerts.\n\n*Channel Name:* `{channel.name}`\n*Destination Webhook:* `{channel.destination[:25]}...`"
                             }
                         }
                     ]
@@ -1448,12 +1448,12 @@ class AlertService:
                     "@type": "MessageCard",
                     "@context": "http://schema.org/extensions",
                     "themeColor": "0078D7",
-                    "summary": "Aegis Alert Connection Test",
+                    "summary": "Dequa Alert Connection Test",
                     "sections": [
                         {
-                            "activityTitle": "\U0001f514 Aegis Webhook Connected!",
+                            "activityTitle": "\U0001f514 Dequa Webhook Connected!",
                             "activitySubtitle": "Verification Test Ping",
-                            "text": "Success! This notification channel has successfully integrated with your Aegis SaaS workspace.",
+                            "text": "Success! This notification channel has successfully integrated with your Dequa SaaS workspace.",
                             "facts": [
                                 {"name": "Channel Name", "value": channel.name},
                                 {"name": "Status", "value": "\U0001f7e2 Connected"}
@@ -1467,9 +1467,9 @@ class AlertService:
                     "routing_key": channel.destination,
                     "event_action": "trigger",
                     "payload": {
-                        "summary": "Aegis Notification Channel Connected!",
+                        "summary": "Dequa Notification Channel Connected!",
                         "severity": "info",
-                        "source": "Aegis SaaS Platform",
+                        "source": "Dequa SaaS Platform",
                         "custom_details": {
                             "status": "success",
                             "message": f"Verification test triggered successfully for channel '{channel.name}'."
@@ -1479,7 +1479,7 @@ class AlertService:
 
             elif channel.channel_type == "opsgenie":
                 payload = {
-                    "message": "Aegis Notification Channel Connected!",
+                    "message": "Dequa Notification Channel Connected!",
                     "description": f"Verification test triggered successfully for channel '{channel.name}'.",
                     "priority": "P5"
                 }
@@ -1501,7 +1501,7 @@ class AlertService:
 
                 _send_smtp_email(
                     to_addresses=to_addresses,
-                    subject="Aegis ETL — Notification Channel Verified",
+                    subject="Dequa ETL — Notification Channel Verified",
                     html_body=html_body,
                     cc_addresses=channel.cc_addresses or None,
                     bcc_addresses=channel.bcc_addresses or None,

@@ -1,6 +1,6 @@
 # Deployment & Configuration Checklist
 
-This checklist is designed for system administrators, security officers, and devops engineers setting up the Aegis ETL Platform.
+This checklist is designed for system administrators, security officers, and devops engineers setting up the Dequa ETL Platform.
 
 ---
 
@@ -16,7 +16,7 @@ Prior to deploying the application to staging or production, ensure the followin
   ```bash
   ALLOWED_ORIGINS=https://app.yourdomain.com
   ```
-- [ ] **Disable Development Data Seeding:** Turn off demo users (`admin@aegis.com`, etc.):
+- [ ] **Disable Development Data Seeding:** Turn off demo users (`admin@dequa.com`, etc.):
   ```bash
   SEED_DEV_DATA=false
   ```

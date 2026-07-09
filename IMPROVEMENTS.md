@@ -1,4 +1,4 @@
-# Aegis ETL — Improvement Tracker
+# Dequa ETL — Improvement Tracker
 
 > **Legend:** ✅ Complete · ⬜ Pending · 🔒 Deferred (Security — implementing last)
 >
@@ -214,12 +214,12 @@
 | 104 | Scheduled reports — weekly email digest of pipeline health summary | ✅ Complete | `ScheduledReport` model + CRUD endpoints + `ScheduledReports.tsx` + sidebar nav; `send-now` + next-send scheduler; Alembic 0003 2026-05-25 |
 | 105 | Column profiling — min, max, avg, null%, distinct count per column in wizard | ✅ Complete | `GET /connections/{id}/tables/{t}/columns/{c}/profile` live SQL profiler; simulated fallback in api.ts 2026-05-25 |
 | 106 | Data diff viewer — show actual mismatched rows side-by-side (source vs target) | ✅ Complete | `mismatch_samples` JSON column on `ValidationJob`; side-by-side diff panel in job detail view 2026-05-25 |
-| 107 | Great Expectations integration — import GE suites as validation rules | ✅ Complete | `POST /pipelines/import-ge-suite` parses GE `ExpectationSuite` JSON → Aegis `validation_rules`; `importGESuite` in api.ts 2026-05-25 |
+| 107 | Great Expectations integration — import GE suites as validation rules | ✅ Complete | `POST /pipelines/import-ge-suite` parses GE `ExpectationSuite` JSON → Dequa `validation_rules`; `importGESuite` in api.ts 2026-05-25 |
 | 108 | dbt integration — auto-discover dbt models as source / target tables | ✅ Complete | `GET /connections/{id}/dbt-models` introspects schemas/tables via SQLAlchemy inspect; `getDbtModels` in api.ts 2026-05-25 |
 | 109 | Multi-environment support — dev / staging / prod workspaces per tenant | ✅ Complete | Environment switcher in sidebar footer + banner; `getEnvironment`/`setEnvironment` via localStorage; `ENV_CONFIG` color tokens 2026-05-25 |
-| 110 | Slack bot — query pipeline status and trigger runs from Slack | ✅ Complete | `POST /notifications/slack/command` slash-command handler with HMAC-SHA256 signature verification; `/aegis status` and `/aegis help` commands 2026-05-25 |
+| 110 | Slack bot — query pipeline status and trigger runs from Slack | ✅ Complete | `POST /notifications/slack/command` slash-command handler with HMAC-SHA256 signature verification; `/dequa status` and `/dequa help` commands 2026-05-25 |
 | 111 | Global search — search across pipelines, connections, jobs, alerts | ✅ Complete | `GlobalSearch.tsx` overlay with Ctrl+K shortcut; searches all entity types; navigate-to-section on result click 2026-05-25 |
-| 112 | Onboarding wizard — guided setup tour for new tenants | ✅ Complete | `OnboardingWizard.tsx` multi-step tour; `aegis_onboarded` localStorage flag; restart tour button in sidebar 2026-05-25 |
+| 112 | Onboarding wizard — guided setup tour for new tenants | ✅ Complete | `OnboardingWizard.tsx` multi-step tour; `dequa_onboarded` localStorage flag; restart tour button in sidebar 2026-05-25 |
 | 113 | Dark / light theme — add OS system preference detection | ✅ Complete | Toggle + localStorage + CSS overrides 2026-05-24 |
 | 114 | CSV / Excel export — download validation results, job history, alert feeds | ✅ Complete | Export CSV on Dashboard job history 2026-05-24 |
 | 115 | Mobile responsive layout — sidebar collapses, cards stack on small screens | ✅ Complete | `md:` breakpoints throughout; hamburger toggle; overlay backdrop; `translate-x` sidebar animation 2026-05-25 |
@@ -256,7 +256,7 @@ Phase 5 — Security (last)
 
 ## 🚀 Next Generation Improvement Roadmap
 
-The following list of next-gen improvements covers planned features to advance Aegis ETL to enterprise scale.
+The following list of next-gen improvements covers planned features to advance Dequa ETL to enterprise scale.
 
 ### 🔥 Quick Wins (1–2 days each)
 
@@ -323,7 +323,7 @@ The following list of next-gen improvements covers planned features to advance A
 |---|---|---|---|
 | S1 | WebSocket live job updates | ✅ Complete | Replaces HTTP polling with real-time WebSocket frames; live Gantt chart updates |
 | S2 | Celery + Redis task queue | ✅ Complete | Celery app initialized with Redis broker mapping and graceful in-memory sandbox fallbacks |
-| S3 | Kubernetes Helm chart | ✅ Complete | Created Helm chart templates under k8s/helm/aegis for frontend, backend, Redis, and DB |
+| S3 | Kubernetes Helm chart | ✅ Complete | Created Helm chart templates under k8s/helm/dequa for frontend, backend, Redis, and DB |
 | S4 | Multi-region support | ✅ Complete | Worker connection routing resolves target region metadata and logs worker path routes |
 | S5 | Job queuing & concurrency limits | ✅ Complete | Enforces tenant pipeline concurrent runtime limit of 2; queues excess runs |
 | S6 | Validation result archiving | ✅ Complete | Archive background daemon extracts and serializes db results >90 days to local JSON archive files |
@@ -395,7 +395,7 @@ The following list of next-gen improvements covers planned features to advance A
 
 ## 🚀 Phase 6: Enterprise Scale & Advanced Platform Capabilities
 ...
-The following areas represent the next evolution of Aegis ETL, focusing on autonomous operations, enterprise scale, and advanced user experiences.
+The following areas represent the next evolution of Dequa ETL, focusing on autonomous operations, enterprise scale, and advanced user experiences.
 
 ### 🧠 1. Advanced AI & Autonomous Features
 
@@ -426,7 +426,7 @@ The following areas represent the next evolution of Aegis ETL, focusing on auton
 | # | Improvement | Status | Notes |
 |---|---|---|---|
 | E10 | GraphQL API Layer | ✅ Complete | Allow frontend to fetch complex dashboard widgets and lineage graphs in a single request. |
-| E11 | Infrastructure as Code (IaC) | ✅ Complete | Terraform provider/CLI tool to manage Aegis connections, pipelines, and users via code. |
+| E11 | Infrastructure as Code (IaC) | ✅ Complete | Terraform provider/CLI tool to manage Dequa connections, pipelines, and users via code. |
 | E12 | Tiered Tenant Quotas | ✅ Complete | Hard limits on data processed, AI tokens, or concurrent jobs based on SaaS tiers (Free, Pro, Enterprise). |
 
 ---
@@ -447,8 +447,8 @@ The following areas focus on enterprise data observability, AI-driven root cause
 
 | # | Improvement | Status | Notes |
 |---|---|---|---|
-| E16 | Aegis CLI & YAML Data Contracts | ✅ Complete | `validate` command in `aegis-cli.py` to parse, query, and enforce constraints from local YAML contracts. |
-| E17 | Auto-Generated Data Docs | ✅ Complete | `docs` command in `aegis-cli.py` and static site endpoint `/api/v1/docs/static-site` compiling HTML specification reports. |
+| E16 | Dequa CLI & YAML Data Contracts | ✅ Complete | `validate` command in `dequa-cli.py` to parse, query, and enforce constraints from local YAML contracts. |
+| E17 | Auto-Generated Data Docs | ✅ Complete | `docs` command in `dequa-cli.py` and static site endpoint `/api/v1/docs/static-site` compiling HTML specification reports. |
 
 ### 🤖 3. Zero-Config Observability & RCA
 
@@ -548,7 +548,7 @@ The following areas focus on enterprise data observability, AI-driven root cause
 
 ## 🧪 Phase 10: AI-Powered Data Testing
 
-> **Goal:** Make Aegis generate, explain, and maintain data tests itself. Today users hand-author validation rules, anomaly baselines are a flat z-score over the last 15 runs, and mismatch triage is manual. This phase adds AI/ML-driven test generation (profile → suggested rules, NL → rule, dbt tests, SLA contracts), smarter anomaly detection (seasonality, distribution drift, cross-metric correlation), AI triage (mismatch clustering → format-rule suggestions, false-positive suppression), synthetic edge-case data, and freshness breach forecasting.
+> **Goal:** Make Dequa generate, explain, and maintain data tests itself. Today users hand-author validation rules, anomaly baselines are a flat z-score over the last 15 runs, and mismatch triage is manual. This phase adds AI/ML-driven test generation (profile → suggested rules, NL → rule, dbt tests, SLA contracts), smarter anomaly detection (seasonality, distribution drift, cross-metric correlation), AI triage (mismatch clustering → format-rule suggestions, false-positive suppression), synthetic edge-case data, and freshness breach forecasting.
 
 ### 🤖 1. AI-Generated Tests & Rules
 
@@ -626,7 +626,7 @@ The following areas focus on enterprise data observability, AI-driven root cause
 
 ## 📊 Phase 12: Metrics & Observability Intelligence
 
-> **Goal:** Elevate Aegis from a validation checker into a full data observability platform by adding the metrics that matter most to data teams and business stakeholders — a composite Data Quality Score across 6 dimensions, SRE-grade MTTD/MTTR tracking, rule effectiveness scoring, business impact quantification, AI performance analytics, and predictive quality forecasting.
+> **Goal:** Elevate Dequa from a validation checker into a full data observability platform by adding the metrics that matter most to data teams and business stakeholders — a composite Data Quality Score across 6 dimensions, SRE-grade MTTD/MTTR tracking, rule effectiveness scoring, business impact quantification, AI performance analytics, and predictive quality forecasting.
 
 ### 🏅 1. Data Quality Score (DQS) — 6-Dimension Composite
 

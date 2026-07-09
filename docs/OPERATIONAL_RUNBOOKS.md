@@ -1,13 +1,13 @@
-# Aegis ETL On-Premise Operational Runbook
+# Dequa ETL On-Premise Operational Runbook
 ## Version 1.0.0 · Production System Administration
 
-This runbook provides step-by-step instructions for operating, backing up, licensing, and troubleshooting the Aegis ETL Platform in **on-premise or private VPS deployments**.
+This runbook provides step-by-step instructions for operating, backing up, licensing, and troubleshooting the Dequa ETL Platform in **on-premise or private VPS deployments**.
 
 ---
 
 ## 1. Service Management & Architecture
 
-Aegis ETL uses a three-tier architecture:
+Dequa ETL uses a three-tier architecture:
 - **Frontend**: Compile-time optimized React (Vite) application hosted behind Nginx or served directly from the FastAPI container static mount.
 - **Backend**: FastAPI REST & WebSocket server running via Gunicorn/Uvicorn.
 - **Cache/Queue**: Redis for celery task distribution and rate-limiting status counts.
@@ -17,7 +17,7 @@ Aegis ETL uses a three-tier architecture:
 To restart all services cleanly without data loss:
 ```bash
 # Navigate to deployment directory
-cd /opt/aegis-etl
+cd /opt/dequa-etl
 
 # Graceful stop
 docker compose down
@@ -27,16 +27,16 @@ docker compose up -d
 ```
 
 ### Manual Systemd Services Restart (If running bare-metal)
-If Aegis is deployed directly onto virtual machine environments:
+If Dequa is deployed directly onto virtual machine environments:
 ```bash
 # Restart Backend
-sudo systemctl restart aegis-backend.service
+sudo systemctl restart dequa-backend.service
 
 # Restart Redis Cache
 sudo systemctl restart redis-server.service
 
 # Check Backend Status
-sudo systemctl status aegis-backend.service
+sudo systemctl status dequa-backend.service
 ```
 
 ---
@@ -54,7 +54,7 @@ sqlite3 backend/etl_saas.db ".backup 'backend/backups/etl_saas_backup_$(date +%F
 ```
 
 #### Restore SQLite
-1. Stop the Aegis backend service.
+1. Stop the Dequa backend service.
 2. Replace the active file with the backup:
 ```bash
 # Stop backend
@@ -70,12 +70,12 @@ docker compose start backend
 ---
 
 ### Option B: PostgreSQL (Enterprise Clusters)
-If Aegis is configured to run against PostgreSQL.
+If Dequa is configured to run against PostgreSQL.
 
 #### Backup PostgreSQL
 ```bash
 # Dump schemas and tables safely
-pg_dump -U aegis_admin -h localhost -d aegis -F c -b -v -f "/opt/aegis-etl/backups/aegis_prod_$(date +%F).dump"
+pg_dump -U dequa_admin -h localhost -d dequa -F c -b -v -f "/opt/dequa-etl/backups/dequa_prod_$(date +%F).dump"
 ```
 
 #### Restore PostgreSQL
@@ -84,7 +84,7 @@ pg_dump -U aegis_admin -h localhost -d aegis -F c -b -v -f "/opt/aegis-etl/backu
 docker compose stop backend
 
 # Re-create and restore db schema
-pg_restore -U aegis_admin -h localhost -d aegis -c -v "/opt/aegis-etl/backups/aegis_prod_2026-06-28.dump"
+pg_restore -U dequa_admin -h localhost -d dequa -c -v "/opt/dequa-etl/backups/dequa_prod_2026-06-28.dump"
 
 # Start applications
 docker compose start backend
@@ -94,7 +94,7 @@ docker compose start backend
 
 ## 3. Cryptographic License Administration
 
-Aegis On-Premise restricts usage (e.g. maximum team members or active connections) using cryptographically signed license keys with the format `AEGIS-{B32_PAYLOAD}-{HMAC8}`.
+Dequa On-Premise restricts usage (e.g. maximum team members or active connections) using cryptographically signed license keys with the format `DEQUA-{B32_PAYLOAD}-{HMAC8}`.
 
 ### Generating an On-Premise License Key
 Administrators can issue custom on-premise keys using the offline generator script:
@@ -112,7 +112,7 @@ sqlite3 backend/etl_saas.db
 
 # Update the Tenant license details manually
 UPDATE tenants 
-SET license_key = 'AEGIS-NEW-KEY-GOES-HERE',
+SET license_key = 'DEQUA-NEW-KEY-GOES-HERE',
     license_tier = 'enterprise',
     license_expires_at = '2027-06-28 00:00:00.000000',
     license_max_users = 100

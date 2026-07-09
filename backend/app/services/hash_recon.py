@@ -1,7 +1,7 @@
 """
 hash_recon.py — Production-grade 3-tier hash-based full data reconciliation
 
-Supports ALL Aegis data sources:
+Supports ALL Dequa data sources:
   PostgreSQL, MySQL, MSSQL, Azure Synapse, Snowflake, Oracle, BigQuery,
   Databricks, Redshift, SQLite (via DuckDB native scanner), File (DuckDB)
 
