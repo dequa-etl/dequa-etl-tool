@@ -8,7 +8,7 @@ import { toast } from '../utils/toast';
 const BASE_API_URL = `${apiOrigin}/api/v1`;
 
 function getAuthHeaders(headers: Record<string, string> = {}): Record<string, string> {
-  const token = localStorage.getItem('aegis_token');
+  const token = localStorage.getItem('dequa_token');
   const authHeaders: Record<string, string> = { ...headers };
   if (token) {
     authHeaders['Authorization'] = `Bearer ${token}`;
@@ -162,7 +162,7 @@ export const BillingSettings: React.FC<{ currentUser: any }> = ({ currentUser })
           Active Workspace Utilization
         </h3>
         <p className="text-xs text-slate-500 dark:text-slate-400 mb-6">
-          Aegis enforces plan caps at API entry points. Below is the consumption status of your current plan
+          Dequa enforces plan caps at API entry points. Below is the consumption status of your current plan
           <strong className="text-blue-600 uppercase ml-1">({currentTier})</strong>.
         </p>
 
@@ -303,7 +303,7 @@ export const BillingSettings: React.FC<{ currentUser: any }> = ({ currentUser })
                   type="text"
                   value={licenseKey}
                   onChange={e => setLicenseKey(e.target.value)}
-                  placeholder="AEGIS-XXXXX-XXXXX-XXXXX-XXXXXXXX"
+                  placeholder="DEQUA-XXXXX-XXXXX-XXXXX-XXXXXXXX"
                   spellCheck={false}
                   className="w-full text-xs border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 bg-slate-50 dark:bg-slate-950/40 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500 font-mono"
                 />

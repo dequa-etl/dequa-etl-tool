@@ -1,10 +1,10 @@
 # =============================================================================
-# Aegis ETL — Managed ElastiCache Redis Replication Group
+# Dequa ETL — Managed ElastiCache Redis Replication Group
 # =============================================================================
 
 # Security group for Redis Cache
 resource "aws_security_group" "redis_sg" {
-  name        = "aegis-redis-sg-${var.environment}"
+  name        = "dequa-redis-sg-${var.environment}"
   description = "Access to Redis ElastiCache from private subnets"
   vpc_id      = aws_vpc.main.id
 
@@ -24,19 +24,19 @@ resource "aws_security_group" "redis_sg" {
   }
 
   tags = {
-    Name = "aegis-redis-sg-${var.environment}"
+    Name = "dequa-redis-sg-${var.environment}"
   }
 }
 
 resource "aws_elasticache_subnet_group" "redis_group" {
-  name       = "aegis-redis-subnet-group-${var.environment}"
+  name       = "dequa-redis-subnet-group-${var.environment}"
   subnet_ids = aws_subnet.database[*].id
 }
 
 # Redis Replication Group
 resource "aws_elasticache_replication_group" "redis" {
-  replication_group_id          = "aegis-redis-${var.environment}"
-  description                   = "Aegis Session and Schema caching group"
+  replication_group_id          = "dequa-redis-${var.environment}"
+  description                   = "Dequa Session and Schema caching group"
   node_type                     = var.redis_node_type
   port                          = 6379
   parameter_group_name          = "default.redis7.cluster.on"
@@ -51,10 +51,10 @@ resource "aws_elasticache_replication_group" "redis" {
   # Security Options
   at_rest_encryption_enabled    = true
   transit_encryption_enabled    = true
-  auth_token                    = "AegisSuperSecureRedisTokenPass123!" # Ideally fetched from Secrets Manager
+  auth_token                    = "DequaSuperSecureRedisTokenPass123!" # Ideally fetched from Secrets Manager
 
   tags = {
-    Name = "aegis-redis-${var.environment}"
+    Name = "dequa-redis-${var.environment}"
   }
 }
 

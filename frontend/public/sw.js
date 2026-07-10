@@ -1,5 +1,5 @@
 // Bump this version whenever you want all clients to drop their cache.
-const CACHE_NAME = 'aegis-etl-cache-v4';
+const CACHE_NAME = 'dequa-etl-cache-v4';
 
 // Paths that must NEVER be served from cache — always go straight to the network.
 const BYPASS_PREFIXES = ['/api/', '/health', '/ws'];

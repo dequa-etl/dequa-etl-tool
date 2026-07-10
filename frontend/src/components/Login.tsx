@@ -198,8 +198,8 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>(() => {
-    const oauthErr = sessionStorage.getItem('aegis_oauth_error') || '';
-    if (oauthErr) sessionStorage.removeItem('aegis_oauth_error');
+    const oauthErr = sessionStorage.getItem('dequa_oauth_error') || '';
+    if (oauthErr) sessionStorage.removeItem('dequa_oauth_error');
     return oauthErr;
   });
 

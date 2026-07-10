@@ -71,7 +71,7 @@ export const CustomAgentBuilder: React.FC = () => {
           .map((a: any) => a.name)
       );
       setDeployedTemplates(new Set<number>(
-        AEGIS_TEMPLATES
+        DEQUA_TEMPLATES
           .map((tpl, idx) => (deployedNames.has(tpl.name) ? idx : -1))
           .filter(idx => idx !== -1)
       ));
@@ -273,7 +273,7 @@ export const CustomAgentBuilder: React.FC = () => {
 
   const [docsOpen, setDocsOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(() => {
-    const saved = sessionStorage.getItem('aegis_templates_open');
+    const saved = sessionStorage.getItem('dequa_templates_open');
     return saved !== null ? saved === 'true' : true;
   });
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
@@ -315,7 +315,7 @@ export const CustomAgentBuilder: React.FC = () => {
 
   const getLocalDeployedIds = (): Set<number> => {
     try {
-      return new Set<number>(JSON.parse(localStorage.getItem('aegis_deployed_agents') || '[]'));
+      return new Set<number>(JSON.parse(localStorage.getItem('dequa_deployed_agents') || '[]'));
     } catch {
       return new Set<number>();
     }
@@ -334,7 +334,7 @@ export const CustomAgentBuilder: React.FC = () => {
   const [templateProviders, setTemplateProviders] = useState<Record<number, { provider: string; model: string }>>({});
 
   const getTemplateProvider = (idx: number) =>
-    templateProviders[idx] ?? { provider: AEGIS_TEMPLATES[idx]?.llm_provider ?? 'ollama', model: AEGIS_TEMPLATES[idx]?.model_name ?? '' };
+    templateProviders[idx] ?? { provider: DEQUA_TEMPLATES[idx]?.llm_provider ?? 'ollama', model: DEQUA_TEMPLATES[idx]?.model_name ?? '' };
 
   const setTemplateProvider = (idx: number, providerKey: string) => {
     const opt = PROVIDER_OPTIONS.find(p => p.key === providerKey);
@@ -344,7 +344,7 @@ export const CustomAgentBuilder: React.FC = () => {
     }));
   };
 
-  const AEGIS_TEMPLATES = [
+  const DEQUA_TEMPLATES = [
     {
       icon: <Database size={16} />,
       color: 'blue',
@@ -452,7 +452,7 @@ export const CustomAgentBuilder: React.FC = () => {
   };
 
   const handleDeployTemplate = async (idx: number) => {
-    const tpl = AEGIS_TEMPLATES[idx];
+    const tpl = DEQUA_TEMPLATES[idx];
     const { provider, model } = getTemplateProvider(idx);
     setDeployingTemplateIdx(idx);
     try {
@@ -614,14 +614,14 @@ export const CustomAgentBuilder: React.FC = () => {
         )}
       </div>
 
-      {/* ── Aegis AI Expert Templates ── */}
+      {/* ── Dequa AI Expert Templates ── */}
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-700/50 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] overflow-hidden">
         {/* Header (always visible, clickable to collapse) */}
         <button
           onClick={() => {
             setTemplatesOpen(prev => {
               const next = !prev;
-              sessionStorage.setItem('aegis_templates_open', String(next));
+              sessionStorage.setItem('dequa_templates_open', String(next));
               return next;
             });
           }}
@@ -632,20 +632,20 @@ export const CustomAgentBuilder: React.FC = () => {
               <Rocket size={14} className="text-white" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Aegis AI Expert Templates</p>
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Dequa AI Expert Templates</p>
               <p className="text-xs text-slate-500 dark:text-slate-400">One-click deploy purpose-built ETL/data quality agents — ready to use with no configuration</p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <span className="text-[10px] font-bold uppercase px-2 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800">
-              {AEGIS_TEMPLATES.length} agents
+              {DEQUA_TEMPLATES.length} agents
             </span>
             <ChevronDownIcon size={16} className={`text-slate-400 transition-transform duration-200 ${templatesOpen ? 'rotate-180' : ''}`} />
           </div>
         </button>
         {/* Grid */}
         {templatesOpen && <div className="border-t border-slate-200 dark:border-slate-800 p-5 grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-          {AEGIS_TEMPLATES.map((tpl, idx) => {
+          {DEQUA_TEMPLATES.map((tpl, idx) => {
             const isDeploying = deployingTemplateIdx === idx;
             const isDeployed = deployedTemplates.has(idx);
             const iconCls = templateColorMap[tpl.color] || templateColorMap.blue;

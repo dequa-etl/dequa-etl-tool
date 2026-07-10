@@ -7,7 +7,7 @@ import {
   Maximize2, Minimize2, RefreshCw, Edit3, Star, Clock, ArrowDown,
   ChevronUp, Pencil, MessageCircle, Play,
 } from 'lucide-react';
-import { apiService, apiOrigin, platformService } from '../services/api';
+import { apiService, apiOrigin, platformService, phase11Service } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 import { toast } from '../utils/toast';
 
@@ -84,7 +84,7 @@ function getFollowUpChips(text: string): string[] {
 
 function getConfiguredProviders(): { key: string; label: string; model: string }[] {
   try {
-    const raw = localStorage.getItem('aegis_llm_provider_configs');
+    const raw = localStorage.getItem('dequa_llm_provider_configs');
     if (raw) {
       const configs: Record<string, { enabled: boolean; model: string }> = JSON.parse(raw);
       return Object.entries(configs)
@@ -103,7 +103,7 @@ function getConfiguredProviders(): { key: string; label: string; model: string }
 }
 
 function getSavedDefaultProvider(): string {
-  return localStorage.getItem('aegis_llm_default_provider') || 'ollama';
+  return localStorage.getItem('dequa_llm_default_provider') || 'ollama';
 }
 
 // ---------------------------------------------------------------------------
@@ -643,7 +643,7 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
               <div className="w-1.5 h-1.5 rounded-full bg-blue-400" />
               <div className="w-6 h-px bg-blue-300" />
             </div>
-            <span className="text-[9px] font-bold text-blue-600 uppercase tracking-wide">Aegis</span>
+            <span className="text-[9px] font-bold text-blue-600 uppercase tracking-wide">Dequa</span>
           </div>
 
           {/* Target */}
@@ -945,7 +945,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
   // --- Messages (persisted) ---
   const [messages, setMessages] = useState<Message[]>(() => {
-    const saved = localStorage.getItem('aegis_chat_messages');
+    const saved = localStorage.getItem('dequa_chat_messages');
     if (saved) {
       try {
         return JSON.parse(saved);
@@ -1735,9 +1735,9 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   const [collapsedMessages, setCollapsedMessages] = useState<Set<number>>(new Set());
 
   // --- Full-page mode ---
-  const [fullPageMode, setFullPageMode] = useState(() => localStorage.getItem('aegis_full_page') === 'true');
-  const [fullPageLeftOpen, setFullPageLeftOpen] = useState(() => localStorage.getItem('aegis_fp_left') !== 'false');
-  const [fullPageRightOpen, setFullPageRightOpen] = useState(() => localStorage.getItem('aegis_fp_right') !== 'false');
+  const [fullPageMode, setFullPageMode] = useState(() => localStorage.getItem('dequa_full_page') === 'true');
+  const [fullPageLeftOpen, setFullPageLeftOpen] = useState(() => localStorage.getItem('dequa_fp_left') !== 'false');
+  const [fullPageRightOpen, setFullPageRightOpen] = useState(() => localStorage.getItem('dequa_fp_right') !== 'false');
 
   const isViewer = currentUser?.role === 'viewer';
 
@@ -1759,11 +1759,11 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   // ---------------------------------------------------------------------------
 
   useEffect(() => {
-    localStorage.setItem('aegis_chat_messages', JSON.stringify(messages));
+    localStorage.setItem('dequa_chat_messages', JSON.stringify(messages));
   }, [messages]);
 
   useEffect(() => {
-    const saved = localStorage.getItem('aegis_chat_sessions');
+    const saved = localStorage.getItem('dequa_chat_sessions');
     if (saved) {
       try {
         setSessions(JSON.parse(saved));
@@ -1804,7 +1804,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
             }
           });
           if (changed) {
-            try { localStorage.setItem('aegis_chat_sessions', JSON.stringify(merged)); } catch { /* quota */ }
+            try { localStorage.setItem('dequa_chat_sessions', JSON.stringify(merged)); } catch { /* quota */ }
           }
           return changed ? merged : prev;
         });
@@ -1835,7 +1835,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
             if (!created || created.id == null) return;
             setSessions((prev) => {
               const updated = prev.map((s) => (s.id === session.id ? { ...s, backendId: created.id } : s));
-              try { localStorage.setItem('aegis_chat_sessions', JSON.stringify(updated)); } catch { /* quota */ }
+              try { localStorage.setItem('dequa_chat_sessions', JSON.stringify(updated)); } catch { /* quota */ }
               return updated;
             });
           })
@@ -1849,9 +1849,9 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   }, [streamingLogs]);
 
   // Persist full-page mode preferences across refreshes
-  useEffect(() => { localStorage.setItem('aegis_full_page', String(fullPageMode)); }, [fullPageMode]);
-  useEffect(() => { localStorage.setItem('aegis_fp_left', String(fullPageLeftOpen)); }, [fullPageLeftOpen]);
-  useEffect(() => { localStorage.setItem('aegis_fp_right', String(fullPageRightOpen)); }, [fullPageRightOpen]);
+  useEffect(() => { localStorage.setItem('dequa_full_page', String(fullPageMode)); }, [fullPageMode]);
+  useEffect(() => { localStorage.setItem('dequa_fp_left', String(fullPageLeftOpen)); }, [fullPageLeftOpen]);
+  useEffect(() => { localStorage.setItem('dequa_fp_right', String(fullPageRightOpen)); }, [fullPageRightOpen]);
 
   // Escape exits full-page mode
   useEffect(() => {
@@ -1897,7 +1897,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   // ── Schema discovery cache (5-min TTL) ──────────────────────────────────
   const SC_TTL = 5 * 60 * 1000;
   const scKey = (type: string, connId: string | number, schema?: string) =>
-    `aegis_sc_${type}_${connId}_${schema ?? '__all__'}`;
+    `dequa_sc_${type}_${connId}_${schema ?? '__all__'}`;
   const scGet = <T,>(key: string): T | null => {
     try {
       const raw = localStorage.getItem(key);
@@ -2648,7 +2648,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     };
     const updated = [...sessions, newSession];
     setSessions(updated);
-    localStorage.setItem('aegis_chat_sessions', JSON.stringify(updated));
+    localStorage.setItem('dequa_chat_sessions', JSON.stringify(updated));
     queueSessionSync(newSession);
     setActiveSessionId(newSession.id);
     setSuccess(`Session '${name}' saved!`);
@@ -2693,7 +2693,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
         const removed = sessions.find((s) => s.id === sessId);
         const updated = sessions.filter((s) => s.id !== sessId);
         setSessions(updated);
-        localStorage.setItem('aegis_chat_sessions', JSON.stringify(updated));
+        localStorage.setItem('dequa_chat_sessions', JSON.stringify(updated));
         // Cancel any pending sync for this session and delete the backend copy.
         const timers = sessionSyncTimersRef.current;
         if (timers[sessId]) { clearTimeout(timers[sessId]); delete timers[sessId]; }
@@ -2723,7 +2723,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
   const handleCopyChatHistory = () => {
     const md = messages.map(msg => {
-      const role = msg.sender === 'user' ? '**You**' : '**Aegis AI**';
+      const role = msg.sender === 'user' ? '**You**' : '**Dequa AI**';
       return `${role}\n\n${msg.text}`;
     }).join('\n\n---\n\n');
     navigator.clipboard.writeText(md).then(() => {
@@ -2922,7 +2922,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     const chatPhrases = [
       'who are you', 'who you are', 'what are you', 'your name', 'your role', 'who developed you',
       'hello', 'hi', 'hey', 'greetings', 'how are you', 'help', 'explain this', 'what is this page',
-      'what is aegis', 'guide', 'how to schedule', 'how do i use', 'what tables', 'what schema',
+      'what is dequa', 'guide', 'how to schedule', 'how do i use', 'what tables', 'what schema',
       'show tables', 'show connections', 'what columns', 'what mapping', 'active mappings',
       'describe table', 'about the data', 'explain the data', 'explain data', 'describe data',
       'tell me about the data', 'can you explain', 'what is the data', 'what does the data',
@@ -3052,7 +3052,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       setLoadingElapsed(0);
     };
 
-    const wsToken = localStorage.getItem('aegis_token') || '';
+    const wsToken = localStorage.getItem('dequa_token') || '';
     // Robustly handle http/https → ws/wss without double-replacing
     const wsBase = apiOrigin.replace(/^https:\/\//, 'wss://').replace(/^http:\/\//, 'ws://');
     const wsUrl = `${wsBase}/api/v1/ai/ws/generate-pyspark-test?token=${encodeURIComponent(wsToken)}`;
@@ -3142,7 +3142,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     if (!msg || !msg.originalPrompt) return;
 
     if (!selectedSourceId || !selectedTargetId) {
-      setValidationError('Select source and target connections before generating.');
+      setValidationError('Select source and target connections before proceeding.');
       return;
     }
     if (!sourceTable.trim() || !targetTable.trim()) {
@@ -3158,7 +3158,12 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       prev.map((m, idx) => (idx === msgIndex ? { ...m, needsConnectionConfig: false } : m))
     );
 
-    runCodeGeneration(msg.originalPrompt);
+    const liveCheckType = detectLiveCheck(msg.originalPrompt);
+    if (liveCheckType) {
+      runLiveCheck(liveCheckType, msg.originalPrompt, false);
+    } else {
+      runCodeGeneration(msg.originalPrompt);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -3202,6 +3207,43 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
     const userText = trimmedInput;
 
+    if (activeAgent === 'doc_copilot') {
+      setInput('');
+      setAcVisible(false);
+      setLoading(true);
+      setStreamingLogs(['📚 Querying Dequa Knowledge Base via RAG...']);
+      setMessages((prev) => [...prev, { sender: 'user', text: userText, timestamp: Date.now() }]);
+
+      try {
+        const res = await phase11Service.ragQuery(userText, 3, provider);
+        const sourceLines = res.sources && res.sources.length > 0
+          ? '\n\n**Sources:**\n' + res.sources.map((s: any) => `- **${s.title}**: ${s.excerpt}`).join('\n')
+          : '';
+        setMessages((prev) => [
+          ...prev,
+          {
+            sender: 'agent',
+            text: res.answer + sourceLines,
+            timestamp: Date.now(),
+          }
+        ]);
+        setStreamingLogs(['✅ RAG response retrieved.']);
+      } catch (err: any) {
+        setStreamingLogs([`❌ RAG error: ${err.message || err}`]);
+        setMessages((prev) => [
+          ...prev,
+          {
+            sender: 'agent',
+            text: `**Sorry, I couldn't reach the knowledge base right now.**\n\n_Details: ${err.message || err}_`,
+            timestamp: Date.now(),
+          }
+        ]);
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     // --- Confirmation intercept: "yes / ok / sure / proceed" after the AI asked to confirm code gen ---
     const isConfirmation = /^(yes|yeah|yep|sure|ok|okay|proceed|go ahead|do it|confirm|run it|let's go|let's proceed|start it|yes please|sounds good)\.?!?$/i.test(userText.trim());
     if (isConfirmation) {
@@ -3217,6 +3259,67 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
           return;
         }
       }
+    }
+
+    // Check if the user query mentions specific table/connection names or if we should prompt
+    const userMentions = uniqueMentionItems.filter(item => userText.toLowerCase().includes(item.name.toLowerCase()));
+    
+    // Detect if this is a generic validation request
+    const isValidationRequest = PROMPT_TEMPLATES.some(t => 
+      userText.toLowerCase().includes(t.label.toLowerCase()) || 
+      userText.toLowerCase() === t.prompt.toLowerCase()
+    ) || 
+    userText.toLowerCase().includes('generate') || 
+    userText.toLowerCase().includes('reconciliation') ||
+    userText.toLowerCase().includes('reconcile') ||
+    userText.toLowerCase().includes('detect') ||
+    userText.toLowerCase().includes('compare') ||
+    userText.toLowerCase().includes('validate') ||
+    userText.toLowerCase().includes('check') ||
+    userText.toLowerCase().includes('drift') ||
+    userText.toLowerCase().includes('duplicate') ||
+    userText.toLowerCase().includes('null');
+
+    const isEducational = 
+      userText.toLowerCase().includes('what is') ||
+      userText.toLowerCase().includes('whats ') ||
+      userText.toLowerCase().includes("what's ") ||
+      userText.toLowerCase().includes('how do') ||
+      userText.toLowerCase().includes('how to') ||
+      userText.toLowerCase().includes('explain') ||
+      userText.toLowerCase().includes('definition') ||
+      userText.toLowerCase().includes('meaning of') ||
+      userText.toLowerCase().includes('tell me about') ||
+      userText.toLowerCase().includes('documentation');
+
+    const isGenericTemplate = isValidationRequest && !isEducational;
+    
+    // If the query is a generic template/action and they haven't customized connections/tables in the sidebar yet,
+    // prompt them directly in the chat to select them.
+    const hasSpecificDetails = userMentions.length > 0 || (
+      selectedSourceId && 
+      selectedTargetId && 
+      sourceTable && 
+      targetTable &&
+      (sourceTable !== 'BRONZE_SALES' || targetTable !== 'GOLD_SALES_AGG')
+    );
+
+    if (isGenericTemplate && !hasSpecificDetails) {
+      setInput('');
+      setAcVisible(false);
+      const now = Date.now();
+      setMessages((prev) => [
+        ...prev,
+        { sender: 'user', text: userText, timestamp: now },
+        {
+          sender: 'agent',
+          text: "I can proceed with this operation, but I need to know which tables/connections you want to use. We don't have the source and target details. Can you please select/provide those details below?",
+          needsConnectionConfig: true,
+          originalPrompt: userText,
+          timestamp: now + 1,
+        }
+      ]);
+      return;
     }
 
     // --- Live-check intercept: "run a row count check" etc. should execute
@@ -3261,7 +3364,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       };
 
       try {
-        setStreamingLogs(['🔌 Contacting Aegis AI Assistant conversational portal...']);
+        setStreamingLogs(['🔌 Contacting Dequa AI Assistant conversational portal...']);
 
         // RAG: prepend live system context when toggle is on and query mentions system/workspace topics
         let enrichedQuery = userText;
@@ -3426,33 +3529,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     // We already have runCodeGeneration defined in the outer component scope
 
 
-    // Check if the user query mentions specific table/connection names or if we should prompt
-    const userMentions = uniqueMentionItems.filter(item => userText.toLowerCase().includes(item.name.toLowerCase()));
-    const isGenericTemplate = PROMPT_TEMPLATES.some(t => userText === t.prompt) || 
-      userText.toLowerCase().includes('generate') || 
-      userText.toLowerCase().includes('reconciliation');
-    
-    // If the query is a generic template and they haven't customized connections/tables in the sidebar yet,
-    // prompt them directly in the chat to select them.
-    const hasSpecificDetails = userMentions.length > 0 || (selectedSourceId && selectedTargetId && sourceTable !== 'BRONZE_SALES');
-
-    if (isGenericTemplate && !hasSpecificDetails) {
-      setInput('');
-      setAcVisible(false);
-      const now = Date.now();
-      setMessages((prev) => [
-        ...prev,
-        { sender: 'user', text: userText, timestamp: now },
-        {
-          sender: 'agent',
-          text: "I can generate a custom reconciliation script for you, but I need to know which tables/connections you want to compare. We don't have the source and target details. Can you please select/provide those details below?",
-          needsConnectionConfig: true,
-          originalPrompt: userText,
-          timestamp: now + 1,
-        }
-      ]);
-      return;
-    }
+    // Generic checks are already intercepted early in handleSubmit before live/code execution paths.
 
     // Otherwise, perform checks and run immediately
     if (!selectedSourceId || !selectedTargetId) {
@@ -3520,7 +3597,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     setRightPanelOpen(true);
 
     const mockScript = `# =========================================================================
-# AUTO-GENERATED AEGIS ETL RECONCILIATION TEST SCRIPT (SIMULATED FALLBACK)
+# AUTO-GENERATED DEQUA ETL RECONCILIATION TEST SCRIPT (SIMULATED FALLBACK)
 # Pipeline: Reconciliation for ${payload.source_table} -> ${payload.target_table}
 # Generated At: ${new Date().toISOString()}
 # Mappings: Key [${payload.key_columns}] | Compare [${payload.compare_columns}]
@@ -4106,7 +4183,7 @@ if __name__ == "__main__":
               <span className="text-xs font-bold text-blue-800 dark:text-blue-300">Automatic Pipeline Setup</span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              Select your source and target endpoints, and Aegis will automatically analyze tables, align column schemas, and synthesize your validation rules.
+              Select your source and target endpoints, and Dequa will automatically analyze tables, align column schemas, and synthesize your validation rules.
             </p>
             
             <button
@@ -4340,7 +4417,7 @@ if __name__ == "__main__":
             
             <div className="space-y-2">
               <h1 className="text-2xl font-black tracking-tight bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 dark:from-blue-400 dark:to-indigo-400 bg-clip-text text-transparent uppercase">
-                Aegis AI Studio
+                Dequa AI Studio
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-md mx-auto">
                 Design data reconciliation pipelines, align column schemas, and compile validation scripts in a single conversational thread. Mention database connections with <span className="font-bold text-blue-600 dark:text-blue-400">@</span>.
@@ -4396,7 +4473,7 @@ if __name__ == "__main__":
               {msg.sender === 'agent' && (
                 <div className="flex items-center gap-1.5 mb-1.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
                   <Bot size={12} className="shrink-0" />
-                  Aegis AI Assistant
+                  Dequa AI Assistant
                 </div>
               )}
               {editingMessageIdx === i ? (
@@ -4612,8 +4689,17 @@ if __name__ == "__main__":
                       onClick={() => handleGenerateFromMessageConfig(i)}
                       className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-sm"
                     >
-                      <Zap size={12} />
-                      Generate Validation Script
+                      {msg.originalPrompt && detectLiveCheck(msg.originalPrompt) ? (
+                        <>
+                          <Play size={12} fill="currentColor" />
+                          Run Live Comparison
+                        </>
+                      ) : (
+                        <>
+                          <Zap size={12} />
+                          Generate Validation Script
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -5103,6 +5189,7 @@ if __name__ == "__main__":
                   { value: '__grp_sys__', label: 'System Agents', isGroupHeader: true },
                   { value: 'pyspark_generator', label: 'Code Generator' },
                   { value: 'data_validator', label: 'Data Validator' },
+                  { value: 'doc_copilot', label: 'Documentation Copilot' },
                   ...(customAgents.length > 0 ? [
                     { value: '__grp_custom__', label: 'Custom Agents', isGroupHeader: true },
                     ...customAgents.map((a: any) => ({ value: `custom_${a.id}`, label: a.name })),
@@ -5125,7 +5212,7 @@ if __name__ == "__main__":
                     }))
                 }
                 icon={Cpu}
-                disabled={loading || isViewer}
+                disabled={loading || isViewer || activeAgent === 'doc_copilot'}
               />
             </div>
 

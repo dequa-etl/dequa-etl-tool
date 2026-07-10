@@ -65,6 +65,7 @@ const ValidationMarketplace = lazyWithRetry(() => import('./components/Validatio
 const TrendValidation = lazyWithRetry(() => import('./components/TrendValidation'));
 const MetricsObservability = lazyWithRetry(() => import('./components/MetricsObservability').then(m => ({ default: m.MetricsObservability })));
 const BillingSettings = lazyWithRetry(() => import('./components/BillingSettings').then(m => ({ default: m.BillingSettings })));
+const DeveloperPortal = lazyWithRetry(() => import('./components/DeveloperPortal').then(m => ({ default: m.DeveloperPortal })));
 
 const TabFallback = () => (
   <div className="flex items-center justify-center py-24">
@@ -88,8 +89,8 @@ class TabErrorBoundary extends React.Component<
   componentDidCatch(error: any, info: any) {
     console.error('[TabErrorBoundary] Caught crash:', error, info);
     // Clear wizard-persisted state so a refresh doesn't re-crash
-    localStorage.removeItem('aegis_wizard_mode');
-    localStorage.removeItem('aegis_wizard_pipeline_id');
+    localStorage.removeItem('dequa_wizard_mode');
+    localStorage.removeItem('dequa_wizard_pipeline_id');
   }
 
   render() {
@@ -127,7 +128,7 @@ type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
   | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing' | 'trends' | 'marketplace'
-  | 'llm-config' | 'license' | 'billing' | 'metrics';
+  | 'llm-config' | 'license' | 'billing' | 'metrics' | 'developer';
 
 /* ─── Workflow Hubs ───────────────────────────────────────────────────────────
    The sidebar is organized by user journey (connect → build → run → monitor →
@@ -145,12 +146,12 @@ interface Hub {
 
 const HUBS: Hub[] = [
   { key: 'home', icon: LayoutDashboard, label: 'Home', description: 'Overview, KPIs and recent activity', tabs: ['dashboard'], tint: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400' },
-  { key: 'pipelines', icon: Layers, label: 'Pipelines', description: 'Build, schedule and review validation runs', tabs: ['pipelines', 'history'], tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' },
   { key: 'connections', icon: Database, label: 'Connections', description: 'Manage database connections and local datasets', tabs: ['connections'], tint: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400' },
-  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['incidents', 'health', 'trends', 'metrics'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
+  { key: 'pipelines', icon: Layers, label: 'Pipelines', description: 'Build, schedule and review validation runs', tabs: ['pipelines', 'history'], tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' },
+  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['metrics', 'incidents', 'trends', 'health'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
   { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
-  { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'agents', 'marketplace'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
-  { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, users, and license', tabs: ['alerts', 'reports', 'management', 'llm-config', 'license', 'billing'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
+  { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'marketplace', 'agents'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
+  { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, users, and license', tabs: ['management', 'alerts', 'reports', 'llm-config', 'developer', 'license', 'billing'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
 ];
 
 /* Short labels for the sub-tab bar inside a hub */
@@ -176,6 +177,7 @@ const TAB_LABELS: Record<Tab, string> = {
   docs: 'Documentation',
   marketplace: 'Marketplace',
   billing: 'Billing',
+  developer: 'Developer Portal',
 };
 
 const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
@@ -198,8 +200,9 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   testing: { title: 'AI Data Testing', subtitle: 'Profile tables, generate tests, detect drift, and triage mismatches with AI' },
   marketplace: { title: 'Validation Marketplace', subtitle: 'Apply industry-curated validation rule packs in one click' },
   'llm-config': { title: 'AI Provider Settings', subtitle: 'Configure LLM providers, API keys, and default models' },
-  license: { title: 'License', subtitle: 'Activate and manage your Aegis software license' },
+  license: { title: 'License', subtitle: 'Activate and manage your Dequa software license' },
   billing: { title: 'SaaS Billing & Subscriptions', subtitle: 'Manage subscription plans, limits, and view past invoices' },
+  developer: { title: 'Developer Portal & API Keys', subtitle: 'Access authentication tokens and view integration scripts' },
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
@@ -207,7 +210,7 @@ const App: React.FC = () => {
   const { i18n } = useTranslation();
   const [setupChecked, setSetupChecked] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
-  const [activeTab, setActiveTab] = useState<Tab>(() => (localStorage.getItem('aegis_active_tab') as Tab) || 'dashboard');
+  const [activeTab, setActiveTab] = useState<Tab>(() => (localStorage.getItem('dequa_active_tab') as Tab) || 'dashboard');
   
   const [verificationMessage, setVerificationMessage] = useState<string | null>(null);
   const [verificationError, setVerificationError] = useState<string | null>(null);
@@ -238,18 +241,18 @@ const App: React.FC = () => {
   useEffect(() => {
     if (activeTab === 'playground') {
       setPlaygroundVisited(true);
-      localStorage.setItem('aegis_ai_studio_used', 'true');
+      localStorage.setItem('dequa_ai_studio_used', 'true');
     }
     setVisitedTabs(prev => { const next = new Set(prev); next.add(activeTab); return next; });
   }, [activeTab]);
   const [currentUser, setCurrentUser] = useState<any | null>(() => {
-    try { return JSON.parse(localStorage.getItem('aegis_user') || 'null'); } catch { return null; }
+    try { return JSON.parse(localStorage.getItem('dequa_user') || 'null'); } catch { return null; }
   });
   const [environments, setEnvironments] = useState<EnvironmentConfig[]>(DEFAULT_ENVIRONMENTS);
   const [environment, setEnvironmentState] = useState<string>(() => apiService.getEnvironment());
   const [showManageEnvModal, setShowManageEnvModal] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('aegis_sidebar_collapsed') === 'true');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('dequa_sidebar_collapsed') === 'true');
   const [searchOpen, setSearchOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isSimulated, setIsSimulated] = useState(false);
@@ -257,12 +260,12 @@ const App: React.FC = () => {
   const [showEnvMenu, setShowEnvMenu] = useState(false);
   const [deploymentMode, setDeploymentMode] = useState<'on-premise' | 'saas'>('on-premise');
   const [globalError, setGlobalError] = useState<string | null>(null);
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('aegis_theme') as 'light' | 'dark') || 'light');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('dequa_theme') as 'light' | 'dark') || 'light');
   const [chatWidgetVisible, setChatWidgetVisible] = useState(() => {
-    return localStorage.getItem('aegis_chat_widget_visible') !== 'false';
+    return localStorage.getItem('dequa_chat_widget_visible') !== 'false';
   });
   const [showCookieBanner, setShowCookieBanner] = useState(() => {
-    return localStorage.getItem('aegis_cookie_consent') !== 'accepted';
+    return localStorage.getItem('dequa_cookie_consent') !== 'accepted';
   });
   const [showChangelog, setShowChangelog] = useState(false);
   const [showHelpMenu, setShowHelpMenu] = useState(false);
@@ -287,7 +290,7 @@ const App: React.FC = () => {
   const envCfg = environments.find(e => e.id === environment) || {
     id: environment,
     name: '',
-    label: localStorage.getItem('aegis_environment_label') || 'Loading...',
+    label: localStorage.getItem('dequa_environment_label') || 'Loading...',
     color: 'slate',
     badge: 'bg-slate-50 text-slate-600 border border-slate-200 dark:bg-slate-905/50 dark:border-slate-850/50 dark:text-slate-400',
     dot: 'bg-slate-400',
@@ -303,7 +306,7 @@ const App: React.FC = () => {
       if (tb === 'billing' && deploymentMode === 'on-premise') return false;
       if (tb === 'license' && deploymentMode === 'saas') return false;
       if (['management', 'health', 'agents', 'trends', 'license', 'llm-config', 'billing'].includes(tb)) return isAdmin;
-      if (['alerts', 'playground', 'testing'].includes(tb)) return !isViewer;
+      if (['alerts', 'playground', 'testing', 'developer'].includes(tb)) return !isViewer;
       return true;
     });
   }, [isAdmin, isViewer, deploymentMode]);
@@ -321,7 +324,7 @@ const App: React.FC = () => {
     const tab = params.get('tab') as Tab;
     if (tab) {
       setActiveTab(tab);
-      localStorage.setItem('aegis_active_tab', tab);
+      localStorage.setItem('dequa_active_tab', tab);
 
       const id = params.get('id');
       if (id) {
@@ -356,20 +359,20 @@ const App: React.FC = () => {
     const onAuthExpired = () => setCurrentUser(null);
     window.addEventListener('error', onError);
     window.addEventListener('unhandledrejection', onReject);
-    window.addEventListener('aegis:auth-expired', onAuthExpired);
+    window.addEventListener('dequa:auth-expired', onAuthExpired);
     return () => {
       window.removeEventListener('error', onError);
       window.removeEventListener('unhandledrejection', onReject);
-      window.removeEventListener('aegis:auth-expired', onAuthExpired);
+      window.removeEventListener('dequa:auth-expired', onAuthExpired);
     };
   }, []);
 
   // Persist tab
-  useEffect(() => { localStorage.setItem('aegis_active_tab', activeTab); }, [activeTab]);
+  useEffect(() => { localStorage.setItem('dequa_active_tab', activeTab); }, [activeTab]);
 
   // Theme
   useEffect(() => {
-    localStorage.setItem('aegis_theme', theme);
+    localStorage.setItem('dequa_theme', theme);
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
@@ -401,12 +404,12 @@ const App: React.FC = () => {
     const handleNewAlert = () => {
       fetchAlerts();
     };
-    window.addEventListener('aegis:new-alert', handleNewAlert);
+    window.addEventListener('dequa:new-alert', handleNewAlert);
 
     return () => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibility);
-      window.removeEventListener('aegis:new-alert', handleNewAlert);
+      window.removeEventListener('dequa:new-alert', handleNewAlert);
     };
   }, [currentUser, fetchAlerts]);
 
@@ -424,7 +427,7 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!currentUser || apiService.isSimulatedMode()) return;
     fetch(`${apiOrigin}/api/v1/license/status`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('aegis_token')}` },
+      headers: { Authorization: `Bearer ${localStorage.getItem('dequa_token')}` },
     })
       .then(r => r.ok ? r.json() : null)
       .then(data => {
@@ -486,15 +489,15 @@ const App: React.FC = () => {
       setCheckingConnection(false);
       const saved = apiService.getCurrentUser();
       if (saved) {
-        const token = localStorage.getItem('aegis_token');
+        const token = localStorage.getItem('dequa_token');
         const isRealJwt = !!token && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(token);
         if (!apiService.isSimulatedMode() && !isRealJwt) {
-          localStorage.removeItem('aegis_token');
-          localStorage.removeItem('aegis_user');
+          localStorage.removeItem('dequa_token');
+          localStorage.removeItem('dequa_user');
         } else {
           setCurrentUser(saved);
-          if (!localStorage.getItem('aegis_onboarded')) {
-            localStorage.setItem('aegis_onboarded', 'true');
+          if (!localStorage.getItem('dequa_onboarded')) {
+            localStorage.setItem('dequa_onboarded', 'true');
             setTimeout(() => setShowOnboarding(true), 500);
           }
         }
@@ -540,7 +543,7 @@ const App: React.FC = () => {
         }
         const activeEnv = allowedEnvs.find((e: EnvironmentConfig) => e.id === nextId);
         if (activeEnv) {
-          localStorage.setItem('aegis_environment_label', activeEnv.label);
+          localStorage.setItem('dequa_environment_label', activeEnv.label);
         }
         return nextId;
       });
@@ -565,7 +568,7 @@ const App: React.FC = () => {
         account_disabled: 'This account has been deactivated. Contact your administrator.',
         setup_required: 'This instance has not been set up yet. Complete the first-boot setup first.',
       };
-      sessionStorage.setItem('aegis_oauth_error', messages[oauthError] || 'Sign-in failed. Please try again.');
+      sessionStorage.setItem('dequa_oauth_error', messages[oauthError] || 'Sign-in failed. Please try again.');
       window.history.replaceState({}, '', window.location.pathname);
       return;
     }
@@ -573,21 +576,21 @@ const App: React.FC = () => {
     if (!oauthToken) return;
 
     window.history.replaceState({}, '', window.location.pathname);
-    localStorage.setItem('aegis_token', oauthToken);
+    localStorage.setItem('dequa_token', oauthToken);
 
     const base = `${apiOrigin}/api/v1`;
 
     fetch(`${base}/users/me`, { headers: { Authorization: `Bearer ${oauthToken}` } })
       .then(r => { if (!r.ok) throw new Error('profile fetch failed'); return r.json(); })
       .then(user => {
-        localStorage.setItem('aegis_user', JSON.stringify(user));
+        localStorage.setItem('dequa_user', JSON.stringify(user));
         setCurrentUser(user);
-        if (!localStorage.getItem('aegis_onboarded')) {
-          localStorage.setItem('aegis_onboarded', 'true');
+        if (!localStorage.getItem('dequa_onboarded')) {
+          localStorage.setItem('dequa_onboarded', 'true');
           setTimeout(() => setShowOnboarding(true), 600);
         }
       })
-      .catch(() => { localStorage.removeItem('aegis_token'); });
+      .catch(() => { localStorage.removeItem('dequa_token'); });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -644,7 +647,7 @@ const App: React.FC = () => {
     setConfirmDialog({
       isOpen: true,
       title: "Sign Out",
-      message: "Are you sure you want to sign out of Aegis ETL?",
+      message: "Are you sure you want to sign out of Dequa ETL?",
       confirmText: "Sign Out",
       variant: "info",
       onConfirm: async () => {
@@ -670,7 +673,7 @@ const App: React.FC = () => {
     apiService.setEnvironment(envId);
     const selectedEnv = environments.find(e => e.id === envId);
     if (selectedEnv) {
-      localStorage.setItem('aegis_environment_label', selectedEnv.label);
+      localStorage.setItem('dequa_environment_label', selectedEnv.label);
     }
     setEnvironmentState(envId);
     setShowEnvMenu(false);
@@ -706,8 +709,8 @@ const App: React.FC = () => {
         verificationError={verificationError}
         onLoginSuccess={(user) => {
           setCurrentUser(user);
-          if (!localStorage.getItem('aegis_onboarded')) {
-            localStorage.setItem('aegis_onboarded', 'true');
+          if (!localStorage.getItem('dequa_onboarded')) {
+            localStorage.setItem('dequa_onboarded', 'true');
             setTimeout(() => setShowOnboarding(true), 600);
           }
         }}
@@ -845,7 +848,7 @@ const App: React.FC = () => {
               onClick={() => {
                 const next = !sidebarCollapsed;
                 setSidebarCollapsed(next);
-                localStorage.setItem('aegis_sidebar_collapsed', String(next));
+                localStorage.setItem('dequa_sidebar_collapsed', String(next));
               }}
               title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               className="hidden md:flex p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors mr-0.5"
@@ -1111,7 +1114,7 @@ const App: React.FC = () => {
             <button
               onClick={() => setChatWidgetVisible(v => {
                 const next = !v;
-                localStorage.setItem('aegis_chat_widget_visible', String(next));
+                localStorage.setItem('dequa_chat_widget_visible', String(next));
                 if (next) {
                   toast.success('Assistant Visible', 'The floating chat assistant button is now visible.');
                 }
@@ -1342,6 +1345,13 @@ const App: React.FC = () => {
             <div style={{ display: activeTab === 'billing' ? 'block' : 'none' }} aria-hidden={activeTab !== 'billing'}>
               <TabErrorBoundary tabKey="billing"><Suspense fallback={<TabFallback />}>
                 <BillingSettings currentUser={currentUser} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('developer') && !isViewer && (
+            <div style={{ display: activeTab === 'developer' ? 'block' : 'none' }} aria-hidden={activeTab !== 'developer'}>
+              <TabErrorBoundary tabKey="developer"><Suspense fallback={<TabFallback />}>
+                <DeveloperPortal currentUser={currentUser} />
               </Suspense></TabErrorBoundary>
             </div>
           )}
@@ -1588,11 +1598,11 @@ const App: React.FC = () => {
           <FloatingChatWidget
             onNavigateToStudio={() => {
               setActiveTab('playground');
-              localStorage.setItem('aegis_active_tab', 'playground');
+              localStorage.setItem('dequa_active_tab', 'playground');
             }}
             onHide={() => {
               setChatWidgetVisible(false);
-              localStorage.setItem('aegis_chat_widget_visible', 'false');
+              localStorage.setItem('dequa_chat_widget_visible', 'false');
               toast.info('Chat assistant hidden', 'You can re-enable the chat assistant from the icon in the top header.');
             }}
           />
@@ -1608,7 +1618,7 @@ const App: React.FC = () => {
                 <span className="text-base">🍪</span> Cookie Preferences
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                Aegis uses cookies to manage sessions, persist UI themes, track onboarding tours, and store local environment profiles.
+                Dequa uses cookies to manage sessions, persist UI themes, track onboarding tours, and store local environment profiles.
               </p>
             </div>
             <button onClick={() => setShowCookieBanner(false)} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
@@ -1618,7 +1628,7 @@ const App: React.FC = () => {
           <div className="flex gap-2 justify-end">
             <button
               onClick={() => {
-                localStorage.setItem('aegis_cookie_consent', 'accepted');
+                localStorage.setItem('dequa_cookie_consent', 'accepted');
                 setShowCookieBanner(false);
               }}
               className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-colors shadow-sm"

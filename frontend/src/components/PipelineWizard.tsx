@@ -155,8 +155,8 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
   componentDidCatch(error: any, errorInfo: any) {
     console.error("Wizard ErrorBoundary caught crash: ", error, errorInfo);
     // Clear persisted wizard state so a page refresh doesn't re-crash on the same step
-    localStorage.removeItem('aegis_wizard_mode');
-    localStorage.removeItem('aegis_wizard_pipeline_id');
+    localStorage.removeItem('dequa_wizard_mode');
+    localStorage.removeItem('dequa_wizard_pipeline_id');
   }
 
   render() {
@@ -395,13 +395,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   environment
 }) => {
   const [mode, setMode] = useState<'list' | 'create' | 'edit'>(() => {
-    const savedMode = localStorage.getItem('aegis_wizard_mode');
+    const savedMode = localStorage.getItem('dequa_wizard_mode');
     return (savedMode === 'create' || savedMode === 'edit') ? savedMode : 'list';
   });
   const [stepReady, setStepReady] = useState(true);
   const stepReadyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [editingPipelineId, setEditingPipelineId] = useState<number | null>(() => {
-    const savedId = localStorage.getItem('aegis_wizard_pipeline_id');
+    const savedId = localStorage.getItem('dequa_wizard_pipeline_id');
     return savedId ? parseInt(savedId, 10) : null;
   });
 
@@ -575,7 +575,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [showFilters, setShowFilters] = useState(false);
   // Saved filter presets — named combinations of the five filters
   const [filterPresets, setFilterPresets] = useState<Array<{ name: string; status: string; schedule: string; privacy: string; author: string; validationMode?: string }>>(
-    () => { try { return JSON.parse(localStorage.getItem('aegis_pipeline_filter_presets') || '[]'); } catch { return []; } }
+    () => { try { return JSON.parse(localStorage.getItem('dequa_pipeline_filter_presets') || '[]'); } catch { return []; } }
   );
   const handleSavePresetClick = () => {
     setPresetNameInput('');
@@ -590,7 +590,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       { name, status: filterStatus, schedule: filterSchedule, privacy: filterPrivacy, author: filterAuthor, validationMode: filterValidationMode },
     ];
     setFilterPresets(next);
-    localStorage.setItem('aegis_pipeline_filter_presets', JSON.stringify(next));
+    localStorage.setItem('dequa_pipeline_filter_presets', JSON.stringify(next));
     setIsSavePresetModalOpen(false);
     toast.success(`Preset "${name}" saved successfully!`);
   };
@@ -602,21 +602,21 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const deletePreset = (name: string) => {
     const next = filterPresets.filter(p => p.name !== name);
     setFilterPresets(next);
-    localStorage.setItem('aegis_pipeline_filter_presets', JSON.stringify(next));
+    localStorage.setItem('dequa_pipeline_filter_presets', JSON.stringify(next));
   };
 
   // Next Gen Features states
-  const [groupByFolder, setGroupByFolder] = useState(() => localStorage.getItem('aegis_group_by_folder') === 'true');
+  const [groupByFolder, setGroupByFolder] = useState(() => localStorage.getItem('dequa_group_by_folder') === 'true');
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
 
   const [pinnedPipelineIds, setPinnedPipelineIds] = useState<number[]>(() => {
-    try { return JSON.parse(localStorage.getItem('aegis_pinned_pipelines') || '[]'); } catch { return []; }
+    try { return JSON.parse(localStorage.getItem('dequa_pinned_pipelines') || '[]'); } catch { return []; }
   });
 
   const togglePinPipeline = (id: number) => {
     setPinnedPipelineIds(prev => {
       const updated = prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id];
-      localStorage.setItem('aegis_pinned_pipelines', JSON.stringify(updated));
+      localStorage.setItem('dequa_pinned_pipelines', JSON.stringify(updated));
       return updated;
     });
   };
@@ -625,7 +625,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [cicdPipelineId, setCicdPipelineId] = useState<number | null>(null);
   const [apiKeyList, setApiKeyList] = useState<any[]>([]);
   const [loadingApiKeys, setLoadingApiKeys] = useState(false);
-  const [selectedApiKey, setSelectedApiKey] = useState<string>('YOUR_AEGIS_API_KEY');
+  const [selectedApiKey, setSelectedApiKey] = useState<string>('YOUR_DEQUA_API_KEY');
   const [cicdTab, setCicdTab] = useState<'yaml' | 'bash'>('yaml');
   const [copiedText, setCopiedText] = useState(false);
 
@@ -676,7 +676,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       const keys = await apiService.getApiKeys();
       setApiKeyList(keys);
       if (keys.length > 0) {
-        setSelectedApiKey(keys[0].key || 'YOUR_AEGIS_API_KEY');
+        setSelectedApiKey(keys[0].key || 'YOUR_DEQUA_API_KEY');
       }
     } catch (err) {
       console.warn("Failed to load API keys:", err);
@@ -692,8 +692,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   };
   const [currentPage, setCurrentPage] = useState(1);
   const [pipelinesPerPage, setPipelinesPerPage] = usePersistedState<number>('pw_per_page', 10);
-  const [sortField, setSortField] = usePersistedState<string>('pw_sort_field', 'name');
-  const [sortDirection, setSortDirection] = usePersistedState<'asc' | 'desc'>('pw_sort_dir', 'asc');
+  const [sortField, setSortField] = usePersistedState<string>('pw_sort_field', 'created_at');
+  const [sortDirection, setSortDirection] = usePersistedState<'asc' | 'desc'>('pw_sort_dir', 'desc');
 
   const handleSort = (field: string) => {
     if (sortField === field) {
@@ -706,7 +706,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [pipeViewMode, setPipeViewMode] = useState<'card' | 'table'>('table');
   const [bulkRunning, setBulkRunning] = useState(false);
   const [pipelineTags, setPipelineTags] = useState<Record<number, string[]>>(() => {
-    try { return JSON.parse(localStorage.getItem('aegis_pipeline_tags') || '{}'); } catch { return {}; }
+    try { return JSON.parse(localStorage.getItem('dequa_pipeline_tags') || '{}'); } catch { return {}; }
   });
   const [formTagInput, setFormTagInput] = useState('');
   const [isNewFolderMode, setIsNewFolderMode] = useState(false);
@@ -1023,7 +1023,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
   const saveTags = (updated: Record<number, string[]>) => {
     setPipelineTags(updated);
-    localStorage.setItem('aegis_pipeline_tags', JSON.stringify(updated));
+    localStorage.setItem('dequa_pipeline_tags', JSON.stringify(updated));
   };
 
   const [sourceSchemas, setSourceSchemas] = useState<string[]>([]);
@@ -2005,18 +2005,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   }, [environment]);
 
   useEffect(() => {
-    localStorage.setItem('aegis_wizard_mode', mode);
+    localStorage.setItem('dequa_wizard_mode', mode);
     if (editingPipelineId !== null) {
-      localStorage.setItem('aegis_wizard_pipeline_id', editingPipelineId.toString());
+      localStorage.setItem('dequa_wizard_pipeline_id', editingPipelineId.toString());
     } else {
-      localStorage.removeItem('aegis_wizard_pipeline_id');
+      localStorage.removeItem('dequa_wizard_pipeline_id');
     }
   }, [mode, editingPipelineId]);
 
   useEffect(() => {
     if (!hasInitializedFromSavedMode && pipelines.length > 0 && connections.length > 0) {
-      const savedMode = localStorage.getItem('aegis_wizard_mode');
-      const savedId = localStorage.getItem('aegis_wizard_pipeline_id');
+      const savedMode = localStorage.getItem('dequa_wizard_mode');
+      const savedId = localStorage.getItem('dequa_wizard_pipeline_id');
       if (savedMode === 'edit' && savedId) {
         const idVal = parseInt(savedId, 10);
         const match = pipelines.find(p => p.id === idVal);
@@ -3012,7 +3012,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     let valA = (a as any)[sortField];
     let valB = (b as any)[sortField];
 
-    if (sortField === 'status') {
+    if (sortField === 'created_at') {
+      valA = a.created_at ? new Date(a.created_at).getTime() : 0;
+      valB = b.created_at ? new Date(b.created_at).getTime() : 0;
+    } else if (sortField === 'status') {
       valA = jobsByPipeline.get(a.id)?.[0]?.status || 'never_run';
       valB = jobsByPipeline.get(b.id)?.[0]?.status || 'never_run';
     } else if (sortField === 'validation_mode') {
@@ -3247,7 +3250,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   onClick={() => {
                     const next = !groupByFolder;
                     setGroupByFolder(next);
-                    localStorage.setItem('aegis_group_by_folder', next ? 'true' : 'false');
+                    localStorage.setItem('dequa_group_by_folder', next ? 'true' : 'false');
                   }}
                   title="Group by Folder"
                   className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all ${groupByFolder
@@ -3988,7 +3991,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       </button>
                     </th>
                     <th className="px-4 py-3 w-[150px]">
-                      <span className="text-slate-400 font-bold uppercase tracking-wider text-[10px]">Author & Dates</span>
+                      <button
+                        type="button"
+                        onClick={() => handleSort('created_at')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      >
+                        <span>Author & Dates</span>
+                        <ArrowUpDown size={11} className={sortField === 'created_at' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
+                      </button>
                     </th>
                     <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
                   </tr>
@@ -6705,7 +6715,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
                         <div>
                           <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">Enable AI Root Cause Analysis</span>
-                          <p className="text-xs text-slate-400 mt-0.5 max-w-lg">Automatically trigger the Aegis AI agent to investigate pipeline failures, query database logs, and suggest remediations.</p>
+                          <p className="text-xs text-slate-400 mt-0.5 max-w-lg">Automatically trigger the Dequa AI agent to investigate pipeline failures, query database logs, and suggest remediations.</p>
                         </div>
                         <button type="button"
                           onClick={() => setAiDiagnosticsEnabled(!aiDiagnosticsEnabled)}
@@ -7027,7 +7037,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         <div className="mt-4 p-4 rounded-lg bg-blue-50/80 border border-blue-100 text-xs text-slate-600 leading-relaxed space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
                           <div>
                             <p className="font-semibold text-slate-700 text-[13px] mb-1">How it works:</p>
-                            <p>The Column Mapping Grid connects columns from your Source to your Destination. It determines exactly how Aegis reconciles data during validation runs.</p>
+                            <p>The Column Mapping Grid connects columns from your Source to your Destination. It determines exactly how Dequa reconciles data during validation runs.</p>
                           </div>
                           
                           <ul className="list-disc list-inside space-y-1.5 ml-1">
@@ -7040,7 +7050,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             <div className="grid grid-cols-2 gap-3">
                               <div className="bg-white/60 p-2 rounded border border-blue-100/50">
                                 <p className="font-medium text-[11px] mb-1">1. Auto-Map</p>
-                                <p className="text-[10px] text-slate-500">Click the <strong className="text-blue-600">Auto-Map</strong> button to let Aegis automatically connect columns with identical names.</p>
+                                <p className="text-[10px] text-slate-500">Click the <strong className="text-blue-600">Auto-Map</strong> button to let Dequa automatically connect columns with identical names.</p>
                               </div>
                               <div className="bg-white/60 p-2 rounded border border-blue-100/50">
                                 <p className="font-medium text-[11px] mb-1">2. Click-to-Connect</p>
@@ -8994,7 +9004,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         const triggerUrl = `${window.location.origin}/api/v1/pipelines/${cicdPipelineId}/trigger`;
 
         // YAML workflow template
-        const ghaYaml = `name: Aegis ETL Validation CI
+        const ghaYaml = `name: Dequa ETL Validation CI
 
 on:
   push:
@@ -9005,27 +9015,27 @@ jobs:
   validate-data:
     runs-on: ubuntu-latest
     steps:
-      - name: Run Aegis Validation
+      - name: Run Dequa Validation
         env:
-          AEGIS_API_KEY: \${{ secrets.AEGIS_API_KEY }}
+          DEQUA_API_KEY: \${{ secrets.DEQUA_API_KEY }}
         run: |
           echo "Triggering validation..."
           TRIGGER_RESP=\$(curl -s -X POST "${triggerUrl}" \\
-            -H "X-API-Key: \$AEGIS_API_KEY" \\
+            -H "X-API-Key: \$DEQUA_API_KEY" \\
             -H "Content-Type: application/json")
           
           JOB_ID=\$(echo \$TRIGGER_RESP | grep -oP '"id":\\s*\\K\\d+' || echo \$TRIGGER_RESP | sed -E 's/.*"id":\\s*([0-9]+).*/\\1/')
           echo "Job ID: \$JOB_ID"
           
           if [ -z "\$JOB_ID" ]; then
-            echo "Error: Failed to trigger Aegis validation"
+            echo "Error: Failed to trigger Dequa validation"
             echo "Response: \$TRIGGER_RESP"
             exit 1
           fi
           
           while true; do
             JOB_RESP=\$(curl -s -X GET "${window.location.origin}/api/v1/pipelines/jobs/\$JOB_ID" \\
-              -H "X-API-Key: \$AEGIS_API_KEY" \\
+              -H "X-API-Key: \$DEQUA_API_KEY" \\
               -H "Content-Type: application/json")
             
             STATUS=\$(echo \$JOB_RESP | grep -oP '"status":\\s*"\\K[^"]+' || echo \$JOB_RESP | sed -E 's/.*"status":\\s*"([^"]+)".*/\\1/')
@@ -9046,11 +9056,11 @@ jobs:
 
         // Shell Script template
         const shellScript = `#!/bin/bash
-# Trigger and poll Aegis ETL Pipeline: ${pipeName}
+# Trigger and poll Dequa ETL Pipeline: ${pipeName}
 API_KEY="${selectedApiKey}"
 URL="${triggerUrl}"
 
-echo "Triggering Aegis ETL Validation..."
+echo "Triggering Dequa ETL Validation..."
 RESP=\$(curl -s -X POST "\$URL" -H "X-API-Key: \$API_KEY" -H "Content-Type: application/json")
 JOB_ID=\$(echo \$RESP | grep -oP '"id":\\s*\\K\\d+' || echo \$RESP | sed -E 's/.*"id":\\s*([0-9]+).*/\\1/')
 
@@ -9102,8 +9112,8 @@ done`;
                   <h4 className="text-xs font-bold text-slate-750 dark:text-slate-350 uppercase tracking-wider">Quick Setup Guide</h4>
                   <ol className="list-decimal list-inside text-xs text-slate-600 dark:text-slate-400 space-y-1.5 leading-relaxed">
                     <li>Generate an API Key under <span className="font-semibold text-blue-600 dark:text-blue-400">Settings &gt; API Keys</span>.</li>
-                    <li>Add the API Key to your GitHub repository secrets as <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded font-mono">AEGIS_API_KEY</code>.</li>
-                    <li>Copy and paste the template configuration below into your pipeline workflow file (e.g. <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded font-mono">.github/workflows/aegis.yml</code>).</li>
+                    <li>Add the API Key to your GitHub repository secrets as <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded font-mono">DEQUA_API_KEY</code>.</li>
+                    <li>Copy and paste the template configuration below into your pipeline workflow file (e.g. <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded font-mono">.github/workflows/dequa.yml</code>).</li>
                   </ol>
                 </div>
 
@@ -9129,7 +9139,7 @@ done`;
                           <option key={key.id} value={key.key}>{key.name}</option>
                         ))}
                         {apiKeyList.length === 0 && (
-                          <option value="YOUR_AEGIS_API_KEY">No API keys found — using placeholder</option>
+                          <option value="YOUR_DEQUA_API_KEY">No API keys found — using placeholder</option>
                         )}
                       </select>
                     )}

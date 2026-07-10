@@ -1,10 +1,10 @@
 # =============================================================================
-# Aegis ETL — Static S3 Web Hosting & CloudFront CDN + DNS + SSL
+# Dequa ETL — Static S3 Web Hosting & CloudFront CDN + DNS + SSL
 # =============================================================================
 
 # S3 Bucket for Static Frontend Assets
 resource "aws_s3_bucket" "frontend" {
-  bucket        = "aegis-frontend-${var.environment}-${var.aws_region}"
+  bucket        = "dequa-frontend-${var.environment}-${var.aws_region}"
   force_destroy = true
 }
 
@@ -28,8 +28,8 @@ resource "aws_s3_bucket_public_access_block" "frontend" {
 
 # CloudFront Origin Access Control
 resource "aws_cloudfront_origin_access_control" "oac" {
-  name                              = "aegis-oac-${var.environment}"
-  description                       = "Origin Access Control for Aegis Frontend S3 Bucket"
+  name                              = "dequa-oac-${var.environment}"
+  description                       = "Origin Access Control for Dequa Frontend S3 Bucket"
   origin_access_control_origin_type = "s3"
   signing_behavior                  = "always"
   signing_protocol                  = "sigv4"
@@ -45,7 +45,7 @@ resource "aws_acm_certificate" "cert" {
   }
 
   tags = {
-    Name = "aegis-cert-${var.environment}"
+    Name = "dequa-cert-${var.environment}"
   }
 }
 
@@ -53,7 +53,7 @@ resource "aws_acm_certificate" "cert" {
 resource "aws_cloudfront_distribution" "cdn" {
   origin {
     domain_name              = aws_s3_bucket.frontend.bucket_regional_domain_name
-    origin_id                = "S3-AegisFrontend"
+    origin_id                = "S3-DequaFrontend"
     origin_access_control_id = aws_cloudfront_origin_access_control.oac.id
   }
 
@@ -66,7 +66,7 @@ resource "aws_cloudfront_distribution" "cdn" {
   default_cache_behavior {
     allowed_methods  = ["GET", "HEAD", "OPTIONS"]
     cached_methods   = ["GET", "HEAD"]
-    target_origin_id = "S3-AegisFrontend"
+    target_origin_id = "S3-DequaFrontend"
 
     forwarded_values {
       query_string = false
@@ -110,7 +110,7 @@ resource "aws_cloudfront_distribution" "cdn" {
   }
 
   tags = {
-    Name = "aegis-cdn-${var.environment}"
+    Name = "dequa-cdn-${var.environment}"
   }
 }
 

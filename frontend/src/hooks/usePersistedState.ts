@@ -5,12 +5,12 @@ import { useState, useEffect, useRef } from 'react';
  * State survives page reloads, tab closes, browser restarts, and logout/login.
  * Different users on the same browser get independent storage (keyed by user ID).
  *
- * Key format: aegis_ps_{userId}_{key}
+ * Key format: dequa_ps_{userId}_{key}
  */
 
 function getUserId(): string {
   try {
-    const raw = localStorage.getItem('aegis_user');
+    const raw = localStorage.getItem('dequa_user');
     if (raw) {
       const user = JSON.parse(raw);
       if (user?.id != null) return String(user.id);
@@ -30,7 +30,7 @@ export function usePersistedState<T>(
   const storageKeyRef = useRef<string | null>(null);
   const getStorageKey = (): string => {
     if (!storageKeyRef.current) {
-      storageKeyRef.current = `aegis_ps_${getUserId()}_${key}`;
+      storageKeyRef.current = `dequa_ps_${getUserId()}_${key}`;
     }
     return storageKeyRef.current;
   };

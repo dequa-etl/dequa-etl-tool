@@ -1,10 +1,10 @@
 # =============================================================================
-# Aegis ETL — Amazon EKS Cluster & Node Groups
+# Dequa ETL — Amazon EKS Cluster & Node Groups
 # =============================================================================
 
 # IAM Role for EKS Cluster
 resource "aws_iam_role" "eks_cluster" {
-  name = "aegis-eks-cluster-role-${var.environment}"
+  name = "dequa-eks-cluster-role-${var.environment}"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -39,7 +39,7 @@ resource "aws_kms_key" "eks" {
 
 # EKS Cluster
 resource "aws_eks_cluster" "eks" {
-  name     = "aegis-cluster-${var.environment}"
+  name     = "dequa-cluster-${var.environment}"
   role_arn = aws_iam_role.eks_cluster.arn
 
   vpc_config {
@@ -63,7 +63,7 @@ resource "aws_eks_cluster" "eks" {
 
 # IAM Role for EKS Node Group
 resource "aws_iam_role" "eks_nodes" {
-  name = "aegis-eks-node-role-${var.environment}"
+  name = "dequa-eks-node-role-${var.environment}"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -97,7 +97,7 @@ resource "aws_iam_role_policy_attachment" "ec2_container_registry_read_only" {
 # Managed Node Group
 resource "aws_eks_node_group" "nodes" {
   cluster_name    = aws_eks_cluster.eks.name
-  node_group_name = "aegis-workers-${var.environment}"
+  node_group_name = "dequa-workers-${var.environment}"
   node_role_arn   = aws_iam_role.eks_nodes.arn
   subnet_ids      = aws_subnet.private[*].id
 

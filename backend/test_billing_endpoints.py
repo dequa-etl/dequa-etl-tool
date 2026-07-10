@@ -27,6 +27,7 @@ class TestBillingEndpoints(unittest.TestCase):
             self.db.add(self.tenant)
             self.db.commit()
             self.db.refresh(self.tenant)
+        self.tenant_id = self.tenant.id
 
         # 2. Ensure test user exists
         self.user = self.db.query(models.User).filter(models.User.email == "billing_test_admin@dequa.com").first()
@@ -34,7 +35,7 @@ class TestBillingEndpoints(unittest.TestCase):
             self.user = models.User(
                 email="billing_test_admin@dequa.com",
                 role="TENANT_ADMIN",
-                tenant_id=self.tenant.id,
+                tenant_id=self.tenant_id,
                 is_active=True,
                 hashed_password="mock"
             )
@@ -51,12 +52,12 @@ class TestBillingEndpoints(unittest.TestCase):
         app.dependency_overrides.clear()
         
         # Clean up
-        if self.tenant:
-            self.db.query(models.User).filter(models.User.tenant_id == self.tenant.id).delete()
-            self.db.query(models.SupportTicket).filter(models.SupportTicket.tenant_id == self.tenant.id).delete()
-            self.db.query(models.FeedbackRequest).filter(models.FeedbackRequest.tenant_id == self.tenant.id).delete()
-            self.db.query(models.PipelineAuditLog).filter(models.PipelineAuditLog.tenant_id == self.tenant.id).delete()
-            self.db.delete(self.tenant)
+        if hasattr(self, 'tenant_id'):
+            self.db.query(models.User).filter(models.User.tenant_id == self.tenant_id).delete()
+            self.db.query(models.SupportTicket).filter(models.SupportTicket.tenant_id == self.tenant_id).delete()
+            self.db.query(models.FeedbackRequest).filter(models.FeedbackRequest.tenant_id == self.tenant_id).delete()
+            self.db.query(models.PipelineAuditLog).filter(models.PipelineAuditLog.tenant_id == self.tenant_id).delete()
+            self.db.query(models.Tenant).filter(models.Tenant.id == self.tenant_id).delete()
             self.db.commit()
         self.db.close()
 

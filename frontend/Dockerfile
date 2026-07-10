@@ -18,8 +18,8 @@ RUN npm run build
 # Stage 2: Serve static files with Nginx
 FROM nginx:1.25-alpine
 
-LABEL maintainer="Aegis ETL Team" \
-      description="Aegis ETL SaaS React Frontend"
+LABEL maintainer="Dequa ETL Team" \
+      description="Dequa ETL SaaS React Frontend"
 
 # Install curl for healthcheck probing
 RUN apk add --no-cache curl

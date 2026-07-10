@@ -414,8 +414,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
     const handleCreateConn = () => {
       handleOpenCreateModal();
     };
-    window.addEventListener('aegis:create-connection', handleCreateConn);
-    return () => window.removeEventListener('aegis:create-connection', handleCreateConn);
+    window.addEventListener('dequa:create-connection', handleCreateConn);
+    return () => window.removeEventListener('dequa:create-connection', handleCreateConn);
   }, []);
 
   useEffect(() => {

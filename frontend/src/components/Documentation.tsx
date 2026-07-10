@@ -294,7 +294,7 @@ const FeedbackSection: React.FC = () => {
         </div>
         <div>
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Product Feedback &amp; Feature Voting</h2>
-          <p className="text-xs text-slate-505 dark:text-slate-400">Vote on our development roadmap or suggest new features you would like to see in Aegis.</p>
+          <p className="text-xs text-slate-505 dark:text-slate-400">Vote on our development roadmap or suggest new features you would like to see in Dequa.</p>
         </div>
       </div>
 
@@ -413,7 +413,7 @@ interface ChatMessage { role: 'user' | 'assistant'; text: string; sources?: any[
 
 const RagCopilot: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: 'assistant', text: 'Hi! I\'m the Aegis Documentation Copilot. Ask me anything about configuring pipelines, validation rules, alerts, or troubleshooting issues.' },
+    { role: 'assistant', text: 'Hi! I\'m the Dequa Documentation Copilot. Ask me anything about configuring pipelines, validation rules, alerts, or troubleshooting issues.' },
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -449,7 +449,7 @@ const RagCopilot: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           </div>
           <div>
             <p className="text-sm font-bold text-slate-900 dark:text-slate-100">Documentation Copilot</p>
-            <p className="text-[10px] text-slate-400">Powered by RAG · Aegis knowledge base</p>
+            <p className="text-[10px] text-slate-400">Powered by RAG · Dequa knowledge base</p>
           </div>
         </div>
         <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 transition-colors">
@@ -510,7 +510,7 @@ const RagCopilot: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             value={input}
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && !e.shiftKey && send()}
-            placeholder="Ask about Aegis…"
+            placeholder="Ask about Dequa…"
             className="flex-1 px-3 py-2 text-sm bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-indigo-400"
           />
           <button
@@ -682,13 +682,13 @@ const CONTENT: Record<DocSection, React.ReactNode> = {
           <BookOpen size={24} className="text-blue-600" />
         </div>
         <div>
-          <h2 className="text-xl font-extrabold text-slate-800">Aegis ETL — Documentation</h2>
+          <h2 className="text-xl font-extrabold text-slate-800">Dequa ETL — Documentation</h2>
           <p className="text-xs text-blue-600 font-semibold tracking-wider uppercase mt-0.5">AI-Powered Data Quality & Reconciliation SaaS</p>
         </div>
       </div>
 
       <p className="text-sm text-slate-600 leading-relaxed mb-6">
-        Aegis ETL is an enterprise-grade, AI-powered data quality and reconciliation platform.
+        Dequa ETL is an enterprise-grade, AI-powered data quality and reconciliation platform.
         It automatically validates data pipelines, detects schema anomalies, generates AI root-cause
         diagnostics, and sends real-time alerts — ensuring your data is always trustworthy and compliant.
       </p>
@@ -752,8 +752,8 @@ const CONTENT: Record<DocSection, React.ReactNode> = {
       <Section title="Step 1 — Launch the Platform">
         <StepCard step={1} title="Clone and start with Docker Compose">
           Start all services (backend, frontend, database) in one command:
-          <CodeBlock language="bash" code={`git clone https://github.com/your-org/aegis-etl.git
-cd aegis-etl
+          <CodeBlock language="bash" code={`git clone https://github.com/your-org/dequa-etl.git
+cd dequa-etl
 cp .env.example .env
 docker-compose up -d`} />
         </StepCard>
@@ -761,7 +761,7 @@ docker-compose up -d`} />
           The backend should be accessible at <code className="text-blue-600 text-[10px]">http://localhost:8000/health</code>. Open the frontend at <code className="text-blue-600 text-[10px]">http://localhost:5173</code>.
         </StepCard>
         <StepCard step={3} title="Log in with the default superadmin account">
-          Use the seeded credentials from your <code className="text-blue-600 text-[10px]">.env</code> file. Default: <code className="text-blue-600 text-[10px]">admin@aegis.local</code> / <code className="text-blue-600 text-[10px]">admin123</code>.
+          Use the seeded credentials from your <code className="text-blue-600 text-[10px]">.env</code> file. Default: <code className="text-blue-600 text-[10px]">admin@dequa.local</code> / <code className="text-blue-600 text-[10px]">admin123</code>.
           <Callout type="warn">Change the default credentials immediately in production.</Callout>
         </StepCard>
       </Section>
@@ -815,7 +815,7 @@ docker-compose up -d`} />
   auth: (
     <div>
       <h2 className="text-xl font-extrabold text-slate-800 mb-2">Authentication &amp; Security</h2>
-      <p className="text-sm text-slate-500 mb-6">Aegis ETL uses JWT-based authentication with optional two-factor authentication and account lockout protection.</p>
+      <p className="text-sm text-slate-500 mb-6">Dequa ETL uses JWT-based authentication with optional two-factor authentication and account lockout protection.</p>
 
       <Section title="Login Flow">
         <FeatureRow icon={Shield} title="JWT Token Authentication" color="text-blue-500"
@@ -1073,7 +1073,7 @@ matches the sum of amount in the transactions table, grouped by month"
         <CodeBlock language="python" code={`from pyspark.sql import SparkSession
 from pyspark.sql.functions import col, count
 
-spark = SparkSession.builder.appName("AegisValidation").getOrCreate()
+spark = SparkSession.builder.appName("DequaValidation").getOrCreate()
 
 # Load source and target
 source_df = spark.read.jdbc(url=SOURCE_JDBC, table="orders", properties=props)
@@ -1162,7 +1162,7 @@ print("✓ Validation passed: all order IDs reconciled")`} />
         <StepCard step={1} title="Add a Channel">Navigate to Alerts &amp; Webhooks → + Add Channel. Select the channel type.</StepCard>
         <StepCard step={2} title="Configure credentials">For Slack: paste the webhook URL. For email: enter SMTP settings. For PagerDuty: enter the routing key.</StepCard>
         <StepCard step={3} title="Set digest mode and rate limits">Choose how frequently to send alerts and set a max-requests-per-minute to prevent flooding.</StepCard>
-        <StepCard step={4} title="Customize the payload template">Edit the JSON/text template to include pipeline name, failure count, timestamp, and a deep link to Aegis.</StepCard>
+        <StepCard step={4} title="Customize the payload template">Edit the JSON/text template to include pipeline name, failure count, timestamp, and a deep link to Dequa.</StepCard>
         <StepCard step={5} title="Test the alert">Click Send Test to verify the channel receives the message before saving.</StepCard>
       </Section>
 
@@ -1282,7 +1282,7 @@ print("✓ Validation passed: all order IDs reconciled")`} />
 
       <Section title="Traceability">
         <p className="text-xs text-slate-500 leading-relaxed">
-          When a validation failure occurs, use the lineage graph to quickly trace the root cause upstream. A failure in a Gold table often originates from a data quality issue in Bronze — Aegis highlights the affected lineage path automatically.
+          When a validation failure occurs, use the lineage graph to quickly trace the root cause upstream. A failure in a Gold table often originates from a data quality issue in Bronze — Dequa highlights the affected lineage path automatically.
         </p>
       </Section>
 
@@ -1296,7 +1296,7 @@ print("✓ Validation passed: all order IDs reconciled")`} />
   history: (
     <div>
       <h2 className="text-xl font-extrabold text-slate-800 mb-2">Validation History</h2>
-      <p className="text-sm text-slate-500 mb-6">Full audit log of every pipeline execution, assertion result, and AI diagnostic generated by Aegis.</p>
+      <p className="text-sm text-slate-500 mb-6">Full audit log of every pipeline execution, assertion result, and AI diagnostic generated by Dequa.</p>
 
       <Callout type="info">
         <strong>Access Control Note:</strong> Users with the <strong>Viewer</strong> role have read-only access to Validation History. They can view run logs and discrepancy details, but cannot trigger manual runs or request new AI diagnostics.
@@ -1320,7 +1320,7 @@ print("✓ Validation passed: all order IDs reconciled")`} />
 
       <Section title="Retention Policy">
         <p className="text-xs text-slate-500 leading-relaxed">
-          By default, Aegis retains 90 days of validation history. Configure the retention period in System Settings. Older records are archived to a compressed table and can be restored on demand.
+          By default, Dequa retains 90 days of validation history. Configure the retention period in System Settings. Older records are archived to a compressed table and can be restored on demand.
         </p>
       </Section>
     </div>
@@ -1359,7 +1359,7 @@ print("✓ Validation passed: all order IDs reconciled")`} />
         <FeatureRow icon={Key} title="Revoke API Key" color="text-rose-500"
           desc="Revoke any key from the API Keys table. The key is immediately invalidated." />
         <CodeBlock language="bash" code={`# Trigger a pipeline run via API key
-curl -X POST https://your-aegis-host/api/v1/pipelines/{id}/run \\
+curl -X POST https://your-dequa-host/api/v1/pipelines/{id}/run \\
   -H "X-API-Key: aeg_xxxxxxxxxxxxx"`} />
       </Section>
     </div>
@@ -1369,12 +1369,12 @@ curl -X POST https://your-aegis-host/api/v1/pipelines/{id}/run \\
   api: (
     <div>
       <h2 className="text-xl font-extrabold text-slate-800 mb-2">API Reference</h2>
-      <p className="text-sm text-slate-500 mb-6">Aegis ETL exposes a REST API at <code className="text-blue-600">/api/v1/</code>. Authenticate with a JWT Bearer token or API key.</p>
+      <p className="text-sm text-slate-500 mb-6">Dequa ETL exposes a REST API at <code className="text-blue-600">/api/v1/</code>. Authenticate with a JWT Bearer token or API key.</p>
 
       <Section title="Base URL">
         <CodeBlock language="bash" code={`http://localhost:8000/api/v1/
 # or your production domain:
-https://your-aegis-host/api/v1/`} />
+https://your-dequa-host/api/v1/`} />
       </Section>
 
       <Section title="Authentication">
@@ -1442,7 +1442,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
   shortcuts: (
     <div>
       <h2 className="text-xl font-extrabold text-slate-800 mb-2">Keyboard Shortcuts</h2>
-      <p className="text-sm text-slate-500 mb-6">Navigate and operate Aegis ETL faster with these keyboard shortcuts.</p>
+      <p className="text-sm text-slate-500 mb-6">Navigate and operate Dequa ETL faster with these keyboard shortcuts.</p>
 
       <Section title="Global Navigation">
         <div className="rounded-lg border border-slate-200 overflow-hidden p-4">
@@ -1492,11 +1492,11 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
   faq: (
     <div>
       <h2 className="text-xl font-extrabold text-slate-800 mb-2">Frequently Asked Questions</h2>
-      <p className="text-sm text-slate-500 mb-6">Common questions about Aegis ETL setup, configuration, and usage.</p>
+      <p className="text-sm text-slate-500 mb-6">Common questions about Dequa ETL setup, configuration, and usage.</p>
 
       {[
         {
-          q: 'What databases does Aegis ETL support?',
+          q: 'What databases does Dequa ETL support?',
           a: 'PostgreSQL, MySQL, SQLite, Oracle, Snowflake, BigQuery, Databricks, Azure Synapse, Redshift, ClickHouse, dbt Core, and SQL Server. New connectors are added regularly — check System Health for the current driver list.',
         },
         {
@@ -1508,7 +1508,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
           a: 'All passwords and connection secrets are encrypted using AES-256-GCM before storage. The encryption key is derived from your SECRET_KEY in the .env file. Passwords are never returned in API responses after the initial save.',
         },
         {
-          q: 'Can I run Aegis ETL without Docker?',
+          q: 'Can I run Dequa ETL without Docker?',
           a: 'Yes. Start the backend with uvicorn backend.main:app --reload from the project root, and the frontend with npm run dev inside the frontend/ directory. Ensure Python 3.11+ and Node.js 18+ are installed.',
         },
         {
@@ -1517,15 +1517,15 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
         },
         {
           q: 'What is "Simulated Sandbox" mode?',
-          a: 'When the FastAPI backend is unreachable, Aegis automatically switches to Simulated Sandbox mode. All UI interactions work with mock data so you can explore the interface. The yellow dot in the sidebar bottom indicates simulated mode. Click Retry to reconnect to the live backend.',
+          a: 'When the FastAPI backend is unreachable, Dequa automatically switches to Simulated Sandbox mode. All UI interactions work with mock data so you can explore the interface. The yellow dot in the sidebar bottom indicates simulated mode. Click Retry to reconnect to the live backend.',
         },
         {
           q: 'How do I set up Airflow for scheduled runs?',
-          a: 'Copy the DAGs from the airflow/ directory to your Airflow DAGs folder. Set the AIRFLOW_AEGIS_API_URL variable in Airflow to point to your Aegis backend. Enable the aegis_pipeline_runner DAG in the Airflow UI.',
+          a: 'Copy the DAGs from the airflow/ directory to your Airflow DAGs folder. Set the AIRFLOW_DEQUA_API_URL variable in Airflow to point to your Dequa backend. Enable the dequa_pipeline_runner DAG in the Airflow UI.',
         },
         {
           q: 'How do I export pipeline configurations?',
-          a: 'In Validation Pipelines, click the Export button (download icon) on any pipeline. Choose JSON or YAML format. You can import these configs into other Aegis tenants or check them into version control.',
+          a: 'In Validation Pipelines, click the Export button (download icon) on any pipeline. Choose JSON or YAML format. You can import these configs into other Dequa tenants or check them into version control.',
         },
         {
           q: 'What is the data retention period for validation history?',
@@ -1533,7 +1533,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
         },
         {
           q: 'How do I reset the superadmin password if I am locked out?',
-          a: 'Run the backend seeding command: python -m backend.scripts.reset_admin_password --email admin@aegis.local --password <new-password>. This bypasses the lockout mechanism and resets the password directly in the database.',
+          a: 'Run the backend seeding command: python -m backend.scripts.reset_admin_password --email admin@dequa.local --password <new-password>. This bypasses the lockout mechanism and resets the password directly in the database.',
         },
       ].map((item, i) => <FaqItem key={i} q={item.q} a={item.a} />)}
     </div>
@@ -1560,9 +1560,9 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
             {
               title: 'Database connection test fails',
               steps: [
-                'Confirm the host/port is reachable from the Aegis server (not just from your machine)',
+                'Confirm the host/port is reachable from the Dequa server (not just from your machine)',
                 'For Docker setups, use the Docker service name as host (e.g. postgres instead of localhost)',
-                'Check firewall rules — Aegis backend needs outbound access to the database port',
+                'Check firewall rules — Dequa backend needs outbound access to the database port',
                 'For SSH tunnels: verify the SSH key is in PEM format and the SSH user has permission to forward ports',
               ],
             },
@@ -1639,7 +1639,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
             <li>Browser console errors (F12 → Console tab)</li>
             <li>Backend logs: <code className="text-blue-600">docker-compose logs backend --tail=100</code></li>
             <li>The error message from the Uncaught System Exception dialog (if shown)</li>
-            <li>Your Aegis version: visible in System Health → About</li>
+            <li>Your Dequa version: visible in System Health → About</li>
           </ul>
         </div>
       </Section>
@@ -1736,10 +1736,10 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
         </p>
 
         <StepCard step={1} title="Select a Connection">
-          Choose any active connection from the left-hand "Connection Source" dropdown. Aegis will immediately fetch the list of available tables.
+          Choose any active connection from the left-hand "Connection Source" dropdown. Dequa will immediately fetch the list of available tables.
         </StepCard>
         <StepCard step={2} title="Select a Table">
-          Pick a table from the "Table Name" dropdown. Aegis runs automatic PII detection and returns column metadata with inferred tags.
+          Pick a table from the "Table Name" dropdown. Dequa runs automatic PII detection and returns column metadata with inferred tags.
         </StepCard>
         <StepCard step={3} title="Review auto-detected PII tags">
           The schema table shows every column with its inferred PII tag (EMAIL, SSN, PHONE, CREDIT_CARD, DEMOGRAPHIC, FINANCIAL, or None). Use the inline dropdown to override any tag manually.
@@ -1756,7 +1756,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
           desc='Click "Rescan Schema" in the top-right of the introspector to re-fetch fresh metadata from the database. A skeleton shimmer loader is shown during extraction. Previously saved overrides are preserved — only newly detected tags are updated.' />
 
         <Callout type="warn">
-          PII overrides are stored per-connection per-table in <code>localStorage</code> using the key pattern <code>aegis_pii_overrides_&#123;connId&#125;_&#123;table&#125;</code>. Clearing browser storage will reset all overrides to the auto-detected values.
+          PII overrides are stored per-connection per-table in <code>localStorage</code> using the key pattern <code>dequa_pii_overrides_&#123;connId&#125;_&#123;table&#125;</code>. Clearing browser storage will reset all overrides to the auto-detected values.
         </Callout>
 
         <p className="text-xs font-semibold text-slate-600 mt-4 mb-2">Supported PII Tag Types</p>
@@ -1808,8 +1808,8 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
             </thead>
             <tbody className="divide-y divide-slate-100 border border-slate-200">
               {[
-                ['aegis_glossary_terms', 'All glossary terms including custom ones created in-app', 'Delete the key or clear site data'],
-                ['aegis_pii_overrides_{connId}_{table}', 'Manual PII tag overrides per connection and table', 'Rescan Schema resets auto-tags; clear browser storage resets overrides'],
+                ['dequa_glossary_terms', 'All glossary terms including custom ones created in-app', 'Delete the key or clear site data'],
+                ['dequa_pii_overrides_{connId}_{table}', 'Manual PII tag overrides per connection and table', 'Rescan Schema resets auto-tags; clear browser storage resets overrides'],
               ].map(([key, stored, reset]) => (
                 <tr key={key} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                   <td className="px-3 py-2 font-mono text-[10px] text-blue-700 bg-blue-50/40">{key}</td>

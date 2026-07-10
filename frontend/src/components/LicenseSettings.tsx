@@ -6,7 +6,7 @@ const _apiOrigin = apiOrigin;
 const BASE_API_URL = `${_apiOrigin}/api/v1`;
 
 function getAuthHeaders(headers: Record<string, string> = {}): Record<string, string> {
-  const token = localStorage.getItem('aegis_token');
+  const token = localStorage.getItem('dequa_token');
   const authHeaders: Record<string, string> = { ...headers };
   if (token) {
     authHeaders['Authorization'] = `Bearer ${token}`;
@@ -245,7 +245,7 @@ export function LicenseSettings({ currentUser }: LicenseSettingsProps) {
                   setActivateSuccess(null);
                   setActivateError(null);
                 }}
-                placeholder="AEGIS-XXXXX-XXXXX-XXXXX-XXXXXXXX"
+                placeholder="DEQUA-XXXXX-XXXXX-XXXXX-XXXXXXXX"
                 spellCheck={false}
                 className="w-full font-mono text-sm px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
               />

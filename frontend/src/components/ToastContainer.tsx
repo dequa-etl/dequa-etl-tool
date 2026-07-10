@@ -14,8 +14,8 @@ export const ToastContainer: React.FC = () => {
         setToasts(prev => prev.filter(t => t.id !== payload.id));
       }, payload.duration);
     };
-    window.addEventListener('aegis:toast', handler);
-    return () => window.removeEventListener('aegis:toast', handler);
+    window.addEventListener('dequa:toast', handler);
+    return () => window.removeEventListener('dequa:toast', handler);
   }, []);
 
   if (toasts.length === 0 || typeof document === 'undefined') return null;

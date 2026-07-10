@@ -20,5 +20,5 @@ powershell.cmd
 
 # Large archives
 *.tar
-aegis-etl-unified.tar
+dequa-etl-unified.tar
 

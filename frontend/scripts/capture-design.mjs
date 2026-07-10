@@ -1,9 +1,9 @@
 /**
- * Capture full-page UI screenshots of every Aegis ETL page for design work
+ * Capture full-page UI screenshots of every Dequa ETL page for design work
  * (e.g. importing into Figma as reference frames).
  *
  * Usage:
- *   AEGIS_TOKEN=<jwt> node scripts/capture-design.mjs
+ *   DEQUA_TOKEN=<jwt> node scripts/capture-design.mjs
  *
  * Outputs 2x-resolution PNGs to ../design-exports/.
  * Requires: the app running at http://localhost:3000, Chrome installed.
@@ -13,12 +13,12 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const BASE_URL = process.env.AEGIS_URL || 'http://localhost:3000';
-const TOKEN = process.env.AEGIS_TOKEN;
+const BASE_URL = process.env.DEQUA_URL || 'http://localhost:3000';
+const TOKEN = process.env.DEQUA_TOKEN;
 const OUT_DIR = resolve(import.meta.dirname, '../../design-exports');
 
 if (!TOKEN) {
-  console.error('Set AEGIS_TOKEN to a valid JWT (see capture instructions).');
+  console.error('Set DEQUA_TOKEN to a valid JWT (see capture instructions).');
   process.exit(1);
 }
 
@@ -59,10 +59,10 @@ await page.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 2 });
 
 // Pre-authenticate: seed localStorage before any app script runs.
 await page.evaluateOnNewDocument((token, user) => {
-  localStorage.setItem('aegis_token', token);
-  localStorage.setItem('aegis_user', JSON.stringify(user));
-  localStorage.setItem('aegis_onboarded', 'true');
-  localStorage.setItem('aegis_theme', 'light');
+  localStorage.setItem('dequa_token', token);
+  localStorage.setItem('dequa_user', JSON.stringify(user));
+  localStorage.setItem('dequa_onboarded', 'true');
+  localStorage.setItem('dequa_theme', 'light');
 }, TOKEN, userProfile);
 
 for (const [tab, name] of PAGES) {
@@ -79,7 +79,7 @@ for (const [tab, name] of PAGES) {
 }
 
 // Bonus frames: dark-mode dashboard + the login screen
-await page.evaluateOnNewDocument(() => localStorage.setItem('aegis_theme', 'dark'));
+await page.evaluateOnNewDocument(() => localStorage.setItem('dequa_theme', 'dark'));
 await page.goto(`${BASE_URL}/#tab=dashboard`, { waitUntil: 'networkidle2' });
 await sleep(3000);
 await page.screenshot({ path: `${OUT_DIR}/15-home-dashboard-dark.png` });

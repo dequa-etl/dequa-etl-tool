@@ -283,7 +283,7 @@ export const SystemHealth: React.FC = () => {
   const [showThresholds, setShowThresholds] = useState(false);
   const [thresholds, setThresholds] = useState<Thresholds>(() => {
     try {
-      const saved = localStorage.getItem('aegis_health_thresholds');
+      const saved = localStorage.getItem('dequa_health_thresholds');
       return saved ? { ...DEFAULT_THRESHOLDS, ...JSON.parse(saved) } : DEFAULT_THRESHOLDS;
     } catch { return DEFAULT_THRESHOLDS; }
   });
@@ -338,7 +338,7 @@ export const SystemHealth: React.FC = () => {
 
   const saveThresholds = () => {
     setThresholds(draftThresholds);
-    localStorage.setItem('aegis_health_thresholds', JSON.stringify(draftThresholds));
+    localStorage.setItem('dequa_health_thresholds', JSON.stringify(draftThresholds));
     setShowThresholds(false);
   };
 
@@ -375,7 +375,7 @@ export const SystemHealth: React.FC = () => {
             if (unreachableServicesRef.current.has(s.name)) {
               unreachableServicesRef.current.delete(s.name);
               if ('Notification' in window && Notification.permission === 'granted') {
-                new Notification('Aegis Service Recovered', { body: `Recovery: Service '${s.name}' is now healthy again.` });
+                new Notification('Dequa Service Recovered', { body: `Recovery: Service '${s.name}' is now healthy again.` });
               }
             }
           } else if (s.status === 'degraded') {
@@ -386,7 +386,7 @@ export const SystemHealth: React.FC = () => {
             if (!unreachableServicesRef.current.has(s.name)) {
               unreachableServicesRef.current.add(s.name);
               if ('Notification' in window && Notification.permission === 'granted') {
-                new Notification('Aegis Service Offline', { body: `System Alert: Core service '${s.name}' has gone offline!` });
+                new Notification('Dequa Service Offline', { body: `System Alert: Core service '${s.name}' has gone offline!` });
               }
             }
           }
@@ -420,7 +420,7 @@ export const SystemHealth: React.FC = () => {
       if (!unreachableServicesRef.current.has(serviceName)) {
         unreachableServicesRef.current.add(serviceName);
         if ('Notification' in window && Notification.permission === 'granted') {
-          new Notification('Aegis System Downtime', { body: 'Critical Alert: Backend API is completely unreachable/offline!' });
+          new Notification('Dequa System Downtime', { body: 'Critical Alert: Backend API is completely unreachable/offline!' });
         }
       }
     } finally {
@@ -536,13 +536,13 @@ export const SystemHealth: React.FC = () => {
             onClick={() => {
               if ('Notification' in window) {
                 if (Notification.permission === 'granted') {
-                  new Notification('Aegis System Downtime', {
+                  new Notification('Dequa System Downtime', {
                     body: `Critical Alert: Core services [${Array.from(unreachableServices).join(', ')}] are currently offline!`,
                   });
                 } else {
                   Notification.requestPermission().then(permission => {
                     if (permission === 'granted') {
-                      new Notification('Aegis System Downtime', { body: 'Downtime Alerts active.' });
+                      new Notification('Dequa System Downtime', { body: 'Downtime Alerts active.' });
                     }
                   });
                 }
@@ -1233,8 +1233,8 @@ export const SystemHealth: React.FC = () => {
                   <div className="px-2.5 py-1.5 rounded bg-slate-50 border border-slate-200 space-y-1">
                     <p className="text-slate-600 font-semibold">Supported Commands:</p>
                     <div className="font-mono text-green-600 space-y-0.5 text-[10px]">
-                      <div><code>/aegis status</code> <span className="text-slate-400 font-sans">— View active pipelines</span></div>
-                      <div><code>/aegis run &lt;name&gt;</code> <span className="text-slate-400 font-sans">— Trigger run</span></div>
+                      <div><code>/dequa status</code> <span className="text-slate-400 font-sans">— View active pipelines</span></div>
+                      <div><code>/dequa run &lt;name&gt;</code> <span className="text-slate-400 font-sans">— Trigger run</span></div>
                     </div>
                   </div>
                 </div>
@@ -1246,7 +1246,7 @@ export const SystemHealth: React.FC = () => {
                   </span>
                   <div className="flex items-center gap-1.5">
                     <div className="flex-1 flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-                      <span className="text-slate-400 font-mono text-xs">/aegis</span>
+                      <span className="text-slate-400 font-mono text-xs">/dequa</span>
                       <input
                         id="slack-cmd-simulator"
                         type="text"
@@ -1273,7 +1273,7 @@ export const SystemHealth: React.FC = () => {
                           const name = cmd.slice(4);
                           setSlackSimResult(`🚀 Run triggered for **${name}** by @you. Check back shortly for results.`);
                         } else {
-                          setSlackSimResult('❓ Unknown command. Try `/aegis status` or `/aegis run <name>`');
+                          setSlackSimResult('❓ Unknown command. Try `/dequa status` or `/dequa run <name>`');
                         }
                         setSlackSimLoading(false);
                       }}
@@ -1359,7 +1359,7 @@ export const SystemHealth: React.FC = () => {
                     Download Backup (JSON)
                   </button>
                   <p className="text-[10px] text-slate-400">
-                    Full binary backup: <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded font-mono">docker exec aegis-postgres pg_dump -U &lt;user&gt; &lt;db&gt; &gt; backup.sql</code>
+                    Full binary backup: <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded font-mono">docker exec dequa-postgres pg_dump -U &lt;user&gt; &lt;db&gt; &gt; backup.sql</code>
                   </p>
                 </div>
 

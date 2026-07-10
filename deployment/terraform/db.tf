@@ -1,10 +1,10 @@
 # =============================================================================
-# Aegis ETL — Managed RDS PostgreSQL Database
+# Dequa ETL — Managed RDS PostgreSQL Database
 # =============================================================================
 
 # Security group for Database
 resource "aws_security_group" "rds_sg" {
-  name        = "aegis-rds-sg-${var.environment}"
+  name        = "dequa-rds-sg-${var.environment}"
   description = "Access to RDS PostgreSQL from private subnets"
   vpc_id      = aws_vpc.main.id
 
@@ -24,13 +24,13 @@ resource "aws_security_group" "rds_sg" {
   }
 
   tags = {
-    Name = "aegis-rds-sg-${var.environment}"
+    Name = "dequa-rds-sg-${var.environment}"
   }
 }
 
 # PostgreSQL Database Instance
 resource "aws_db_instance" "postgres" {
-  identifier           = "aegis-postgres-${var.environment}"
+  identifier           = "dequa-postgres-${var.environment}"
   allocated_storage    = var.environment == "prod" ? 100 : 20
   max_allocated_storage = var.environment == "prod" ? 500 : 100
   storage_type         = "gp3"
@@ -49,7 +49,7 @@ resource "aws_db_instance" "postgres" {
   multi_az               = var.environment == "prod" ? true : false
   publicly_accessible    = false
   skip_final_snapshot    = var.environment == "prod" ? false : true
-  final_snapshot_identifier = "aegis-postgres-final-snapshot-${var.environment}"
+  final_snapshot_identifier = "dequa-postgres-final-snapshot-${var.environment}"
   
   # Backups and Maintenance
   backup_retention_period = var.environment == "prod" ? 30 : 7
@@ -61,7 +61,7 @@ resource "aws_db_instance" "postgres" {
   deletion_protection = var.environment == "prod" ? true : false
 
   tags = {
-    Name = "aegis-postgres-${var.environment}"
+    Name = "dequa-postgres-${var.environment}"
   }
 }
 

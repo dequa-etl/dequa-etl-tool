@@ -647,11 +647,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   const [compareLoading, setCompareLoading] = useState(false);
 
   const [isGridMode, setIsGridMode] = useState<boolean>(() => {
-    return localStorage.getItem('aegis_dashboard_grid_mode') === 'true';
+    return localStorage.getItem('dequa_dashboard_grid_mode') === 'true';
   });
 
   const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() => {
-    return localStorage.getItem('aegis_onboarding_dismissed') === 'true';
+    return localStorage.getItem('dequa_onboarding_dismissed') === 'true';
   });
   const [onboardingOpen, setOnboardingOpen] = useState(true);
 
@@ -669,7 +669,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   }, [heatmapEl, heatmapVisible]);
 
   const [taskCardsHidden, setTaskCardsHidden] = useState<boolean>(() => {
-    return localStorage.getItem('aegis_task_cards_hidden') === 'true';
+    return localStorage.getItem('dequa_task_cards_hidden') === 'true';
   });
 
   const defaultLayouts = {
@@ -688,7 +688,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   };
 
   const [layouts, setLayouts] = useState(() => {
-    const saved = localStorage.getItem('aegis_dashboard_layouts');
+    const saved = localStorage.getItem('dequa_dashboard_layouts');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
@@ -697,7 +697,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         const isOldLayout = lgKeys.some((k: string) => ['trends', 'funnel', 'gauge', 'accuracy'].includes(k));
         const isMissingNewObs = !lgKeys.includes('obs_dqs');
         if (isOldLayout || isMissingNewObs) {
-          localStorage.removeItem('aegis_dashboard_layouts');
+          localStorage.removeItem('dequa_dashboard_layouts');
           return defaultLayouts;
         }
         return parsed;
@@ -708,7 +708,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
   const onLayoutChange = (currentLayout: any, allLayouts: any) => {
     setLayouts(allLayouts);
-    localStorage.setItem('aegis_dashboard_layouts', JSON.stringify(allLayouts));
+    localStorage.setItem('dequa_dashboard_layouts', JSON.stringify(allLayouts));
   };
 
   const loadData = useCallback(async () => {
@@ -1154,7 +1154,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     ];
     const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: `aegis-executions-${new Date().toISOString().split('T')[0]}.csv` });
+    const a = Object.assign(document.createElement('a'), { href: url, download: `dequa-executions-${new Date().toISOString().split('T')[0]}.csv` });
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1329,7 +1329,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       <!DOCTYPE html>
       <html>
       <head>
-        <title>Aegis ETL - Executive Data Quality Report</title>
+        <title>Dequa ETL - Executive Data Quality Report</title>
         <meta charset="utf-8" />
         <style>
           @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@700&display=swap');
@@ -1513,7 +1513,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           <div>
             <div class="brand">
               <div class="brand-logo"></div>
-              <div class="brand-name">Aegis ETL</div>
+              <div class="brand-name">Dequa ETL</div>
             </div>
             <div class="report-title">Data Quality Executive Summary</div>
           </div>
@@ -1567,7 +1567,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         ${failedJobsHtml}
 
         <div class="footer">
-          <div>Aegis Data Quality Platform • Confidential • Internal Use Only</div>
+          <div>Dequa Data Quality Platform • Confidential • Internal Use Only</div>
           <div>Page 1 of 1</div>
         </div>
 
@@ -4991,7 +4991,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             onClick={() => {
               const newMode = !isGridMode;
               setIsGridMode(newMode);
-              localStorage.setItem('aegis_dashboard_grid_mode', String(newMode));
+              localStorage.setItem('dequa_dashboard_grid_mode', String(newMode));
             }}
             className={`btn-secondary text-xs py-2 flex items-center gap-1.5 ${isGridMode ? 'bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50' : ''}`}
           >
@@ -5001,7 +5001,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           {isGridMode && (
             <button
               onClick={() => {
-                localStorage.removeItem('aegis_dashboard_layouts');
+                localStorage.removeItem('dequa_dashboard_layouts');
                 setLayouts(defaultLayouts);
               }}
               className="btn-secondary text-xs py-2 flex items-center gap-1.5"
@@ -5054,7 +5054,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         const hasConnection = pipelines.length > 0;
         const hasPipeline = pipelines.length > 0;
         const hasRun = jobs.length > 0;
-        const hasUsedAI = localStorage.getItem('aegis_ai_studio_used') === 'true';
+        const hasUsedAI = localStorage.getItem('dequa_ai_studio_used') === 'true';
         const steps = [
           { label: 'Add a data connection', done: hasConnection, hint: 'Go to Connections tab', onClick: () => deepLink('tab=connections') },
           { label: 'Create a validation pipeline', done: hasPipeline, hint: 'Use New Pipeline or AI Studio', onClick: onCreatePipelineClick },
@@ -5077,7 +5077,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <button type="button" onClick={e => { e.stopPropagation(); setOnboardingDismissed(true); localStorage.setItem('aegis_onboarding_dismissed', 'true'); }}
+                <button type="button" onClick={e => { e.stopPropagation(); setOnboardingDismissed(true); localStorage.setItem('dequa_onboarding_dismissed', 'true'); }}
                   className="text-[11px] text-blue-400 hover:text-blue-600 font-medium transition-colors px-1">
                   Dismiss
                 </button>
@@ -5109,7 +5109,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       {!taskCardsHidden && (
         <div className="relative" style={fadeIn(60)}>
           <button
-            onClick={() => { setTaskCardsHidden(true); localStorage.setItem('aegis_task_cards_hidden', 'true'); }}
+            onClick={() => { setTaskCardsHidden(true); localStorage.setItem('dequa_task_cards_hidden', 'true'); }}
             title="Hide quick-start cards"
             className="absolute -top-2 -right-2 z-10 h-6 w-6 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold shadow-sm transition-colors"
           >

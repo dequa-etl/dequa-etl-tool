@@ -1,5 +1,5 @@
 # =============================================================================
-# Aegis ETL — Terraform Providers Configuration
+# Dequa ETL — Terraform Providers Configuration
 # =============================================================================
 terraform {
   required_version = ">= 1.5.0"
@@ -17,10 +17,10 @@ terraform {
 
   # Backend template — state can be stored in S3 for staging and production
   # backend "s3" {
-  #   bucket         = "aegis-terraform-state"
-  #   key            = "states/aegis-infra.tfstate"
+  #   bucket         = "dequa-terraform-state"
+  #   key            = "states/dequa-infra.tfstate"
   #   region         = "us-east-1"
-  #   dynamodb_table = "aegis-terraform-locks"
+  #   dynamodb_table = "dequa-terraform-locks"
   # }
 }
 
@@ -30,7 +30,7 @@ provider "aws" {
   default_tags {
     tags = {
       Environment = var.environment
-      Project     = "AegisETL"
+      Project     = "DequaETL"
       ManagedBy   = "Terraform"
     }
   }

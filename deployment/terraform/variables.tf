@@ -1,5 +1,5 @@
 # =============================================================================
-# Aegis ETL — Terraform Input Variables
+# Dequa ETL — Terraform Input Variables
 # =============================================================================
 
 variable "environment" {
@@ -21,8 +21,8 @@ variable "aws_region" {
 
 variable "domain_name" {
   type        = string
-  description = "Public domain name of the Aegis application"
-  default     = "aegis-etl.io"
+  description = "Public domain name of the Dequa application"
+  default     = "dequa-etl.io"
 }
 
 variable "vpc_cidr" {
@@ -35,13 +35,13 @@ variable "vpc_cidr" {
 variable "db_name" {
   type        = string
   description = "Database name"
-  default     = "aegis_saas"
+  default     = "dequa_saas"
 }
 
 variable "db_username" {
   type        = string
   description = "PostgreSQL Master Username"
-  default     = "aegis_admin"
+  default     = "dequa_admin"
 }
 
 variable "db_password" {

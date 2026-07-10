@@ -150,8 +150,8 @@ const PROVIDERS: ProviderMeta[] = [
 // Storage helpers
 // ---------------------------------------------------------------------------
 
-const STORAGE_KEY = 'aegis_llm_provider_configs';
-const DEFAULT_PROVIDER_KEY = 'aegis_llm_default_provider';
+const STORAGE_KEY = 'dequa_llm_provider_configs';
+const DEFAULT_PROVIDER_KEY = 'dequa_llm_default_provider';
 
 const DEFAULT_CONFIGS: Record<ProviderKey, ProviderConfig> = {
   ollama:    { enabled: true,  apiKey: '', model: 'mistral',              customUrl: '' },

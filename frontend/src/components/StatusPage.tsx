@@ -275,7 +275,7 @@ export const StatusPage: React.FC = () => {
 
         {/* Footer */}
         <div className="text-center pt-8 border-t border-slate-900 text-3xs text-slate-600 flex flex-col items-center gap-1">
-          <p>Powered by Aegis ETL Observability Engine &copy; 2026</p>
+          <p>Powered by Dequa ETL Observability Engine &copy; 2026</p>
           <p>Security audit certified. Row-level tenant isolation enforced.</p>
         </div>
 

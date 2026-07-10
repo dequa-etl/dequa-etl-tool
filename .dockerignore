@@ -13,7 +13,7 @@ frontend/node_modules/
 frontend/dist/
 backend/venv/
 backend/.venv/
-backend/aegis.db
+backend/dequa.db
 backend/etl_saas.db
 etl_saas.db
 test_drift_temp.db

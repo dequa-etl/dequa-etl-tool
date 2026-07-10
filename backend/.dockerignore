@@ -8,5 +8,5 @@ __pycache__/
 .DS_Store
 *.db
 test_files/
-aegis.db
+dequa.db
 etl_saas.db

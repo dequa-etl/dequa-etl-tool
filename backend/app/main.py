@@ -703,5 +703,15 @@ if os.path.exists(_DIST_DIR):
 
         file_path = os.path.join(_DIST_DIR, path_name)
         if os.path.exists(file_path) and os.path.isfile(file_path):
-            return FileResponse(file_path)
-        return FileResponse(os.path.join(_DIST_DIR, "index.html"))
+            response = FileResponse(file_path)
+            if path_name.lower().endswith("index.html"):
+                response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+                response.headers["Pragma"] = "no-cache"
+                response.headers["Expires"] = "0"
+            return response
+            
+        response = FileResponse(os.path.join(_DIST_DIR, "index.html"))
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+        return response

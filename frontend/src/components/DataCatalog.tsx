@@ -62,8 +62,8 @@ interface ColumnProfile {
 
 const PII_TAGS = ['None', 'EMAIL', 'SSN', 'PHONE', 'CREDIT_CARD', 'DEMOGRAPHIC', 'FINANCIAL'] as const;
 const CATEGORIES = ['All', 'Financial', 'PII', 'Customer', 'Core'] as const;
-const LS_GLOSSARY_KEY = 'aegis_glossary_terms';
-const LS_PII_PREFIX = 'aegis_pii_overrides';
+const LS_GLOSSARY_KEY = 'dequa_glossary_terms';
+const LS_PII_PREFIX = 'dequa_pii_overrides';
 
 const MOCK_GLOSSARY: GlossaryTerm[] = [
   {

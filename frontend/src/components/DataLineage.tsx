@@ -796,7 +796,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
     const blob = new Blob([s], { type: 'image/svg+xml' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `aegis_lineage_${new Date().toISOString().split('T')[0]}.svg`;
+    a.download = `dequa_lineage_${new Date().toISOString().split('T')[0]}.svg`;
     a.click();
     toast.success('Lineage exported', 'SVG file downloaded successfully.');
   }, []);

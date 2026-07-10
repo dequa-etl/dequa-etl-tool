@@ -231,8 +231,8 @@ let mockIncidents = [
     description: "ETL Pipeline validation failed for job run #101. Detected 1 anomalous row(s) during checks.\n\nRoot Cause Analysis:\nFound 1 source record missing from target. Check downstream insert statements and transaction write timeouts.",
     status: "open",
     severity: "critical",
-    assigned_to: "engineer@aegis.com",
-    jira_ticket_id: "AEGIS-101",
+    assigned_to: "engineer@dequa.com",
+    jira_ticket_id: "DEQUA-101",
     servicenow_ticket_id: "INC1001",
     created_at: getRelativeISOString(2, 3),
     updated_at: getRelativeISOString(2, 3)
@@ -245,8 +245,8 @@ let mockIncidents = [
     description: "ETL Pipeline validation failed for job run #102. Value mismatch on email field for 2 rows.",
     status: "resolved",
     severity: "warning",
-    assigned_to: "admin@aegis.com",
-    jira_ticket_id: "AEGIS-102",
+    assigned_to: "admin@dequa.com",
+    jira_ticket_id: "DEQUA-102",
     servicenow_ticket_id: "INC1002",
     created_at: getRelativeISOString(4, 5),
     updated_at: getRelativeISOString(4, 4.9)
@@ -254,10 +254,10 @@ let mockIncidents = [
 ];
 
 let mockUsers = [
-  { id: 1, email: "super@aegis.com", role: "superadmin", is_active: true, tenant_id: 1, created_at: "2026-05-22T12:00:00Z", last_login_at: "2026-05-25T11:45:00Z", last_action: "Authorized SSH Tunnel DB Tunnel" },
-  { id: 2, email: "admin@aegis.com", role: "tenant_admin", is_active: true, tenant_id: 1, created_at: "2026-05-22T12:00:00Z", last_login_at: "2026-05-25T12:15:00Z", last_action: "Updated PagerDuty Webhook Severity" },
-  { id: 3, email: "engineer@aegis.com", role: "data_engineer", is_active: true, tenant_id: 1, created_at: "2026-05-22T12:00:00Z", last_login_at: "2026-05-25T09:30:00Z", last_action: "Validated Column Rule Uniqueness" },
-  { id: 4, email: "viewer@aegis.com", role: "viewer", is_active: true, tenant_id: 1, created_at: "2026-05-22T12:00:00Z", last_login_at: "2026-05-24T17:10:00Z", last_action: "Exported Lineage SVG Graphic" }
+  { id: 1, email: "super@dequa.com", role: "superadmin", is_active: true, tenant_id: 1, created_at: "2026-05-22T12:00:00Z", last_login_at: "2026-05-25T11:45:00Z", last_action: "Authorized SSH Tunnel DB Tunnel" },
+  { id: 2, email: "admin@dequa.com", role: "tenant_admin", is_active: true, tenant_id: 1, created_at: "2026-05-22T12:00:00Z", last_login_at: "2026-05-25T12:15:00Z", last_action: "Updated PagerDuty Webhook Severity" },
+  { id: 3, email: "engineer@dequa.com", role: "data_engineer", is_active: true, tenant_id: 1, created_at: "2026-05-22T12:00:00Z", last_login_at: "2026-05-25T09:30:00Z", last_action: "Validated Column Rule Uniqueness" },
+  { id: 4, email: "viewer@dequa.com", role: "viewer", is_active: true, tenant_id: 1, created_at: "2026-05-22T12:00:00Z", last_login_at: "2026-05-24T17:10:00Z", last_action: "Exported Lineage SVG Graphic" }
 ];
 
 let mockNotificationChannels: any[] = [
@@ -329,7 +329,7 @@ let mockAuditLogs: Record<number, any[]> = {
       pipeline_id: 1,
       tenant_id: 1,
       action: "create",
-      changed_by: "engineer@aegis.com",
+      changed_by: "engineer@dequa.com",
       changes: { name: "Sales Source to Destination Reconciliation" },
       created_at: "2026-05-20T12:00:00Z"
     },
@@ -338,7 +338,7 @@ let mockAuditLogs: Record<number, any[]> = {
       pipeline_id: 1,
       tenant_id: 1,
       action: "update",
-      changed_by: "admin@aegis.com",
+      changed_by: "admin@dequa.com",
       changes: {
         alert_threshold_percent: { old: 0.0, new: 5.0 },
         is_scheduled: { old: false, new: true }
@@ -352,7 +352,7 @@ let mockAuditLogs: Record<number, any[]> = {
       pipeline_id: 2,
       tenant_id: 1,
       action: "create",
-      changed_by: "engineer@aegis.com",
+      changed_by: "engineer@dequa.com",
       changes: { name: "Customer Master Sync" },
       created_at: "2026-05-18T09:00:00Z"
     }
@@ -485,7 +485,7 @@ async function checkApiConnection(): Promise<boolean> {
 }
 
 function getAuthHeaders(headers: Record<string, string> = {}) {
-  const token = localStorage.getItem("aegis_token");
+  const token = localStorage.getItem("dequa_token");
   const authHeaders: Record<string, string> = { ...headers };
   if (token) {
     authHeaders["Authorization"] = `Bearer ${token}`;
@@ -493,7 +493,7 @@ function getAuthHeaders(headers: Record<string, string> = {}) {
   // Only forward a numeric backend environment id — legacy/placeholder values
   // (e.g. 'dev' from the old client-only scheme) are omitted so the backend
   // falls back to the tenant's default environment instead of erroring.
-  const envId = localStorage.getItem("aegis_environment");
+  const envId = localStorage.getItem("dequa_environment");
   if (envId && /^\d+$/.test(envId)) {
     authHeaders["X-Environment-Id"] = envId;
   }
@@ -501,15 +501,15 @@ function getAuthHeaders(headers: Record<string, string> = {}) {
 }
 
 export function getActiveEnvironmentId(): number {
-  const envId = localStorage.getItem("aegis_environment");
+  const envId = localStorage.getItem("dequa_environment");
   return envId ? Number(envId) : 0;
 }
 
 export function handleAuthError(res: Response): void {
   if (res.status === 401 || res.status === 403) {
-    localStorage.removeItem("aegis_token");
-    localStorage.removeItem("aegis_user");
-    window.dispatchEvent(new CustomEvent("aegis:auth-expired"));
+    localStorage.removeItem("dequa_token");
+    localStorage.removeItem("dequa_user");
+    window.dispatchEvent(new CustomEvent("dequa:auth-expired"));
   }
 }
 
@@ -661,8 +661,8 @@ export const apiService = {
       // Simulated mode accepts any non-empty password — no hardcoded credentials
       if (!password) throw new Error("Incorrect email or password");
       const mockToken = `mock-jwt-token-for-${user.role}`;
-      localStorage.setItem("aegis_token", mockToken);
-      localStorage.setItem("aegis_user", JSON.stringify(user));
+      localStorage.setItem("dequa_token", mockToken);
+      localStorage.setItem("dequa_user", JSON.stringify(user));
       return { access_token: mockToken, token_type: "bearer", requires_2fa: false, partial_token: "", user };
     }
 
@@ -686,11 +686,11 @@ export const apiService = {
       return { ...data, user: null };
     }
 
-    localStorage.setItem("aegis_token", data.access_token);
+    localStorage.setItem("dequa_token", data.access_token);
     const profileRes = await fetch(`${BASE_API_URL}/users/me`, { headers: getAuthHeaders() });
     if (profileRes.ok) {
       const userProfile = await profileRes.json();
-      localStorage.setItem("aegis_user", JSON.stringify(userProfile));
+      localStorage.setItem("dequa_user", JSON.stringify(userProfile));
       return { ...data, user: userProfile };
     }
     return data;
@@ -749,11 +749,11 @@ export const apiService = {
       throw new Error(err.detail || "Invalid 2FA code");
     }
     const data = await res.json();
-    localStorage.setItem("aegis_token", data.access_token);
+    localStorage.setItem("dequa_token", data.access_token);
     const profileRes = await fetch(`${BASE_API_URL}/users/me`, { headers: getAuthHeaders() });
     if (profileRes.ok) {
       const userProfile = await profileRes.json();
-      localStorage.setItem("aegis_user", JSON.stringify(userProfile));
+      localStorage.setItem("dequa_user", JSON.stringify(userProfile));
       return { ...data, user: userProfile };
     }
     return data;
@@ -851,13 +851,13 @@ export const apiService = {
   },
 
   getCurrentUser: () => {
-    const userStr = localStorage.getItem("aegis_user");
+    const userStr = localStorage.getItem("dequa_user");
     return userStr ? JSON.parse(userStr) : null;
   },
 
   logout: async () => {
-    localStorage.removeItem("aegis_token");
-    localStorage.removeItem("aegis_user");
+    localStorage.removeItem("dequa_token");
+    localStorage.removeItem("dequa_user");
   },
 
   // --- Users Management ---
@@ -974,7 +974,7 @@ export const apiService = {
 
   // --- Tenants ---
   getTenants: async () => {
-    if (isSimulated) return [{ id: 1, name: "Aegis Enterprise" }];
+    if (isSimulated) return [{ id: 1, name: "Dequa Enterprise" }];
     const res = await fetch(`${BASE_API_URL}/tenants/`, {
       headers: getAuthHeaders()
     });
@@ -1986,7 +1986,7 @@ export const apiService = {
         key_value: anomaly.key_value,
         column_name: anomaly.column_name || null,
         reason: anomaly.reason || null,
-        acknowledged_by: "super@aegis.com",
+        acknowledged_by: "super@dequa.com",
         created_at: new Date().toISOString(),
         tenant_id: 1
       };
@@ -2322,7 +2322,7 @@ export const apiService = {
   getSmtpConfig: async () => {
     if (isSimulated) return {
       smtp_host: "smtp.gmail.com", smtp_port: 587, smtp_username: "",
-      smtp_from_email: "alerts@aegis-etl.io", smtp_use_tls: true, has_password: false
+      smtp_from_email: "alerts@dequa-etl.io", smtp_use_tls: true, has_password: false
     };
     const res = await fetch(`${BASE_API_URL}/notifications/smtp-config`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error("Failed to fetch SMTP config");
@@ -2518,19 +2518,19 @@ export const apiService = {
   },
 
   getEnvironment: (): string => {
-    return localStorage.getItem('aegis_environment') || '';
+    return localStorage.getItem('dequa_environment') || '';
   },
 
   setEnvironment: (env: string) => {
-    localStorage.setItem('aegis_environment', env);
+    localStorage.setItem('dequa_environment', env);
   },
 
   // ── #104 — Scheduled Reports CRUD ────────────────────────────────────────
   getScheduledReports: async (tenantId: number = 1) => {
     if (isSimulated) {
       return [
-        { id: 1, name: "Weekly Pipeline Digest", frequency: "weekly", recipients: ["admin@aegis.com"], is_active: true, include_failed_only: false, created_at: "2026-05-20T08:00:00Z", last_sent_at: null, next_send_at: "2026-06-01T08:00:00Z" },
-        { id: 2, name: "Daily Failure Alert", frequency: "daily", recipients: ["oncall@aegis.com", "admin@aegis.com"], is_active: false, include_failed_only: true, created_at: "2026-05-22T10:00:00Z", last_sent_at: "2026-05-24T08:00:00Z", next_send_at: "2026-05-25T08:00:00Z" },
+        { id: 1, name: "Weekly Pipeline Digest", frequency: "weekly", recipients: ["admin@dequa.com"], is_active: true, include_failed_only: false, created_at: "2026-05-20T08:00:00Z", last_sent_at: null, next_send_at: "2026-06-01T08:00:00Z" },
+        { id: 2, name: "Daily Failure Alert", frequency: "daily", recipients: ["oncall@dequa.com", "admin@dequa.com"], is_active: false, include_failed_only: true, created_at: "2026-05-22T10:00:00Z", last_sent_at: "2026-05-24T08:00:00Z", next_send_at: "2026-05-25T08:00:00Z" },
       ];
     }
     const res = await fetch(`${BASE_API_URL}/reports/tenant/${tenantId}`, { headers: getAuthHeaders() });
@@ -2643,7 +2643,7 @@ export const apiService = {
     }
 
     // Live mode — fetch real data in parallel and filter client-side
-    const userStr = localStorage.getItem('aegis_user');
+    const userStr = localStorage.getItem('dequa_user');
     const tenantId = userStr ? (JSON.parse(userStr).tenant_id || 1) : 1;
     try {
       const [pRes, cRes, jRes] = await Promise.allSettled([
@@ -2849,10 +2849,10 @@ export const apiService = {
   getProviderConfigs: async () => {
     if (isSimulated) {
       try {
-        const raw = localStorage.getItem('aegis_llm_provider_configs');
+        const raw = localStorage.getItem('dequa_llm_provider_configs');
         if (raw) {
           const stored = JSON.parse(raw);
-          const defaultKey = localStorage.getItem('aegis_llm_default_provider') || 'ollama';
+          const defaultKey = localStorage.getItem('dequa_llm_default_provider') || 'ollama';
           return Object.entries(stored).map(([k, v]: [string, any]) => ({
             provider_key: k,
             enabled: v.enabled,
@@ -2881,7 +2881,7 @@ export const apiService = {
   saveProviderConfig: async (providerKey: string, payload: { enabled?: boolean; apiKey?: string; model?: string; customUrl?: string; is_default?: boolean }) => {
     if (isSimulated) {
       try {
-        const raw = localStorage.getItem('aegis_llm_provider_configs');
+        const raw = localStorage.getItem('dequa_llm_provider_configs');
         const configs = raw ? JSON.parse(raw) : {};
         configs[providerKey] = {
           enabled: payload.enabled !== undefined ? payload.enabled : (configs[providerKey]?.enabled || false),
@@ -2889,9 +2889,9 @@ export const apiService = {
           model: payload.model !== undefined ? payload.model : (configs[providerKey]?.model || ""),
           customUrl: payload.customUrl !== undefined ? payload.customUrl : (configs[providerKey]?.customUrl || ""),
         };
-        localStorage.setItem('aegis_llm_provider_configs', JSON.stringify(configs));
+        localStorage.setItem('dequa_llm_provider_configs', JSON.stringify(configs));
         if (payload.is_default) {
-          localStorage.setItem('aegis_llm_default_provider', providerKey);
+          localStorage.setItem('dequa_llm_default_provider', providerKey);
         }
         return {
           provider_key: providerKey,
@@ -2926,7 +2926,7 @@ export const apiService = {
 
   setDefaultProvider: async (providerKey: string) => {
     if (isSimulated) {
-      localStorage.setItem('aegis_llm_default_provider', providerKey);
+      localStorage.setItem('dequa_llm_default_provider', providerKey);
       return { status: "success", default_provider: providerKey };
     }
     const res = await fetch(`${BASE_API_URL}/ai/llm-providers/default/${providerKey}`, {
@@ -3056,7 +3056,7 @@ export const apiService = {
         status: data.status || 'open',
         severity: data.severity || 'critical',
         assigned_to: null,
-        jira_ticket_id: `AEGIS-${100 + mockIncidents.length}`,
+        jira_ticket_id: `DEQUA-${100 + mockIncidents.length}`,
         servicenow_ticket_id: `INC${1000 + mockIncidents.length}`,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -3140,7 +3140,7 @@ export const apiService = {
         // (in production, status updates only if the external ticket is actually closed)
         const synced = {
           ...inc,
-          jira_ticket_id: inc.jira_ticket_id || `AEGIS-${100 + idx}`,
+          jira_ticket_id: inc.jira_ticket_id || `DEQUA-${100 + idx}`,
           servicenow_ticket_id: inc.servicenow_ticket_id || `INC${1000 + idx}`,
           updated_at: new Date().toISOString(),
         };
@@ -3450,7 +3450,7 @@ Based on an on-demand audit of execution anomalies:
       await new Promise(r => setTimeout(r, 900));
       return {
         status: 'success', profile_rows: 5000,
-        schema_yml: `version: 2\n\nmodels:\n  - name: ${tableName.toLowerCase()}\n    description: "Auto-generated by Aegis AI Data Testing from a profile of 5000 sampled rows."\n    columns:\n      - name: id\n        description: "numeric"\n        tests:\n          - not_null\n          - unique\n      - name: amount\n        description: "numeric"\n        tests:\n          - not_null\n          - dbt_utils.accepted_range:\n              min_value: 0\n              max_value: 10450.5\n              config: {severity: warn}\n      - name: status\n        description: "string"\n        tests:\n          - accepted_values:\n              values: ["active", "inactive", "pending", "archived"]\n`,
+        schema_yml: `version: 2\n\nmodels:\n  - name: ${tableName.toLowerCase()}\n    description: "Auto-generated by Dequa AI Data Testing from a profile of 5000 sampled rows."\n    columns:\n      - name: id\n        description: "numeric"\n        tests:\n          - not_null\n          - unique\n      - name: amount\n        description: "numeric"\n        tests:\n          - not_null\n          - dbt_utils.accepted_range:\n              min_value: 0\n              max_value: 10450.5\n              config: {severity: warn}\n      - name: status\n        description: "string"\n        tests:\n          - accepted_values:\n              values: ["active", "inactive", "pending", "archived"]\n`,
       };
     }
     const res = await fetch(`${BASE_API_URL}/ai-testing/dbt-tests`, {
@@ -3468,7 +3468,7 @@ Based on an on-demand audit of execution anomalies:
       await new Promise(r => setTimeout(r, 900));
       return {
         status: 'success', applied_to_pipeline: applyToPipeline,
-        contract_yaml: `# Aegis Data Quality SLA Contract — drafted by AI Data Testing (Phase 10)\n# Review thresholds before enabling enforcement.\ncontract:\n  name: ${tableName}-contract\n  dataset: ${tableName}\n  version: 1\n  sla:\n    freshness_hours: 24\n    max_row_count_drop_percent: 20\n  required_columns:\n    - name: id\n      type: numeric\n      nullable: false\n      unique: true\n    - name: amount\n      type: numeric\n      nullable: false\n      range: [0, 10450.5]\n    - name: status\n      type: string\n      nullable: true\n      max_null_percent: 5\n    - name: email\n      type: string\n      nullable: true\n      max_null_percent: 5\n      format: email\n`,
+        contract_yaml: `# Dequa Data Quality SLA Contract — drafted by AI Data Testing (Phase 10)\n# Review thresholds before enabling enforcement.\ncontract:\n  name: ${tableName}-contract\n  dataset: ${tableName}\n  version: 1\n  sla:\n    freshness_hours: 24\n    max_row_count_drop_percent: 20\n  required_columns:\n    - name: id\n      type: numeric\n      nullable: false\n      unique: true\n    - name: amount\n      type: numeric\n      nullable: false\n      range: [0, 10450.5]\n    - name: status\n      type: string\n      nullable: true\n      max_null_percent: 5\n    - name: email\n      type: string\n      nullable: true\n      max_null_percent: 5\n      format: email\n`,
       };
     }
     const res = await fetch(`${BASE_API_URL}/ai-testing/draft-contract`, {
@@ -3843,9 +3843,9 @@ export const phase11Service = {
         status: 'success',
         sources: [
           { id: 'pipeline-creation', title: 'Creating a Validation Pipeline', excerpt: 'A pipeline reconciles a source table against a target table. Click \'New Pipeline\' in the Pipelines hub and follow the 5-step wizard…', score: 0.95 },
-          { id: 'validation-rules', title: 'Validation Rule Types', excerpt: 'Aegis supports: not_null, unique, min_value, max_value, regex, accepted_values, custom_sql, freshness, referential_integrity…', score: 0.82 },
+          { id: 'validation-rules', title: 'Validation Rule Types', excerpt: 'Dequa supports: not_null, unique, min_value, max_value, regex, accepted_values, custom_sql, freshness, referential_integrity…', score: 0.82 },
         ],
-        answer: `Based on the Aegis documentation: ${question.includes('pipeline') ? 'To create a pipeline, go to the Pipelines hub and click New Pipeline. Follow the 5-step wizard to configure source, target, column mapping, validation rules, and format normalization.' : 'Please check the relevant documentation section for more details on this topic.'}`,
+        answer: `Based on the Dequa documentation: ${question.includes('pipeline') ? 'To create a pipeline, go to the Pipelines hub and click New Pipeline. Follow the 5-step wizard to configure source, target, column mapping, validation rules, and format normalization.' : 'Please check the relevant documentation section for more details on this topic.'}`,
         engine: 'retrieval',
       };
     }
@@ -4237,16 +4237,16 @@ export const observabilityIntelligenceService = {
 export const platformService = {
   // ── Data Catalog: glossary ────────────────────────────────────────────────
   getGlossary: async () => {
-    if (isSimulated) return JSON.parse(localStorage.getItem('aegis_glossary') || '[]');
+    if (isSimulated) return JSON.parse(localStorage.getItem('dequa_glossary') || '[]');
     const res = await fetch(`${BASE_API_URL}/catalog/glossary`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Failed to load glossary');
     return res.json();
   },
   createGlossaryTerm: async (term: { term: string; definition: string; category?: string; owner?: string; status?: string }) => {
     if (isSimulated) {
-      const list = JSON.parse(localStorage.getItem('aegis_glossary') || '[]');
+      const list = JSON.parse(localStorage.getItem('dequa_glossary') || '[]');
       const item = { id: Date.now(), ...term, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
-      list.push(item); localStorage.setItem('aegis_glossary', JSON.stringify(list));
+      list.push(item); localStorage.setItem('dequa_glossary', JSON.stringify(list));
       return item;
     }
     const res = await fetch(`${BASE_API_URL}/catalog/glossary`, {
@@ -4257,9 +4257,9 @@ export const platformService = {
   },
   updateGlossaryTerm: async (id: number, patch: any) => {
     if (isSimulated) {
-      const list = JSON.parse(localStorage.getItem('aegis_glossary') || '[]');
+      const list = JSON.parse(localStorage.getItem('dequa_glossary') || '[]');
       const idx = list.findIndex((t: any) => t.id === id);
-      if (idx >= 0) { list[idx] = { ...list[idx], ...patch }; localStorage.setItem('aegis_glossary', JSON.stringify(list)); return list[idx]; }
+      if (idx >= 0) { list[idx] = { ...list[idx], ...patch }; localStorage.setItem('dequa_glossary', JSON.stringify(list)); return list[idx]; }
       throw new Error('Term not found');
     }
     const res = await fetch(`${BASE_API_URL}/catalog/glossary/${id}`, {
@@ -4270,8 +4270,8 @@ export const platformService = {
   },
   deleteGlossaryTerm: async (id: number) => {
     if (isSimulated) {
-      const list = JSON.parse(localStorage.getItem('aegis_glossary') || '[]').filter((t: any) => t.id !== id);
-      localStorage.setItem('aegis_glossary', JSON.stringify(list));
+      const list = JSON.parse(localStorage.getItem('dequa_glossary') || '[]').filter((t: any) => t.id !== id);
+      localStorage.setItem('dequa_glossary', JSON.stringify(list));
       return;
     }
     const res = await fetch(`${BASE_API_URL}/catalog/glossary/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
@@ -4281,7 +4281,7 @@ export const platformService = {
   // ── Data Catalog: PII tag overrides ───────────────────────────────────────
   getPiiOverrides: async (connectionId: number, tableName: string): Promise<Record<string, string>> => {
     if (isSimulated) {
-      try { return JSON.parse(localStorage.getItem(`aegis_pii_${connectionId}_${tableName}`) || '{}'); } catch { return {}; }
+      try { return JSON.parse(localStorage.getItem(`dequa_pii_${connectionId}_${tableName}`) || '{}'); } catch { return {}; }
     }
     const res = await fetch(`${BASE_API_URL}/catalog/pii-overrides/${connectionId}/${encodeURIComponent(tableName)}`, { headers: getAuthHeaders() });
     if (!res.ok) return {};
@@ -4290,7 +4290,7 @@ export const platformService = {
   },
   savePiiOverrides: async (connectionId: number, tableName: string, overrides: Record<string, string>) => {
     if (isSimulated) {
-      localStorage.setItem(`aegis_pii_${connectionId}_${tableName}`, JSON.stringify(overrides));
+      localStorage.setItem(`dequa_pii_${connectionId}_${tableName}`, JSON.stringify(overrides));
       return { overrides };
     }
     const res = await fetch(`${BASE_API_URL}/catalog/pii-overrides/${connectionId}/${encodeURIComponent(tableName)}`, {
@@ -4333,9 +4333,9 @@ export const platformService = {
   // ── Custom agent deploy state ─────────────────────────────────────────────
   setAgentDeployed: async (agentId: number, deployed: boolean) => {
     if (isSimulated) {
-      const deployedIds: number[] = JSON.parse(localStorage.getItem('aegis_deployed_agents') || '[]');
+      const deployedIds: number[] = JSON.parse(localStorage.getItem('dequa_deployed_agents') || '[]');
       const next = deployed ? Array.from(new Set([...deployedIds, agentId])) : deployedIds.filter(id => id !== agentId);
-      localStorage.setItem('aegis_deployed_agents', JSON.stringify(next));
+      localStorage.setItem('dequa_deployed_agents', JSON.stringify(next));
       return { id: agentId, is_deployed: deployed };
     }
     const res = await fetch(`${BASE_API_URL}/custom-agents/${agentId}/deploy?deployed=${deployed}`, {
@@ -4397,7 +4397,7 @@ export const platformService = {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `aegis-backup-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
+    a.download = `dequa-backup-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
     document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(url);
   },

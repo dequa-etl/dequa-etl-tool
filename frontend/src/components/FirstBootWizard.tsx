@@ -74,7 +74,7 @@ export const FirstBootWizard: React.FC<{ onComplete: () => void }> = ({ onComple
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('aegis_token')}`,
+          Authorization: `Bearer ${localStorage.getItem('dequa_token')}`,
         },
         body: JSON.stringify({ license_key: licenseKey.trim() }),
       });
@@ -117,7 +117,7 @@ export const FirstBootWizard: React.FC<{ onComplete: () => void }> = ({ onComple
               <Rocket size={22} />
             </div>
             <div>
-              <h1 className="text-xl font-extrabold text-slate-900 dark:text-slate-100">Welcome to Aegis ETL</h1>
+              <h1 className="text-xl font-extrabold text-slate-900 dark:text-slate-100">Welcome to Dequa ETL</h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">First-boot setup — takes about a minute</p>
             </div>
           </div>
@@ -216,7 +216,7 @@ export const FirstBootWizard: React.FC<{ onComplete: () => void }> = ({ onComple
                 className={`${inputCls} font-mono tracking-wide`}
                 value={licenseKey}
                 onChange={e => setLicenseKey(e.target.value)}
-                placeholder="AEGIS-XXXXX-XXXXX-XXXXX-XXXX"
+                placeholder="DEQUA-XXXXX-XXXXX-XXXXX-XXXX"
               />
               {licenseResult && (
                 <div className="px-3 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-400 text-xs font-semibold flex items-center gap-1.5">

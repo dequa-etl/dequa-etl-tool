@@ -38,12 +38,12 @@ const COMMANDS = [
   { id: 'goto-docs', name: 'Go to Documentation', subtitle: 'Open guides and API reference manuals', category: 'Navigation', icon: 'BookOpen', tab: 'docs', keywords: 'help how do i guide manual faq api reference learn tutorial' },
 
   // Actions
-  { id: 'action-theme', name: 'Toggle Light/Dark Theme', subtitle: 'Switch color modes matching system/preference', category: 'Actions', icon: 'Sun', event: 'aegis:toggle-theme', keywords: 'dark mode light mode appearance night' },
-  { id: 'action-changelog', name: 'Open Release Notes', subtitle: 'View latest changes in the Aegis v1.1.0 update', category: 'Actions', icon: 'Zap', event: 'aegis:show-changelog', keywords: 'whats new version changelog updates features' },
-  { id: 'action-onboarding', name: 'Restart Setup Tour', subtitle: 'Re-run the step-by-step tour guide onboarding wizard', category: 'Actions', icon: 'Settings', event: 'aegis:show-onboarding', keywords: 'getting started walkthrough intro learn the app tutorial first time' },
-  { id: 'action-run-all', name: 'Run All Active Pipelines', subtitle: 'Trigger execution of all configured data pipelines', category: 'Actions', icon: 'Play', event: 'aegis:trigger-all-pipelines', keywords: 'execute everything trigger validate all start runs' },
-  { id: 'action-create-connection', name: 'Create New Connection', subtitle: 'Configure and add a new database connection source', category: 'Actions', icon: 'Database', event: 'aegis:create-connection', keywords: 'add data source new database connect upload dataset' },
-  { id: 'action-create-pipeline', name: 'Create New Pipeline', subtitle: 'Launch the wizard to build a new validation pipeline', category: 'Actions', icon: 'Layers', event: 'aegis:create-pipeline', keywords: 'compare two tables validate data new validation wizard build check' },
+  { id: 'action-theme', name: 'Toggle Light/Dark Theme', subtitle: 'Switch color modes matching system/preference', category: 'Actions', icon: 'Sun', event: 'dequa:toggle-theme', keywords: 'dark mode light mode appearance night' },
+  { id: 'action-changelog', name: 'Open Release Notes', subtitle: 'View latest changes in the Dequa v1.1.0 update', category: 'Actions', icon: 'Zap', event: 'dequa:show-changelog', keywords: 'whats new version changelog updates features' },
+  { id: 'action-onboarding', name: 'Restart Setup Tour', subtitle: 'Re-run the step-by-step tour guide onboarding wizard', category: 'Actions', icon: 'Settings', event: 'dequa:show-onboarding', keywords: 'getting started walkthrough intro learn the app tutorial first time' },
+  { id: 'action-run-all', name: 'Run All Active Pipelines', subtitle: 'Trigger execution of all configured data pipelines', category: 'Actions', icon: 'Play', event: 'dequa:trigger-all-pipelines', keywords: 'execute everything trigger validate all start runs' },
+  { id: 'action-create-connection', name: 'Create New Connection', subtitle: 'Configure and add a new database connection source', category: 'Actions', icon: 'Database', event: 'dequa:create-connection', keywords: 'add data source new database connect upload dataset' },
+  { id: 'action-create-pipeline', name: 'Create New Pipeline', subtitle: 'Launch the wizard to build a new validation pipeline', category: 'Actions', icon: 'Layers', event: 'dequa:create-pipeline', keywords: 'compare two tables validate data new validation wizard build check' },
 ];
 
 const renderIcon = (iconName: string) => {
@@ -151,12 +151,12 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ isOpen, onClose, onN
         onNavigate(result.tab);
       }
       if (result.event) {
-        if (result.event === 'aegis:create-connection') {
+        if (result.event === 'dequa:create-connection') {
           onNavigate('connections');
           setTimeout(() => {
             window.dispatchEvent(new CustomEvent(result.event!));
           }, 100);
-        } else if (result.event === 'aegis:create-pipeline') {
+        } else if (result.event === 'dequa:create-pipeline') {
           onNavigate('pipelines');
           setTimeout(() => {
             window.dispatchEvent(new CustomEvent(result.event!));

@@ -767,7 +767,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                       <input
                         id="modal-jira-project"
                         type="text"
-                        placeholder="e.g. AEGIS"
+                        placeholder="e.g. DEQUA"
                         value={newChannel.smtp_host}
                         onChange={(e) => setNewChannel(prev => ({ ...prev, smtp_host: e.target.value }))}
                         className={inputCls}

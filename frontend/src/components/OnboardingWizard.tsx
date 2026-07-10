@@ -15,9 +15,9 @@ const STEPS = [
     iconColor: 'text-indigo-400',
     iconBg: 'bg-indigo-500/15 border-indigo-500/25',
     accentColor: 'from-indigo-500/20 via-transparent',
-    title: 'Welcome to Aegis ETL',
+    title: 'Welcome to Dequa ETL',
     subtitle: 'Your AI-powered data quality & reconciliation platform',
-    description: 'Everything in Aegis follows one simple workflow: connect your data, build a validation, then monitor the results. The sidebar mirrors that journey — 7 hubs, each named for what you want to do.',
+    description: 'Everything in Dequa follows one simple workflow: connect your data, build a validation, then monitor the results. The sidebar mirrors that journey — 7 hubs, each named for what you want to do.',
     bullets: [
       { icon: '🏠', text: 'Home — your overview: KPIs, quick actions, recent activity' },
       { icon: '🔗', text: 'Connections & Pipelines — connect data, then validate it' },
@@ -35,7 +35,7 @@ const STEPS = [
     accentColor: 'from-indigo-500/20 via-transparent',
     title: 'Select Your Subscription Plan',
     subtitle: 'Step 1 of 5 — Billing tier choice',
-    description: 'Aegis ETL grows with your organization. Select a subscription plan to match your team\'s validation runs, connections budget, and support needs.',
+    description: 'Dequa ETL grows with your organization. Select a subscription plan to match your team\'s validation runs, connections budget, and support needs.',
     bullets: [
       { icon: '🌱', text: 'Starter Plan ($299/mo): 5 connections, 10 active pipelines' },
       { icon: '🚀', text: 'Professional Plan ($999/mo): 25 connections, unlimited pipelines' },
@@ -52,7 +52,7 @@ const STEPS = [
     accentColor: 'from-emerald-500/20 via-transparent',
     title: 'First, Connect Your Data',
     subtitle: 'Step 2 of 5 — the Connections hub',
-    description: 'Everything starts with a data source. Register your source and target databases — Aegis supports PostgreSQL, MySQL, Snowflake, BigQuery, Databricks, Oracle, dbt, and local file uploads.',
+    description: 'Everything starts with a data source. Register your source and target databases — Dequa supports PostgreSQL, MySQL, Snowflake, BigQuery, Databricks, Oracle, dbt, and local file uploads.',
     bullets: [
       { icon: '🔗', text: 'Register up to 50 connections per tenant workspace' },
       { icon: '🧪', text: 'Test connectivity before saving each connection' },
@@ -88,7 +88,7 @@ const STEPS = [
     accentColor: 'from-amber-500/20 via-transparent',
     title: 'Finally, Monitor & Get Alerted',
     subtitle: 'Step 4 of 5 — the Monitor hub & Settings',
-    description: 'When a validation fails, Aegis tells you immediately. Alerts (email, Slack, Teams, webhooks) live under Settings → Notifications; failures can be promoted to the Incident Board for triage.',
+    description: 'When a validation fails, Dequa tells you immediately. Alerts (email, Slack, Teams, webhooks) live under Settings → Notifications; failures can be promoted to the Incident Board for triage.',
     bullets: [
       { icon: '🔔', text: 'Email, Slack, Teams & webhook alerts with severity filters' },
       { icon: '🚨', text: 'One click turns a failed run into a triaged incident' },
@@ -164,7 +164,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
 
   const handleComplete = () => {
     setClosing(true);
-    localStorage.setItem('aegis_onboarded', 'true');
+    localStorage.setItem('dequa_onboarded', 'true');
     setTimeout(() => {
       onComplete();
     }, 300);

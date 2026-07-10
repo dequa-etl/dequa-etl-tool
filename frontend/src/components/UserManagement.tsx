@@ -95,10 +95,10 @@ export const UserManagement: React.FC = () => {
   const [permsSaving, setPermsSaving] = useState(false);
 
   const [activeSessions, setActiveSessions] = useState<any[]>([
-    { id: '1', email: 'super@aegis.com', device: 'Chrome v124 on Windows 11', ip: '192.168.1.45', location: 'San Francisco, CA', activeSince: '2 hours ago', isCurrent: true },
-    { id: '2', email: 'admin@aegis.com', device: 'Safari Mobile on Apple iPhone (iOS 17)', ip: '24.120.89.12', location: 'Austin, TX', activeSince: '5 hours ago', isCurrent: false },
-    { id: '3', email: 'engineer@aegis.com', device: 'Firefox v125 on Ubuntu Linux', ip: '198.51.100.74', location: 'London, UK', activeSince: '1 day ago', isCurrent: false },
-    { id: '4', email: 'viewer@aegis.com', device: 'Edge v123 on macOS Sonoma', ip: '203.0.113.195', location: 'Berlin, DE', activeSince: '3 days ago', isCurrent: false }
+    { id: '1', email: 'super@dequa.com', device: 'Chrome v124 on Windows 11', ip: '192.168.1.45', location: 'San Francisco, CA', activeSince: '2 hours ago', isCurrent: true },
+    { id: '2', email: 'admin@dequa.com', device: 'Safari Mobile on Apple iPhone (iOS 17)', ip: '24.120.89.12', location: 'Austin, TX', activeSince: '5 hours ago', isCurrent: false },
+    { id: '3', email: 'engineer@dequa.com', device: 'Firefox v125 on Ubuntu Linux', ip: '198.51.100.74', location: 'London, UK', activeSince: '1 day ago', isCurrent: false },
+    { id: '4', email: 'viewer@dequa.com', device: 'Edge v123 on macOS Sonoma', ip: '203.0.113.195', location: 'Berlin, DE', activeSince: '3 days ago', isCurrent: false }
   ]);
 
   useEffect(() => {
@@ -428,8 +428,8 @@ export const UserManagement: React.FC = () => {
         loadUsers();
       } else {
         if (provisionMode === 'invite') {
-          const setupToken = `aegis_inv_${Math.random().toString(36).substring(2, 8)}${Math.random().toString(36).substring(2, 8)}`;
-          const inviteUrl = `http://aegis-etl.io/setup-account?token=${setupToken}`;
+          const setupToken = `dequa_inv_${Math.random().toString(36).substring(2, 8)}${Math.random().toString(36).substring(2, 8)}`;
+          const inviteUrl = `http://dequa-etl.io/setup-account?token=${setupToken}`;
           await apiService.createUser({
             email: newEmail,
             password: `INVITE_TEMP_PWD_${setupToken}`,

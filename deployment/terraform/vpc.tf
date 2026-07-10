@@ -1,5 +1,5 @@
 # =============================================================================
-# Aegis ETL — VPC Network Provisioning
+# Dequa ETL — VPC Network Provisioning
 # =============================================================================
 
 # VPC definition
@@ -9,7 +9,7 @@ resource "aws_vpc" "main" {
   enable_dns_support   = true
 
   tags = {
-    Name = "aegis-vpc-${var.environment}"
+    Name = "dequa-vpc-${var.environment}"
   }
 }
 
@@ -18,7 +18,7 @@ resource "aws_internet_gateway" "gw" {
   vpc_id = aws_vpc.main.id
 
   tags = {
-    Name = "aegis-igw-${var.environment}"
+    Name = "dequa-igw-${var.environment}"
   }
 }
 
@@ -31,9 +31,9 @@ resource "aws_subnet" "public" {
   map_public_ip_on_launch = true
 
   tags = {
-    Name                                             = "aegis-public-${count.index}-${var.environment}"
+    Name                                             = "dequa-public-${count.index}-${var.environment}"
     "kubernetes.io/role/elb"                         = "1"
-    "kubernetes.io/cluster/aegis-cluster-${var.environment}" = "shared"
+    "kubernetes.io/cluster/dequa-cluster-${var.environment}" = "shared"
   }
 }
 
@@ -45,9 +45,9 @@ resource "aws_subnet" "private" {
   availability_zone = data.aws_availability_zones.available.names[count.index]
 
   tags = {
-    Name                                             = "aegis-private-${count.index}-${var.environment}"
+    Name                                             = "dequa-private-${count.index}-${var.environment}"
     "kubernetes.io/role/internal-elb"                = "1"
-    "kubernetes.io/cluster/aegis-cluster-${var.environment}" = "shared"
+    "kubernetes.io/cluster/dequa-cluster-${var.environment}" = "shared"
   }
 }
 
@@ -59,7 +59,7 @@ resource "aws_subnet" "database" {
   availability_zone = data.aws_availability_zones.available.names[count.index]
 
   tags = {
-    Name = "aegis-db-${count.index}-${var.environment}"
+    Name = "dequa-db-${count.index}-${var.environment}"
   }
 }
 
@@ -68,7 +68,7 @@ resource "aws_eip" "nat" {
   domain = "vpc"
 
   tags = {
-    Name = "aegis-nat-eip-${var.environment}"
+    Name = "dequa-nat-eip-${var.environment}"
   }
 }
 
@@ -78,7 +78,7 @@ resource "aws_nat_gateway" "nat" {
   subnet_id     = aws_subnet.public[0].id
 
   tags = {
-    Name = "aegis-nat-gateway-${var.environment}"
+    Name = "dequa-nat-gateway-${var.environment}"
   }
 }
 
@@ -98,7 +98,7 @@ resource "aws_route_table" "public" {
   }
 
   tags = {
-    Name = "aegis-public-rt-${var.environment}"
+    Name = "dequa-public-rt-${var.environment}"
   }
 }
 
@@ -111,7 +111,7 @@ resource "aws_route_table" "private" {
   }
 
   tags = {
-    Name = "aegis-private-rt-${var.environment}"
+    Name = "dequa-private-rt-${var.environment}"
   }
 }
 
@@ -129,10 +129,10 @@ resource "aws_route_table_association" "private" {
 }
 
 resource "aws_db_subnet_group" "db_group" {
-  name       = "aegis-db-subnet-group-${var.environment}"
+  name       = "dequa-db-subnet-group-${var.environment}"
   subnet_ids = aws_subnet.database[*].id
 
   tags = {
-    Name = "aegis-db-subnet-group-${var.environment}"
+    Name = "dequa-db-subnet-group-${var.environment}"
   }
 }

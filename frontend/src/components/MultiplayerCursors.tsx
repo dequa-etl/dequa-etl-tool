@@ -27,7 +27,7 @@ export const MultiplayerCursors: React.FC<{ currentUser: any }> = ({ currentUser
     // For this E8 implementation we'll use a BroadcastChannel for local multiplayer 
     // demonstration (which works across tabs in the same browser).
     
-    const channel = new BroadcastChannel('aegis_multiplayer_cursors');
+    const channel = new BroadcastChannel('dequa_multiplayer_cursors');
     
     channel.onmessage = (event) => {
       const data = event.data;

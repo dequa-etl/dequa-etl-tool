@@ -13,7 +13,7 @@ let counter = 0;
 function dispatch(type: ToastType, title: string, message?: string, duration = 4000) {
   const id = `toast-${++counter}`;
   window.dispatchEvent(
-    new CustomEvent<ToastPayload>('aegis:toast', { detail: { id, type, title, message, duration } })
+    new CustomEvent<ToastPayload>('dequa:toast', { detail: { id, type, title, message, duration } })
   );
 }
 

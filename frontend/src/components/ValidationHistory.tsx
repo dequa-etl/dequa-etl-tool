@@ -530,7 +530,7 @@ export const ValidationHistory: React.FC<Props> = ({
     const blob = new Blob([csv], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `aegis_validation_history_${new Date().toISOString().split('T')[0]}.csv`;
+    a.download = `dequa_validation_history_${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
   };
 

@@ -13,7 +13,7 @@ interface Message {
 
 function getConfiguredProviders() {
   try {
-    const raw = localStorage.getItem('aegis_llm_provider_configs');
+    const raw = localStorage.getItem('dequa_llm_provider_configs');
     if (raw) {
       const configs: Record<string, { enabled: boolean; model: string }> = JSON.parse(raw);
       const labels: Record<string, string> = {
@@ -33,7 +33,7 @@ function getConfiguredProviders() {
 
 const WELCOME: Message = {
   role: 'assistant',
-  text: "Hi! I'm the Aegis AI Assistant. Ask me anything about your ETL pipelines, data quality issues, or validation rules. Enable Live Context to give me real-time visibility into your pipelines.",
+  text: "Hi! I'm the Dequa AI Assistant. Ask me anything about your ETL pipelines, data quality issues, or validation rules. Enable Live Context to give me real-time visibility into your pipelines.",
   ts: Date.now(),
 };
 
@@ -295,9 +295,9 @@ export const FloatingChatWidget: React.FC<{
   const [loading, setLoading] = useState(false);
   const [configuredProviders, setConfiguredProviders] = useState(() => getConfiguredProviders());
   const [provider, setProvider] = useState(
-    () => localStorage.getItem('aegis_llm_default_provider') || getConfiguredProviders()[0]?.key || 'gemini'
+    () => localStorage.getItem('dequa_llm_default_provider') || getConfiguredProviders()[0]?.key || 'gemini'
   );
-  const [liveContext, setLiveContext] = useState(() => localStorage.getItem('aegis_live_context') === 'true');
+  const [liveContext, setLiveContext] = useState(() => localStorage.getItem('dequa_live_context') === 'true');
   const [ragContext, setRagContext] = useState<any>(null);
   const [ragLoading, setRagLoading] = useState(false);
   const [unread, setUnread] = useState(0);
@@ -410,7 +410,7 @@ export const FloatingChatWidget: React.FC<{
   const toggleLiveContext = useCallback(async () => {
     const next = !liveContext;
     setLiveContext(next);
-    localStorage.setItem('aegis_live_context', String(next));
+    localStorage.setItem('dequa_live_context', String(next));
     if (next && !ragContext) {
       setRagLoading(true);
       try {
@@ -502,7 +502,7 @@ export const FloatingChatWidget: React.FC<{
               <Bot size={14} className="text-white" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-white leading-tight">Aegis AI Assistant</p>
+              <p className="text-sm font-bold text-white leading-tight">Dequa AI Assistant</p>
               <p className="text-[10px] text-blue-100/80 truncate">
                 {liveContext ? '● Live context active' : 'Ask about pipelines, rules, or data quality'}
               </p>
@@ -704,7 +704,7 @@ export const FloatingChatWidget: React.FC<{
         <button
           type="button"
           onClick={() => setOpen(v => !v)}
-          title={open ? 'Close assistant' : 'Open Aegis AI Assistant'}
+          title={open ? 'Close assistant' : 'Open Dequa AI Assistant'}
           className={`flex items-center justify-center h-14 w-14 rounded-full shadow-xl transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer ${
             open
               ? 'bg-slate-600 hover:bg-slate-700 shadow-slate-400/30'

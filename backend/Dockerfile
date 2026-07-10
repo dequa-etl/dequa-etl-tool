@@ -1,5 +1,5 @@
 # =============================================================================
-# Aegis ETL SaaS — Unified Dockerfile (Multi-Stage Production Build)
+# Dequa ETL SaaS — Unified Dockerfile (Multi-Stage Production Build)
 # Stage 0: Node Builder to compile frontend assets
 # Stage 1: Python Builder to compile Python wheels
 # Stage 2: Unified Production Runtime (FastAPI + React Static Assets)
@@ -37,9 +37,9 @@ RUN pip install --upgrade pip && \
 # ── Stage 2: Production Runtime ───────────────────────────────────────────────
 FROM python:3.11-slim AS production
 
-LABEL maintainer="Aegis ETL Team" \
+LABEL maintainer="Dequa ETL Team" \
       version="1.0.0" \
-      description="Aegis ETL SaaS Unified FastAPI & React Service"
+      description="Dequa ETL SaaS Unified FastAPI & React Service"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -74,11 +74,11 @@ COPY ./backend/alembic.ini /app/alembic.ini
 COPY --from=frontend-builder /app/dist /app/frontend/dist
 
 # Create non-root user for security
-RUN addgroup --system aegis && \
-    adduser --system --ingroup aegis --no-create-home aegis && \
-    chown -R aegis:aegis /app
+RUN addgroup --system dequa && \
+    adduser --system --ingroup dequa --no-create-home dequa && \
+    chown -R dequa:dequa /app
 
-USER aegis
+USER dequa
 
 EXPOSE 8000
 
