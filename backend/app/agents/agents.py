@@ -1,10 +1,12 @@
 from crewai import Agent, LLM
 from app.core.config import settings
 
-def get_llm(provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> LLM:
+def get_llm(provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None, stream: bool = False) -> LLM:
     """
     Returns a configured crewai.LLM object for the chosen provider.
     Thread-safe: no global os.environ mutation.
+    When stream=True, the LLM emits LLMStreamChunkEvent on the crewai event bus
+    as tokens arrive, instead of only returning the full text at the end.
     """
     llm_provider = provider.lower() if provider else settings.LLM_PROVIDER.lower()
 
@@ -19,6 +21,7 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
             api_key=use_api_key,
             temperature=0.2,
             max_tokens=1024,
+            stream=stream,
         )
     elif llm_provider == "gemini":
         use_api_key = cred_api_key if cred_api_key else settings.GEMINI_API_KEY
@@ -30,6 +33,7 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
             api_key=use_api_key,
             temperature=0.2,
             max_tokens=1024,
+            stream=stream,
         )
     elif llm_provider == "groq":
         use_api_key = cred_api_key if cred_api_key else ""
@@ -42,6 +46,7 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
             api_key=use_api_key,
             temperature=0.2,
             max_tokens=1024,
+            stream=stream,
         )
     elif llm_provider == "mistral":
         use_api_key = cred_api_key if cred_api_key else ""
@@ -54,6 +59,7 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
             api_key=use_api_key,
             temperature=0.2,
             max_tokens=1024,
+            stream=stream,
         )
     elif llm_provider == "anthropic":
         # Anthropic Claude — litellm has native support via the anthropic/ prefix
@@ -66,6 +72,7 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
             api_key=use_api_key,
             temperature=0.2,
             max_tokens=1024,
+            stream=stream,
         )
     elif llm_provider == "deepseek":
         # DeepSeek — OpenAI-compatible endpoint
@@ -79,6 +86,7 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
             api_key=use_api_key,
             temperature=0.2,
             max_tokens=1024,
+            stream=stream,
         )
     elif llm_provider == "xai":
         # xAI Grok — OpenAI-compatible endpoint
@@ -92,6 +100,7 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
             api_key=use_api_key,
             temperature=0.2,
             max_tokens=1024,
+            stream=stream,
         )
     elif llm_provider == "custom":
         use_api_key = cred_api_key if cred_api_key else "NA"
@@ -106,6 +115,7 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
             api_key=use_api_key,
             temperature=0.2,
             max_tokens=1024,
+            stream=stream,
         )
     else: # ollama
         use_model = model_name if model_name else settings.OLLAMA_MODEL_NAME
@@ -119,6 +129,7 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
             api_key="NA",
             temperature=0.2,
             max_tokens=1024,
+            stream=stream,
         )
 
 def create_test_generation_agent(provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Agent:
@@ -157,11 +168,11 @@ def create_root_cause_analyzer_agent(provider: str = None, api_key: str = None, 
     )
 
 
-def create_general_assistant_agent(provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Agent:
+def create_general_assistant_agent(provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None, stream: bool = False) -> Agent:
     """
     Agent responsible for general conversational queries and guidance.
     """
-    model = get_llm(provider, api_key, model_name, custom_url)
+    model = get_llm(provider, api_key, model_name, custom_url, stream=stream)
     return Agent(
         role="Dequa ETL AI Assistant",
         goal="Provide helpful, conversational responses about Dequa ETL validation, data connections, schemas, pipeline status, and answer common questions like 'who are you'.",

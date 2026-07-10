@@ -10,9 +10,66 @@ from app.schemas import core as schemas
 from app.api import deps
 from app.agents.crew import ETLAgentCrew
 from app.agents.agents import build_custom_crewai_agent
+from app.database.session import SessionLocal
 
 router = APIRouter()
 crew_engine = ETLAgentCrew()
+
+
+def _generate_script_with_fallback(tenant_id: int, source_context: dict, target_context: dict,
+                                    business_requirements: str, primary_provider: str,
+                                    log_lines: list = None):
+    """
+    Generates the PySpark test script using the requested provider. If it fails
+    (auth error, quota, network), retries with the tenant's other *enabled*
+    cloud providers configured under Settings -> AI Providers, in order, before
+    giving up. Requires no local/offline model or extra disk space -- it only
+    reuses providers the tenant has already configured an API key for.
+    Returns (script, provider_used). Raises the last error if every provider fails.
+    """
+    primary_key = (primary_provider or "ollama").lower()
+    order = [primary_key]
+
+    db = SessionLocal()
+    try:
+        configs = db.query(models.LLMProviderConfig).filter(
+            models.LLMProviderConfig.tenant_id == tenant_id,
+            models.LLMProviderConfig.enabled == True,
+        ).order_by(models.LLMProviderConfig.is_default.desc(), models.LLMProviderConfig.id.asc()).all()
+        cfg_by_key = {c.provider_key.lower(): c for c in configs}
+        for c in configs:
+            key = c.provider_key.lower()
+            if key not in order:
+                order.append(key)
+    finally:
+        db.close()
+
+    last_err = None
+    for idx, key in enumerate(order):
+        cfg = cfg_by_key.get(key)
+        api_key = cfg.api_key if cfg else None
+        model_name = cfg.model if cfg else None
+        custom_url = cfg.custom_url if cfg else None
+        try:
+            if log_lines is not None and idx > 0:
+                log_lines.append(f"🔁 Retrying with fallback provider '{key}' (already configured in Settings → AI Providers)...")
+            script = crew_engine.generate_test_script(
+                source_details=source_context,
+                target_details=target_context,
+                requirements=business_requirements,
+                provider=key,
+                api_key=api_key,
+                model_name=model_name,
+                custom_url=custom_url,
+            )
+            return script, key
+        except Exception as e:
+            last_err = e
+            if log_lines is not None:
+                log_lines.append(f"⚠️ Provider '{key}' failed: {str(e)[:120]}")
+            continue
+
+    raise last_err or RuntimeError("No LLM provider available")
 
 
 def _log_ai_usage(db: Session, tenant_id: int, usage: dict, call_type: str, job_id: int = None) -> None:
@@ -128,31 +185,18 @@ def generate_pyspark_test(
         "columns": req.target_columns
     }
 
-    # Fetch provider override configurations from database
-    api_key, model_name, custom_url = None, None, None
-    if req.provider:
-        db_cfg = db.query(models.LLMProviderConfig).filter(
-            models.LLMProviderConfig.tenant_id == source_conn.tenant_id,
-            models.LLMProviderConfig.provider_key == req.provider.lower()
-        ).first()
-        if db_cfg and db_cfg.enabled:
-            api_key = db_cfg.api_key
-            model_name = db_cfg.model
-            custom_url = db_cfg.custom_url
-
     try:
-        # 4. Kickoff the AI Crew
-        script = crew_engine.generate_test_script(
-            source_details=source_context,
-            target_details=target_context,
-            requirements=req.business_requirements,
-            provider=req.provider,
-            api_key=api_key,
-            model_name=model_name,
-            custom_url=custom_url
+        # 4. Kickoff the AI Crew, retrying through the tenant's other enabled
+        # providers (Settings -> AI Providers) if the requested one fails.
+        script, provider_used = _generate_script_with_fallback(
+            tenant_id=source_conn.tenant_id,
+            source_context=source_context,
+            target_context=target_context,
+            business_requirements=req.business_requirements,
+            primary_provider=req.provider,
         )
         prompt_full = f"{source_context}\n{target_context}\n{req.business_requirements}"
-        usage = calculate_token_usage(prompt_full, script, req.provider)
+        usage = calculate_token_usage(prompt_full, script, provider_used)
         _log_ai_usage(db, current_user.tenant_id, usage, "generate_test")
         return {
             "status": "success",
@@ -166,12 +210,12 @@ def generate_pyspark_test(
 async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = None):
     """
     WebSocket endpoint for real-time streaming of AI Agent logs to the React frontend.
-    Fetches connection details, runs CrewAI test generation, and falls back to a highly customized
-    database-aware script synthesizer if Ollama is offline.
+    Fetches connection details, runs CrewAI test generation (retrying through the tenant's
+    other enabled providers on failure), and falls back to a local script synthesizer only
+    if every configured provider fails.
     Requires a valid JWT passed as ?token=<jwt> query parameter.
     """
     from datetime import datetime
-    from app.database.session import SessionLocal
     from jose import jwt as _jwt, JWTError as _JWTError
     from app.core.config import settings as _settings
 
@@ -265,45 +309,39 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
             "columns": target_cols
         }
         
-        # Fetch provider credentials from database using authenticated user's tenant
-        api_key, model_name, custom_url = None, None, None
-        _db_llm = SessionLocal()
-        try:
-            db_cfg = _db_llm.query(models.LLMProviderConfig).filter(
-                models.LLMProviderConfig.tenant_id == current_user.tenant_id,
-                models.LLMProviderConfig.provider_key == provider_choice.lower()
-            ).first()
-            if db_cfg and db_cfg.enabled:
-                api_key = db_cfg.api_key
-                model_name = db_cfg.model
-                custom_url = db_cfg.custom_url
-        finally:
-            _db_llm.close()
-
         script = None
         crew_failed_reason = None
+        provider_used = provider_choice.lower()
         try:
             await websocket.send_text(f"🤖 Invoking CrewAI Agent topology ({provider_choice} engine)...")
             await asyncio.sleep(0.05)
-            
-            # Execute the CrewAI script generator in a background thread to prevent blockages
+
+            # Execute the CrewAI script generator in a background thread to prevent blockages.
+            # If the requested provider fails, this automatically retries the tenant's other
+            # enabled providers (Settings -> AI Providers) before giving up.
+            fallback_logs: list = []
             loop = asyncio.get_event_loop()
-            script = await loop.run_in_executor(
+            script, provider_used = await loop.run_in_executor(
                 None,
-                crew_engine.generate_test_script,
+                _generate_script_with_fallback,
+                current_user.tenant_id,
                 source_context,
                 target_context,
                 data.get("business_requirements", ""),
                 provider_choice,
-                api_key,
-                model_name,
-                custom_url
+                fallback_logs,
             )
-            await websocket.send_text("✅ CrewAI script kickoff completed successfully!")
-            
+            for line in fallback_logs:
+                await websocket.send_text(line)
+                await asyncio.sleep(0.05)
+            if provider_used != provider_choice.lower():
+                await websocket.send_text(f"✅ CrewAI script kickoff completed successfully using fallback provider '{provider_used}'!")
+            else:
+                await websocket.send_text("✅ CrewAI script kickoff completed successfully!")
+
         except Exception as crew_err:
             crew_failed_reason = str(crew_err)[:250]
-            await websocket.send_text(f"⚠️ {provider_choice.upper()} model or engine connection offline ({str(crew_err)[:70]}...).")
+            await websocket.send_text(f"⚠️ No configured AI provider could complete the request (last error: {str(crew_err)[:70]}...).")
             await asyncio.sleep(0.05)
             await websocket.send_text("🔌 Shifting automatically to high-fidelity Local Code Synthesizer...")
             await asyncio.sleep(0.05)
@@ -479,7 +517,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
             script = "\n".join(script_lines)
 
         prompt_full = f"{source_context}\n{target_context}\n{data.get('business_requirements', '')}"
-        usage = calculate_token_usage(prompt_full, script, provider_choice)
+        usage = calculate_token_usage(prompt_full, script, provider_used)
 
         await websocket.send_text("✅ Script synthesis complete!")
         await asyncio.sleep(0.05)
@@ -765,6 +803,177 @@ def chat_with_assistant(
             "provider_fallback": True,
             "provider_error": str(e)[:250],
         }
+
+
+@router.websocket("/ws/chat")
+async def websocket_chat(websocket: WebSocket, token: Optional[str] = None):
+    """
+    WebSocket counterpart to POST /chat that streams the reply token-by-token as
+    it's generated (via crewai's native LLM streaming), instead of making the
+    user wait for the entire response. Sends {"type": "chunk", "text": "..."}
+    messages as tokens arrive, then a final {"type": "done", ...} message with
+    the full text and usage stats.
+    Requires a valid JWT passed as ?token=<jwt> query parameter.
+    """
+    from jose import jwt as _jwt, JWTError as _JWTError
+    from app.core.config import settings as _settings
+    from crewai.events import crewai_event_bus
+    from crewai.events.types.llm_events import LLMStreamChunkEvent
+
+    await websocket.accept()
+
+    current_user = None
+    if token:
+        try:
+            _db_auth = SessionLocal()
+            try:
+                _payload = _jwt.decode(token, _settings.SECRET_KEY, algorithms=["HS256"])
+                if _payload.get("type") == "access":
+                    current_user = _db_auth.query(models.User).filter(
+                        models.User.id == _payload.get("sub"),
+                        models.User.is_active == True
+                    ).first()
+            finally:
+                _db_auth.close()
+        except Exception:
+            pass
+
+    if not current_user:
+        await websocket.send_json({"type": "error", "message": "Authentication required. Please log in again."})
+        await websocket.close(code=4001)
+        return
+
+    query, context = "", {}
+    try:
+        data = await websocket.receive_json()
+        query = data.get("query", "")
+        context = data.get("context") or {}
+        provider_key = (data.get("provider") or "ollama").lower()
+        custom_agent_id = data.get("custom_agent_id")
+        tenant_id = current_user.tenant_id
+
+        # Fast heuristic replies bypass the LLM entirely — send as a single
+        # chunk, matching the sync /chat endpoint's behavior.
+        user_q = _extract_user_question(query).lower().strip()
+        greetings = {"hello", "hi", "hey", "who are you", "what is your name", "your role", "what are you", "help", "clear"}
+        is_simple_query = user_q in greetings or any(
+            k in user_q for k in ["what is etl", "explain etl", "what is a pipeline", "explain pipeline", "what does etl", "etl stand"]
+        )
+        if is_simple_query:
+            text = get_fallback_chat_response(query, context)
+            usage = {
+                "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0,
+                "estimated_cost": 0.0, "provider": provider_key, "model": "local-heuristics",
+            }
+            await websocket.send_json({"type": "chunk", "text": text})
+            await websocket.send_json({"type": "done", "text": text, "token_usage": usage})
+            return
+
+        db = SessionLocal()
+        try:
+            api_key, model_name, custom_url = None, None, None
+            db_cfg = db.query(models.LLMProviderConfig).filter(
+                models.LLMProviderConfig.tenant_id == tenant_id,
+                models.LLMProviderConfig.provider_key == provider_key
+            ).first()
+            if db_cfg and db_cfg.enabled:
+                api_key = db_cfg.api_key
+                model_name = db_cfg.model
+                custom_url = db_cfg.custom_url
+
+            custom_agent = None
+            if custom_agent_id is not None:
+                custom_agent_db = db.query(models.CustomAgent).filter(
+                    models.CustomAgent.id == custom_agent_id,
+                    models.CustomAgent.tenant_id == tenant_id
+                ).first()
+                if custom_agent_db:
+                    custom_agent = build_custom_crewai_agent(
+                        custom_agent_db, provider_key, api_key=api_key,
+                        model_name=model_name, custom_url=custom_url,
+                    )
+        finally:
+            db.close()
+
+        key_required = provider_key in {"gemini", "openai", "anthropic", "groq", "mistral", "deepseek", "xai"}
+        if key_required and not api_key:
+            text = get_fallback_chat_response(query, context)
+            usage = {
+                "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0,
+                "estimated_cost": 0.0, "provider": provider_key, "model": "local-fallback",
+            }
+            await websocket.send_json({"type": "chunk", "text": text})
+            await websocket.send_json({
+                "type": "done", "text": text, "token_usage": usage,
+                "provider_fallback": True,
+                "provider_error": f"The '{provider_key}' provider is not configured or is disabled — no API key found.",
+            })
+            return
+
+        # Real streaming path — build the crew but don't kick it off yet, so we
+        # can register a listener against this specific agent instance first.
+        # Custom agents aren't stream-enabled (built elsewhere), so they still
+        # arrive as one chunk at the end rather than token-by-token.
+        crew, task = crew_engine.build_general_query_crew(
+            query=query, context_details=context, provider=provider_key,
+            custom_agent=custom_agent, api_key=api_key, model_name=model_name,
+            custom_url=custom_url, stream=(custom_agent is None),
+        )
+        # crewai copies the Agent internally during execution, so identity checks
+        # against the pre-kickoff agent object never match. task.id (a UUID we
+        # already hold) is stamped onto every event raised while executing this
+        # task, and is unique per Task instance -- safe to correlate concurrent
+        # requests by.
+        task_id_ref = str(task.id)
+        loop = asyncio.get_event_loop()
+        chunk_queue: asyncio.Queue = asyncio.Queue()
+
+        def _on_chunk(source, event):
+            if str(getattr(event, "task_id", None)) == task_id_ref:
+                loop.call_soon_threadsafe(chunk_queue.put_nowait, event.chunk)
+
+        crewai_event_bus.on(LLMStreamChunkEvent)(_on_chunk)
+        try:
+            future = loop.run_in_executor(None, crew.kickoff)
+            while not future.done():
+                try:
+                    chunk = await asyncio.wait_for(chunk_queue.get(), timeout=0.05)
+                    if chunk:
+                        await websocket.send_json({"type": "chunk", "text": chunk})
+                except asyncio.TimeoutError:
+                    continue
+            while not chunk_queue.empty():
+                chunk = chunk_queue.get_nowait()
+                if chunk:
+                    await websocket.send_json({"type": "chunk", "text": chunk})
+            result = str(future.result())
+        finally:
+            crewai_event_bus.off(LLMStreamChunkEvent, _on_chunk)
+
+        prompt_full = f"{context}\n{query}"
+        usage = calculate_token_usage(prompt_full, result, provider_key)
+        db2 = SessionLocal()
+        try:
+            _log_ai_usage(db2, tenant_id, usage, "chat")
+        finally:
+            db2.close()
+        await websocket.send_json({"type": "done", "text": result, "token_usage": usage})
+
+    except WebSocketDisconnect:
+        return
+    except Exception as e:
+        text = get_fallback_chat_response(query, context)
+        usage = {
+            "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0,
+            "estimated_cost": 0.0, "provider": "unknown", "model": "local-fallback",
+        }
+        try:
+            await websocket.send_json({
+                "type": "done", "text": text, "token_usage": usage,
+                "provider_fallback": True, "provider_error": str(e)[:250],
+            })
+        except Exception:
+            pass
 
 
 class DataValidationRequest(BaseModel):

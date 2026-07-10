@@ -26,7 +26,7 @@ const PROVIDER_MODEL_HINTS: Record<string, string> = {
 
 // Approximate cost rates per 1K tokens
 const PROVIDER_COST_RATES: Record<string, { input: number; output: number }> = {
-  gemini:    { input: 0.000075, output: 0.000075 },
+  gemini:    { input: 0.000075, output: 0.0003   },
   openai:    { input: 0.005,    output: 0.015    },
   anthropic: { input: 0.005,    output: 0.025    },
   groq:      { input: 0.0001,   output: 0.0001   },
@@ -38,9 +38,14 @@ const PROVIDER_COST_RATES: Record<string, { input: number; output: number }> = {
 };
 
 // When the backend reports it could not use the selected provider and served
-// the reply from the offline fallback assistant, make that loudly visible.
-function buildProviderFallbackNotice(response: any, providerKey: string): string {
+// the reply from the offline fallback assistant, say so — but keep it plain-English
+// for regular users. Raw provider names/error strings and "go check your API key"
+// instructions are only useful to whoever administers the tenant's AI settings.
+function buildProviderFallbackNotice(response: any, providerKey: string, isAdmin: boolean = false): string {
   if (!response?.provider_fallback) return '';
+  if (!isAdmin) {
+    return `ℹ️ *Live AI assistance is temporarily unavailable, so this was prepared by our built-in generator instead — still fully usable, just less tailored. Try again shortly for the AI-enhanced version.*\n\n`;
+  }
   const label = PROVIDER_LABELS[providerKey] || providerKey;
   const reason = response.provider_error ? ` (${response.provider_error})` : '';
   return `⚠️ **The selected AI provider — ${label} — could not be used**${reason}. This reply came from the built-in offline assistant instead, so it may be less capable. Check your API key and settings under **Settings → AI Providers**.\n\n`;
@@ -274,6 +279,7 @@ interface Message {
   originalPrompt?: string;
   timestamp?: number;
   starred?: boolean;
+  streaming?: boolean;
 }
 
 interface ColumnMapping {
@@ -896,6 +902,14 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   const [selectedTargetId, setSelectedTargetId] = useState('');
   const [sourceTable, setSourceTable] = useState('');
   const [targetTable, setTargetTable] = useState('');
+  // True only once the user has manually picked a connection/table in the
+  // Pipeline Setup panel this session — as opposed to the panel sitting at
+  // whatever it auto-filled (first connection, first table of that connection)
+  // by default. Generic prompts that don't name a specific table/connection
+  // should only proceed silently once this is true; otherwise they're
+  // operating on an un-confirmed default and should ask first.
+  const [connectionsTouchedByUser, setConnectionsTouchedByUser] = useState(false);
+  const touchConnections = () => setConnectionsTouchedByUser(true);
   const [keyColumns, setKeyColumns] = useState('');
   const [compareColumns, setCompareColumns] = useState('');
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
@@ -1740,6 +1754,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   const [fullPageRightOpen, setFullPageRightOpen] = useState(() => localStorage.getItem('dequa_fp_right') !== 'false');
 
   const isViewer = currentUser?.role === 'viewer';
+  const isAdmin = currentUser?.role === 'superadmin' || currentUser?.role === 'tenant_admin';
 
   const getLogStyles = (log: string) => {
     if (log.startsWith('❌') || log.startsWith('⚠️')) {
@@ -2931,8 +2946,10 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     if (chatPhrases.some(phrase => q.includes(phrase))) return 'chat';
 
     // Question-form queries are always conversational, even if they mention validation terms
-    // e.g. "What is a null check?", "How do I detect duplicates?", "Can you explain row count?"
-    const isQuestion = /^(what|how|why|who|where|when|can you|tell me|explain|describe|is there|are there|do you|does|will|would|could|should)\b/.test(q);
+    // e.g. "What is a null check?", "How do I detect duplicates?", "Can you explain row count?",
+    // "Any new pipeline was created?", "Was a pipeline created?", "Did it run?", "Has this failed?"
+    const isQuestion = /^(what|how|why|who|where|when|can you|tell me|explain|describe|is there|are there|do you|does|will|would|could|should|any|is|are|was|were|did|has|have)\b/.test(q)
+      || q.endsWith('?');
     if (isQuestion) return 'chat';
 
     // Action / code-generation phrases — imperative commands that should generate a script
@@ -2974,6 +2991,24 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     if (!sourceTable.trim() || !targetTable.trim()) {
       guardFail('Source and target table names are required. Configure them in the left panel.',
         'Pick the **source and target tables** in the Pipeline Setup panel on the left, then ask me again.');
+      return;
+    }
+    // Guard: this prompt must name a specific table/connection (@ mention), or the
+    // user must have actually touched the Pipeline Setup panel this session --
+    // callers that bypass handleSubmit's own gate (template chips, "regenerate")
+    // land here too, so this re-checks the same signal independently rather than
+    // trusting whatever the panel auto-filled by default.
+    const mentionsInText = uniqueMentionItems.filter(item => queryText.toLowerCase().includes(item.name.toLowerCase()));
+    if (mentionsInText.length === 0 && !connectionsTouchedByUser) {
+      guardFail('No specific source/target mentioned — confirm the connections in the left panel.',
+        `Your prompt didn't name a specific source/target table or connection, and the Pipeline Setup panel is still at its defaults (\`${sourceTable}\` → \`${targetTable}\`). Please confirm or change the **source and target connections/tables** on the left, then ask me again.`);
+      return;
+    }
+    // Guard: source and target must actually be different — even when deliberately
+    // configured, comparing a table to itself is never a meaningful reconciliation.
+    if (selectedSourceId === selectedTargetId && sourceTable.trim().toLowerCase() === targetTable.trim().toLowerCase()) {
+      guardFail('Source and target resolve to the same table — pick a different target.',
+        `Source and target are both **${sourceTable}** on the same connection. Please pick a different **target connection/table** on the left, then ask me again.`);
       return;
     }
     if (!keyColumns.trim()) {
@@ -3084,7 +3119,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
                   ...prev,
                   {
                     sender: 'agent',
-                    text: `${buildProviderFallbackNotice(data, provider)}I've analysed your pipeline configuration and prepared a **${preview.focus_label}** plan for **${sourceTable} → ${targetTable}** — ${preview.validation_checks.filter(c => c.enabled).length} of ${preview.validation_checks.length} checks enabled. Review below, toggle any extra checks you want, then deploy with one click.`,
+                    text: `${buildProviderFallbackNotice(data, provider, isAdmin)}I've analysed your pipeline configuration and prepared a **${preview.focus_label}** plan for **${sourceTable} → ${targetTable}** — ${preview.validation_checks.filter(c => c.enabled).length} of ${preview.validation_checks.length} checks enabled. Review below, toggle any extra checks you want, then deploy with one click.`,
                     pipeline_preview: preview,
                     token_usage: data.token_usage,
                     originalPrompt: queryText,
@@ -3164,6 +3199,123 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     } else {
       runCodeGeneration(msg.originalPrompt);
     }
+  };
+
+  // Streams a chat reply token-by-token via /ws/chat instead of waiting for the
+  // whole response, so the assistant's reply appears live as it's generated.
+  // Falls back to the plain REST /chat call if the socket fails outright.
+  const streamChatReply = async (
+    enrichedQuery: string,
+    context: any,
+    recommendation: Message['recommendation'],
+    customAgentId?: number,
+  ): Promise<void> => {
+    // Placeholder message filled in as chunks arrive. Safe to always target the
+    // newest message below because input stays disabled (loading=true) for the
+    // whole duration — nothing else can be appended concurrently.
+    setMessages((prev) => [...prev, { sender: 'agent', text: '', streaming: true, timestamp: Date.now() }]);
+
+    const appendChunk = (delta: string) => {
+      if (!delta) return;
+      setMessages((prev) => {
+        if (prev.length === 0) return prev;
+        const next = [...prev];
+        const last = next[next.length - 1];
+        next[next.length - 1] = { ...last, text: last.text + delta };
+        return next;
+      });
+    };
+
+    const finalize = (fields: Partial<Message>) => {
+      setMessages((prev) => {
+        if (prev.length === 0) return prev;
+        const next = [...prev];
+        const last = next[next.length - 1];
+        next[next.length - 1] = { ...last, ...fields, streaming: false };
+        return next;
+      });
+    };
+
+    const fallbackToRest = async () => {
+      try {
+        const response = await apiService.chat(enrichedQuery, context, provider, customAgentId);
+        finalize({
+          text: buildProviderFallbackNotice(response, provider, isAdmin) + response.text,
+          token_usage: response.token_usage,
+          recommendation,
+        });
+      } catch (err: any) {
+        const isProviderErr = (err?.message || '').toLowerCase().includes('provider') || (err?.message || '').toLowerCase().includes('api key') || (err?.message || '').toLowerCase().includes('model');
+        finalize({
+          text: isProviderErr
+            ? `**LLM provider error.** Check that your provider is configured correctly in **Settings → AI Providers**.\n\n_Details: ${err?.message || err}_`
+            : `**Unable to reach the AI assistant.** Please check your connection or try again.\n\n_Details: ${err?.message || err}_`,
+          recommendation,
+        });
+      }
+    };
+
+    const wsToken = localStorage.getItem('dequa_token') || '';
+    const wsBase = apiOrigin.replace(/^https:\/\//, 'wss://').replace(/^http:\/\//, 'ws://');
+    const wsUrl = `${wsBase}/api/v1/ai/ws/chat?token=${encodeURIComponent(wsToken)}`;
+
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      let doneReceived = false;
+      const settle = () => { if (!settled) { settled = true; resolve(); } };
+
+      let socket: WebSocket;
+      try {
+        socket = new WebSocket(wsUrl);
+      } catch {
+        fallbackToRest().finally(settle);
+        return;
+      }
+
+      const hardTimeout = setTimeout(() => {
+        socket.close();
+        fallbackToRest().finally(settle);
+      }, 45_000);
+
+      socket.onopen = () => {
+        socket.send(JSON.stringify({ query: enrichedQuery, context, provider, custom_agent_id: customAgentId }));
+      };
+      socket.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type === 'chunk') {
+            appendChunk(msg.text || '');
+          } else if (msg.type === 'done') {
+            doneReceived = true;
+            clearTimeout(hardTimeout);
+            finalize({
+              text: buildProviderFallbackNotice(msg, provider, isAdmin) + (msg.text || ''),
+              token_usage: msg.token_usage,
+              recommendation,
+            });
+            socket.close();
+            settle();
+          } else if (msg.type === 'error') {
+            doneReceived = true;
+            clearTimeout(hardTimeout);
+            socket.close();
+            fallbackToRest().finally(settle);
+          }
+        } catch { /* ignore malformed frame */ }
+      };
+      socket.onerror = () => {
+        clearTimeout(hardTimeout);
+        fallbackToRest().finally(settle);
+      };
+      socket.onclose = () => {
+        clearTimeout(hardTimeout);
+        if (!doneReceived) {
+          fallbackToRest().finally(settle);
+        } else {
+          settle();
+        }
+      };
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -3295,13 +3447,16 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     const isGenericTemplate = isValidationRequest && !isEducational;
     
     // If the query is a generic template/action and they haven't customized connections/tables in the sidebar yet,
-    // prompt them directly in the chat to select them.
+    // prompt them directly in the chat to select them. "Specific" means either the message itself
+    // names a table/connection (@ mention), or the user has actually touched the Pipeline Setup
+    // panel this session -- NOT just "the panel currently holds some non-empty value," since the
+    // panel auto-fills with the first connection/table by default whether or not the user looked at it.
     const hasSpecificDetails = userMentions.length > 0 || (
-      selectedSourceId && 
-      selectedTargetId && 
-      sourceTable && 
-      targetTable &&
-      (sourceTable !== 'BRONZE_SALES' || targetTable !== 'GOLD_SALES_AGG')
+      connectionsTouchedByUser &&
+      selectedSourceId &&
+      selectedTargetId &&
+      sourceTable &&
+      targetTable
     );
 
     if (isGenericTemplate && !hasSpecificDetails) {
@@ -3401,18 +3556,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
           }
         }
 
-        const response = await apiService.chat(enrichedQuery, context, provider, selectedCustomAgentId || undefined);
-        setStreamingLogs((prev) => prev.length > 0 ? [...prev, response.provider_fallback ? `⚠️ Provider '${provider}' unavailable — served by offline assistant.` : '✅ Chat response received.'] : prev);
-        setMessages((prev) => [
-          ...prev,
-          {
-            sender: 'agent',
-            text: buildProviderFallbackNotice(response, provider) + response.text,
-            token_usage: response.token_usage,
-            recommendation,
-            timestamp: Date.now(),
-          }
-        ]);
+        setStreamingLogs((prev) => [...prev, '⚡ Streaming live reply...']);
+        await streamChatReply(enrichedQuery, context, recommendation, selectedCustomAgentId || undefined);
       } catch (err: any) {
         setStreamingLogs((prev) => prev.length > 0 ? [...prev, `❌ Chat error: ${(err as any).message || err}`] : prev);
         const isProviderErr = (err?.message || '').toLowerCase().includes('provider') || (err?.message || '').toLowerCase().includes('api key') || (err?.message || '').toLowerCase().includes('model');
@@ -3577,8 +3722,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
       `🔍 Analyzing target database schema properties for connection ID #${payload.target_connection_id}...`,
       `👉 Discovered target columns: ${JSON.stringify(payload.target_columns)} on table '${payload.target_table}'`,
       '🔀 Deciding schema mappings and primary key alignment rules...',
-      '🤖 Invoking local LLM model to synthesize custom Spark join logic...',
-      '⚠️ Ollama model engine offline. Shifting to local script compiler...',
+      '⚠️ No configured AI provider responded in time (connection/network issue). Shifting to local script compiler...',
       '🛠️ Processing column schema mapping rules...',
       `  - Key Join keys: [${payload.key_columns}]`,
       `  - Compare fields: [${payload.compare_columns}]`,
@@ -3642,14 +3786,19 @@ def run_validation():
 if __name__ == "__main__":
     run_validation()`;
 
+    // No AI provider actually ran here (client never got a response from the backend),
+    // so report honest, deterministically-derived figures for the offline synthesizer
+    // instead of fabricating plausible-looking usage/cost numbers.
+    const promptText = `${JSON.stringify(payload.source_columns)}${JSON.stringify(payload.target_columns)}${userText}`;
+    const promptTokens = Math.ceil(promptText.length / 3.8);
+    const completionTokens = Math.ceil(mockScript.length / 3.8);
     const mockUsage = {
-      prompt_tokens: 380 + Math.floor(Math.random() * 80),
-      completion_tokens: 420 + Math.floor(Math.random() * 100),
-      total_tokens: 800 + Math.floor(Math.random() * 180),
-      estimated_cost:
-        provider === 'openai' ? 0.0082 : provider === 'gemini' ? 0.00018 : 0.0,
-      provider: provider,
-      model: provider === 'openai' ? 'gpt-4o' : provider === 'gemini' ? 'gemini-2.5-flash' : 'mistral',
+      prompt_tokens: promptTokens,
+      completion_tokens: completionTokens,
+      total_tokens: promptTokens + completionTokens,
+      estimated_cost: 0,
+      provider: 'offline-synthesizer',
+      model: 'local-template-synthesizer',
     };
 
     const preview = buildPipelinePreview(userText, mockScript);
@@ -3657,7 +3806,10 @@ if __name__ == "__main__":
       ...prev,
       {
         sender: 'agent',
-        text: `⚠️ **The selected AI provider — ${PROVIDER_LABELS[provider] || provider} — did not respond in time**, so this plan was generated by the built-in offline synthesizer instead. Check your API key and settings under **Settings → AI Providers**.\n\nI've analysed your pipeline configuration and prepared a **${preview.focus_label}** plan for **${sourceTable} → ${targetTable}** — ${preview.validation_checks.filter(c => c.enabled).length} of ${preview.validation_checks.length} checks enabled. Review below, toggle any extra checks you want, then deploy with one click.`,
+        text: `${isAdmin
+          ? `⚠️ **The selected AI provider — ${PROVIDER_LABELS[provider] || provider} — did not respond in time**, so this plan was generated by the built-in offline synthesizer instead. Check your API key and settings under **Settings → AI Providers**.\n\n`
+          : `ℹ️ *Live AI assistance is temporarily unavailable, so this was prepared by our built-in generator instead — still fully usable, just less tailored. Try again shortly for the AI-enhanced version.*\n\n`
+        }I've analysed your pipeline configuration and prepared a **${preview.focus_label}** plan for **${sourceTable} → ${targetTable}** — ${preview.validation_checks.filter(c => c.enabled).length} of ${preview.validation_checks.length} checks enabled. Review below, toggle any extra checks you want, then deploy with one click.`,
         pipeline_preview: preview,
         token_usage: mockUsage,
         originalPrompt: userText,
@@ -3690,7 +3842,7 @@ if __name__ == "__main__":
               <Database size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <select
                 value={selectedSourceId}
-                onChange={(e) => setSelectedSourceId(e.target.value)}
+                onChange={(e) => { setSelectedSourceId(e.target.value); touchConnections(); }}
                 disabled={loading || isViewer}
                 className={`${selectCls} pl-8`}
               >
@@ -3776,7 +3928,7 @@ if __name__ == "__main__":
                     <input
                       type="text"
                       value={sourceTable}
-                      onChange={(e) => setSourceTable(e.target.value)}
+                      onChange={(e) => { setSourceTable(e.target.value); touchConnections(); }}
                       disabled={loading || isViewer}
                       placeholder="e.g. BRONZE_SALES"
                       className={`${inputCls} pl-8`}
@@ -3784,7 +3936,7 @@ if __name__ == "__main__":
                   ) : (
                     <select
                       value={sourceTable}
-                      onChange={(e) => setSourceTable(e.target.value)}
+                      onChange={(e) => { setSourceTable(e.target.value); touchConnections(); }}
                       disabled={loading || isViewer}
                       className={`${selectCls} pl-8`}
                     >
@@ -3811,7 +3963,7 @@ if __name__ == "__main__":
               <Database size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <select
                 value={selectedTargetId}
-                onChange={(e) => setSelectedTargetId(e.target.value)}
+                onChange={(e) => { setSelectedTargetId(e.target.value); touchConnections(); }}
                 disabled={loading || isViewer}
                 className={`${selectCls} pl-8`}
               >
@@ -3897,7 +4049,7 @@ if __name__ == "__main__":
                     <input
                       type="text"
                       value={targetTable}
-                      onChange={(e) => setTargetTable(e.target.value)}
+                      onChange={(e) => { setTargetTable(e.target.value); touchConnections(); }}
                       disabled={loading || isViewer}
                       placeholder="e.g. GOLD_SALES_AGG"
                       className={`${inputCls} pl-8`}
@@ -3905,7 +4057,7 @@ if __name__ == "__main__":
                   ) : (
                     <select
                       value={targetTable}
-                      onChange={(e) => setTargetTable(e.target.value)}
+                      onChange={(e) => { setTargetTable(e.target.value); touchConnections(); }}
                       disabled={loading || isViewer}
                       className={`${selectCls} pl-8`}
                     >
@@ -4529,15 +4681,12 @@ if __name__ == "__main__":
                         setStreamingLogs([]);
                         const srcConn = connections.find(c => c.id.toString() === selectedSourceId)?.name || '';
                         const tgtConn = connections.find(c => c.id.toString() === selectedTargetId)?.name || '';
-                        apiService.chat(newText, { sourceTable, targetTable, sourceConnectionName: srcConn, targetConnectionName: tgtConn, sourceColumns, targetColumns, mappings }, provider, selectedCustomAgentId || undefined)
-                          .then(r => {
-                            setLoading(false);
-                            setMessages(prev => [...prev, { sender: 'agent', text: buildProviderFallbackNotice(r, provider) + r.text, token_usage: r.token_usage, timestamp: Date.now() }]);
-                          })
-                          .catch(err => {
-                            setLoading(false);
-                            setMessages(prev => [...prev, { sender: 'agent', text: `Error: ${(err as any).message || err}`, timestamp: Date.now() }]);
-                          });
+                        streamChatReply(
+                          newText,
+                          { sourceTable, targetTable, sourceConnectionName: srcConn, targetConnectionName: tgtConn, sourceColumns, targetColumns, mappings },
+                          undefined,
+                          selectedCustomAgentId || undefined,
+                        ).finally(() => setLoading(false));
                       }
                     }}
                       className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white text-blue-700 hover:bg-blue-50 transition-colors">
@@ -4545,6 +4694,12 @@ if __name__ == "__main__":
                     </button>
                   </div>
                 </div>
+              ) : msg.sender === 'agent' && msg.streaming && !msg.text ? (
+                <span className="inline-flex items-center gap-1 py-1">
+                  <span className="h-1.5 w-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:-0.3s]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:-0.15s]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-slate-400 animate-bounce" />
+                </span>
               ) : msg.sender === 'agent' && msg.text.length > 800 ? (
                 <>
                   <MarkdownText text={collapsedMessages.has(i) ? msg.text.slice(0, 600) + '…' : msg.text} />
@@ -4563,7 +4718,12 @@ if __name__ == "__main__":
                   </button>
                 </>
               ) : (
-                <MarkdownText text={msg.text} />
+                <>
+                  <MarkdownText text={msg.text} />
+                  {msg.sender === 'agent' && msg.streaming && (
+                    <span className="inline-block w-1.5 h-3.5 bg-slate-400 align-text-bottom ml-0.5 animate-pulse" />
+                  )}
+                </>
               )}
 
               {/* Connection selection dropdown form in chat message */}
@@ -4577,7 +4737,7 @@ if __name__ == "__main__":
                         <label className="block text-[10px] font-semibold text-slate-400 mb-0.5">Connection</label>
                         <select
                           value={selectedSourceId}
-                          onChange={(e) => setSelectedSourceId(e.target.value)}
+                          onChange={(e) => { setSelectedSourceId(e.target.value); touchConnections(); }}
                           className={selectCls}
                         >
                           <option value="">Select Connection</option>
@@ -4594,14 +4754,14 @@ if __name__ == "__main__":
                           <input
                             type="text"
                             value={sourceTable}
-                            onChange={(e) => setSourceTable(e.target.value)}
+                            onChange={(e) => { setSourceTable(e.target.value); touchConnections(); }}
                             placeholder="e.g. BRONZE_SALES"
                             className={inputCls}
                           />
                         ) : (
                           <select
                             value={sourceTable}
-                            onChange={(e) => setSourceTable(e.target.value)}
+                            onChange={(e) => { setSourceTable(e.target.value); touchConnections(); }}
                             className={selectCls}
                           >
                             <option value="">Select Table</option>
@@ -4618,7 +4778,7 @@ if __name__ == "__main__":
                         <label className="block text-[10px] font-semibold text-slate-400 mb-0.5">Connection</label>
                         <select
                           value={selectedTargetId}
-                          onChange={(e) => setSelectedTargetId(e.target.value)}
+                          onChange={(e) => { setSelectedTargetId(e.target.value); touchConnections(); }}
                           className={selectCls}
                         >
                           <option value="">Select Connection</option>
@@ -4635,14 +4795,14 @@ if __name__ == "__main__":
                           <input
                             type="text"
                             value={targetTable}
-                            onChange={(e) => setTargetTable(e.target.value)}
+                            onChange={(e) => { setTargetTable(e.target.value); touchConnections(); }}
                             placeholder="e.g. GOLD_SALES_AGG"
                             className={inputCls}
                           />
                         ) : (
                           <select
                             value={targetTable}
-                            onChange={(e) => setTargetTable(e.target.value)}
+                            onChange={(e) => { setTargetTable(e.target.value); touchConnections(); }}
                             className={selectCls}
                           >
                             <option value="">Select Table</option>

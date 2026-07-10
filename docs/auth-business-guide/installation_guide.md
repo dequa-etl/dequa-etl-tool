@@ -171,11 +171,17 @@ Configure your Ingress Controller (e.g. NGINX Ingress) to route user traffic dir
 
 ---
 
-## 🚪 Initial Admin Login & Seeding
+## 🚪 First-Boot Setup Wizard
 
-Once the application is running:
+With `SEED_DEV_DATA=false` (as configured in Step 1), the container starts with **no tenants, users, or demo data**. Instead:
+
 1. Navigate to the frontend URL in a browser (`http://localhost:3000`).
-2. Log in using the default Super Admin credentials:
-   * **Username:** `super@dequa.com`
-   * **Password:** `super_password` *(Change this password immediately in profile settings!)*
-3. Create your company tenant and invite your team members.
+2. Because no admin account exists yet, the app automatically detects this via `GET /api/v1/setup/status` and presents the **First-Boot Setup Wizard** instead of the login screen.
+3. Complete the wizard's steps:
+   * **Database health check** — confirms the backend can reach PostgreSQL.
+   * **Organization & admin account** — create your company tenant and the first Super Admin account (you choose the email and password; there is no default credential to change afterward).
+   * **License activation** — enter the License Key provided with your purchase (Team or Enterprise tier). See the [Software License Agreement](../legal/SOFTWARE_LICENSE_AGREEMENT.md) for the terms governing this key. If skipped, the tenant starts on a time-limited trial tier.
+   * **Email/SMTP test** — verify outbound email works for alerts and invitations.
+4. Once the wizard completes, you're redirected to login with the admin account you just created. From there, invite your team members.
+
+> ⚠️ If `SEED_DEV_DATA` is left at its default (`true`) in a production environment, the backend prints a startup warning and creates demo accounts instead of showing the wizard — always confirm `SEED_DEV_DATA=false` is set for client installs (see Step 1).

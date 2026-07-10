@@ -35,7 +35,7 @@ Dequa ETL offers Starter, Professional, and Enterprise subscription plans.
 ## 4. License Grants & Limitations
 
 * **SaaS Subscription:** We grant you a non-exclusive, non-transferable, revocable license to access the cloud-hosted Service interface for internal business operations.
-* **On-Premise Licensing:** For on-premise deployments, we grant you a restricted machine-specific node-locked license key to run Dequa ETL container images on your local hardware environment subject to active license seat allocations.
+* **On-Premise Licensing:** For on-premise deployments, we grant you a restricted machine-specific node-locked license key to run Dequa ETL container images on your local hardware environment subject to active license seat allocations, as further detailed in the [Software License Agreement](SOFTWARE_LICENSE_AGREEMENT.md).
 * **Restrictions:** You shall not:
   * Reverse engineer, decompile, or disassemble the binary modules of the Service.
   * Share client licenses or credentials across multiple corporate entities without prior written approval.

@@ -44,8 +44,8 @@ def task_analyze_failure(error_logs: str, pipeline_context: str, provider: str =
     )
 
 
-def task_general_assistant(query: str, context_details: dict, provider: str = None, custom_agent = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Task:
-    agent = custom_agent or create_general_assistant_agent(provider, api_key, model_name, custom_url)
+def task_general_assistant(query: str, context_details: dict, provider: str = None, custom_agent = None, api_key: str = None, model_name: str = None, custom_url: str = None, stream: bool = False) -> Task:
+    agent = custom_agent or create_general_assistant_agent(provider, api_key, model_name, custom_url, stream=stream)
 
     # Extract the actual user question from the enriched query (which may contain [LIVE SYSTEM CONTEXT] preamble)
     import re as _re

@@ -22,23 +22,11 @@ class ETLAgentCrew:
         )
         # Execute the AI generation
         result = crew.kickoff()
-        return result
+        return str(result)
 
     def analyze_root_cause(self, error_logs: str, pipeline_context: str, provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> str:
         task = task_analyze_failure(error_logs, pipeline_context, provider, api_key, model_name, custom_url)
-        
-        crew = Crew(
-            agents=[task.agent],
-            tasks=[task],
-            process=Process.sequential,
-            verbose=True
-        )
-        result = crew.kickoff()
-        return result
 
-    def answer_general_query(self, query: str, context_details: dict, provider: str = None, custom_agent = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> str:
-        task = task_general_assistant(query, context_details, provider, custom_agent, api_key, model_name, custom_url)
-        
         crew = Crew(
             agents=[task.agent],
             tasks=[task],
@@ -47,6 +35,34 @@ class ETLAgentCrew:
         )
         result = crew.kickoff()
         return str(result)
+
+    def answer_general_query(self, query: str, context_details: dict, provider: str = None, custom_agent = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> str:
+        task = task_general_assistant(query, context_details, provider, custom_agent, api_key, model_name, custom_url)
+
+        crew = Crew(
+            agents=[task.agent],
+            tasks=[task],
+            process=Process.sequential,
+            verbose=True
+        )
+        result = crew.kickoff()
+        return str(result)
+
+    def build_general_query_crew(self, query: str, context_details: dict, provider: str = None, custom_agent = None, api_key: str = None, model_name: str = None, custom_url: str = None, stream: bool = False):
+        """
+        Builds (but does not kick off) the crew for a general query. Callers that
+        want to stream tokens can grab the returned task's `.agent` and register a
+        crewai LLMStreamChunkEvent listener filtered by that agent's identity
+        *before* calling `crew.kickoff()`. Returns (crew, task).
+        """
+        task = task_general_assistant(query, context_details, provider, custom_agent, api_key, model_name, custom_url, stream=stream)
+        crew = Crew(
+            agents=[task.agent],
+            tasks=[task],
+            process=Process.sequential,
+            verbose=True
+        )
+        return crew, task
 
     def validate_data(self, source_sample: list, target_sample: list, key_cols: list, compare_cols: list, provider: str = None, custom_agent = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> str:
         task = task_validate_data_samples(source_sample, target_sample, key_cols, compare_cols, provider, custom_agent, api_key, model_name, custom_url)
