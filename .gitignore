@@ -10,6 +10,7 @@
 node_modules/
 venv/
 .venv/
+win_venv
 __pycache__/
 *.pyc
 

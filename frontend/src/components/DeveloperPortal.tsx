@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Key, Copy, Check, ExternalLink, Code2, 
-  Terminal, Shield, Database, Sparkles, BookOpen 
+import {
+  Key, Copy, Check, ExternalLink, Code2,
+  Terminal, Shield, Database, Sparkles, BookOpen, Cpu
 } from 'lucide-react';
 import { toast } from '../utils/toast';
 
