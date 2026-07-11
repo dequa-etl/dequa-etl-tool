@@ -920,8 +920,20 @@ def get_column_profile(
             eng = create_engine(url)
             insp = inspect(eng)
 
+            # SQLAlchemy's inspector takes schema as a separate kwarg -- it does NOT
+            # split a dotted "schema.table" string on its own, so a qualified name
+            # here would otherwise raise NoSuchTableError on the literal dotted
+            # string. Quoting each part separately below keeps the raw SQL correct too
+            # (a single quoted "schema.table" identifier is not valid SQL).
+            if "." in table_name:
+                schema_name, table_name_only = table_name.split(".", 1)
+                quoted_table = f'"{schema_name}"."{table_name_only}"'
+            else:
+                schema_name, table_name_only = None, table_name
+                quoted_table = f'"{table_name_only}"'
+
             col_meta = next(
-                (c for c in insp.get_columns(table_name) if c["name"].lower() == column_name.lower()),
+                (c for c in insp.get_columns(table_name_only, schema=schema_name) if c["name"].lower() == column_name.lower()),
                 None,
             )
             data_type = str(col_meta["type"]) if col_meta else "UNKNOWN"
@@ -933,7 +945,7 @@ def get_column_profile(
                     COUNT("{column_name}") AS non_null_count,
                     COUNT(DISTINCT "{column_name}") AS distinct_count
                     {', MIN("' + column_name + '") AS min_value, MAX("' + column_name + '") AS max_value, AVG(CAST("' + column_name + '" AS FLOAT)) AS avg_value' if is_numeric else ''}
-                FROM "{table_name}"
+                FROM {quoted_table}
             """
 
             with eng.connect() as connection:
@@ -960,7 +972,7 @@ def get_column_profile(
             }
 
             if not is_numeric:
-                top_sql = f'SELECT "{column_name}" AS value, COUNT(1) AS cnt FROM "{table_name}" GROUP BY "{column_name}" ORDER BY cnt DESC LIMIT 10'
+                top_sql = f'SELECT "{column_name}" AS value, COUNT(1) AS cnt FROM {quoted_table} GROUP BY "{column_name}" ORDER BY cnt DESC LIMIT 10'
                 with eng.connect() as connection:
                     top_rows = connection.execute(sa_text(top_sql)).fetchall()
                 result["top_values"] = [{"value": str(r[0]), "count": int(r[1])} for r in top_rows]

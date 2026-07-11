@@ -37,6 +37,11 @@ const PROVIDER_COST_RATES: Record<string, { input: number; output: number }> = {
   custom:    { input: 0,        output: 0        },
 };
 
+const DEFAULT_GREETING_MESSAGE = {
+  sender: 'agent' as const,
+  text: "Hello! I am your AI ETL Testing Specialist. Type @ to select your source and target connections, choose tables, and ask me to generate a custom validation script or ask specific reconciliation questions.",
+};
+
 // When the backend reports it could not use the selected provider and served
 // the reply from the offline fallback assistant, say so — but keep it plain-English
 // for regular users. Raw provider names/error strings and "go check your API key"
@@ -910,6 +915,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   // operating on an un-confirmed default and should ask first.
   const [connectionsTouchedByUser, setConnectionsTouchedByUser] = useState(false);
   const touchConnections = () => setConnectionsTouchedByUser(true);
+  const chatFormRef = useRef<HTMLFormElement>(null);
   const [keyColumns, setKeyColumns] = useState('');
   const [compareColumns, setCompareColumns] = useState('');
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
@@ -967,12 +973,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
         console.error('Failed to parse saved chat messages: ', e);
       }
     }
-    return [
-      {
-        sender: 'agent',
-        text: "Hello! I am your AI ETL Testing Specialist. Type @ to select your source and target connections, choose tables, and ask me to generate a custom validation script or ask specific reconciliation questions.",
-      },
-    ];
+    return [{ ...DEFAULT_GREETING_MESSAGE }];
   });
 
   const [copied, setCopied] = useState<number | null>(null);
@@ -1027,6 +1028,24 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   const [acIndex, setAcIndex] = useState(0);
   const [acCursorWord, setAcCursorWord] = useState({ start: 0, end: 0 });
   const [acCustomSuggestions, setAcCustomSuggestions] = useState<SuggestionItem[]>([]);
+  // The @ mention dropdown is portaled to document.body (see chatFormRef usage
+  // below) because the chat form has overflow-hidden for its own rounded-corner
+  // styling, which silently clips any absolutely-positioned child that pops up
+  // above it (bottom-full) -- the dropdown was rendering correctly but invisible.
+  const [acDropdownRect, setAcDropdownRect] = useState<{ top: number; left: number; width: number } | null>(null);
+  useEffect(() => {
+    if (!acVisible) return;
+    const updateRect = () => {
+      const el = chatFormRef.current;
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        setAcDropdownRect({ top: rect.top, left: rect.left + 12, width: rect.width - 24 });
+      }
+    };
+    updateRect();
+    window.addEventListener('resize', updateRect);
+    return () => window.removeEventListener('resize', updateRect);
+  }, [acVisible]);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const editInputRef = useRef<HTMLTextAreaElement>(null);
   const highlightRef = useRef<HTMLDivElement>(null);
@@ -1035,6 +1054,17 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     if (highlightRef.current) {
       highlightRef.current.scrollTop = e.currentTarget.scrollTop;
       highlightRef.current.scrollLeft = e.currentTarget.scrollLeft;
+    }
+  };
+
+  // Same overlay technique as the main composer, applied to the inline
+  // per-message edit textarea so @ mentions highlight there too.
+  const editHighlightRef = useRef<HTMLDivElement>(null);
+
+  const handleEditScroll = (e: React.UIEvent<HTMLTextAreaElement>) => {
+    if (editHighlightRef.current) {
+      editHighlightRef.current.scrollTop = e.currentTarget.scrollTop;
+      editHighlightRef.current.scrollLeft = e.currentTarget.scrollLeft;
     }
   };
 
@@ -1499,17 +1529,19 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
           setAcCursorWord({ start: filterStart, end: cursorPos });
           setAcQuery(tableFilter);
           setAcCustomSuggestions(suggestions);
-          setAcVisible(suggestions.length > 0);
+          // Keep the panel open even with zero matches -- otherwise a filter
+          // that matches nothing is indistinguishable from the feature being broken.
+          setAcVisible(true);
           setAcIndex(0);
           return;
         }
       } else {
         // No dot yet: `@ConnectionFilter`
         const connFilter = mentionSegment.slice(1);
-        
+
         // Use regular connection/schema/table/column search scoped to connFilter
         const suggestions = connFilter.length === 0 ? buildSuggestions(' ') : buildSuggestions(connFilter);
-        
+
         // If empty query, build a list of all connections first
         if (connFilter.length === 0) {
           const all: SuggestionItem[] = [];
@@ -1522,7 +1554,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
           });
           setAcQuery(connFilter);
           setAcCustomSuggestions([]);
-          setAcVisible(all.length > 0);
+          setAcVisible(true);
           setAcIndex(0);
           setAcCursorWord({ start: lastAtIdx, end: cursorPos });
           return;
@@ -1530,7 +1562,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
 
         setAcQuery(connFilter);
         setAcCustomSuggestions([]);
-        setAcVisible(suggestions.length > 0);
+        setAcVisible(true);
         setAcIndex(0);
         setAcCursorWord({ start: lastAtIdx, end: cursorPos });
         return;
@@ -1556,6 +1588,23 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   };
 
   // Accept a suggestion
+  // Decides whether an @ mention at this position refers to the source or the
+  // target. Prefers explicit "Source"/"Target" labels in the text (whichever
+  // appears closer before the mention) since connection-identity matching
+  // (`selectedSourceId === conn.id`) breaks the moment source and target are
+  // the *same* connection -- the second mention always re-matches "equals
+  // source" and target never gets set. Falls back to `fallbackIsSource` only
+  // when neither label is present anywhere before this mention.
+  const inferMentionSide = (beforeText: string, fallbackIsSource: boolean): 'source' | 'target' => {
+    const lower = beforeText.toLowerCase();
+    const lastSourceIdx = lower.lastIndexOf('source');
+    const lastTargetIdx = lower.lastIndexOf('target');
+    if (lastSourceIdx === -1 && lastTargetIdx === -1) {
+      return fallbackIsSource ? 'source' : 'target';
+    }
+    return lastTargetIdx > lastSourceIdx ? 'target' : 'source';
+  };
+
   const acceptSuggestion = (suggestion: SuggestionItem) => {
     const { start, end } = acCursorWord;
     const isEditing = editingMessageIdx !== null;
@@ -1580,20 +1629,21 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     if (isConn) {
       const conn = connections.find(c => c.name === suggestion.value);
       if (conn) {
-        if (!selectedSourceId || selectedSourceId === conn.id.toString()) {
-          setSelectedSourceId(conn.id.toString());
-        } else {
+        const side = inferMentionSide(before, !selectedSourceId || selectedSourceId === conn.id.toString());
+        if (side === 'target') {
           setSelectedTargetId(conn.id.toString());
+        } else {
+          setSelectedSourceId(conn.id.toString());
         }
-        
+
         // Trigger table load and show tables in autocomplete immediately!
         apiService.getConnectionTables(conn.id).then(fetched => {
-          if (!selectedSourceId || selectedSourceId === conn.id.toString()) {
-            setSourceTables(fetched);
-          } else {
+          if (side === 'target') {
             setTargetTables(fetched);
+          } else {
+            setSourceTables(fetched);
           }
-          
+
           const tableSuggestions: SuggestionItem[] = fetched.map((t: string) => ({
             label: t,
             value: t,
@@ -1601,7 +1651,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
             icon: '📊',
             detail: `${conn.name} Table`
           }));
-          
+
           const dotPos = before.length + 1 + suggestion.value.length + 1; // right after the dot
           setAcCursorWord({ start: dotPos, end: dotPos });
           setAcQuery('');
@@ -1616,29 +1666,20 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     }
 
     if (suggestion.kind === 'table') {
-      const matchSource = connections.find(c => c.id.toString() === selectedSourceId);
-      const matchTarget = connections.find(c => c.id.toString() === selectedTargetId);
-      
-      const beforeLower = before.toLowerCase();
-      const isSrcMatch = matchSource && beforeLower.includes(`@${matchSource.name.toLowerCase()}`);
-      const isTgtMatch = matchTarget && beforeLower.includes(`@${matchTarget.name.toLowerCase()}`);
-      
-      if (isSrcMatch) {
-        setSourceTable(suggestion.value);
-      } else if (isTgtMatch) {
+      const fallbackIsSource = sourceTables.includes(suggestion.value) && !targetTables.includes(suggestion.value);
+      const side = inferMentionSide(before, fallbackIsSource);
+      if (side === 'target') {
         setTargetTable(suggestion.value);
       } else {
-        if (sourceTables.includes(suggestion.value)) {
-          setSourceTable(suggestion.value);
-        } else if (targetTables.includes(suggestion.value)) {
-          setTargetTable(suggestion.value);
-        }
+        setSourceTable(suggestion.value);
       }
     } else if (suggestion.kind === 'schema') {
-      if (sourceSchemas.includes(suggestion.value)) {
-        setSelectedSourceSchema(suggestion.value);
-      } else if (targetSchemas.includes(suggestion.value)) {
+      const fallbackIsSource = sourceSchemas.includes(suggestion.value) && !targetSchemas.includes(suggestion.value);
+      const side = inferMentionSide(before, fallbackIsSource);
+      if (side === 'target') {
         setSelectedTargetSchema(suggestion.value);
+      } else {
+        setSelectedSourceSchema(suggestion.value);
       }
     }
 
@@ -2665,9 +2706,43 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
     setSessions(updated);
     localStorage.setItem('dequa_chat_sessions', JSON.stringify(updated));
     queueSessionSync(newSession);
-    setActiveSessionId(newSession.id);
-    setSuccess(`Session '${name}' saved!`);
+
+    // Saving archives the current conversation as a session pill -- the page
+    // itself should then start a fresh conversation, same as "Clear Chat
+    // History", rather than leaving the just-archived messages on screen.
+    // The archived session remains reachable by clicking its pill (handleLoadSession).
+    handleStartNewSession();
+    setSuccess(`Session '${name}' saved! Starting a new conversation.`);
     setTimeout(() => setSuccess(''), 3000);
+  };
+
+  // Resets the page to a fresh, unsaved conversation -- used after saving,
+  // after "Clear Chat History", and by the explicit "New Session" button.
+  const handleStartNewSession = () => {
+    setActiveSessionId(null);
+    setMessages([{ ...DEFAULT_GREETING_MESSAGE }]);
+  };
+
+  // "New Session" button: only warn about losing the current conversation if
+  // there's an actual conversation beyond the default greeting to lose.
+  const handleNewSessionClick = () => {
+    const hasRealConversation = messages.length > 1 || (messages.length === 1 && messages[0].text !== DEFAULT_GREETING_MESSAGE.text);
+    if (!hasRealConversation) {
+      handleStartNewSession();
+      return;
+    }
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Start New Session',
+      message: 'This clears the current conversation from view. Save it first if you want to keep it — saved sessions stay accessible from the Sessions bar.',
+      confirmText: 'Start New',
+      cancelText: 'Cancel',
+      variant: 'warning',
+      onConfirm: () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        handleStartNewSession();
+      }
+    });
   };
 
   const handleLoadSession = (sessId: string) => {
@@ -4425,12 +4500,7 @@ if __name__ == "__main__":
               variant: 'warning',
               onConfirm: () => {
                 setConfirmDialog(prev => ({ ...prev, isOpen: false }));
-                setMessages([
-                  {
-                    sender: 'agent',
-                    text: "Hello! I am your AI ETL Testing Specialist. Type @ to select your source and target connections, choose tables, and ask me to generate a custom validation script or ask specific reconciliation questions.",
-                  },
-                ]);
+                handleStartNewSession();
               }
             });
           }}
@@ -4472,6 +4542,14 @@ if __name__ == "__main__":
           className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-all shadow-sm shrink-0"
         >
           <Plus size={11} /> Save
+        </button>
+        <button
+          type="button"
+          onClick={handleNewSessionClick}
+          title="Start a fresh conversation"
+          className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold transition-all shadow-sm shrink-0"
+        >
+          <FolderPlus size={11} /> New Session
         </button>
 
         <div className="flex items-center gap-2 overflow-x-auto">
@@ -4630,10 +4708,20 @@ if __name__ == "__main__":
               )}
               {editingMessageIdx === i ? (
                 <div className="space-y-2">
+                  <div className="relative">
+                    {/* Scroll-synchronized highlights overlay -- mirrors the main composer */}
+                    <div
+                      ref={editHighlightRef}
+                      className="absolute inset-0 px-3 py-2 pointer-events-none whitespace-pre-wrap break-words text-sm leading-relaxed font-sans overflow-hidden select-none rounded-xl"
+                      style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                    >
+                      {renderHighlightedInput(editingText)}
+                    </div>
                   <textarea
                     ref={editInputRef}
                     value={editingText}
                     onChange={handleEditInputChange}
+                    onScroll={handleEditScroll}
                     onKeyDown={(e) => {
                       if (acVisible && acSuggestions.length > 0) {
                         if (e.key === 'ArrowDown') {
@@ -4660,8 +4748,9 @@ if __name__ == "__main__":
                     }}
                     rows={Math.min(12, Math.max(4, editingText.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 90)), 0)))}
                     autoFocus
-                    className="w-full px-3 py-2 bg-white/20 text-white placeholder-white/60 border border-white/30 rounded-xl text-sm resize-y focus:outline-none focus:ring-2 focus:ring-white/40"
+                    className="relative w-full px-3 py-2 bg-white/20 text-white placeholder-white/60 border border-white/30 rounded-xl text-sm resize-y focus:outline-none focus:ring-2 focus:ring-white/40"
                   />
+                  </div>
                   <div className="flex gap-2 justify-end">
                     <button type="button" onClick={() => setEditingMessageIdx(null)}
                       className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white/70 hover:text-white bg-white/10 hover:bg-white/20 transition-colors">
@@ -5221,12 +5310,20 @@ if __name__ == "__main__":
 
         {/* Input row */}
         {/* Input row */}
-        <form onSubmit={handleSubmit} className="relative flex flex-col gap-2 p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/10 transition-all shadow-inner overflow-hidden m-3">
-          {/* Autocomplete dropdown */}
-          {acVisible && acSuggestions.length > 0 && (
+        <form ref={chatFormRef} onSubmit={handleSubmit} className="relative flex flex-col gap-2 p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/10 transition-all shadow-inner overflow-hidden m-3">
+          {/* Autocomplete dropdown -- portaled to document.body because the form
+              above has overflow-hidden (for its own rounded corners), which would
+              otherwise silently clip this since it pops up above the form's box. */}
+          {acVisible && acDropdownRect && createPortal(
             <div
-              className="absolute bottom-full left-3 right-3 mb-1 z-50 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden backdrop-blur-sm"
-              style={{ maxHeight: '280px' }}
+              className="fixed z-[10000] bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden backdrop-blur-sm"
+              style={{
+                top: acDropdownRect.top - 4,
+                left: acDropdownRect.left,
+                width: acDropdownRect.width,
+                transform: 'translateY(-100%)',
+                maxHeight: '280px',
+              }}
             >
               <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between">
                 <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
@@ -5236,6 +5333,13 @@ if __name__ == "__main__":
                   ↑↓ Navigate · Enter Select · Esc Close
                 </span>
               </div>
+              {acSuggestions.length === 0 ? (
+                <div className="px-3 py-4 text-center">
+                  <span className="text-xs text-slate-400 dark:text-slate-500">
+                    No connections, tables, or columns match {acQuery ? <>&ldquo;<span className="font-semibold">{acQuery}</span>&rdquo;</> : 'this'}.
+                  </span>
+                </div>
+              ) : (
               <div className="overflow-y-auto" style={{ maxHeight: '240px' }}>
                 {acSuggestions.map((s, idx) => {
                   const kindColors: Record<string, string> = {
@@ -5273,7 +5377,9 @@ if __name__ == "__main__":
                   );
                 })}
               </div>
-            </div>
+              )}
+            </div>,
+            document.body
           )}
 
           <div className="flex-1 relative min-h-[40px] flex">

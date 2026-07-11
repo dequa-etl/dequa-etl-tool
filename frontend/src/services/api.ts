@@ -3608,6 +3608,33 @@ Based on an on-demand audit of execution anomalies:
     if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Freshness forecasts failed'); }
     return res.json();
   },
+
+  // --- Data Preview ---
+  // Rows are column-name-keyed objects (e.g. {cord_uid: "...", sha: "..."}),
+  // matching the shape the backend actually returns for every connection type
+  // (DB, file/DuckDB, cloud storage) -- NOT positional arrays.
+  previewTableData: async (connectionId: number, tableOrQuery: string, isQuery = false, limit = 50): Promise<{ columns: string[]; rows: Record<string, any>[] }> => {
+    if (isSimulated) {
+      const cols = ['id', 'name', 'amount', 'date', 'status'];
+      const rows = Array.from({ length: 5 }, (_, i) => ({
+        id: 1000 + i, name: `Record_${i}`, amount: (Math.random() * 1000).toFixed(2),
+        date: new Date(Date.now() - i * 86400000).toISOString().split('T')[0],
+        status: ['active', 'pending', 'completed'][i % 3],
+      }));
+      return { columns: cols, rows };
+    }
+    const sql = isQuery ? `${tableOrQuery.trim()}` : `SELECT * FROM ${tableOrQuery} LIMIT ${limit}`;
+    const res = await fetch(`${BASE_API_URL}/connections/test/${connectionId}/query`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ query: isQuery ? `${sql.replace(/;?\s*$/, '')} LIMIT ${limit}` : sql }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Preview query failed');
+    }
+    return res.json();
+  },
 };
 
 let mockCustomAgents = [
@@ -4413,30 +4440,6 @@ export const platformService = {
     if (isSimulated) return [];
     const res = await fetch(`${BASE_API_URL}/admin/audit-logs?limit=${limit}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Failed to load audit logs');
-    return res.json();
-  },
-
-  // --- Data Preview ---
-  previewTableData: async (connectionId: number, tableOrQuery: string, isQuery = false, limit = 50): Promise<{ columns: string[]; rows: any[][] }> => {
-    if (isSimulated) {
-      const cols = ['id', 'name', 'amount', 'date', 'status'];
-      const rows = Array.from({ length: 5 }, (_, i) => [
-        1000 + i, `Record_${i}`, (Math.random() * 1000).toFixed(2),
-        new Date(Date.now() - i * 86400000).toISOString().split('T')[0],
-        ['active', 'pending', 'completed'][i % 3]
-      ]);
-      return { columns: cols, rows };
-    }
-    const sql = isQuery ? `${tableOrQuery.trim()}` : `SELECT * FROM ${tableOrQuery} LIMIT ${limit}`;
-    const res = await fetch(`${BASE_API_URL}/connections/test/${connectionId}/query`, {
-      method: 'POST',
-      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ query: isQuery ? `${sql.replace(/;?\s*$/, '')} LIMIT ${limit}` : sql }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || 'Preview query failed');
-    }
     return res.json();
   },
 };

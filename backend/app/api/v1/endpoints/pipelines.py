@@ -1292,7 +1292,16 @@ def profile_table_columns(
             eng = create_engine(url, connect_args=connect_args)
             with eng.connect() as c:
                 insp = sa_inspect(eng)
-                all_cols = [col["name"] for col in insp.get_columns(table)]
+                # SQLAlchemy's inspector takes schema as a separate kwarg -- it does
+                # NOT split a dotted "schema.table" string on its own, so a qualified
+                # name here would otherwise raise NoSuchTableError on the literal
+                # dotted string. Raw SQL below still uses the full "schema.table" form,
+                # which Postgres/MySQL resolve correctly on their own.
+                if "." in table:
+                    schema_name, table_name_only = table.split(".", 1)
+                else:
+                    schema_name, table_name_only = None, table
+                all_cols = [col["name"] for col in insp.get_columns(table_name_only, schema=schema_name)]
                 target_cols = [col for col in (col_list or all_cols) if col in all_cols][:20]
                 total = c.execute(sa_text(f"SELECT COUNT(1) FROM {table}")).scalar() or 0
                 results = []
