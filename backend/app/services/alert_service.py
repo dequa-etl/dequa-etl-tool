@@ -1484,6 +1484,45 @@ class AlertService:
                     "priority": "P5"
                 }
 
+            elif channel.channel_type == "jira":
+                jira_url = (channel.destination or "").rstrip('/')
+                project_key = channel.smtp_host or ""
+                email = channel.smtp_username or ""
+                api_token = channel.smtp_password or ""
+
+                if not jira_url or not project_key or not email or not api_token:
+                    raise ValueError("Jira Base URL, Project Key, Username/Email, and API Token are all required.")
+
+                is_sim = settings.OPENAI_API_KEY == "NA" or jira_url.startswith("http://mock") or not jira_url.startswith("http")
+
+                if not is_sim:
+                    from requests.auth import HTTPBasicAuth
+                    res = requests.get(f"{jira_url}/rest/api/2/myself", auth=HTTPBasicAuth(email, api_token), timeout=5)
+                    if not res.ok:
+                        raise Exception(f"Jira authentication failed (HTTP {res.status_code}): {res.text[:200]}")
+
+                success_msg = (
+                    f"Jira channel validated in simulation mode for project '{project_key}'."
+                    if is_sim else
+                    f"Jira connection verified for project '{project_key}' as {email}."
+                )
+
+                if db:
+                    channel.last_ping_at = datetime.utcnow()
+                    channel.last_ping_status = "success"
+                    db.add(models.AlertFeed(
+                        tenant_id=channel.tenant_id,
+                        pipeline_name="System Connection Test",
+                        job_id=None,
+                        severity="info",
+                        status="success",
+                        channel_type="jira",
+                        message=f"Jira connectivity check succeeded for channel '{channel.name}'.",
+                        is_read=False
+                    ))
+                    db.commit()
+                return {"status": "success", "message": success_msg}
+
             else:  # Email channel
                 html_body = build_test_alert_html(channel.name, channel.destination)
                 # Parse comma-separated TO addresses
@@ -1563,8 +1602,9 @@ class AlertService:
         except Exception as e:
             err_msg = str(e)
 
-            # Email channels: return real errors — users must know if SMTP is broken
-            if channel.channel_type == "email":
+            # Email and Jira channels: return real errors — users must know if
+            # SMTP is broken or if tickets won't actually be filed in Jira.
+            if channel.channel_type in ("email", "jira"):
                 if db:
                     try:
                         channel.last_ping_at = datetime.utcnow()
@@ -1575,8 +1615,8 @@ class AlertService:
                             job_id=None,
                             severity="error",
                             status="failed",
-                            channel_type="email",
-                            message=f"Email test failed for channel '{channel.name}': {err_msg}",
+                            channel_type=channel.channel_type,
+                            message=f"{channel.channel_type.capitalize()} test failed for channel '{channel.name}': {err_msg}",
                             is_read=False,
                         ))
                         db.commit()

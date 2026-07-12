@@ -1630,7 +1630,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                         <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 rounded-b-xl flex items-center gap-2">
                           <button
                             onClick={() => handleTestConnection(conn.id)}
-                            disabled={isTesting}
+                            disabled={isTesting || !canModify}
+                            title={!canModify ? 'Viewers cannot test connections' : undefined}
                             className="flex-1 btn-secondary flex items-center justify-center gap-1.5 text-xs py-2 disabled:opacity-50"
                           >
                             {isTesting ? (
@@ -1642,8 +1643,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                           <button
                             type="button"
                             onClick={() => runHealthCheck(conn.id)}
-                            disabled={isHealthChecking}
-                            title="Re-check connection health"
+                            disabled={isHealthChecking || !canModify}
+                            title={!canModify ? 'Viewers cannot test connections' : 'Re-check connection health'}
                             className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-teal-600 hover:border-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/20 transition-all disabled:opacity-50"
                           >
                             <RefreshCw size={13} className={isHealthChecking ? 'animate-spin' : ''} />
@@ -1872,16 +1873,16 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                   <button
                                     type="button"
                                     onClick={() => runHealthCheck(conn.id)}
-                                    disabled={tableHealthChecking}
-                                    title="Re-check connection health"
+                                    disabled={tableHealthChecking || !canModify}
+                                    title={!canModify ? 'Viewers cannot test connections' : 'Re-check connection health'}
                                     className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-teal-600 flex items-center justify-center shrink-0 shadow-sm transition-colors disabled:opacity-50"
                                   >
                                     <RefreshCw size={12} className={tableHealthChecking ? 'animate-spin' : ''} />
                                   </button>
                                   <button
                                     onClick={() => handleTestConnection(conn.id)}
-                                    disabled={isTesting}
-                                    title="Test connection"
+                                    disabled={isTesting || !canModify}
+                                    title={!canModify ? 'Viewers cannot test connections' : 'Test connection'}
                                     className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-blue-600 flex items-center justify-center shrink-0 shadow-sm transition-colors disabled:opacity-50"
                                   >
                                     {isTesting ? <Loader2 size={12} className="animate-spin text-blue-500" /> : <Activity size={12} />}

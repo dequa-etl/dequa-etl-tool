@@ -264,6 +264,7 @@ const App: React.FC = () => {
   const [chatWidgetVisible, setChatWidgetVisible] = useState(() => {
     return localStorage.getItem('dequa_chat_widget_visible') !== 'false';
   });
+  const [chatFullPageRequest, setChatFullPageRequest] = useState(0);
   const [showCookieBanner, setShowCookieBanner] = useState(() => {
     return localStorage.getItem('dequa_cookie_consent') !== 'accepted';
   });
@@ -1405,7 +1406,7 @@ const App: React.FC = () => {
               aria-hidden={activeTab !== 'playground'}
             >
               <Suspense fallback={<TabFallback />}>
-                <AIChatPlayground currentUser={currentUser} />
+                <AIChatPlayground currentUser={currentUser} forceFullPage={chatFullPageRequest} />
               </Suspense>
             </div>
           )}
@@ -1599,6 +1600,7 @@ const App: React.FC = () => {
             onNavigateToStudio={() => {
               setActiveTab('playground');
               localStorage.setItem('dequa_active_tab', 'playground');
+              setChatFullPageRequest(n => n + 1);
             }}
             onHide={() => {
               setChatWidgetVisible(false);

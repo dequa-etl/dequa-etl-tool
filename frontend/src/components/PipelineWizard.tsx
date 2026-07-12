@@ -516,6 +516,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [dataLoading, setDataLoading] = useState(true);
   const [draggedPipelineId, setDraggedPipelineId] = useState<number | null>(null);
   const [activeMenuPipelineId, setActiveMenuPipelineId] = useState<number | null>(null);
+  const activeMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (activeMenuPipelineId === null) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (activeMenuRef.current && !activeMenuRef.current.contains(e.target as Node)) {
+        setActiveMenuPipelineId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [activeMenuPipelineId]);
 
   const handlePipelineDragStart = (e: React.DragEvent, id: number) => {
     setDraggedPipelineId(id);
@@ -4348,7 +4360,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
                   {/* Actions circular buttons */}
                   <td className="px-4 py-3.5 text-right">
-                    <div className="flex items-center justify-end gap-1.5 relative">
+                    <div ref={activeMenuPipelineId === pipe.id ? activeMenuRef : undefined} className="flex items-center justify-end gap-1.5 relative">
 
                       {/* Primary Action (Always visible) */}
                       {!isViewer && (

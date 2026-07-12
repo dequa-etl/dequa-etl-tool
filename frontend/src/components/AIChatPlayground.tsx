@@ -301,6 +301,7 @@ interface PythonCodeEditorProps {
 
 interface AIChatPlaygroundProps {
   currentUser: any;
+  forceFullPage?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -900,7 +901,7 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
 // Main Component
 // ---------------------------------------------------------------------------
 
-export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser }) => {
+export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser, forceFullPage }) => {
   // --- Connection & table state ---
   const [connections, setConnections] = useState<any[]>([]);
   const [selectedSourceId, setSelectedSourceId] = useState('');
@@ -1789,10 +1790,14 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser 
   // --- Collapsed messages (Set of indices whose long text is collapsed) ---
   const [collapsedMessages, setCollapsedMessages] = useState<Set<number>>(new Set());
 
-  // --- Full-page mode ---
-  const [fullPageMode, setFullPageMode] = useState(() => localStorage.getItem('dequa_full_page') === 'true');
+  // --- Full-page mode (defaults to on; explicit exit is remembered) ---
+  const [fullPageMode, setFullPageMode] = useState(() => localStorage.getItem('dequa_full_page') !== 'false');
   const [fullPageLeftOpen, setFullPageLeftOpen] = useState(() => localStorage.getItem('dequa_fp_left') !== 'false');
   const [fullPageRightOpen, setFullPageRightOpen] = useState(() => localStorage.getItem('dequa_fp_right') !== 'false');
+
+  useEffect(() => {
+    if (forceFullPage) setFullPageMode(true);
+  }, [forceFullPage]);
 
   const isViewer = currentUser?.role === 'viewer';
   const isAdmin = currentUser?.role === 'superadmin' || currentUser?.role === 'tenant_admin';
