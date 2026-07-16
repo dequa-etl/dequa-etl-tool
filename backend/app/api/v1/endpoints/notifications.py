@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from datetime import datetime
 
@@ -263,6 +264,46 @@ def delete_feed_item(
     db.delete(db_feed)
     db.commit()
     return {"detail": "Alert feed item deleted successfully"}
+
+
+@router.post("/alert-feeds/{feed_id}/retry", response_model=schemas.AlertFeedResponse)
+def retry_alert_dispatch(
+    feed_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.require_data_engineer),
+):
+    """P13-5: Re-attempt a single failed alert dispatch by replaying the
+    original pipeline-alert dispatch scoped to just this one channel."""
+    feed = db.query(models.AlertFeed).filter(models.AlertFeed.id == feed_id).first()
+    if not feed:
+        raise HTTPException(status_code=404, detail="Alert feed item not found")
+    deps.require_resource_tenant(feed.tenant_id, current_user)
+
+    if feed.status != "failed":
+        raise HTTPException(status_code=400, detail="Only failed dispatches can be retried.")
+    if not feed.job_id or not feed.channel_id:
+        raise HTTPException(status_code=400, detail="This alert entry does not support retry (no job/channel reference).")
+
+    channel = db.query(models.NotificationChannel).filter(models.NotificationChannel.id == feed.channel_id).first()
+    if not channel or not channel.is_active:
+        raise HTTPException(status_code=400, detail="The notification channel for this alert is no longer active.")
+
+    from app.services.alert_service import AlertService
+    last_id_before = db.query(func.max(models.AlertFeed.id)).scalar() or 0
+
+    AlertService.dispatch_pipeline_alert(feed.job_id, db, only_channel_id=feed.channel_id)
+
+    newest = db.query(models.AlertFeed).filter(
+        models.AlertFeed.id > last_id_before,
+        models.AlertFeed.job_id == feed.job_id,
+        models.AlertFeed.channel_id == feed.channel_id,
+    ).order_by(models.AlertFeed.id.desc()).first()
+
+    if not newest:
+        raise HTTPException(status_code=500, detail="Retry attempted but produced no result.")
+    if newest.status == "failed":
+        raise HTTPException(status_code=502, detail=f"Retry failed: {newest.message}")
+    return newest
 
 
 # ---------------------------------------------------------------------------

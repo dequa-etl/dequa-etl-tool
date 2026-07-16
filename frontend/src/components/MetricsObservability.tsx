@@ -3,7 +3,7 @@ import {
   Activity, Clock, TrendingUp, AlertTriangle,
   Trash2, CheckCircle2, HelpCircle,
   TrendingDown, RefreshCw, Layers, BadgeDollarSign,
-  BrainCircuit, Target
+  BrainCircuit, Target, Database, Gauge, Loader2
 } from 'lucide-react';
 import { observabilityIntelligenceService } from '../services/api';
 import { toast } from '../utils/toast';
@@ -305,7 +305,99 @@ const DQSForecastChart: React.FC<{ preds: DQSPreds; obsLoading: boolean }> = ({ 
   );
 };
 
+const formatUtcTimestamp = (isoStr: string): string => {
+  if (!isoStr) return '—';
+  // Backend returns naive UTC datetimes without 'Z' — append it so JS treats them as UTC
+  const utcStr = /[Z+]/.test(isoStr.slice(-6)) ? isoStr : isoStr + 'Z';
+  const date = new Date(utcStr);
+  if (isNaN(date.getTime())) return isoStr;
+  return date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+
+const PerformanceChart: React.FC<{ history: any[] }> = ({ history }) => {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const W = 500;
+  const H = 150;
+  const pad = { top: 15, right: 20, bottom: 25, left: 35 };
+  const chartW = W - pad.left - pad.right;
+  const chartH = H - pad.top - pad.bottom;
+
+  const durations = history.map(h => h.duration_seconds);
+  const minVal = 0;
+  const maxVal = Math.max(5, Math.ceil(Math.max(...durations) * 1.2));
+
+  const getX = (i: number) => pad.left + (i * (chartW / Math.max(1, history.length - 1)));
+  const getY = (v: number) => pad.top + chartH - ((v - minVal) / (maxVal - minVal)) * chartH;
+
+  const path = history.map((h, i) => `${i === 0 ? 'M' : 'L'} ${getX(i).toFixed(1)} ${getY(h.duration_seconds).toFixed(1)}`).join(' ');
+
+  return (
+    <div className="w-full flex flex-col">
+      <div className="flex items-center justify-between text-xs mb-3">
+        <span className="font-bold text-slate-500">Latency Trend (seconds)</span>
+        {hoveredIdx !== null && (
+          <span className="font-mono text-purple-600 font-bold bg-purple-50 dark:bg-purple-950/20 px-2 py-0.5 rounded border border-purple-100 dark:border-purple-900/40">
+            Run #{history[hoveredIdx].job_id}: {history[hoveredIdx].duration_seconds}s ({history[hoveredIdx].row_count} rows)
+          </span>
+        )}
+      </div>
+      <div className="relative w-full h-[160px]">
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-full overflow-visible">
+          <defs>
+            <linearGradient id="perfGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.25" />
+              <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0.01" />
+            </linearGradient>
+          </defs>
+          
+          {/* Y Axis Grid lines */}
+          {[0, 0.25, 0.5, 0.75, 1.0].map((ratio, idx) => {
+            const v = Math.round(minVal + ratio * (maxVal - minVal));
+            return (
+              <g key={idx}>
+                <line x1={pad.left} y1={getY(v)} x2={W - pad.right} y2={getY(v)} stroke="#e2e8f0" strokeWidth="0.8" className="dark:stroke-slate-800" />
+                <text x={pad.left - 6} y={getY(v) + 3} textAnchor="end" fontSize="8" fontWeight="bold" fill="#94a3b8">{v}s</text>
+              </g>
+            );
+          })}
+
+          {/* Area under the curve */}
+          {history.length > 0 && (
+            <path d={`${path} L ${getX(history.length - 1).toFixed(1)} ${(H - pad.bottom).toFixed(1)} L ${pad.left.toFixed(1)} ${(H - pad.bottom).toFixed(1)} Z`} fill="url(#perfGrad)" />
+          )}
+
+          {/* Sparkline path */}
+          {history.length > 0 && (
+            <path d={path} fill="none" stroke="#8b5cf6" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          )}
+
+          {/* Dots */}
+          {history.map((pt, i) => {
+            const cx = getX(i);
+            const cy = getY(pt.duration_seconds);
+            return (
+              <circle 
+                key={i} 
+                cx={cx} 
+                cy={cy} 
+                r={hoveredIdx === i ? 4.5 : 2.5} 
+                fill={hoveredIdx === i ? '#8b5cf6' : '#ffffff'} 
+                stroke="#8b5cf6" 
+                strokeWidth="1.8" 
+                onMouseEnter={() => setHoveredIdx(i)}
+                onMouseLeave={() => setHoveredIdx(null)}
+                style={{ cursor: 'pointer', transition: 'r 0.1s, fill 0.1s' }}
+              />
+            );
+          })}
+        </svg>
+      </div>
+    </div>
+  );
+};
+
 export const MetricsObservability: React.FC<MetricsObservabilityProps> = ({ currentUser }) => {
+
   const [loading, setLoading] = useState(true);
   const [archivingId, setArchivingId] = useState<string | null>(null);
   const [isVisible, setIsVisible] = useState(false);
@@ -313,6 +405,12 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = ({ curr
   // Dashboard & Rules API state
   const [dashboardData, setDashboardData] = useState<any>(null);
   const [rulesData, setRulesData] = useState<any>(null);
+  
+  // Performance View state
+  const [subView, setSubView] = useState<'dashboard' | 'performance'>('dashboard');
+  const [selectedPerfPipelineId, setSelectedPerfPipelineId] = useState<number | null>(null);
+  const [perfData, setPerfData] = useState<any>(null);
+  const [perfLoading, setPerfLoading] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -331,9 +429,42 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = ({ curr
     }
   };
 
+  const perfRequestIdRef = useRef(0);
+
+  const loadPerfData = async (pipelineId: number) => {
+    const requestId = ++perfRequestIdRef.current;
+    setPerfLoading(true);
+    try {
+      const data = await observabilityIntelligenceService.getPipelinePerformance(pipelineId);
+      // Ignore stale responses if the user switched pipelines while this was in flight
+      if (requestId !== perfRequestIdRef.current) return;
+      setPerfData(data);
+    } catch (err) {
+      if (requestId !== perfRequestIdRef.current) return;
+      console.error(err);
+      toast.error('Failed to load pipeline performance stats');
+    } finally {
+      if (requestId === perfRequestIdRef.current) setPerfLoading(false);
+    }
+  };
+
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    if (subView === 'performance' && selectedPerfPipelineId) {
+      loadPerfData(selectedPerfPipelineId);
+    }
+  }, [subView, selectedPerfPipelineId]);
+
+  useEffect(() => {
+    const scores = dashboardData?.dqs?.pipeline_scores || [];
+    if (scores.length > 0 && !selectedPerfPipelineId) {
+      setSelectedPerfPipelineId(scores[0].pipeline_id);
+    }
+  }, [dashboardData]);
+
 
   useEffect(() => {
     if (!loading) {
@@ -498,454 +629,596 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = ({ curr
         </div>
       </div>
 
-      {/* ── Row 1: KPI cards ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4" style={fadeIn(80)}>
-        <KpiCard
-          label="Composite DQS"
-          value={`${pct.toFixed(1)}%`}
-          accent={pct >= 95 ? 'border-l-green-500' : pct >= 80 ? 'border-l-orange-500' : 'border-l-red-500'}
-          icon={Target}
-          iconBg={pct >= 95 ? 'bg-green-50' : pct >= 80 ? 'bg-orange-50' : 'bg-red-50'}
-          iconColor={pct >= 95 ? 'text-green-600' : pct >= 80 ? 'text-orange-500' : 'text-red-500'}
-          trend={forecastTrend ? { dir: forecastTrend.includes('improv') || forecastTrend.includes('up') ? 'up' : forecastTrend.includes('declin') || forecastTrend.includes('down') ? 'down' : 'neutral', text: `Forecast ${forecastTrend}` } : undefined}
-          sub="Across 6 quality dimensions"
-          sparkData={predictions.dqs_history_14d}
-          sparkColor={color}
-        />
-        <KpiCard
-          label="SLA Compliance"
-          value={`${slaRate.toFixed(1)}%`}
-          accent={slaRate >= 90 ? 'border-l-blue-500' : 'border-l-red-500'}
-          icon={Activity}
-          iconBg="bg-blue-50"
-          iconColor="text-blue-600"
-          sub={`${(sre.sla_details || []).length} pipelines tracked`}
-        />
-        <KpiCard
-          label="Mean Time to Resolve"
-          value={`${(sre.mttr_hours ?? 0).toFixed(1)}h`}
-          accent="border-l-purple-500"
-          icon={Clock}
-          iconBg="bg-purple-50"
-          iconColor="text-purple-600"
-          sub={`MTTD ${(sre.mttd_minutes ?? 0).toFixed(1)}m · Noise ${(sre.alert_fatigue_score ?? 0).toFixed(1)}%`}
-        />
-        <KpiCard
-          label="Cost Prevented"
-          value={`$${(impact.cost_saved_dollars ?? 0).toLocaleString()}`}
-          accent="border-l-orange-500"
-          icon={BadgeDollarSign}
-          iconBg="bg-orange-50"
-          iconColor="text-orange-500"
-          sub={`${impact.issues_prevented_count ?? 0} anomalies blocked`}
-        />
+      {/* ── Sub-tabs selector ── */}
+      <div className="flex border-b border-slate-200/60 dark:border-slate-800/60 shrink-0 gap-1 mt-1 mb-3" style={fadeIn(40)}>
+        <button
+          onClick={() => setSubView('dashboard')}
+          className={`px-4 py-2 text-xs font-bold border-b-2 transition-all ${
+            subView === 'dashboard'
+              ? 'border-b-purple-500 text-purple-650 dark:text-purple-400 font-extrabold'
+              : 'border-b-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-350'
+          }`}
+        >
+          Quality &amp; SRE Dashboard
+        </button>
+        <button
+          onClick={() => setSubView('performance')}
+          className={`px-4 py-2 text-xs font-bold border-b-2 transition-all ${
+            subView === 'performance'
+              ? 'border-b-purple-500 text-purple-650 dark:text-purple-400 font-extrabold'
+              : 'border-b-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-350'
+          }`}
+        >
+          Performance &amp; Latency Analytics
+        </button>
       </div>
 
-      {/* ── Row 2: Observability DQS (50%) + SRE Metrics (50%) ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch" style={fadeIn(160)}>
+      {subView === 'dashboard' ? (
+        <>
+          {/* ── Row 1: KPI cards ── */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4" style={fadeIn(80)}>
+            <KpiCard
+              label="Composite DQS"
+              value={`${pct.toFixed(1)}%`}
+              accent={pct >= 95 ? 'border-l-green-500' : pct >= 80 ? 'border-l-orange-500' : 'border-l-red-500'}
+              icon={Target}
+              iconBg={pct >= 95 ? 'bg-green-50' : pct >= 80 ? 'bg-orange-50' : 'bg-red-50'}
+              iconColor={pct >= 95 ? 'text-green-600' : pct >= 80 ? 'text-orange-500' : 'text-red-500'}
+              trend={forecastTrend ? { dir: forecastTrend.includes('improv') || forecastTrend.includes('up') ? 'up' : forecastTrend.includes('declin') || forecastTrend.includes('down') ? 'down' : 'neutral', text: `Forecast ${forecastTrend}` } : undefined}
+              sub="Across 6 quality dimensions"
+              sparkData={predictions.dqs_history_14d}
+              sparkColor={color}
+            />
+            <KpiCard
+              label="SLA Compliance"
+              value={`${slaRate.toFixed(1)}%`}
+              accent={slaRate >= 90 ? 'border-l-blue-500' : 'border-l-red-500'}
+              icon={Activity}
+              iconBg="bg-blue-50"
+              iconColor="text-blue-600"
+              sub={`${(sre.sla_details || []).length} pipelines tracked`}
+            />
+            <KpiCard
+              label="Mean Time to Resolve"
+              value={`${(sre.mttr_hours ?? 0).toFixed(1)}h`}
+              accent="border-l-purple-500"
+              icon={Clock}
+              iconBg="bg-purple-50"
+              iconColor="text-purple-600"
+              sub={`MTTD ${(sre.mttd_minutes ?? 0).toFixed(1)}m · Noise ${(sre.alert_fatigue_score ?? 0).toFixed(1)}%`}
+            />
+            <KpiCard
+              label="Cost Prevented"
+              value={`$${(impact.cost_saved_dollars ?? 0).toLocaleString()}`}
+              accent="border-l-orange-500"
+              icon={BadgeDollarSign}
+              iconBg="bg-orange-50"
+              iconColor="text-orange-500"
+              sub={`${impact.issues_prevented_count ?? 0} anomalies blocked`}
+            />
+          </div>
 
-        {/* Fleet Data Quality Score (DQS) Card */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm card-hover transition-all duration-200 p-5 flex flex-col justify-between">
-          <div className="flex flex-col flex-1">
-            <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="h-9 w-9 rounded-xl bg-green-50 dark:bg-green-950/20 flex items-center justify-center icon-glow-green shrink-0">
-                <Target size={16} className="text-green-600 dark:text-green-400" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Fleet Data Quality Score (DQS)</h3>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Composite quality rating across 6 dimensions</p>
-              </div>
-            </div>
+          {/* ── Row 2: Observability DQS (50%) + SRE Metrics (50%) ── */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch" style={fadeIn(160)}>
 
-            <div className="flex-1 flex items-center gap-6 py-1 select-none">
-              <div className="flex flex-col items-center justify-center shrink-0 w-28 select-none">
-                <div className="w-full" style={{height: 60, overflow: 'visible'}}>
-                  <svg viewBox="0 0 100 52" style={{width: '100%', height: 60, overflow: 'visible'}}>
-                    <defs>
-                      <linearGradient id="dqsCircleGrad" x1="0" y1="0" x2="1" y2="0">
-                        <stop offset="0%" stopColor="#ef4444" />
-                        <stop offset="55%" stopColor="#f59e0b" />
-                        <stop offset="100%" stopColor="#10b981" />
-                      </linearGradient>
-                      <filter id="dqsNeedleGlow" filterUnits="userSpaceOnUse" x="-50%" y="-50%" width="200%" height="200%">
-                        <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" floodColor={color} floodOpacity="0.35" />
-                      </filter>
-                    </defs>
-
-                    {/* Gray Track */}
-                    <path
-                      d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
-                      fill="none"
-                      stroke="#f1f5f9"
-                      className="dark:stroke-slate-800/80"
-                      strokeWidth="6"
-                      strokeLinecap="round"
-                    />
-                    {/* Active Colored Arc */}
-                    <path
-                      d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
-                      fill="none"
-                      stroke="url(#dqsCircleGrad)"
-                      strokeWidth="6.5"
-                      strokeLinecap="round"
-                      strokeDasharray={circumference}
-                      strokeDashoffset={strokeDashoffset}
-                      className="transition-all duration-1000 ease-out"
-                      style={{ filter: `drop-shadow(0 2px 4px ${color}33)` }}
-                    />
-
-                    {/* Tapered Needle */}
-                    <polygon
-                      points={`${xBaseLeft.toFixed(2)},${yBaseLeft.toFixed(2)} ${dotX.toFixed(2)},${dotY.toFixed(2)} ${xBaseRight.toFixed(2)},${yBaseRight.toFixed(2)}`}
-                      fill={color}
-                      filter="url(#dqsNeedleGlow)"
-                      className="transition-all duration-1000 ease-out"
-                    />
-                    {/* Center cap */}
-                    <circle cx={cx} cy={cy} r="3" fill="#ffffff" stroke={color} strokeWidth="1.8" className="transition-all duration-1000 ease-out" />
-                  </svg>
-                </div>
-                <div className="flex flex-col items-center mt-2">
-                  <span className="text-xl font-black text-slate-800 dark:text-slate-100 tracking-tight leading-none">{pct.toFixed(1)}%</span>
-                  <span className="text-[7.5px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest mt-1">composite dqs</span>
-                </div>
-              </div>
-
-              <div className="flex-1 grid grid-cols-2 gap-x-5 gap-y-2.5">
-                {dimensions.map(d => (
-                  <div key={d.key} className="flex flex-col group">
-                    <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-slate-400">
-                      <span className="flex items-center gap-1.5 font-bold">
-                        <span className={`h-1.5 w-1.5 rounded-full ${d.dot} opacity-80 group-hover:scale-125 transition-transform duration-200`} />
-                        {d.label}
-                      </span>
-                      <span className="font-mono text-slate-700 dark:text-slate-350">{(d.val ?? 0).toFixed(1)}%</span>
-                    </div>
-                    <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800/80 rounded-full mt-1.5 overflow-hidden shadow-inner border border-slate-200/10">
-                      <div className={`h-full ${d.color} rounded-full transition-all duration-800`} style={{ width: `${d.val}%` }} />
-                    </div>
+            {/* Fleet Data Quality Score (DQS) Card */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm card-hover transition-all duration-200 p-5 flex flex-col justify-between">
+              <div className="flex flex-col flex-1">
+                <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
+                  <div className="h-9 w-9 rounded-xl bg-green-50 dark:bg-green-950/20 flex items-center justify-center icon-glow-green shrink-0">
+                    <Target size={16} className="text-green-600 dark:text-green-400" />
                   </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* SRE Operations & SLA Compliance Card */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm card-hover transition-all duration-200 p-5 flex flex-col justify-between">
-          <div className="flex flex-col flex-1 justify-between">
-            <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
-                <Activity size={16} className="text-blue-600 dark:text-blue-450" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">SRE Operations &amp; SLA Compliance</h3>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Triage efficiency, alert noise, and pipeline SLAs</p>
-              </div>
-            </div>
-
-            <div className="flex flex-col justify-between gap-4">
-              <div className="grid grid-cols-3 gap-3">
-                <div className="bg-gradient-to-br from-blue-500/5 via-blue-500/10 to-indigo-500/5 dark:from-blue-500/15 dark:to-indigo-500/5 hover:from-blue-500/10 hover:to-indigo-500/10 p-3 rounded-xl border border-blue-200/30 dark:border-blue-900/20 hover:border-blue-400/50 dark:hover:border-blue-700/50 shadow-sm hover:shadow-[0_4px_20px_rgba(59,130,246,0.15)] transition-all duration-300 transform hover:-translate-y-0.5 text-center flex flex-col justify-between h-20">
-                  <div className="text-slate-400 dark:text-slate-550 text-[8px] font-black uppercase tracking-wider flex items-center justify-center gap-1">
-                    <Clock size={10} className="text-blue-500 animate-pulse" /> MTTD
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Fleet Data Quality Score (DQS)</h3>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Composite quality rating across 6 dimensions</p>
                   </div>
-                  <div className="text-xl font-black text-blue-600 dark:text-blue-400 tracking-tight leading-none mt-1">{(sre.mttd_minutes ?? 0).toFixed(1)}m</div>
-                  <div className="text-[8px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest mt-0.5">Time to Detect</div>
                 </div>
 
-                <div className="bg-gradient-to-br from-emerald-500/5 via-emerald-500/10 to-teal-500/5 dark:from-emerald-500/15 dark:to-teal-500/5 hover:from-emerald-500/10 hover:to-teal-500/10 p-3 rounded-xl border border-emerald-200/30 dark:border-emerald-900/20 hover:border-emerald-400/50 dark:hover:border-emerald-700/50 shadow-sm hover:shadow-[0_4px_20px_rgba(16,185,129,0.15)] transition-all duration-300 transform hover:-translate-y-0.5 text-center flex flex-col justify-between h-20">
-                  <div className="text-slate-400 dark:text-slate-550 text-[8px] font-black uppercase tracking-wider flex items-center justify-center gap-1">
-                    <Clock size={10} className="text-emerald-500" /> MTTR
-                  </div>
-                  <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight leading-none mt-1">{(sre.mttr_hours ?? 0).toFixed(1)}h</div>
-                  <div className="text-[8px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest mt-0.5">Time to Resolve</div>
-                </div>
+                <div className="flex-1 flex items-center gap-6 py-1 select-none">
+                  <div className="flex flex-col items-center justify-center shrink-0 w-28 select-none">
+                    <div className="w-full" style={{height: 60, overflow: 'visible'}}>
+                      <svg viewBox="0 0 100 52" style={{width: '100%', height: 60, overflow: 'visible'}}>
+                        <defs>
+                          <linearGradient id="dqsCircleGrad" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stopColor="#ef4444" />
+                            <stop offset="55%" stopColor="#f59e0b" />
+                            <stop offset="100%" stopColor="#10b981" />
+                          </linearGradient>
+                          <filter id="dqsNeedleGlow" filterUnits="userSpaceOnUse" x="-50%" y="-50%" width="200%" height="200%">
+                            <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" floodColor={color} floodOpacity="0.35" />
+                          </filter>
+                        </defs>
 
-                <div className="bg-gradient-to-br from-purple-500/5 via-purple-500/10 to-pink-500/5 dark:from-purple-500/15 dark:to-pink-500/5 hover:from-purple-500/10 hover:to-pink-500/10 p-3 rounded-xl border border-purple-200/30 dark:border-purple-900/20 hover:border-purple-400/50 dark:hover:border-purple-700/50 shadow-sm hover:shadow-[0_4px_20px_rgba(168,85,247,0.15)] transition-all duration-300 transform hover:-translate-y-0.5 text-center flex flex-col justify-between h-20">
-                  <div className="text-slate-400 dark:text-slate-550 text-[8px] font-black uppercase tracking-wider flex items-center justify-center gap-1">
-                    <Activity size={10} className="text-purple-500" /> Alert Noise
-                  </div>
-                  <div className="text-xl font-black text-purple-600 dark:text-purple-400 tracking-tight leading-none mt-1">{(sre.alert_fatigue_score ?? 0).toFixed(1)}%</div>
-                  <div className="text-[8px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest mt-0.5">Noise Index Ratio</div>
-                </div>
-              </div>
-
-              <div className="flex-1 flex flex-col min-h-0 mt-3">
-                <div className="flex justify-between items-center text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">
-                  <span>Pipeline SLA Compliance Rate</span>
-                  <span className="text-blue-600 dark:text-blue-400 font-mono font-bold">{(sre.sla_compliance_rate ?? 100).toFixed(1)}%</span>
-                </div>
-                <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800/80 rounded-full mb-3 overflow-hidden shadow-inner border border-slate-200/10">
-                  <div className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full transition-all duration-800" style={{ width: `${sre.sla_compliance_rate}%` }} />
-                </div>
-
-                <div className="flex-1 overflow-y-auto max-h-[96px] pr-1 flex flex-col gap-2">
-                  {(sre.sla_details || []).map((sla: any, idx: number) => {
-                    const statusColors: any = {
-                      on_schedule: 'border-slate-250/20 dark:border-slate-800/40 text-emerald-700 dark:text-emerald-450 hover:border-emerald-350 dark:hover:border-emerald-800',
-                      at_risk: 'border-slate-250/20 dark:border-slate-800/40 text-amber-700 dark:text-amber-450 hover:border-amber-350 dark:hover:border-amber-800',
-                      breached: 'border-slate-250/20 dark:border-slate-800/40 text-rose-700 dark:text-rose-455 hover:border-rose-350 dark:hover:border-rose-800'
-                    };
-                    const statusLabel: any = {
-                      on_schedule: 'ON SCHEDULE',
-                      at_risk: 'AT RISK',
-                      breached: 'SLA BREACH'
-                    };
-                    const statusDot: any = {
-                      on_schedule: (
-                        <span className="relative flex h-1.5 w-1.5 shrink-0">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
-                        </span>
-                      ),
-                      at_risk: (
-                        <span className="relative flex h-1.5 w-1.5 shrink-0">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-amber-500"></span>
-                        </span>
-                      ),
-                      breached: (
-                        <span className="relative flex h-1.5 w-1.5 shrink-0">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-rose-500"></span>
-                        </span>
-                      )
-                    };
-                    return (
-                      <div key={idx} className={`flex items-center justify-between p-2 rounded-lg bg-slate-50/50 dark:bg-slate-900/40 border transition-all duration-300 ${statusColors[sla.status] || 'border-slate-200 text-slate-700'}`}>
-                        <div className="flex items-center gap-2">
-                          {statusDot[sla.status] || <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />}
-                          <span className="font-bold text-slate-800 dark:text-slate-200">{sla.pipeline_name}</span>
-                          <span className="text-[8px] font-semibold text-slate-400 dark:text-slate-500">Cadence: {sla.expected_interval}</span>
-                        </div>
-                        <span className="text-[9px] font-black tracking-wider">{statusLabel[sla.status] || 'UNKNOWN'}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      {/* ── Row 3: 7-Day DQS Forecast Chart (66%) + AI Analytics (33%) ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch" style={fadeIn(240)}>
-
-        {/* Quality Forecast SVG Chart Card */}
-        <div className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm card-hover transition-all duration-200 p-5 flex flex-col justify-between">
-          <div className="flex flex-col flex-1 justify-between min-h-0">
-            <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="h-9 w-9 rounded-xl bg-purple-50 dark:bg-purple-950/20 flex items-center justify-center icon-glow-purple shrink-0">
-                <TrendingUp size={16} className="text-purple-600 dark:text-purple-400" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">7-Day DQS Quality Forecast</h3>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Statistical projections based on 14-day history</p>
-              </div>
-            </div>
-            <DQSForecastChart preds={predictions} obsLoading={false} />
-          </div>
-        </div>
-
-        {/* Business Impact & PII Tagging Card */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm card-hover transition-all duration-200 p-5 flex flex-col justify-between">
-          <div className="flex flex-col flex-1">
-            <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="h-9 w-9 rounded-xl bg-orange-50 dark:bg-orange-950/20 flex items-center justify-center icon-glow-amber shrink-0">
-                <BadgeDollarSign size={16} className="text-orange-500 dark:text-amber-450" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">GTM Business Value & Impact</h3>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Quantifiable savings from anomaly detection</p>
-              </div>
-            </div>
-
-            <div className="flex-1" />
-            <div className="flex items-center justify-between gap-4 py-2 border-b border-slate-100 dark:border-slate-800/80 mb-3">
-              <div>
-                <p className="text-lg font-black text-amber-600">${impact.cost_saved_dollars?.toLocaleString()}</p>
-                <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">Cost Prevented Savings</p>
-              </div>
-              <div className="text-right">
-                <p className="text-lg font-black text-slate-800 dark:text-slate-100">{impact.issues_prevented_count}</p>
-                <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">Anomalies Blocked</p>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <div className="flex items-center justify-between text-[10px] font-bold text-slate-650 dark:text-slate-400 mb-1">
-                  <span>GDPR/PII Tag Rule Coverage</span>
-                  <span className="text-slate-800 dark:text-slate-200">{impact.compliance_coverage_percent}%</span>
-                </div>
-                <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                  <div className="h-full bg-gradient-to-r from-amber-400 to-orange-500 rounded-full" style={{ width: `${impact.compliance_coverage_percent}%` }} />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between text-[10px] font-bold text-slate-650 dark:text-slate-400 mb-1">
-                  <span>AI Rule Suggestion Acceptance</span>
-                  <span className="text-slate-800 dark:text-slate-200">{aiPerf.acceptance_rate}%</span>
-                </div>
-                <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                  <div className="h-full bg-gradient-to-r from-blue-400 to-indigo-500 rounded-full" style={{ width: `${aiPerf.acceptance_rate}%` }} />
-                </div>
-              </div>
-            </div>
-            <div className="flex-1" />
-          </div>
-
-          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
-            <span className="text-[8px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">protected downstream systems</span>
-            <div className="flex flex-wrap gap-1.5">
-              {(impact.protected_systems || []).slice(0, 3).map((sys: string, sIdx: number) => (
-                <span key={sIdx} className="px-2 py-0.5 rounded bg-slate-50 dark:bg-slate-800 border border-slate-150/40 dark:border-slate-850 text-[9px] font-semibold text-slate-600 dark:text-slate-400 select-none">
-                  {sys}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      {/* ── Row 4: Rule Effectiveness (66%) + Flaky Pipeline Detector (33%) ── */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-stretch" style={fadeIn(320)}>
-
-        {/* Rule Effectiveness & Dead Rules Cleanup Advisor */}
-        <div className="xl:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm card-hover transition-all duration-200 p-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
-                  <Layers size={16} className="text-blue-600 dark:text-blue-400" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Rule Effectiveness & Dead Rule Advisor</h3>
-                  <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Surfaces redundant checks that have not triggered and brittle rules</p>
-                </div>
-              </div>
-              <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${deadRuleCount > 0 ? 'bg-amber-50 text-amber-600 border border-amber-100 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/40' : 'bg-emerald-50 text-emerald-600 border border-emerald-100 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/40'}`}>
-                {deadRuleCount > 0 ? `${deadRuleCount} dead rule${deadRuleCount !== 1 ? 's' : ''}` : 'All optimized'}
-              </span>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto min-h-0">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 uppercase tracking-wider text-[9px] font-bold">
-                  <th className="py-2.5">Pipeline</th>
-                  <th className="py-2.5">Column / Rule</th>
-                  <th className="py-2.5 text-center">Fire Rate</th>
-                  <th className="py-2.5">Classification</th>
-                  <th className="py-2.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rules.map((r: any, idx: number) => {
-                  const sig = `${r.pipeline_id}-${r.column}-${r.rule_type}`;
-                  return (
-                    <tr key={idx} className="border-b border-slate-100/50 dark:border-slate-800/50 hover:bg-slate-50/30 dark:hover:bg-slate-800/10">
-                      <td className="py-3 font-semibold text-slate-800 dark:text-slate-200">{r.pipeline_name}</td>
-                      <td className="py-3">
-                        <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-indigo-600 dark:text-indigo-400 font-mono">{r.column}</code>
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500 ml-1.5 uppercase font-medium">{r.rule_type}</span>
-                      </td>
-                      <td className="py-3 text-center font-mono font-bold text-slate-700 dark:text-slate-355">{r.fire_rate_percent}%</td>
-                      <td className="py-3">
-                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
-                          r.classification === 'effective' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-400' :
-                          r.classification === 'brittle' ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400' :
-                          'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                        }`}>
-                          {r.classification}
-                        </span>
-                      </td>
-                      <td className="py-3 text-right">
-                        {r.is_dead ? (
-                          <button
-                            onClick={() => handleArchiveRule(r.pipeline_id, r.column, r.rule_type)}
-                            disabled={archivingId === sig}
-                            className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-500 hover:text-rose-700 dark:hover:text-rose-400 transition-colors disabled:opacity-50"
-                          >
-                            <Trash2 size={11} />
-                            {archivingId === sig ? 'Archiving...' : 'Archive Rule'}
-                          </button>
-                        ) : (
-                          <span className="text-[10px] text-slate-400 dark:text-slate-500 italic">Optimized</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Flaky Pipeline Detector Panel */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm card-hover transition-all duration-200 p-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="h-9 w-9 rounded-xl bg-red-50 dark:bg-red-950/20 flex items-center justify-center icon-glow-red shrink-0">
-                <AlertTriangle size={16} className="text-red-500 dark:text-red-450" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Flaky Pipeline Detector</h3>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Identifies suites oscillating between success and failure</p>
-              </div>
-            </div>
-
-            <div className="space-y-4 py-1">
-              {flakyPipelines.length === 0 ? (
-                <div className="text-center py-6 text-slate-400">
-                  <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-500 mb-2" />
-                  <p className="text-xs font-semibold">Zero flaky pipelines detected</p>
-                  <p className="text-[10px] mt-0.5">All rule thresholds are holding steady.</p>
-                </div>
-              ) : (
-                flakyPipelines.map((fp: any, idx: number) => (
-                  <div key={idx} className="p-3 bg-amber-50/30 dark:bg-amber-950/10 border border-amber-200/40 dark:border-amber-900/30 rounded-xl space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-850 dark:text-slate-100">{fp.pipeline_name}</span>
-                      <span className="text-[9px] bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-400 font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider">
-                        {fp.transitions} flips
-                      </span>
-                    </div>
-                    <p className="text-[10px] text-slate-500 leading-relaxed">{fp.explanation}</p>
-
-                    {/* Status sequence bulbs */}
-                    <div className="flex items-center gap-1 pt-1.5">
-                      <span className="text-[9px] font-bold text-slate-400 uppercase mr-1">History:</span>
-                      {fp.status_history.map((st: string, sIdx: number) => (
-                        <span
-                          key={sIdx}
-                          className={`h-2.5 w-2.5 rounded-full ${
-                            st === 'passed' ? 'bg-emerald-500' : 'bg-rose-500'
-                          }`}
-                          title={st === 'passed' ? 'Passed' : 'Failed'}
+                        {/* Gray Track */}
+                        <path
+                          d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
+                          fill="none"
+                          stroke="#f1f5f9"
+                          className="dark:stroke-slate-800/80"
+                          strokeWidth="6"
+                          strokeLinecap="round"
                         />
-                      ))}
+                        {/* Active Colored Arc */}
+                        <path
+                          d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
+                          fill="none"
+                          stroke="url(#dqsCircleGrad)"
+                          strokeWidth="6.5"
+                          strokeLinecap="round"
+                          strokeDasharray={circumference}
+                          strokeDashoffset={strokeDashoffset}
+                          className="transition-all duration-1000 ease-out"
+                          style={{ filter: `drop-shadow(0 2px 4px ${color}33)` }}
+                        />
+
+                        {/* Tapered Needle */}
+                        <polygon
+                          points={`${xBaseLeft.toFixed(2)},${yBaseLeft.toFixed(2)} ${dotX.toFixed(2)},${dotY.toFixed(2)} ${xBaseRight.toFixed(2)},${yBaseRight.toFixed(2)}`}
+                          fill={color}
+                          filter="url(#dqsNeedleGlow)"
+                          className="transition-all duration-1000 ease-out"
+                        />
+                        {/* Center cap */}
+                        <circle cx={cx} cy={cy} r="3" fill="#ffffff" stroke={color} strokeWidth="1.8" className="transition-all duration-1000 ease-out" />
+                      </svg>
+                    </div>
+                    <div className="flex flex-col items-center mt-2">
+                      <span className="text-xl font-black text-slate-800 dark:text-slate-100 tracking-tight leading-none">{pct.toFixed(1)}%</span>
+                      <span className="text-[7.5px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest mt-1">composite dqs</span>
                     </div>
                   </div>
-                ))
-              )}
+
+                  <div className="flex-1 grid grid-cols-2 gap-x-5 gap-y-2.5">
+                    {dimensions.map(d => (
+                      <div key={d.key} className="flex flex-col group">
+                        <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-slate-400">
+                          <span className="flex items-center gap-1.5 font-bold">
+                            <span className={`h-1.5 w-1.5 rounded-full ${d.dot} opacity-80 group-hover:scale-125 transition-transform duration-200`} />
+                            {d.label}
+                          </span>
+                          <span className="font-mono text-slate-700 dark:text-slate-355">{(d.val ?? 0).toFixed(1)}%</span>
+                        </div>
+                        <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800/80 rounded-full mt-1.5 overflow-hidden shadow-inner border border-slate-200/10">
+                          <div className={`h-full ${d.color} rounded-full transition-all duration-800`} style={{ width: `${d.val}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
+
+            {/* SRE Operations & SLA Compliance Card */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm card-hover transition-all duration-200 p-5 flex flex-col justify-between">
+              <div className="flex flex-col flex-1 justify-between">
+                <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
+                  <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
+                    <Activity size={16} className="text-blue-600 dark:text-blue-455" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">SRE Operations &amp; SLA Compliance</h3>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Triage efficiency, alert noise, and pipeline SLAs</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col justify-between gap-4">
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="bg-gradient-to-br from-blue-500/5 via-blue-500/10 to-indigo-500/5 dark:from-blue-500/15 dark:to-indigo-500/5 hover:from-blue-500/10 hover:to-indigo-500/10 p-3 rounded-xl border border-blue-200/30 dark:border-blue-900/20 hover:border-blue-400/50 dark:hover:border-blue-700/50 shadow-sm hover:shadow-[0_4px_20px_rgba(59,130,246,0.15)] transition-all duration-300 transform hover:-translate-y-0.5 text-center flex flex-col justify-between h-20">
+                      <div className="text-slate-400 dark:text-slate-550 text-[8px] font-black uppercase tracking-wider flex items-center justify-center gap-1">
+                        <Clock size={10} className="text-blue-500 animate-pulse" /> MTTD
+                      </div>
+                      <div className="text-xl font-black text-blue-600 dark:text-blue-400 tracking-tight leading-none mt-1">{(sre.mttd_minutes ?? 0).toFixed(1)}m</div>
+                      <div className="text-[8px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest mt-0.5">Time to Detect</div>
+                    </div>
+
+                    <div className="bg-gradient-to-br from-emerald-500/5 via-emerald-500/10 to-teal-500/5 dark:from-emerald-500/15 dark:to-teal-500/5 hover:from-emerald-500/10 hover:to-teal-500/10 p-3 rounded-xl border border-emerald-200/30 dark:border-emerald-900/20 hover:border-emerald-400/50 dark:hover:border-emerald-700/50 shadow-sm hover:shadow-[0_4px_20px_rgba(16,185,129,0.15)] transition-all duration-300 transform hover:-translate-y-0.5 text-center flex flex-col justify-between h-20">
+                      <div className="text-slate-400 dark:text-slate-550 text-[8px] font-black uppercase tracking-wider flex items-center justify-center gap-1">
+                        <Clock size={10} className="text-emerald-500" /> MTTR
+                      </div>
+                      <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight leading-none mt-1">{(sre.mttr_hours ?? 0).toFixed(1)}h</div>
+                      <div className="text-[8px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest mt-0.5">Time to Resolve</div>
+                    </div>
+
+                    <div className="bg-gradient-to-br from-purple-500/5 via-purple-500/10 to-pink-500/5 dark:from-purple-500/15 dark:to-pink-500/5 hover:from-purple-500/10 hover:to-pink-500/10 p-3 rounded-xl border border-purple-200/30 dark:border-purple-900/20 hover:border-purple-400/50 dark:hover:border-purple-700/50 shadow-sm hover:shadow-[0_4px_20px_rgba(168,85,247,0.15)] transition-all duration-300 transform hover:-translate-y-0.5 text-center flex flex-col justify-between h-20">
+                      <div className="text-slate-400 dark:text-slate-550 text-[8px] font-black uppercase tracking-wider flex items-center justify-center gap-1">
+                        <Activity size={10} className="text-purple-500" /> Alert Noise
+                      </div>
+                      <div className="text-xl font-black text-purple-600 dark:text-purple-400 tracking-tight leading-none mt-1">{(sre.alert_fatigue_score ?? 0).toFixed(1)}%</div>
+                      <div className="text-[8px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest mt-0.5">Noise Index Ratio</div>
+                    </div>
+                  </div>
+
+                  <div className="flex-1 flex flex-col min-h-0 mt-3">
+                    <div className="flex justify-between items-center text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">
+                      <span>Pipeline SLA Compliance Rate</span>
+                      <span className="text-blue-600 dark:text-blue-400 font-mono font-bold">{(sre.sla_compliance_rate ?? 100).toFixed(1)}%</span>
+                    </div>
+                    <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800/80 rounded-full mb-3 overflow-hidden shadow-inner border border-slate-200/10">
+                      <div className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full transition-all duration-800" style={{ width: `${sre.sla_compliance_rate}%` }} />
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto max-h-[96px] pr-1 flex flex-col gap-2">
+                      {(sre.sla_details || []).map((sla: any, idx: number) => {
+                        const statusColors: any = {
+                          on_schedule: 'border-slate-250/20 dark:border-slate-800/40 text-emerald-700 dark:text-emerald-450 hover:border-emerald-350 dark:hover:border-emerald-800',
+                          at_risk: 'border-slate-250/20 dark:border-slate-800/40 text-amber-700 dark:text-amber-450 hover:border-amber-350 dark:hover:border-amber-800',
+                          breached: 'border-slate-250/20 dark:border-slate-800/40 text-rose-700 dark:text-rose-455 hover:border-rose-350 dark:hover:border-rose-800'
+                        };
+                        const statusLabel: any = {
+                          on_schedule: 'ON SCHEDULE',
+                          at_risk: 'AT RISK',
+                          breached: 'SLA BREACH'
+                        };
+                        const statusDot: any = {
+                          on_schedule: (
+                            <span className="relative flex h-1.5 w-1.5 shrink-0">
+                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
+                            </span>
+                          ),
+                          at_risk: (
+                            <span className="relative flex h-1.5 w-1.5 shrink-0">
+                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-amber-500"></span>
+                            </span>
+                          ),
+                          breached: (
+                            <span className="relative flex h-1.5 w-1.5 shrink-0">
+                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-rose-500"></span>
+                            </span>
+                          )
+                        };
+                        return (
+                          <div key={idx} className={`flex items-center justify-between p-2 rounded-lg bg-slate-50/50 dark:bg-slate-900/40 border transition-all duration-300 ${statusColors[sla.status] || 'border-slate-200 text-slate-700'}`}>
+                            <div className="flex items-center gap-2">
+                              {statusDot[sla.status] || <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />}
+                              <span className="font-bold text-slate-800 dark:text-slate-200">{sla.pipeline_name}</span>
+                              <span className="text-[8px] font-semibold text-slate-400 dark:text-slate-500">Cadence: {sla.expected_interval}</span>
+                            </div>
+                            <span className="text-[9px] font-black tracking-wider">{statusLabel[sla.status] || 'UNKNOWN'}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+            </div>
+
           </div>
 
-          <div className="text-[10px] text-slate-400 leading-relaxed border-t border-slate-100 dark:border-slate-800 pt-3 flex items-start gap-1.5">
-            <HelpCircle size={12} className="shrink-0 text-slate-400 mt-0.5" />
-            <span>AI recommends relaxing rule bounds (e.g. z-score rules or percent tolerances) on suites with frequent status flips.</span>
+          {/* ── Row 3: 7-Day DQS Forecast Chart (66%) + AI Analytics (33%) ── */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch" style={fadeIn(240)}>
+
+            {/* Quality Forecast SVG Chart Card */}
+            <div className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm card-hover transition-all duration-200 p-5 flex flex-col justify-between">
+              <div className="flex flex-col flex-1 justify-between min-h-0">
+                <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
+                  <div className="h-9 w-9 rounded-xl bg-purple-50 dark:bg-purple-950/20 flex items-center justify-center icon-glow-purple shrink-0">
+                    <TrendingUp size={16} className="text-purple-600 dark:text-purple-400" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">7-Day DQS Quality Forecast</h3>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Statistical projections based on 14-day history</p>
+                  </div>
+                </div>
+                <DQSForecastChart preds={predictions} obsLoading={false} />
+              </div>
+            </div>
+
+            {/* Business Impact & PII Tagging Card */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm card-hover transition-all duration-200 p-5 flex flex-col justify-between">
+              <div className="flex flex-col flex-1">
+                <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
+                  <div className="h-9 w-9 rounded-xl bg-orange-50 dark:bg-orange-950/20 flex items-center justify-center icon-glow-amber shrink-0">
+                    <BadgeDollarSign size={16} className="text-orange-500 dark:text-amber-450" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">GTM Business Value & Impact</h3>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Quantifiable savings from anomaly detection</p>
+                  </div>
+                </div>
+
+                <div className="flex-1" />
+                <div className="flex items-center justify-between gap-4 py-2 border-b border-slate-100 dark:border-slate-800/85 mb-3">
+                  <div>
+                    <p className="text-lg font-black text-amber-600">${impact.cost_saved_dollars?.toLocaleString()}</p>
+                    <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">Cost Prevented Savings</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-lg font-black text-slate-800 dark:text-slate-100">{impact.issues_prevented_count}</p>
+                    <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">Anomalies Blocked</p>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex items-center justify-between text-[10px] font-bold text-slate-650 dark:text-slate-400 mb-1">
+                      <span>GDPR/PII Tag Rule Coverage</span>
+                      <span className="text-slate-800 dark:text-slate-200">{impact.compliance_coverage_percent}%</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                      <div className="h-full bg-gradient-to-r from-amber-400 to-orange-500 rounded-full" style={{ width: `${impact.compliance_coverage_percent}%` }} />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between text-[10px] font-bold text-slate-650 dark:text-slate-400 mb-1">
+                      <span>AI Rule Suggestion Acceptance</span>
+                      <span className="text-slate-800 dark:text-slate-200">{aiPerf.acceptance_rate}%</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                      <div className="h-full bg-gradient-to-r from-blue-400 to-indigo-500 rounded-full" style={{ width: `${aiPerf.acceptance_rate}%` }} />
+                    </div>
+                  </div>
+                </div>
+                <div className="flex-1" />
+              </div>
+
+              <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
+                <span className="text-[8px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">protected downstream systems</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {(impact.protected_systems || []).slice(0, 3).map((sys: string, sIdx: number) => (
+                    <span key={sIdx} className="px-2 py-0.5 rounded bg-slate-50 dark:bg-slate-800 border border-slate-150/40 dark:border-slate-850 text-[9px] font-semibold text-slate-600 dark:text-slate-400 select-none">
+                      {sys}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
           </div>
+
+          {/* ── Row 4: Rule Effectiveness (66%) + Flaky Pipeline Detector (33%) ── */}
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-stretch" style={fadeIn(320)}>
+
+            {/* Rule Effectiveness & Dead Rules Cleanup Advisor */}
+            <div className="xl:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm card-hover transition-all duration-200 p-5 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-2.5">
+                    <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
+                      <Layers size={16} className="text-blue-600 dark:text-blue-455" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Rule Effectiveness &amp; Dead Rule Advisor</h3>
+                      <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Surfaces redundant checks that have not triggered and brittle rules</p>
+                    </div>
+                  </div>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${deadRuleCount > 0 ? 'bg-amber-50 text-amber-600 border border-amber-100 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/40' : 'bg-emerald-50 text-emerald-600 border border-emerald-100 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/40'}`}>
+                    {deadRuleCount > 0 ? `${deadRuleCount} dead rule${deadRuleCount !== 1 ? 's' : ''}` : 'All optimized'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto min-h-0">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 uppercase tracking-wider text-[9px] font-bold">
+                      <th className="py-2.5">Pipeline</th>
+                      <th className="py-2.5">Column / Rule</th>
+                      <th className="py-2.5 text-center">Fire Rate</th>
+                      <th className="py-2.5">Classification</th>
+                      <th className="py-2.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rules.map((r: any, idx: number) => {
+                      const sig = `${r.pipeline_id}-${r.column}-${r.rule_type}`;
+                      return (
+                        <tr key={idx} className="border-b border-slate-100/50 dark:border-slate-800/50 hover:bg-slate-50/30 dark:hover:bg-slate-800/10">
+                          <td className="py-3 font-semibold text-slate-800 dark:text-slate-200">{r.pipeline_name}</td>
+                          <td className="py-3">
+                            <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-indigo-600 dark:text-indigo-400 font-mono">{r.column}</code>
+                            <span className="text-[10px] text-slate-400 dark:text-slate-555 ml-1.5 uppercase font-medium">{r.rule_type}</span>
+                          </td>
+                          <td className="py-3 text-center font-mono font-bold text-slate-700 dark:text-slate-355">{r.fire_rate_percent}%</td>
+                          <td className="py-3">
+                            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                              r.classification === 'effective' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-400' :
+                              r.classification === 'brittle' ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-405' :
+                              'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                            }`}>
+                              {r.classification}
+                            </span>
+                          </td>
+                          <td className="py-3 text-right">
+                            {r.is_dead ? (
+                              <button
+                                onClick={() => handleArchiveRule(r.pipeline_id, r.column, r.rule_type)}
+                                disabled={archivingId === sig}
+                                className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-500 hover:text-rose-700 dark:hover:text-rose-400 transition-colors disabled:opacity-50"
+                              >
+                                <Trash2 size={11} />
+                                {archivingId === sig ? 'Archiving...' : 'Archive Rule'}
+                              </button>
+                            ) : (
+                              <span className="text-[10px] text-slate-405 dark:text-slate-500 italic">Optimized</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Flaky Pipeline Detector Panel */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm card-hover transition-all duration-200 p-5 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
+                  <div className="h-9 w-9 rounded-xl bg-red-50 dark:bg-red-950/20 flex items-center justify-center icon-glow-red shrink-0">
+                    <AlertTriangle size={16} className="text-red-500 dark:text-red-450" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Flaky Pipeline Detector</h3>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-555 mt-0.5">Identifies suites oscillating between success and failure</p>
+                  </div>
+                </div>
+
+                <div className="space-y-4 py-1">
+                  {flakyPipelines.length === 0 ? (
+                    <div className="text-center py-6 text-slate-400">
+                      <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-500 mb-2" />
+                      <p className="text-xs font-semibold">Zero flaky pipelines detected</p>
+                      <p className="text-[10px] mt-0.5">All rule thresholds are holding steady.</p>
+                    </div>
+                  ) : (
+                    flakyPipelines.map((fp: any, idx: number) => (
+                      <div key={idx} className="p-3 bg-amber-50/30 dark:bg-amber-950/10 border border-amber-200/40 dark:border-amber-900/30 rounded-xl space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-slate-850 dark:text-slate-100">{fp.pipeline_name}</span>
+                          <span className="text-[9px] bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-400 font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                            {fp.transitions} flips
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-500 leading-relaxed">{fp.explanation}</p>
+
+                        {/* Status sequence bulbs */}
+                        <div className="flex items-center gap-1 pt-1.5">
+                          <span className="text-[9px] font-bold text-slate-455 uppercase mr-1">History:</span>
+                          {fp.status_history.map((st: string, sIdx: number) => (
+                            <span
+                              key={sIdx}
+                              className={`h-2.5 w-2.5 rounded-full ${
+                                st === 'passed' ? 'bg-emerald-500' : 'bg-rose-500'
+                              }`}
+                              title={st === 'passed' ? 'Passed' : 'Failed'}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="text-[10px] text-slate-400 leading-relaxed border-t border-slate-100 dark:border-slate-800 pt-3 flex items-start gap-1.5">
+                <HelpCircle size={12} className="shrink-0 text-slate-400 mt-0.5" />
+                <span>AI recommends relaxing rule bounds (e.g. z-score rules or percent tolerances) on suites with frequent status flips.</span>
+              </div>
+            </div>
+
+          </div>
+        </>
+      ) : (
+        /* Performance Dashboard View */
+        <div className="space-y-6" style={fadeIn(80)}>
+          {/* Selector & Actions */}
+          <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/60 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+            <div className="flex items-center gap-3">
+              <Database size={16} className="text-purple-550 shrink-0" />
+              <div>
+                <label className="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest block mb-0.5">Target Pipeline</label>
+                <select
+                  value={selectedPerfPipelineId || ''}
+                  onChange={(e) => setSelectedPerfPipelineId(Number(e.target.value))}
+                  className="form-select text-xs py-1.5 min-w-[220px]"
+                >
+                  {(dashboardData?.dqs?.pipeline_scores || []).map((p: any) => (
+                    <option key={p.pipeline_id} value={p.pipeline_id}>
+                      {p.pipeline_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {perfData?.performance_drift_warning && (
+              <div className="flex items-start gap-2.5 p-2.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-600 dark:text-amber-400 max-w-md shadow-sm">
+                <AlertTriangle size={15} className="shrink-0 mt-0.5 animate-bounce" />
+                <span className="text-[10px] font-semibold leading-relaxed">{perfData.warning_reason}</span>
+              </div>
+            )}
+          </div>
+
+          {perfLoading ? (
+            <div className="py-20 flex flex-col items-center justify-center space-y-2 text-slate-400">
+              <Loader2 size={24} className="animate-spin text-purple-600" />
+              <p className="text-xs font-semibold">Analyzing pipeline runtime profiles...</p>
+            </div>
+          ) : perfData && !perfData.insufficient_data && perfData.history.length > 0 ? (
+            <>
+              {/* Row 1: Perf KPIs */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4" style={fadeIn(120)}>
+                <KpiCard
+                  label="Average Duration"
+                  value={`${perfData.avg_duration_seconds}s`}
+                  accent="border-l-purple-500"
+                  icon={Clock}
+                  iconBg="bg-purple-50"
+                  iconColor="text-purple-600"
+                  sub="Average of last 15 runs"
+                />
+                <KpiCard
+                  label="Row Growth Velocity"
+                  value={`${perfData.growth_velocity_rows_per_day >= 0 ? '+' : ''}${perfData.growth_velocity_rows_per_day}`}
+                  accent="border-l-blue-500"
+                  icon={TrendingUp}
+                  iconBg="bg-blue-50"
+                  iconColor="text-blue-600"
+                  sub={perfData.growth_velocity_is_daily_rate ? 'Avg rows added per day' : 'Row growth over sampled window'}
+                />
+                <KpiCard
+                  label="Performance Status"
+                  value={perfData.performance_drift_warning ? 'Drift Alert' : 'Stable'}
+                  accent={perfData.performance_drift_warning ? 'border-l-amber-500' : 'border-l-emerald-500'}
+                  icon={Gauge}
+                  iconBg={perfData.performance_drift_warning ? 'bg-amber-50' : 'bg-emerald-50'}
+                  iconColor={perfData.performance_drift_warning ? 'text-amber-500' : 'text-emerald-500'}
+                  sub={perfData.performance_drift_warning ? 'Slowdown detected' : 'Latency holding steady'}
+                />
+              </div>
+
+              {/* Row 2: Chart & Logs */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch" style={fadeIn(160)}>
+                {/* Latency Chart */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+                  <PerformanceChart history={perfData.history} />
+                </div>
+
+                {/* History Table */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col justify-between">
+                  <div className="flex flex-col flex-1">
+                    <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 mb-3 uppercase tracking-wider">Run History &amp; Latency Profile</h3>
+                    <div className="flex-1 overflow-x-auto min-h-[160px]">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead>
+                          <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[9px] select-none">
+                            <th className="py-2.5">Run ID</th>
+                            <th className="py-2.5">Time</th>
+                            <th className="py-2.5">Duration</th>
+                            <th className="py-2.5">Row Count</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {perfData.history.map((run: any) => (
+                            <tr key={run.job_id} className="border-b border-slate-100 dark:border-slate-850 hover:bg-slate-50/40 dark:hover:bg-slate-850/10 font-mono text-[10px] text-slate-700 dark:text-slate-350">
+                              <td className="py-2.5 font-bold text-slate-500">#{run.job_id}</td>
+                              <td className="py-2.5 font-sans">{formatUtcTimestamp(run.timestamp)}</td>
+                              <td className="py-2.5 font-semibold text-purple-600 dark:text-purple-400">{run.duration_seconds}s</td>
+                              <td className="py-2.5">{run.row_count.toLocaleString()}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="py-16 text-center text-slate-400">
+              <Clock className="mx-auto h-8 w-8 mb-2" />
+              <p className="text-xs font-semibold">No runs yet</p>
+              <p className="text-[10px] text-slate-400 mt-1">This pipeline has no completed validation jobs — run it to start building a latency profile.</p>
+            </div>
+          )}
         </div>
-
-      </div>
+      )}
 
     </div>
   );

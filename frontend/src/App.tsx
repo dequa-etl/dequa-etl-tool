@@ -64,6 +64,8 @@ const AIDataTesting = lazyWithRetry(() => import('./components/AIDataTesting').t
 const ValidationMarketplace = lazyWithRetry(() => import('./components/ValidationMarketplace'));
 const TrendValidation = lazyWithRetry(() => import('./components/TrendValidation'));
 const MetricsObservability = lazyWithRetry(() => import('./components/MetricsObservability').then(m => ({ default: m.MetricsObservability })));
+const GitOpsPanel = lazyWithRetry(() => import('./components/GitOpsPanel').then(m => ({ default: m.GitOpsPanel })));
+const SqlScratchpad = lazyWithRetry(() => import('./components/SqlScratchpad').then(m => ({ default: m.SqlScratchpad })));
 const BillingSettings = lazyWithRetry(() => import('./components/BillingSettings').then(m => ({ default: m.BillingSettings })));
 const DeveloperPortal = lazyWithRetry(() => import('./components/DeveloperPortal').then(m => ({ default: m.DeveloperPortal })));
 
@@ -128,7 +130,7 @@ type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
   | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing' | 'trends' | 'marketplace'
-  | 'llm-config' | 'license' | 'billing' | 'metrics' | 'developer';
+  | 'llm-config' | 'license' | 'billing' | 'metrics' | 'developer' | 'gitops' | 'scratchpad';
 
 /* ─── Workflow Hubs ───────────────────────────────────────────────────────────
    The sidebar is organized by user journey (connect → build → run → monitor →
@@ -146,8 +148,8 @@ interface Hub {
 
 const HUBS: Hub[] = [
   { key: 'home', icon: LayoutDashboard, label: 'Home', description: 'Overview, KPIs and recent activity', tabs: ['dashboard'], tint: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400' },
-  { key: 'connections', icon: Database, label: 'Connections', description: 'Manage database connections and local datasets', tabs: ['connections'], tint: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400' },
-  { key: 'pipelines', icon: Layers, label: 'Pipelines', description: 'Build, schedule and review validation runs', tabs: ['pipelines', 'history'], tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' },
+  { key: 'connections', icon: Database, label: 'Connections', description: 'Manage database connections and local datasets', tabs: ['connections', 'scratchpad'], tint: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400' },
+  { key: 'pipelines', icon: Layers, label: 'Pipelines', description: 'Build, schedule and review validation runs', tabs: ['pipelines', 'history', 'gitops'], tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' },
   { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['metrics', 'incidents', 'trends', 'health'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
   { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
   { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'marketplace', 'agents'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
@@ -159,7 +161,9 @@ const TAB_LABELS: Record<Tab, string> = {
   dashboard: 'Overview',
   pipelines: 'Pipelines',
   history: 'All Runs',
+  gitops: 'Git Versioning',
   connections: 'Connections',
+  scratchpad: 'SQL Scratchpad',
   incidents: 'Incidents',
   health: 'System Health',
   trends: 'Trend Validation',
@@ -183,6 +187,8 @@ const TAB_LABELS: Record<Tab, string> = {
 const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   dashboard: { title: 'Reconciliation Dashboard', subtitle: 'Real-time insights and execution history' },
   history: { title: 'Validation Runs', subtitle: 'Assertion logs and execution history' },
+  gitops: { title: 'GitOps Pipeline Versioning', subtitle: 'Track and sync pipeline configurations via Git' },
+  scratchpad: { title: 'SQL Scratchpad Playground', subtitle: 'Execute custom SQL queries and test assertions on database connections' },
   playground: { title: 'AI Studio', subtitle: 'Generate test scripts with AI assistance' },
   connections: { title: 'Connections', subtitle: 'Manage database connections and local datasets' },
   pipelines: { title: 'Validation Pipelines', subtitle: 'Configure and schedule validation workflows' },
@@ -1395,6 +1401,20 @@ const App: React.FC = () => {
             <div style={{ display: activeTab === 'metrics' ? 'block' : 'none' }} aria-hidden={activeTab !== 'metrics'}>
               <TabErrorBoundary tabKey="metrics"><Suspense fallback={<TabFallback />}>
                 <MetricsObservability currentUser={currentUser} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('gitops') && (
+            <div style={{ display: activeTab === 'gitops' ? 'block' : 'none' }} aria-hidden={activeTab !== 'gitops'}>
+              <TabErrorBoundary tabKey="gitops"><Suspense fallback={<TabFallback />}>
+                <GitOpsPanel />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('scratchpad') && (
+            <div style={{ display: activeTab === 'scratchpad' ? 'block' : 'none' }} aria-hidden={activeTab !== 'scratchpad'}>
+              <TabErrorBoundary tabKey="scratchpad"><Suspense fallback={<TabFallback />}>
+                <SqlScratchpad currentUser={currentUser} />
               </Suspense></TabErrorBoundary>
             </div>
           )}

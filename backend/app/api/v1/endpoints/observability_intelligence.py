@@ -212,3 +212,33 @@ def get_compliance_metrics(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to calculate compliance: {str(e)}"
         )
+
+
+@router.get("/pipelines/{pipeline_id}/performance")
+def get_pipeline_performance(
+    pipeline_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """
+    Returns latency analysis and performance profiling for a pipeline.
+    """
+    pipeline = db.query(models.Pipeline).filter(
+        models.Pipeline.id == pipeline_id,
+        models.Pipeline.is_deleted == False
+    ).first()
+    if not pipeline:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Pipeline not found"
+        )
+    deps.require_resource_tenant(pipeline.tenant_id, current_user)
+
+    try:
+        return service.calculate_pipeline_performance(db, pipeline_id)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to calculate pipeline performance: {str(e)}"
+        )
+

@@ -33,6 +33,11 @@ _FULL_RECON_CHUNK     = int(os.getenv("FULL_RECON_CHUNK",   "100000"))      # 10
 _MAX_MISMATCH_SAMPLES = 20   # row-level samples surfaced in validation results
 _MISMATCH_EXPORT_DIR = os.getenv("MISMATCH_EXPORT_DIR", "data/mismatch_exports")
 
+# partition_completeness rule tunables
+_PARTITION_LOOKBACK    = 90   # partitions scanned back (~13 weekly cycles)
+_PARTITION_MIN_HISTORY = 3    # floor before trusting a baseline — mirrors
+                              # anomaly_detection.py's _SEASONAL_MIN_SAMPLES
+
 # ---------------------------------------------------------------------------
 # Job cancellation registry — process-local, thread-safe
 # ---------------------------------------------------------------------------
@@ -3202,6 +3207,70 @@ def execute_validation_job(job_id: int, db: Session):
                                         if diff_mins > threshold_mins:
                                             fail_count = 1
                                             fail_msg = f"Last update was {diff_mins:.1f}m ago (expected <= {threshold_mins}m)."
+                                        else:
+                                            fail_count = 0
+                                            fail_msg = ""
+                                elif rule_type == "partition_completeness":
+                                    col_type_str = str(_col_schema(eng, tbl).get(col, "")).upper()
+                                    is_date_typed = any(t in col_type_str for t in ("DATE", "TIME"))
+                                    group_expr = f"CAST({qfn(col)} AS DATE)" if is_date_typed else qfn(col)
+
+                                    # Deliberately bypasses run_fn(): run_db_query_src/tgt inject a
+                                    # `WHERE watermark_col > last_watermark_value` filter for incremental
+                                    # pipelines, which would collapse this query's visibility down to only
+                                    # "rows loaded since last run" — destroying the historical baseline even
+                                    # though the underlying table still holds all prior partitions.
+                                    hist_sql = (
+                                        f"SELECT {group_expr} AS pk, COUNT(1) AS cnt FROM {qtfn(tbl)} "
+                                        f"WHERE {qfn(col)} IS NOT NULL GROUP BY {group_expr} "
+                                        f"ORDER BY {group_expr} DESC LIMIT {_PARTITION_LOOKBACK}"
+                                    )
+                                    rows = _fetchmany(eng, hist_sql, n=_PARTITION_LOOKBACK)
+
+                                    if not rows:
+                                        fail_count = 1
+                                        fail_msg = f"No data found for partition column '{col}' — table is empty or column is entirely NULL."
+                                    else:
+                                        current_key, current_cnt = rows[0][0], int(rows[0][1] or 0)
+                                        historical = [(r[0], int(r[1] or 0)) for r in rows[1:]]
+
+                                        if len(historical) < _PARTITION_MIN_HISTORY:
+                                            log(f"  Partition completeness on '{col}' ({side_name}): only {len(historical)} "
+                                                f"historical partition(s) found (<{_PARTITION_MIN_HISTORY}) — skipping until more history accumulates.")
+                                            continue
+
+                                        def _weekday(v):
+                                            if hasattr(v, "weekday"):
+                                                return v.weekday()
+                                            try:
+                                                import dateutil.parser
+                                                return dateutil.parser.parse(str(v)).weekday()
+                                            except Exception:
+                                                return None
+
+                                        seasonal_vals = []
+                                        if is_date_typed:
+                                            cur_wd = _weekday(current_key)
+                                            if cur_wd is not None:
+                                                seasonal_vals = [cnt for k, cnt in historical if _weekday(k) == cur_wd]
+
+                                        if len(seasonal_vals) >= _PARTITION_MIN_HISTORY:
+                                            baseline_vals, baseline_kind = seasonal_vals, f"same-weekday ({len(seasonal_vals)} samples)"
+                                        else:
+                                            baseline_vals = [cnt for _, cnt in historical]
+                                            baseline_kind = f"all partitions ({len(baseline_vals)} samples)"
+
+                                        baseline_mean = sum(baseline_vals) / len(baseline_vals)
+                                        tolerance_pct = float(str(constraint).strip().rstrip("%"))
+                                        lower = baseline_mean * (1 - tolerance_pct / 100.0)
+                                        upper = baseline_mean * (1 + tolerance_pct / 100.0)
+
+                                        if current_cnt < lower or current_cnt > upper:
+                                            fail_count = 1
+                                            pct_diff = ((current_cnt - baseline_mean) / baseline_mean * 100.0) if baseline_mean else 0.0
+                                            fail_msg = (f"Latest partition '{current_key}' has {current_cnt:,} rows "
+                                                        f"({pct_diff:+.1f}% vs. {baseline_kind} average {baseline_mean:,.1f}; "
+                                                        f"tolerance ±{tolerance_pct:.0f}%).")
                                         else:
                                             fail_count = 0
                                             fail_msg = ""

@@ -1626,6 +1626,25 @@ export const apiService = {
     return res.json();
   },
 
+  retryAlertDispatch: async (feedId: number) => {
+    if (isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 800));
+      const idx = mockAlertFeeds.findIndex(f => f.id === feedId);
+      if (idx === -1) throw new Error("Alert feed item not found");
+      mockAlertFeeds[idx] = { ...mockAlertFeeds[idx], status: "passed", message: `${mockAlertFeeds[idx].message} (retried)` };
+      return mockAlertFeeds[idx];
+    }
+    const res = await fetch(`${BASE_API_URL}/notifications/alert-feeds/${feedId}/retry`, {
+      method: "POST",
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to retry alert dispatch");
+    }
+    return res.json();
+  },
+
 
 
   getPipelines: async (tenantId: number = 1) => {
@@ -2589,6 +2608,35 @@ export const apiService = {
     });
     if (!res.ok) { const err = await res.json(); throw new Error(err.detail || "Failed to clone scheduled report"); }
     return res.json();
+  },
+
+  downloadScheduledReportHTML: async (reportId: number) => {
+    if (isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 400));
+      return `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <title>Weekly Data Quality Summary - Dequa Quality Report</title>
+        <style>
+          body { font-family: sans-serif; padding: 40px; color: #1e293b; }
+          h1 { color: #0f172a; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
+          .badge { background: #dcfce7; color: #15803d; padding: 3px 8px; border-radius: 99px; font-size: 10px; font-weight: bold; }
+        </style>
+      </head>
+      <body>
+        <h1>Weekly Data Quality Summary</h1>
+        <p>This is a simulated high-fidelity print-ready data quality report summary digest.</p>
+        <p>Status: <span class="badge">98.4% Composite DQS</span></p>
+        <p>Generated: ${new Date().toLocaleDateString()}</p>
+      </body>
+      </html>
+      `;
+    }
+    const res = await fetch(`${BASE_API_URL}/reports/${reportId}/download`, { headers: getAuthHeaders() });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || "Failed to download scheduled report HTML"); }
+    return res.text();
   },
 
   // ── #107 — Great Expectations suite import ────────────────────────────────
@@ -4253,8 +4301,117 @@ export const observabilityIntelligenceService = {
     const res = await fetch(`${BASE_API_URL}/observability-intelligence/compliance`, { headers: getAuthHeaders() });
     if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed to fetch compliance'); }
     return res.json();
+  },
+
+  getPipelinePerformance: async (pipelineId: number) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 450));
+      return {
+        history: [
+          { job_id: 101, timestamp: '10:00', duration_seconds: 12.5, row_count: 5000 },
+          { job_id: 102, timestamp: '11:00', duration_seconds: 14.2, row_count: 5100 },
+          { job_id: 103, timestamp: '12:00', duration_seconds: 13.8, row_count: 5150 },
+          { job_id: 104, timestamp: '13:00', duration_seconds: 22.4, row_count: 5200 }
+        ],
+        avg_duration_seconds: 15.7,
+        query_overhead_percent: 45.0,
+        growth_velocity_rows_per_day: 200.0,
+        performance_drift_warning: true,
+        warning_reason: 'Latest run duration of 22.4s is 42.6% slower than the previous runs moving average (13.5s).'
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/observability-intelligence/pipelines/${pipelineId}/performance`, { headers: getAuthHeaders() });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed to fetch pipeline performance'); }
+    return res.json();
   }
 };
+
+export const gitopsService = {
+  getGitStatus: async () => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 500));
+      return {
+        status: 'success',
+        untracked: [
+          { name: 'Core Accounts Sync', file: 'Core Accounts Sync.json', description: 'Reconcile ledger accounts across systems.' }
+        ],
+        modified: [
+          { name: 'Billing Ingestion Monitor', file: 'Billing Ingestion Monitor.json', description: 'Validates raw billing database entries.' }
+        ],
+        deleted: [
+          { name: 'Legacy Customers Export', file: 'Legacy Customers Export.json' }
+        ],
+        identical_count: 8,
+        git_status_raw: 'On branch main\nYour branch is up to date with \'origin/main\'.\n\nChanges not staged for commit:\n  (use "git add <file>..." to update what will be committed)\n  (use "git restore <file>..." to discard changes in working directory)\n\tmodified:   Billing Ingestion Monitor.json\n\nUntracked files:\n  (use "git add <file>..." to include in what will be committed)\n\tCore Accounts Sync.json\n\nDeleted files:\n\tLegacy Customers Export.json',
+        recent_commits: [
+          '[2026-07-13T18:22:10] COMMIT by admin@dequa.com: Updated schema drift rules for checkout pipeline',
+          '[2026-07-10T11:45:00] COMMIT by engineer@dequa.com: Initial setup of GitOps configs'
+        ]
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/gitops/status`, { headers: getAuthHeaders() });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed to fetch git status'); }
+    return res.json();
+  },
+
+  commitChanges: async (message: string) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 600));
+      return {
+        status: 'success',
+        committed_count: 10,
+        removed_count: 1,
+        git_output: `[main a23d4e2] ${message}\n 2 files changed, 24 insertions(+), 1 deletion(-)`
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/gitops/commit`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ message }),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed to commit changes'); }
+    return res.json();
+  },
+
+  pushChanges: async (remoteUrl: string) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 700));
+      return {
+        status: 'success',
+        remote_url: remoteUrl,
+        git_output: 'Enumerating objects: 5, done.\nCounting objects: 100% (5/5), done.\nDelta compression using up to 8 threads\nCompressing objects: 100% (3/3), done.\nWriting objects: 100% (3/3), 382 bytes | 382.00 KiB/s, done.\nTo github.com/mohan/dequa-pipelines.git\n   a23d4e2..e8f4a1b  main -> main'
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/gitops/push`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ remote_url: remoteUrl }),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed to push changes'); }
+    return res.json();
+  },
+
+  pullChanges: async (remoteUrl: string) => {
+    if (isSimulated) {
+      await new Promise(r => setTimeout(r, 700));
+      return {
+        status: 'success',
+        synced_count: 8,
+        created_count: 1,
+        deleted_count: 1,
+        git_output: 'Updating a23d4e2..e8f4a1b\nFast-forward\n Core Accounts Sync.json | 14 ++++++++++++++\n Legacy Customers Export.json | 10 ----------\n 2 files changed, 14 insertions(+), 10 deletions(-)'
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/gitops/pull`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ remote_url: remoteUrl }),
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed to pull changes'); }
+    return res.json();
+  }
+};
+
 
 
 // ═══ Platform services — catalog, chat sessions, admin ops, incidents extras ═══

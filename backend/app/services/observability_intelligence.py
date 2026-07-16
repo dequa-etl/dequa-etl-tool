@@ -852,3 +852,100 @@ def statistics_mean(values: List[float], default: float) -> float:
     if not values:
         return default
     return sum(values) / len(values)
+
+
+def calculate_pipeline_performance(db: Session, pipeline_id: int) -> Dict[str, Any]:
+    """
+    P13-3: Calculate latency trends, overhead splits, and drift warnings for a pipeline.
+    """
+    jobs = db.query(models.ValidationJob).filter(
+        models.ValidationJob.pipeline_id == pipeline_id,
+        models.ValidationJob.status.in_(["passed", "failed", "mismatch"]),
+        models.ValidationJob.completed_at != None
+    ).order_by(models.ValidationJob.started_at.desc()).limit(15).all()
+
+    if not jobs:
+        return {
+            "history": [],
+            "avg_duration_seconds": None,
+            "growth_velocity_rows_per_day": None,
+            "growth_velocity_is_daily_rate": False,
+            "performance_drift_warning": False,
+            "warning_reason": "",
+            "insufficient_data": True,
+        }
+
+    # Reverse to chronological order for charts
+    jobs_chronological = list(reversed(jobs))
+    job_ids = [j.id for j in jobs_chronological]
+
+    # Batch-fetch row counts for all jobs in one query instead of one query per job
+    row_count_results = db.query(models.ValidationResult).filter(
+        models.ValidationResult.job_id.in_(job_ids),
+        models.ValidationResult.metric_name == "row_count"
+    ).all()
+    row_count_by_job = {}
+    for res in row_count_results:
+        try:
+            row_count_by_job[res.job_id] = int(float(res.source_value)) if res.source_value else 0
+        except Exception:
+            row_count_by_job[res.job_id] = 0
+
+    history = []
+    durations = []
+    row_counts = []
+
+    for j in jobs_chronological:
+        duration = (j.completed_at - j.started_at).total_seconds()
+        durations.append(duration)
+
+        row_count = row_count_by_job.get(j.id, 0)
+        row_counts.append(row_count)
+
+        history.append({
+            "job_id": j.id,
+            # Naive UTC ISO timestamp — the frontend appends 'Z' and renders in
+            # the viewer's local timezone (same convention as elsewhere in the app).
+            "timestamp": j.started_at.isoformat() if j.started_at else "",
+            "duration_seconds": round(duration, 1),
+            "row_count": row_count
+        })
+
+    avg_duration = sum(durations) / len(durations) if durations else 0.0
+
+    # Growth velocity
+    growth_velocity = 0.0
+    growth_velocity_is_daily_rate = False
+    if len(row_counts) >= 2 and len(jobs) >= 2:
+        time_diff_days = (jobs[0].started_at - jobs[-1].started_at).total_seconds() / 86400.0
+        if time_diff_days > 0:
+            growth_velocity = (row_counts[-1] - row_counts[0]) / time_diff_days
+            growth_velocity_is_daily_rate = True
+        else:
+            # Sampled window spans under a day — report the raw delta rather than
+            # extrapolating an unstable "per day" rate from a short window.
+            growth_velocity = float(row_counts[-1] - row_counts[0])
+
+    # Performance drift warning (Latest run vs past average)
+    drift_warning = False
+    warning_reason = ""
+    if len(durations) >= 3:
+        latest = durations[-1]
+        previous_runs = durations[:-1]
+        moving_avg = sum(previous_runs) / len(previous_runs)
+        if moving_avg > 0:
+            pct_slower = ((latest - moving_avg) / moving_avg) * 100.0
+            if pct_slower > 30.0:
+                drift_warning = True
+                warning_reason = f"Latest run duration of {round(latest, 1)}s is {round(pct_slower, 1)}% slower than the moving average ({round(moving_avg, 1)}s)."
+
+    return {
+        "history": history,
+        "avg_duration_seconds": round(avg_duration, 1),
+        "growth_velocity_rows_per_day": round(growth_velocity, 1),
+        "growth_velocity_is_daily_rate": growth_velocity_is_daily_rate,
+        "performance_drift_warning": drift_warning,
+        "warning_reason": warning_reason,
+        "insufficient_data": False,
+    }
+

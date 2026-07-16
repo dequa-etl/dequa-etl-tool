@@ -346,7 +346,7 @@ export const CustomAgentBuilder: React.FC = () => {
 
   const DEQUA_TEMPLATES = [
     {
-      icon: <Database size={16} />,
+      icon: <Database size={14} />,
       color: 'blue',
       name: 'Data Quality Inspector',
       role: 'Senior Data Quality Engineer',
@@ -358,7 +358,7 @@ export const CustomAgentBuilder: React.FC = () => {
       desc: 'Audit null rates, type drift, and outliers across all runs',
     },
     {
-      icon: <Shield size={16} />,
+      icon: <Shield size={14} />,
       color: 'rose',
       name: 'Incident Root-Cause Analyst',
       role: 'Site Reliability Engineer',
@@ -370,7 +370,7 @@ export const CustomAgentBuilder: React.FC = () => {
       desc: 'Trace root causes in failed jobs and produce post-mortems',
     },
     {
-      icon: <BarChart2 size={16} />,
+      icon: <BarChart2 size={14} />,
       color: 'violet',
       name: 'Anomaly Detective',
       role: 'Statistical Anomaly Detection Specialist',
@@ -382,7 +382,7 @@ export const CustomAgentBuilder: React.FC = () => {
       desc: 'Detect Z-score outliers, volume drops, and trend reversals',
     },
     {
-      icon: <Brain size={16} />,
+      icon: <Brain size={14} />,
       color: 'indigo',
       name: 'SQL Validation Expert',
       role: 'Database Performance Specialist',
@@ -394,7 +394,7 @@ export const CustomAgentBuilder: React.FC = () => {
       desc: 'Optimize and validate SQL rules across all major warehouses',
     },
     {
-      icon: <GitBranch size={16} />,
+      icon: <GitBranch size={14} />,
       color: 'amber',
       name: 'Schema Drift Monitor',
       role: 'Data Governance Engineer',
@@ -406,7 +406,7 @@ export const CustomAgentBuilder: React.FC = () => {
       desc: 'Detect added/dropped columns, type changes, and breaking drifts',
     },
     {
-      icon: <Zap size={16} />,
+      icon: <Zap size={14} />,
       color: 'emerald',
       name: 'ETL Performance Advisor',
       role: 'ETL Pipeline Optimisation Specialist',
@@ -418,7 +418,7 @@ export const CustomAgentBuilder: React.FC = () => {
       desc: 'Analyse Spark metrics and cut job runtime through tuning',
     },
     {
-      icon: <FlaskConical size={16} />,
+      icon: <FlaskConical size={14} />,
       color: 'teal',
       name: 'Test Generation Specialist',
       role: 'Data Test Automation Engineer',
@@ -654,7 +654,7 @@ export const CustomAgentBuilder: React.FC = () => {
               <div key={idx} className="flex flex-col gap-3 p-4 rounded-xl border border-slate-200 dark:border-slate-700/60 bg-gradient-to-b from-white to-slate-50/50 dark:from-slate-900 dark:to-slate-800/40 hover:border-indigo-300 dark:hover:border-indigo-700/60 transition-all hover:shadow-lg hover:-translate-y-0.5 group">
                 {/* Icon + badge */}
                 <div className="flex items-start justify-between gap-2">
-                  <div className={`p-2.5 rounded-xl border ${iconCls} shrink-0 shadow-sm group-hover:scale-105 transition-transform`}>
+                  <div className={`h-8 w-8 rounded-lg border ${iconCls} shrink-0 shadow-sm flex items-center justify-center group-hover:scale-105 transition-transform`}>
                     {tpl.icon}
                   </div>
                   <span className={`text-[9px] font-bold uppercase px-2 py-0.5 rounded-full ${badgeCls}`}>

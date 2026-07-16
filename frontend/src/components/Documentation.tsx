@@ -531,7 +531,7 @@ type DocSection =
   | 'overview' | 'quickstart' | 'dashboard' | 'connections' | 'pipelines'
   | 'playground' | 'alerts' | 'reports' | 'health' | 'lineage' | 'history'
   | 'management' | 'auth' | 'api' | 'shortcuts' | 'faq' | 'troubleshooting' | 'agents'
-  | 'catalog' | 'support' | 'legal';
+  | 'catalog' | 'support' | 'legal' | 'gitops' | 'scratchpad' | 'metrics';
 
 interface NavItem {
   id: DocSection;
@@ -650,8 +650,11 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'quickstart',     label: 'Quick Start Guide',      icon: Zap,             group: 'Getting Started', badge: 'Start Here' },
   { id: 'auth',           label: 'Authentication & Security', icon: Shield,        group: 'Getting Started' },
   { id: 'dashboard',      label: 'Reconciliation Dashboard', icon: LayoutDashboard, group: 'Features' },
+  { id: 'metrics',        label: 'Metrics & Observability', icon: Activity,         group: 'Features', badge: 'New' },
   { id: 'connections',    label: 'Data Connections',        icon: Database,         group: 'Features' },
+  { id: 'scratchpad',     label: 'SQL Scratchpad',          icon: Terminal,         group: 'Features' },
   { id: 'pipelines',      label: 'Validation Pipelines',    icon: Layers,           group: 'Features' },
+  { id: 'gitops',         label: 'GitOps Version Control',  icon: GitBranch,        group: 'Features' },
   { id: 'playground',     label: 'AI Agent Playground',     icon: MessageSquare,    group: 'Features' },
   { id: 'agents',         label: 'AI Agent Builder',        icon: Bot,              group: 'Features' },
   { id: 'alerts',         label: 'Alerts & Webhooks',       icon: Bell,             group: 'Features' },
@@ -907,6 +910,47 @@ X-API-Key: <your-api-key>`} />
       </Callout>
     </div>
   ),
+  metrics: (
+    <div>
+      <div className="flex items-center gap-3 mb-6">
+        <div className="h-12 w-12 rounded-2xl bg-indigo-50 border border-indigo-200 dark:border-indigo-950/40 flex items-center justify-center">
+          <Activity size={24} className="text-indigo-600 dark:text-indigo-400" />
+        </div>
+        <div>
+          <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100">Metrics &amp; Observability</h2>
+          <p className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold tracking-wider uppercase mt-0.5">Fleet-wide Quality Intelligence &amp; SLA Tracking</p>
+        </div>
+      </div>
+
+      <p className="text-sm text-slate-600 dark:text-slate-350 leading-relaxed mb-6">
+        The Metrics &amp; Observability hub provides key analytics on the health and performance of your data pipelines. 
+        It integrates advanced Data Quality Scoring (DQS), SRE performance metrics, rule effectiveness scores, and trend predictions.
+      </p>
+
+      <Section title="Data Quality Score (DQS)">
+        <FeatureRow icon={Star} title="Composite DQS Index" color="text-yellow-500"
+          desc="An aggregated score out of 100 based on six dimensions: Completeness, Uniqueness, Consistency, Validity, Timeliness, and Accuracy." />
+        <FeatureRow icon={Layers} title="Six DQS Dimensions" color="text-indigo-500"
+          desc="Completeness (null counts), Uniqueness (distinct counts), Consistency (referential integrity), Validity (value ranges/regex), Timeliness (freshness), and Accuracy (row differences)." />
+      </Section>
+
+      <Section title="SRE Performance Metrics">
+        <FeatureRow icon={Activity} title="MTTD &amp; MTTR" color="text-rose-500"
+          desc="Mean Time to Detect (MTTD) tracks how fast validation failures are caught. Mean Time to Resolve (MTTR) tracks the speed of ticket resolution." />
+        <FeatureRow icon={Bell} title="Alert Fatigue Index" color="text-amber-500"
+          desc="Measures alert volume versus actions taken to help tune rule thresholds and reduce noisy notifications." />
+      </Section>
+
+      <Section title="Rule &amp; Pipeline Analytics">
+        <FeatureRow icon={CheckCircle} title="Rule Effectiveness Scorer" color="text-emerald-500"
+          desc="Analyses rule fire rates to identify dead-weight rules that never fire, allowing you to clean up redundant assertions." />
+        <FeatureRow icon={AlertTriangle} title="Flaky Pipeline Detector" color="text-orange-500"
+          desc="Flags brittle pipelines that alternate between pass/fail status without underlying data changes, signalling unstable rules." />
+        <FeatureRow icon={Zap} title="7-day Trajectory Forecast" color="text-blue-500"
+          desc="Uses linear regression to project future Data Quality Scores based on the last 14 days of run histories." />
+      </Section>
+    </div>
+  ),
 
   /* ── Data Connections ─────────────────────────────────────────────────── */
   connections: (
@@ -962,6 +1006,35 @@ X-API-Key: <your-api-key>`} />
       <Callout type="warn">
         Connection passwords are encrypted before storage (AES-256-GCM) but are <strong>never</strong> returned in API responses after initial save.
       </Callout>
+    </div>
+  ),
+  scratchpad: (
+    <div>
+      <div className="flex items-center gap-3 mb-6">
+        <div className="h-12 w-12 rounded-2xl bg-cyan-50 border border-cyan-200 dark:border-cyan-950/40 flex items-center justify-center">
+          <Terminal size={24} className="text-cyan-600 dark:text-cyan-400" />
+        </div>
+        <div>
+          <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100">SQL Scratchpad Playground</h2>
+          <p className="text-xs text-cyan-600 dark:text-cyan-400 font-semibold tracking-wider uppercase mt-0.5">Database Query Workspace</p>
+        </div>
+      </div>
+
+      <p className="text-sm text-slate-600 dark:text-slate-350 leading-relaxed mb-6">
+        The SQL Scratchpad is a secure, interactive playground where you can query any of your connected databases, 
+        inspect schemas in detail, and store reusable queries in your local library.
+      </p>
+
+      <Section title="Interactive Features">
+        <FeatureRow icon={Terminal} title="SQL Editor" color="text-cyan-500"
+          desc="Write and execute SQL queries directly against your connections. Results are rendered in a fast, scrollable data table." />
+        <FeatureRow icon={Database} title="Schema Explorer" color="text-indigo-500"
+          desc="Browse tables, columns, and data types from the sidebar. Easily double-click column names to copy or insert them into the SQL editor." />
+        <FeatureRow icon={Code2} title="Query Library" color="text-emerald-500"
+          desc="Save useful SQL snippets and query templates. Saved queries are scoped to your user session and can be retrieved instantly." />
+        <FeatureRow icon={FileText} title="CSV &amp; JSON Export" color="text-blue-500"
+          desc="Export query results directly to CSV or JSON formats for downstream usage." />
+      </Section>
     </div>
   ),
 
@@ -1023,6 +1096,35 @@ X-API-Key: <your-api-key>`} />
       <Callout type="tip">
         Use the <strong>Config Export</strong> (JSON/YAML) feature to version-control your pipeline definitions in Git alongside your dbt models or Airflow DAGs.
       </Callout>
+    </div>
+  ),
+  gitops: (
+    <div>
+      <div className="flex items-center gap-3 mb-6">
+        <div className="h-12 w-12 rounded-2xl bg-indigo-50 border border-indigo-200 dark:border-indigo-950/40 flex items-center justify-center">
+          <GitBranch size={24} className="text-indigo-600 dark:text-indigo-400" />
+        </div>
+        <div>
+          <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100">GitOps Version Control</h2>
+          <p className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold tracking-wider uppercase mt-0.5">Config As Code Synchronization</p>
+        </div>
+      </div>
+
+      <p className="text-sm text-slate-600 dark:text-slate-350 leading-relaxed mb-6">
+        Dequa's GitOps Console enables you to treat your validation pipeline configurations as code. 
+        It hooks into local and remote git repositories, allowing teams to commit, push, and pull pipeline JSON descriptors.
+      </p>
+
+      <Section title="Key Operations">
+        <FeatureRow icon={GitBranch} title="Git Status tracking" color="text-indigo-500"
+          desc="Compares active database configurations against local Git files. Displays untracked, modified, deleted, and identical files." />
+        <FeatureRow icon={Layers} title="Commit Changes" color="text-emerald-500"
+          desc="Write database pipelines into JSON configurations and commit them locally with a customizable commit message." />
+        <FeatureRow icon={RefreshCw} title="Sync with Remote (Push/Pull)" color="text-blue-500"
+          desc="Push local commits to your remote repository. Pull remote configurations to automatically update, delete, or create database pipelines." />
+        <FeatureRow icon={Terminal} title="Interactive Git Terminal" color="text-slate-600 dark:text-slate-400"
+          desc="Inspect real-time git execution outputs and stdout logs directly from the UI console." />
+      </Section>
     </div>
   ),
 

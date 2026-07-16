@@ -8011,6 +8011,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                                       {colType === 'numeric' && <option value="z_score">Z-Score Outlier (σ threshold)</option>}
                                                       {colType === 'numeric' && <option value="iqr">IQR Outlier (fence multiplier)</option>}
                                                       {colType === 'date' && <option value="freshness">Freshness (e.g. 24h)</option>}
+                                                      {(colType === 'date' || colType === 'numeric') && (
+                                                        <option value="partition_completeness">Partition Completeness (row volume vs. history)</option>
+                                                      )}
                                                       <option value="referential_integrity">Referential Integrity (ref_table.col)</option>
                                                     </select>
                                                   </div>
@@ -8020,7 +8023,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                                       type="text"
                                                       value={advRuleVal}
                                                       onChange={(e) => setAdvRuleVal(e.target.value)}
-                                                      placeholder={advRuleType === 'regex' ? 'e.g. ^[A-Z]+$' : advRuleType === 'freshness' ? 'e.g. 24h' : advRuleType === 'referential_integrity' ? 'e.g. users.id' : 'e.g. 0'}
+                                                      placeholder={advRuleType === 'regex' ? 'e.g. ^[A-Z]+$' : advRuleType === 'freshness' ? 'e.g. 24h' : advRuleType === 'partition_completeness' ? 'e.g. 20 (±% tolerance vs. history)' : advRuleType === 'referential_integrity' ? 'e.g. users.id' : 'e.g. 0'}
                                                       className={inputCls + " !py-1.5 !text-xs"}
                                                     />
                                                   </div>
@@ -8040,7 +8043,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                                     <button
                                                       type="button"
                                                       onClick={() => {
-                                                        if ((advRuleType === 'regex' || advRuleType === 'min_value' || advRuleType === 'max_value' || advRuleType === 'freshness' || advRuleType === 'referential_integrity') && !advRuleVal.trim()) {
+                                                        if ((advRuleType === 'regex' || advRuleType === 'min_value' || advRuleType === 'max_value' || advRuleType === 'freshness' || advRuleType === 'partition_completeness' || advRuleType === 'referential_integrity') && !advRuleVal.trim()) {
                                                           toast.error("Please enter a constraint value.");
                                                           return;
                                                         }

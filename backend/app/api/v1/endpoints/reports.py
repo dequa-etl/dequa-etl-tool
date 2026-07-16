@@ -9,6 +9,7 @@ from email.mime.text import MIMEText
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -375,3 +376,280 @@ def clone_report(
     db.commit()
     db.refresh(clone)
     return clone
+
+
+@router.get("/{report_id}/download", response_class=HTMLResponse)
+def download_premium_report(
+    report_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """
+    P13-4: Renders a print-ready, high-fidelity premium HTML layout of a scheduled report.
+    """
+    report = db.query(models.ScheduledReport).filter(models.ScheduledReport.id == report_id).first()
+    if not report:
+        raise HTTPException(status_code=404, detail="Scheduled report not found")
+    deps.require_resource_tenant(report.tenant_id, current_user)
+
+    from app.services.observability_intelligence import (
+        calculate_fleet_dqs, calculate_sre_metrics, calculate_business_impact,
+    )
+
+    def _esc(s) -> str:
+        return str(s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+    fleet_dqs = calculate_fleet_dqs(db, report.tenant_id, report.environment_id)
+    sre = calculate_sre_metrics(db, report.tenant_id, report.environment_id)
+    impact = calculate_business_impact(db, report.tenant_id, report.environment_id)
+
+    open_incidents_query = db.query(models.Incident).filter(
+        models.Incident.tenant_id == report.tenant_id,
+        models.Incident.status != "resolved",
+    )
+    if report.environment_id is not None:
+        open_incidents_query = open_incidents_query.filter(models.Incident.environment_id == report.environment_id)
+    open_incidents_count = open_incidents_query.count()
+
+    sla_status_by_pipeline = {d["pipeline_id"]: d for d in sre.get("sla_details", [])}
+    # Worst-performing pipelines first, capped to keep the print layout on a couple of pages
+    pipeline_scores = sorted(fleet_dqs.get("pipeline_scores", []), key=lambda p: p["composite"])[:10]
+
+    pipeline_rows_html = ""
+    for ps in pipeline_scores:
+        pipeline = db.query(models.Pipeline).filter(models.Pipeline.id == ps["pipeline_id"]).first()
+        target_table = pipeline.target_table if pipeline and pipeline.target_table else "—"
+        sla = sla_status_by_pipeline.get(ps["pipeline_id"])
+        if sla is None:
+            sla_badge_class, sla_label = "badge-success", "Unscheduled"
+        elif sla["status"] == "overdue":
+            sla_badge_class, sla_label = "badge-danger", "Overdue"
+        elif sla["status"] == "at_risk":
+            sla_badge_class, sla_label = "badge-warning", "At Risk"
+        else:
+            sla_badge_class, sla_label = "badge-success", "On Schedule"
+        dqs_badge_class = "badge-success" if ps["composite"] >= 90 else ("badge-warning" if ps["composite"] >= 75 else "badge-danger")
+        pipeline_rows_html += f"""
+                    <tr>
+                        <td style="font-weight: 600;">{_esc(ps["pipeline_name"])}</td>
+                        <td><code>{_esc(target_table)}</code></td>
+                        <td><span class="badge {dqs_badge_class}">{ps["composite"]}% DQS</span></td>
+                        <td><span class="badge {sla_badge_class}">{sla_label}</span></td>
+                    </tr>"""
+    if not pipeline_rows_html:
+        pipeline_rows_html = """
+                    <tr><td colspan="4" style="text-align:center; color:#94a3b8; font-style:italic;">No pipelines with run history yet.</td></tr>"""
+
+    recipients_display = _esc(", ".join(report.recipients)) if report.recipients else "—"
+    report_name_safe = _esc(report.name)
+
+    # Gorgeous print-ready HTML
+    html_content = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="utf-8">
+        <title>{report_name_safe} - Dequa Quality Report</title>
+        <style>
+            body {{
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+                color: #1e293b;
+                margin: 0;
+                padding: 40px;
+                background: #ffffff;
+            }}
+            .header {{
+                border-bottom: 2px solid #f1f5f9;
+                padding-bottom: 20px;
+                margin-bottom: 30px;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+            }}
+            .logo {{
+                font-size: 24px;
+                font-weight: 800;
+                background: linear-gradient(135deg, #a855f7, #6366f1);
+                -webkit-background-clip: text;
+                -webkit-text-fill-color: transparent;
+            }}
+            .meta-info {{
+                text-align: right;
+                font-size: 12px;
+                color: #64748b;
+            }}
+            .title {{
+                font-size: 28px;
+                font-weight: 900;
+                margin: 0 0 5px 0;
+                color: #0f172a;
+            }}
+            .subtitle {{
+                font-size: 14px;
+                color: #64748b;
+                margin: 0;
+            }}
+            .grid {{
+                display: grid;
+                grid-template-columns: repeat(4, 1fr);
+                gap: 20px;
+                margin-bottom: 30px;
+            }}
+            .card {{
+                border: 1px solid #e2e8f0;
+                border-radius: 12px;
+                padding: 16px;
+                background: #f8fafc;
+            }}
+            .card-label {{
+                font-size: 10px;
+                font-weight: 700;
+                text-transform: uppercase;
+                color: #64748b;
+                margin-bottom: 5px;
+            }}
+            .card-value {{
+                font-size: 22px;
+                font-weight: 800;
+                color: #0f172a;
+            }}
+            .card-sub {{
+                font-size: 10px;
+                color: #94a3b8;
+                margin-top: 5px;
+            }}
+            .section {{
+                margin-bottom: 30px;
+            }}
+            .section-title {{
+                font-size: 16px;
+                font-weight: 805;
+                margin-bottom: 15px;
+                color: #1e293b;
+                text-transform: uppercase;
+                letter-spacing: 0.5px;
+                border-left: 3px solid #8b5cf6;
+                padding-left: 10px;
+            }}
+            table {{
+                width: 100%;
+                border-collapse: collapse;
+                margin-bottom: 20px;
+            }}
+            th {{
+                background: #f8fafc;
+                font-size: 10px;
+                font-weight: 705;
+                text-transform: uppercase;
+                color: #64748b;
+                padding: 10px 12px;
+                text-align: left;
+                border-bottom: 1px solid #e2e8f0;
+            }}
+            td {{
+                padding: 12px;
+                font-size: 12px;
+                border-bottom: 1px solid #f1f5f9;
+            }}
+            .badge {{
+                display: inline-block;
+                padding: 3px 8px;
+                border-radius: 9999px;
+                font-size: 9px;
+                font-weight: 700;
+                text-transform: uppercase;
+            }}
+            .badge-success {{
+                background: #dcfce7;
+                color: #15803d;
+            }}
+            .badge-warning {{
+                background: #fef3c7;
+                color: #b45309;
+            }}
+            .badge-danger {{
+                background: #fee2e2;
+                color: #b91c1c;
+            }}
+            .footer {{
+                text-align: center;
+                font-size: 10px;
+                color: #94a3b8;
+                margin-top: 50px;
+                border-top: 1px solid #e2e8f0;
+                padding-top: 20px;
+            }}
+        </style>
+    </head>
+    <body>
+        <div class="header">
+            <div>
+                <h1 class="title">{report_name_safe}</h1>
+                <p class="subtitle">Scheduled Quality Summary Digest</p>
+            </div>
+            <div class="meta-info">
+                <div class="logo">DEQUA</div>
+                <div style="margin-top: 5px;">Generated: {datetime.utcnow().strftime("%B %d, %Y")}</div>
+                <div>Frequency: {report.frequency.upper()}</div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3 class="section-title">Operational Health Summary</h3>
+            <div class="grid">
+                <div class="card">
+                    <div class="card-label">Composite DQS</div>
+                    <div class="card-value">{fleet_dqs.get("composite", 0.0)}%</div>
+                    <div class="card-sub">Goal: &gt;95.0%</div>
+                </div>
+                <div class="card">
+                    <div class="card-label">SLA Compliance</div>
+                    <div class="card-value">{sre.get("sla_compliance_rate", 0.0)}%</div>
+                    <div class="card-sub">Of scheduled pipelines on time</div>
+                </div>
+                <div class="card">
+                    <div class="card-label">Mean Time To Resolve</div>
+                    <div class="card-value">{sre.get("mttr_hours", 0.0)} hours</div>
+                    <div class="card-sub">Across resolved incidents</div>
+                </div>
+                <div class="card">
+                    <div class="card-label">Open Incidents</div>
+                    <div class="card-value">{open_incidents_count} open</div>
+                    <div class="card-sub">${impact.get("cost_saved_dollars", 0):,} cost prevented</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3 class="section-title">Validation Pipeline Fleet Status</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Pipeline Name</th>
+                        <th>Target Database Table</th>
+                        <th>Quality Grade</th>
+                        <th>SLA Status</th>
+                    </tr>
+                </thead>
+                <tbody>{pipeline_rows_html}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="section">
+            <h3 class="section-title">Report Metadata</h3>
+            <p style="font-size: 12px; line-height: 1.6;">
+                <strong>Recipients:</strong> {recipients_display}<br/>
+                <strong>Status Filter:</strong> { "Only failures/warnings" if report.include_failed_only else "All verification records" }<br/>
+                <strong>Active Scheduled Delivery:</strong> { "Enabled" if report.is_active else "Disabled" }
+            </p>
+        </div>
+
+        <div class="footer">
+            Dequa SaaS Data Quality Platform &copy; {datetime.utcnow().year}. This report is print-ready and fits standard letter/A4 formats.
+        </div>
+    </body>
+    </html>
+    """
+    return HTMLResponse(content=html_content, status_code=200)
+

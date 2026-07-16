@@ -439,6 +439,7 @@ class AlertFeedBase(BaseModel):
     severity: str = "error"
     status: str = "failed"
     channel_type: str = "slack"
+    channel_id: Optional[int] = None
     message: str
     is_read: Optional[bool] = False
     recipient_email: Optional[str] = None

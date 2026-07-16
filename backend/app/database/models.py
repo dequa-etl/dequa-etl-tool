@@ -396,6 +396,7 @@ class AlertFeed(TenantAwareBase):
     recipient_email = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     environment_id = Column(Integer, ForeignKey("environments.id", ondelete="SET NULL"), nullable=True, index=True)
+    channel_id = Column(Integer, ForeignKey("notification_channels.id", ondelete="SET NULL"), nullable=True, index=True)
 
     tenant = relationship("Tenant", back_populates="alert_feeds")
 

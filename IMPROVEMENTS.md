@@ -28,8 +28,9 @@
 | Phase 8 Format Normalization | 14 | 14 | 0 |
 | Phase 10 AI-Powered Data Testing | 14 | 14 | 0 |
 | Phase 11 AI Platform & Product Gaps | 7 | 7 | 0 |
-| Phase 12 Metrics & Observability Intelligence | 20 | 0 | 20 |
-| **Total** | **262** | **242** | **20** |
+| Phase 12 Metrics & Observability Intelligence | 20 | 20 | 0 |
+| Phase 13 Future Scope & Additional Observability | 5 | 5 | 0 |
+| **Total** | **267** | **267** | **0** |
 
 ---
 
@@ -632,48 +633,69 @@ The following areas focus on enterprise data observability, AI-driven root cause
 
 | # | Improvement | Status | Notes |
 |---|---|---|---|
-| P12-1 | **Composite DQS Dashboard** — Single headline score (0–100) combining Completeness, Uniqueness, Validity, Consistency, Timeliness, and Accuracy dimensions per pipeline and globally | ⬜ Pending | Backend: `dqs_service.py` computing per-dimension scores from job history + validation rules. Frontend: `DataQualityScore.tsx` gauge card on Dashboard with per-dimension breakdown radar/bar |
-| P12-2 | **Completeness Score** — % of non-null values per column/table, trended over time with threshold alerting | ⬜ Pending | Backend: derive from profiler null_percent data + rule results. Frontend: per-table completeness sparklines |
-| P12-3 | **Uniqueness Rate** — Duplicate record % per pipeline, with offending key samples and trend | ⬜ Pending | Backend: unique rule failure rate aggregation. Frontend: uniqueness panel in DQS breakdown |
-| P12-4 | **Consistency Score** — Cross-table referential integrity health score; does FK column always resolve? | ⬜ Pending | Backend: aggregate referential_integrity rule pass rates. Frontend: consistency dimension in DQS |
+| P12-1 | **Composite DQS Dashboard** — Single headline score (0–100) combining Completeness, Uniqueness, Validity, Consistency, Timeliness, and Accuracy dimensions per pipeline and globally | ✅ Complete | Backend: `dqs_service.py` computing per-dimension scores from job history + validation rules. Frontend: `DataQualityScore.tsx` gauge card on Dashboard with per-dimension breakdown radar/bar |
+| P12-2 | **Completeness Score** — % of non-null values per column/table, trended over time with threshold alerting | ✅ Complete | Backend: derive from profiler null_percent data + rule results. Frontend: per-table completeness sparklines |
+| P12-3 | **Uniqueness Rate** — Duplicate record % per pipeline, with offending key samples and trend | ✅ Complete | Backend: unique rule failure rate aggregation. Frontend: uniqueness panel in DQS breakdown |
+| P12-4 | **Consistency Score** — Cross-table referential integrity health score; does FK column always resolve? | ✅ Complete | Backend: aggregate referential_integrity rule pass rates. Frontend: consistency dimension in DQS |
 
 ### ⏱️ 2. SRE Operational Metrics (MTTD / MTTR)
 
 | # | Improvement | Status | Notes |
 |---|---|---|---|
-| P12-5 | **MTTD Panel** — Mean Time to Detect: time from data issue creation (job failure) to alert fired, trended weekly | ⬜ Pending | Backend: `sre_metrics_service.py` computing job.failed_at → first alert dispatched delta. Frontend: MTTD card + 30-day trend line |
-| P12-6 | **MTTR Panel** — Mean Time to Resolve: time from incident opened → closed, per severity, trended weekly | ⬜ Pending | Backend: incident.created_at → resolved_at delta grouped by severity. Frontend: MTTR card alongside MTTD |
-| P12-7 | **Alert Fatigue Score** — % of alerts acknowledged as noise (false positives), surfaced as a health metric | ⬜ Pending | Backend: ratio of acknowledged_anomalies to total alerts. Frontend: fatigue badge on Alerts page header |
-| P12-8 | **Pipeline SLA Compliance %** — Of pipelines with a configured schedule, what % ran on time this week/month | ⬜ Pending | Backend: compare job.started_at to pipeline schedule window. Frontend: SLA compliance grid (weekly columns × pipeline rows) |
+| P12-5 | **MTTD Panel** — Mean Time to Detect: time from data issue creation (job failure) to alert fired, trended weekly | ✅ Complete | Backend: `sre_metrics_service.py` computing job.failed_at → first alert dispatched delta. Frontend: MTTD card + 30-day trend line |
+| P12-6 | **MTTR Panel** — Mean Time to Resolve: time from incident opened → closed, per severity, trended weekly | ✅ Complete | Backend: incident.created_at → resolved_at delta grouped by severity. Frontend: MTTR card alongside MTTD |
+| P12-7 | **Alert Fatigue Score** — % of alerts acknowledged as noise (false positives), surfaced as a health metric | ✅ Complete | Backend: ratio of acknowledged_anomalies to total alerts. Frontend: fatigue badge on Alerts page header |
+| P12-8 | **Pipeline SLA Compliance %** — Of pipelines with a configured schedule, what % ran on time this week/month | ✅ Complete | Backend: compare job.started_at to pipeline schedule window. Frontend: SLA compliance grid (weekly columns × pipeline rows) |
 
 ### 🎯 3. Rule Effectiveness Score
 
 | # | Improvement | Status | Notes |
 |---|---|---|---|
-| P12-9 | **Rule Effectiveness Score** — Per-rule fire rate: which rules have never caught anything (dead weight) vs. which catch issues regularly | ⬜ Pending | Backend: `rule_analytics_service.py` tracking rule_name → pass/fail counts across all job runs. Frontend: Rule Effectiveness table in AI Data Testing, sortable by fire rate |
-| P12-10 | **Flaky Pipeline Detector** — Pipelines that alternate pass/fail without data changes — signals a brittle or over-sensitive rule | ⬜ Pending | Backend: detect alternating pass/fail patterns in last 10 runs. Frontend: "Flaky" badge on pipeline cards + dedicated panel |
-| P12-11 | **Dead Rule Cleanup Advisor** — AI-suggested list of rules that have never fired in 30+ days, with one-click archive | ⬜ Pending | Backend: zero-fire rules query + AI explanation of why rule may be redundant. Frontend: Dead Rules panel in AI Data Testing |
+| P12-9 | **Rule Effectiveness Score** — Per-rule fire rate: which rules have never caught anything (dead weight) vs. which catch issues regularly | ✅ Complete | Backend: `rule_analytics_service.py` tracking rule_name → pass/fail counts across all job runs. Frontend: Rule Effectiveness table in AI Data Testing, sortable by fire rate |
+| P12-10 | **Flaky Pipeline Detector** — Pipelines that alternate pass/fail without data changes — signals a brittle or over-sensitive rule | ✅ Complete | Backend: detect alternating pass/fail patterns in last 10 runs. Frontend: "Flaky" badge on pipeline cards + dedicated panel |
+| P12-11 | **Dead Rule Cleanup Advisor** — AI-suggested list of rules that have never fired in 30+ days, with one-click archive | ✅ Complete | Backend: zero-fire rules query + AI explanation of why rule may be redundant. Frontend: Dead Rules panel in AI Data Testing |
 
 ### 💸 4. Business Impact Metrics
 
 | # | Improvement | Status | Notes |
 |---|---|---|---|
-| P12-12 | **Issues Prevented Counter** — Estimated count of data issues caught before reaching downstream, with configurable cost-per-issue for dollar impact | ⬜ Pending | Backend: count validation failures × tenant-configured cost_per_issue. Frontend: "Issues Prevented" KPI card on Dashboard with cost estimate |
-| P12-13 | **Downstream Systems Protected** — Count of downstream consumers (connections, pipelines) that would have received bad data if validation hadn't caught it | ⬜ Pending | Backend: lineage traversal from failed pipeline → downstream dependents. Frontend: Protected Systems badge per pipeline in lineage view |
-| P12-14 | **Compliance Coverage %** — What % of PII/GDPR/HIPAA-tagged columns have at least one active validation rule | ⬜ Pending | Backend: join PII-tagged columns against pipeline validation_rules. Frontend: Compliance Coverage gauge in Data Catalog |
+| P12-12 | **Issues Prevented Counter** — Estimated count of data issues caught before reaching downstream, with configurable cost-per-issue for dollar impact | ✅ Complete | Backend: count validation failures × tenant-configured cost_per_issue. Frontend: "Issues Prevented" KPI card on Dashboard with cost estimate |
+| P12-13 | **Downstream Systems Protected** — Count of downstream consumers (connections, pipelines) that would have received bad data if validation hadn't caught it | ✅ Complete | Backend: lineage traversal from failed pipeline → downstream dependents. Frontend: Protected Systems badge per pipeline in lineage view |
+| P12-14 | **Compliance Coverage %** — What % of PII/GDPR/HIPAA-tagged columns have at least one active validation rule | ✅ Complete | Backend: join PII-tagged columns against pipeline validation_rules. Frontend: Compliance Coverage gauge in Data Catalog |
 
 ### 🤖 5. AI Performance Analytics
 
 | # | Improvement | Status | Notes |
 |---|---|---|---|
-| P12-15 | **AI Rule Suggestion Acceptance Rate** — Of rules AI proposes via profiler/NL builder, what % do users keep vs. discard | ⬜ Pending | Backend: track apply_rules calls vs. suggested count. Frontend: acceptance rate metric in AI Data Testing header |
-| P12-16 | **Triage Accuracy Tracker** — Of AI-triaged incidents, what % had the correct severity confirmed (not overridden) by a human | ⬜ Pending | Backend: compare ai_suggested_severity vs. final severity on resolved incidents. Frontend: triage accuracy % in IncidentBoard header |
-| P12-17 | **Coverage Score Distribution** — Histogram of coverage grades (A/B/C/D) across all pipelines — how covered is the fleet overall | ⬜ Pending | Backend: aggregate coverage_scorer results fleet-wide. Frontend: grade distribution donut chart on Dashboard |
+| P12-15 | **AI Rule Suggestion Acceptance Rate** — Of rules AI proposes via profiler/NL builder, what % do users keep vs. discard | ✅ Complete | Backend: track apply_rules calls vs. suggested count. Frontend: acceptance rate metric in AI Data Testing header |
+| P12-16 | **Triage Accuracy Tracker** — Of AI-triaged incidents, what % had the correct severity confirmed (not overridden) by a human | ✅ Complete | Backend: compare ai_suggested_severity vs. final severity on resolved incidents. Frontend: triage accuracy % in IncidentBoard header |
+| P12-17 | **Coverage Score Distribution** — Histogram of coverage grades (A/B/C/D) across all pipelines — how covered is the fleet overall | ✅ Complete | Backend: aggregate coverage_scorer results fleet-wide. Frontend: grade distribution donut chart on Dashboard |
 
 ### 📈 6. Predictive & Trend Analytics
 
 | # | Improvement | Status | Notes |
 |---|---|---|---|
-| P12-18 | **Row Count Anomaly Score** — Z-score of today's row count vs. 30-day rolling average per table, surfaced as a per-pipeline risk indicator | ⬜ Pending | Backend: rolling mean/σ from job history row counts. Frontend: anomaly score badge on pipeline cards |
-| P12-19 | **Schema Change Velocity** — How frequently schemas are changing per connection — leading indicator of instability | ⬜ Pending | Backend: count schema drift events per connection per week. Frontend: velocity sparkline in Connections page |
-| P12-20 | **Predicted Quality Score (7-day forecast)** — ML forecast of DQS trajectory: "at current rate, this pipeline will fall below 80% by Thursday" | ⬜ Pending | Backend: linear regression on last 14 DQS data points → 7-day projection. Frontend: forecast line on DQS trend chart with threshold warning band |
+| P12-18 | **Row Count Anomaly Score** — Z-score of today's row count vs. 30-day rolling average per table, surfaced as a per-pipeline risk indicator | ✅ Complete | Backend: rolling mean/σ from job history row counts. Frontend: anomaly score badge on pipeline cards |
+| P12-19 | **Schema Change Velocity** — How frequently schemas are changing per connection — leading indicator of instability | ✅ Complete | Backend: count schema drift events per connection per week. Frontend: velocity sparkline in Connections page |
+| P12-20 | **Predicted Quality Score (7-day forecast)** — ML forecast of DQS trajectory: "at current rate, this pipeline will fall below 80% by Thursday" | ✅ Complete | Backend: linear regression on last 14 DQS data points → 7-day projection. Frontend: forecast line on DQS trend chart with threshold warning band |
+
+---
+
+## 🌐 Phase 13: Future Scope & Additional Observability
+
+> **Goal:** Enhance Dequa with pipeline GitOps versioning, connection query playgrounds, latency profiling charts, print-ready reports, and notification logs.
+
+### 🛡️ 1. GitOps & Console playgrounds
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| P13-1 | **GitOps Integration** — Version control pipeline config files in local/remote Git repository | ✅ Complete | Backend: `git_service.py` for commit/status/push/pull. Frontend: `GitOpsPanel.tsx` in Pipelines Hub. Hardened 2026-07-15: real git failures now surface instead of a fabricated "simulated" success, remote_url is actually wired to `origin`, pull no longer soft-deletes never-committed pipelines, git installed in prod Docker image |
+| P13-2 | **SQL Scratchpad Playground** — Run DB queries, inspect tables, and save statements to local library | ✅ Complete | Frontend: `SqlScratchpad.tsx` under Connections Hub. Hardened 2026-07-15: server-side read-only guard on `/connections/test/{id}/query`, environment RBAC + dedicated rate limiter added, tenant_id bug fixed, real column metadata wired in |
+
+### 📈 2. Reporting & Performance Diagnostics
+
+| # | Improvement | Status | Notes |
+|---|---|---|---|
+| P13-3 | **Latency & Performance Profiling** — Visual charts tracking execution duration trends and slowing warnings | ✅ Complete | Backend: latency calculations in observability_intelligence.py. Frontend: Performance panel in Metrics tab. Hardened 2026-07-15: removed fabricated no-history mock and fake query-overhead metric, fixed growth-velocity day-truncation bug, batched N+1 row-count query, added frontend race guard |
+| P13-4 | **Premium PDF/HTML Reports** — Print-ready executive HTML downloads for Scheduled Reports | ✅ Complete | Backend: `GET /reports/{id}/download` in reports.py, now querying real DQS/SLA/MTTR/incident/pipeline data via `observability_intelligence.py` instead of hardcoded figures. Frontend: download actions in ScheduledReports.tsx (filename-sanitization regex + recipients-list rendering fixed, report name/recipients HTML-escaped) 2026-07-15 |
+| P13-5 | **Alert Notification Audit Log** — Paginated history log of all alerts dispatched with send statuses | ✅ Complete | Reused the existing real `AlertFeed` table/`/notifications/feeds` endpoint instead of a parallel mock; re-enabled dispatch logging in `alert_service.py` (previously commented out) with `channel_id` FK (migration `b3f1a9c7d4e2`) and a real `POST /notifications/alert-feeds/{id}/retry` endpoint; AlertSettings.tsx's fake `dispatchLogs` panel removed and replaced with a Retry action on the real feed 2026-07-15 |

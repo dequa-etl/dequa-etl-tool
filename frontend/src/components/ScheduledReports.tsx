@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
 import {
-  CalendarClock, Plus, Trash2, Send, Edit3, ToggleLeft, ToggleRight,
+  CalendarClock, Plus, Trash2, Send, Edit3, ToggleLeft, ToggleRight, Download,
   Loader2, CheckCircle, AlertCircle, Mail, Clock, ChevronDown, X, ArrowLeft, ArrowRight, LayoutGrid, List, Search, ChevronLeft, ChevronRight, Check, ArrowUpDown, Sparkles, RefreshCw, Copy,
 } from 'lucide-react';
 import { apiService, phase11Service, EnvironmentConfig } from '../services/api';
@@ -161,6 +161,30 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
       toast.error(err.message || 'Clone failed');
     } finally {
       setCloneLoading(false);
+    }
+  };
+
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+
+  const handleDownloadReport = async (reportId: number, name: string) => {
+    setDownloadingId(reportId);
+    try {
+      const htmlContent = await apiService.downloadScheduledReportHTML(reportId);
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `Dequa_Quality_Report_${name.replace(/\s+/g, '_')}.html`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      toast.success('Premium HTML report downloaded successfully.');
+    } catch (err: any) {
+      console.error(err);
+      toast.error('Failed to download report HTML');
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -680,6 +704,16 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
                       {sendingId === r.id ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
                     </button>
                     <button
+                      onClick={() => handleDownloadReport(r.id, r.name)}
+                      disabled={downloadingId === r.id}
+                      title="Download HTML"
+                      aria-label={`Download report "${r.name}" HTML`}
+                      className="p-2 rounded-lg border border-purple-200 dark:border-purple-900/50 bg-purple-50 dark:bg-purple-950/20 text-purple-650 dark:text-purple-400 hover:bg-purple-100 dark:hover:bg-purple-900/30 transition-all disabled:opacity-50"
+                    >
+                      {downloadingId === r.id ? <Loader2 size={13} className="animate-spin text-purple-500" /> : <Download size={13} />}
+                    </button>
+
+                    <button
                       onClick={() => handleDelete(r)}
                       disabled={deletingId === r.id}
                       title="Delete report"
@@ -862,6 +896,12 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
                             className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-green-600 flex items-center justify-center shadow-sm transition-colors shrink-0 disabled:opacity-50">
                             {sendingId === r.id ? <Loader2 size={12} className="animate-spin text-green-500" /> : <Send size={12} />}
                           </button>
+                          <button onClick={() => handleDownloadReport(r.id, r.name)} disabled={downloadingId === r.id} title="Download HTML"
+                            aria-label={`Download report "${r.name}" HTML`}
+                            className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-purple-650 flex items-center justify-center shadow-sm transition-colors shrink-0 disabled:opacity-50">
+                            {downloadingId === r.id ? <Loader2 size={12} className="animate-spin text-purple-500" /> : <Download size={12} />}
+                          </button>
+
                           <button onClick={() => handleDelete(r)} disabled={deletingId === r.id} title="Delete"
                             aria-label={`Delete report "${r.name}"`}
                             className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-red-500 hover:border-red-200 hover:bg-red-50/50 flex items-center justify-center shadow-sm transition-colors shrink-0 disabled:opacity-50">

@@ -50,7 +50,7 @@ CATEGORIES = {
     },
     "volume_checks": {
         "label": "Volume / Row Count Checks",
-        "rule_types": {"custom_sql"},
+        "rule_types": {"custom_sql", "partition_completeness"},
         "description": "Row count assertions that detect empty or truncated loads.",
     },
 }

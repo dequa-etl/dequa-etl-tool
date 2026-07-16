@@ -35,6 +35,43 @@ def rate_limit_introspection(request: Request):
 
 
 # ---------------------------------------------------------------------------
+# Query-execution rate limiter — stricter than introspection since every
+# request opens a live DB engine/connection and runs SQL against it.
+# ---------------------------------------------------------------------------
+_query_rate_limit_store: dict = defaultdict(list)
+_query_rate_limit_lock = threading.Lock()
+
+
+def rate_limit_query_execution(request: Request):
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    window, max_requests = 60.0, 10
+
+    with _query_rate_limit_lock:
+        _query_rate_limit_store[client_ip] = [t for t in _query_rate_limit_store[client_ip] if now - t < window]
+        if len(_query_rate_limit_store[client_ip]) >= max_requests:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many query executions. Rate limit is 10 requests per minute.",
+            )
+        _query_rate_limit_store[client_ip].append(now)
+
+
+def _require_connection_environment_access(
+    db: Session, current_user: models.User, conn: "models.DataConnection", write: bool = False
+) -> None:
+    """Enforce the caller's per-environment role against the connection's own
+    environment, mirroring the checks already applied on update/delete/clone."""
+    role = deps.get_environment_role(db, current_user, conn.environment_id)
+    role_val = role.value if hasattr(role, "value") else str(role)
+    if write:
+        if role_val not in ("engineer", "admin"):
+            raise HTTPException(status_code=403, detail="You do not have write access to this environment.")
+    elif role_val == "none":
+        raise HTTPException(status_code=403, detail="You do not have access to this environment.")
+
+
+# ---------------------------------------------------------------------------
 # Connection CRUD
 # ---------------------------------------------------------------------------
 
@@ -329,6 +366,7 @@ def test_saved_connection(
     if not conn:
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(conn.tenant_id, current_user)
+    _require_connection_environment_access(db, current_user, conn)
 
     from app.services.connection_tester import test_database_connection
     result = test_database_connection(conn.db_type, conn.connection_details)
@@ -685,15 +723,26 @@ def run_connection_test_query(
     req: schemas.QueryRunnerRequest,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.require_data_engineer),
+    _rl=Depends(rate_limit_query_execution),
 ):
     conn = db.query(models.DataConnection).filter(models.DataConnection.id == connection_id).first()
     if not conn:
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(conn.tenant_id, current_user)
+    _require_connection_environment_access(db, current_user, conn)
 
     sql = req.query.strip()
     if not sql:
         raise HTTPException(status_code=400, detail="Query cannot be empty.")
+
+    # This is a read-only test/exploration console (see #25) — never allow
+    # DML/DDL to run against a live customer database through it.
+    tokens = [t for t in sql.lower().split() if t]
+    if not tokens or tokens[0] not in ("select", "with"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only read-only SELECT or WITH queries are permitted for safety.",
+        )
 
     from datetime import datetime
 
@@ -748,43 +797,30 @@ def run_connection_test_query(
     from app.services.schema_extractor import ssh_tunnel_context, get_sqlalchemy_url
     from sqlalchemy import create_engine, text
 
-    tokens = [t for t in sql.lower().split() if t]
-    is_read = bool(tokens) and tokens[0] in ("select", "with")
-
     try:
         with ssh_tunnel_context(conn.db_type, conn.connection_details) as local_port:
             url = get_sqlalchemy_url(conn.db_type, conn.connection_details, local_port)
             if not url:
                 raise HTTPException(status_code=400, detail=f"Unsupported db type: {conn.db_type}")
             engine = create_engine(url)
-            with engine.begin() as connection:
+            with engine.connect() as connection:
                 result = connection.execute(text(sql))
-                if is_read:
-                    columns = list(result.keys())
-                    rows = []
-                    for row in result:
-                        if len(rows) >= 200:
-                            break
-                        rows.append({
-                            col: str(val) if isinstance(val, (datetime, bytes)) else val
-                            for col, val in zip(columns, row)
-                        })
-                    return {
-                        "status": "success",
-                        "columns": columns,
-                        "rows": rows,
-                        "execution_time_ms": int((time.time() - start) * 1000),
-                        "rows_affected": None,
-                    }
-                else:
-                    rows_affected = result.rowcount if result.rowcount is not None and result.rowcount >= 0 else 0
-                    return {
-                        "status": "success",
-                        "columns": ["rows_affected"],
-                        "rows": [{"rows_affected": rows_affected}],
-                        "execution_time_ms": int((time.time() - start) * 1000),
-                        "rows_affected": rows_affected,
-                    }
+                columns = list(result.keys())
+                rows = []
+                for row in result:
+                    if len(rows) >= 200:
+                        break
+                    rows.append({
+                        col: str(val) if isinstance(val, (datetime, bytes)) else val
+                        for col, val in zip(columns, row)
+                    })
+                return {
+                    "status": "success",
+                    "columns": columns,
+                    "rows": rows,
+                    "execution_time_ms": int((time.time() - start) * 1000),
+                    "rows_affected": None,
+                }
     except HTTPException:
         raise
     except Exception as e:
@@ -806,6 +842,7 @@ def get_connection_schemas(
     if not conn:
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(conn.tenant_id, current_user)
+    _require_connection_environment_access(db, current_user, conn)
     from app.services.schema_extractor import fetch_schemas
     try:
         return fetch_schemas(conn.db_type, conn.connection_details)
@@ -825,6 +862,7 @@ def get_connection_tables(
     if not conn:
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(conn.tenant_id, current_user)
+    _require_connection_environment_access(db, current_user, conn)
     from app.services.schema_extractor import fetch_tables
     try:
         return fetch_tables(conn.db_type, conn.connection_details, schema=schema)
@@ -844,6 +882,7 @@ def get_table_columns(
     if not conn:
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(conn.tenant_id, current_user)
+    _require_connection_environment_access(db, current_user, conn)
     from app.services.schema_extractor import fetch_columns
     try:
         return fetch_columns(conn.db_type, conn.connection_details, table_name)
@@ -863,6 +902,7 @@ def get_table_columns_with_types(
     if not conn:
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(conn.tenant_id, current_user)
+    _require_connection_environment_access(db, current_user, conn)
     from app.services.schema_extractor import fetch_columns_with_types
     try:
         return fetch_columns_with_types(conn.db_type, conn.connection_details, table_name)
@@ -882,6 +922,7 @@ def get_table_columns_metadata(
     if not conn:
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(conn.tenant_id, current_user)
+    _require_connection_environment_access(db, current_user, conn)
     from app.services.schema_extractor import fetch_columns_metadata
     try:
         return fetch_columns_metadata(conn.db_type, conn.connection_details, table_name)
@@ -907,6 +948,7 @@ def get_column_profile(
     if not conn:
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(conn.tenant_id, current_user)
+    _require_connection_environment_access(db, current_user, conn)
 
     from app.services.schema_extractor import ssh_tunnel_context, get_sqlalchemy_url
     from sqlalchemy import create_engine, text as sa_text, inspect
@@ -1001,6 +1043,7 @@ def get_dbt_models(
     if not conn:
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(conn.tenant_id, current_user)
+    _require_connection_environment_access(db, current_user, conn)
 
     from app.services.schema_extractor import ssh_tunnel_context, get_sqlalchemy_url
     from sqlalchemy import create_engine, inspect

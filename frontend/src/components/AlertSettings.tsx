@@ -122,6 +122,22 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
   const [channelsPage, setChannelsPage] = useState(1);
   const [channelsItemsPerPage, setChannelsItemsPerPage] = useState(10);
 
+  const [retryingFeedId, setRetryingFeedId] = useState<number | null>(null);
+
+  const handleRetryFeedDispatch = async (feedId: number) => {
+    setRetryingFeedId(feedId);
+    try {
+      const updated = await apiService.retryAlertDispatch(feedId);
+      setFeeds(prev => [updated, ...prev]);
+      toast.success('Alert successfully re-dispatched!');
+    } catch (e: any) {
+      console.error('Failed to retry alert dispatch: ', e);
+      toast.error(e.message || 'Failed to retry alert dispatch.');
+    } finally {
+      setRetryingFeedId(null);
+    }
+  };
+
   const loadChannels = async () => {
     setLoading(true);
     try {
@@ -2098,6 +2114,17 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                   </div>
 
                   <div className="flex items-center gap-1.5 self-end sm:self-auto border-t border-slate-100 sm:border-0 pt-2.5 sm:pt-0 w-full sm:w-auto justify-end shrink-0">
+                    {feed.status === 'failed' && feed.job_id && feed.channel_id && (
+                      <button
+                        type="button"
+                        onClick={() => handleRetryFeedDispatch(feed.id)}
+                        disabled={retryingFeedId === feed.id}
+                        title="Retry dispatch"
+                        className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold transition-all shadow-sm"
+                      >
+                        {retryingFeedId === feed.id ? 'Retrying...' : 'Retry'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleToggleFeedRead(feed.id, feed.is_read)}
@@ -2157,7 +2184,8 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                       <th className="px-5 py-3">Channel</th>
                       <th className="px-5 py-3">Message</th>
                       <th className="px-5 py-3">Time</th>
-                      <th className="px-5 py-3">Status</th>
+                      <th className="px-5 py-3">Read Status</th>
+                      <th className="px-5 py-3">Delivery</th>
                       <th className="px-5 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
@@ -2191,8 +2219,21 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                             {feed.is_read ? 'Read' : 'Unread'}
                           </span>
                         </td>
+                        <td className="px-5 py-3.5">
+                          <span className={`badge ${feed.status === 'failed' ? 'badge-danger' : feed.status === 'throttled' || feed.status === 'queued' ? 'badge-warning' : 'badge-success'}`}>
+                            {feed.status || '—'}
+                          </span>
+                        </td>
                         <td className="px-5 py-3.5" onClick={e => e.stopPropagation()}>
                           <div className="flex items-center gap-1.5 justify-end">
+                            {feed.status === 'failed' && feed.job_id && feed.channel_id && (
+                              <button type="button" onClick={() => handleRetryFeedDispatch(feed.id)}
+                                disabled={retryingFeedId === feed.id}
+                                title="Retry dispatch"
+                                className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold transition-all shadow-sm shrink-0">
+                                {retryingFeedId === feed.id ? 'Retrying...' : 'Retry'}
+                              </button>
+                            )}
                             <button type="button" onClick={() => handleToggleFeedRead(feed.id, feed.is_read)}
                               title={feed.is_read ? 'Mark unread' : 'Mark read'}
                               className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-blue-600 flex items-center justify-center shadow-sm transition-colors shrink-0">
@@ -2208,7 +2249,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                     ))}
                     {filteredFeeds.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="px-5 py-12 text-center text-sm text-slate-400 dark:text-slate-550 bg-white dark:bg-slate-900">No alerts match the active filter criteria.</td>
+                        <td colSpan={8} className="px-5 py-12 text-center text-sm text-slate-400 dark:text-slate-550 bg-white dark:bg-slate-900">No alerts match the active filter criteria.</td>
                       </tr>
                     )}
                   </tbody>
@@ -2276,7 +2317,8 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
               </div>
             </div>
           )}
-      </div>
+        </div>
+
       </div>
       );
 };

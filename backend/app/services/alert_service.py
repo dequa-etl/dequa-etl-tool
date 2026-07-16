@@ -781,7 +781,7 @@ class AlertService:
         AlertService.dispatch_pipeline_alert(job_id, db)
 
     @staticmethod
-    def dispatch_pipeline_alert(job_id: int, db: Session):
+    def dispatch_pipeline_alert(job_id: int, db: Session, only_channel_id: int = None):
         """
         Unified alert dispatcher for all channel types (Email, Slack, Teams,
         PagerDuty, OpsGenie) and all job outcomes (passed, failed, cancelled).
@@ -792,9 +792,13 @@ class AlertService:
           "cancelled"               — fire on cancelled jobs
           "every_run"               — always fire
           None (unset)              — fire on all statuses
+
+        only_channel_id: when set, dispatch to that single channel only (used
+        by the alert-feed "Retry" action to re-attempt one failed delivery
+        without re-notifying channels that already succeeded).
         """
         job = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_id).first()
-        if not job or job.status not in ("passed", "failed", "cancelled"):
+        if not job or job.status not in ("passed", "failed", "cancelled", "mismatch"):
             return
 
         pipeline   = job.pipeline
@@ -816,6 +820,8 @@ class AlertService:
             models.NotificationChannel.tenant_id == tenant_id,
             models.NotificationChannel.is_active == True,
         ).all()
+        if only_channel_id is not None:
+            channels = [c for c in channels if c.id == only_channel_id]
         if not channels:
             return
 
@@ -876,18 +882,19 @@ class AlertService:
                     
                     if len(valid_timestamps) >= channel.rate_limit_max:
                         print(f"[AlertService] Alert throttled for '{channel.name}' due to rate limits.")
-                        # alert_log = models.AlertFeed(
-                        #     tenant_id=tenant_id,
-                        #     pipeline_name=pipeline.name,
-                        #     job_id=job_id,
-                        #     severity="warning",
-                        #     status="throttled",
-                        #     channel_type=channel.channel_type,
-                        #     message=f"Alert to '{channel.name}' was THROTTLED to prevent alert storms (Rate Limit: {channel.rate_limit_max} alerts per {channel.rate_limit_window_hours} hr(s)).",
-                        #     is_read=False
-                        # )
-                        # db.add(alert_log)
-                        # db.commit()
+                        db.add(models.AlertFeed(
+                            tenant_id=tenant_id,
+                            pipeline_name=pipeline.name,
+                            job_id=job_id,
+                            severity="warning",
+                            status="throttled",
+                            channel_type=channel.channel_type,
+                            channel_id=channel.id,
+                            message=f"Alert to '{channel.name}' was THROTTLED to prevent alert storms (Rate Limit: {channel.rate_limit_max} alerts per {channel.rate_limit_window_hours} hr(s)).",
+                            is_read=False,
+                            environment_id=pipeline.environment_id,
+                        ))
+                        db.commit()
                         continue
                     
                     # Track send
@@ -909,52 +916,22 @@ class AlertService:
                     channel.digest_buffer = buffer
                     db.commit()
 
-                    # alert_log = models.AlertFeed(
-                    #     tenant_id=tenant_id,
-                    #     pipeline_name=pipeline.name,
-                    #     job_id=job_id,
-                    #     severity="info",
-                    #     status="queued",
-                    #     channel_type=channel.channel_type,
-                    #     message=f"Reconciliation failed on {pipeline.source_table} -> {pipeline.target_table}. Email alert queued for next {channel.digest_mode} digest.",
-                    #     is_read=False
-                    # )
-                    # db.add(alert_log)
-                    # db.commit()
+                    db.add(models.AlertFeed(
+                        tenant_id=tenant_id,
+                        pipeline_name=pipeline.name,
+                        job_id=job_id,
+                        severity="info",
+                        status="queued",
+                        channel_type=channel.channel_type,
+                        channel_id=channel.id,
+                        message=f"Reconciliation failed on {pipeline.source_table} -> {pipeline.target_table}. Email alert queued for next {channel.digest_mode} digest.",
+                        is_read=False,
+                        environment_id=pipeline.environment_id,
+                    ))
+                    db.commit()
                     continue
 
                 print(f"[AlertService] Dispatching {job.status} alert to '{channel.name}' via {channel.channel_type}...")
-
-                # ── Digest buffer (email only) ─────────────────────────────
-                if channel.channel_type == "email" and channel.digest_mode in ("hourly", "daily"):
-                    buf = channel.digest_buffer or []
-                    buf.append({
-                        "job_id": job_id,
-                        "pipeline_name": pipeline.name,
-                        "status": job.status,
-                        "timestamp": datetime.utcnow().isoformat(),
-                        "anomalies": anomalies_summary,
-                        "diagnostics": diagnostics,
-                    })
-                    channel.digest_buffer = buf
-                    
-                    if is_passed:
-                        status_desc = "passed"
-                    elif is_mismatch:
-                        status_desc = "completed with mismatches"
-                    elif job.status == "cancelled":
-                        status_desc = "cancelled"
-                    else:
-                        status_desc = "failed"
-
-                    # db.add(models.AlertFeed(
-                    #     tenant_id=tenant_id, pipeline_name=pipeline.name, job_id=job_id,
-                    #     severity="info", status="queued", channel_type="email",
-                    #     message=f"Pipeline {status_desc} — alert queued for next {channel.digest_mode} digest for '{channel.name}'.",
-                    #     is_read=False,
-                    # ))
-                    # db.commit()
-                    continue
 
                 # ── JIRA TICKET AUTO-CREATION ──────────────────────────────
                 if channel.channel_type == "jira":
@@ -992,13 +969,13 @@ class AlertService:
                         else:
                             raise RuntimeError(f"Jira API error {res.status_code}: {res.text}")
 
-                    # db.add(models.AlertFeed(
-                    #     tenant_id=tenant_id, pipeline_name=pipeline.name, job_id=job_id,
-                    #     severity="error", status=job.status, channel_type="jira",
-                    #     message=f"Pipeline failed — filed Jira ticket {ticket_key} via '{channel.name}'.",
-                    #     is_read=False,
-                    # ))
-                    # db.commit()
+                    db.add(models.AlertFeed(
+                        tenant_id=tenant_id, pipeline_name=pipeline.name, job_id=job_id,
+                        severity="info", status="passed", channel_type="jira", channel_id=channel.id,
+                        message=f"Pipeline failed — filed Jira ticket {ticket_key} via '{channel.name}'.",
+                        is_read=False, environment_id=pipeline.environment_id,
+                    ))
+                    db.commit()
                     continue
 
                 # ── EMAIL ──────────────────────────────────────────────────
@@ -1016,16 +993,12 @@ class AlertService:
                     html_body = build_completion_report_html(job, pipeline, db)
                     if is_passed:
                         status_label = "Passed"
-                        severity_val = "info"
                     elif is_mismatch:
                         status_label = "Completed with Mismatches"
-                        severity_val = "warning"
                     elif job.status == "cancelled":
                         status_label = "Cancelled"
-                        severity_val = "info"
                     else:
                         status_label = "Execution Failed"
-                        severity_val = "error"
                     subject = f"Dequa ETL — {pipeline.name} — {status_label}"
 
                     _send_smtp_email(
@@ -1034,13 +1007,13 @@ class AlertService:
                         bcc_addresses=channel.bcc_addresses or None,
                         smtp_override=smtp_override,
                     )
-                    # db.add(models.AlertFeed(
-                    #     tenant_id=tenant_id, pipeline_name=pipeline.name, job_id=job_id,
-                    #     severity=severity_val, status=job.status, channel_type="email",
-                    #     message=f"Pipeline {status_label.lower()} — email dispatched to {channel.destination} via '{channel.name}'.",
-                    #     is_read=False,
-                    # ))
-                    # db.commit()
+                    db.add(models.AlertFeed(
+                        tenant_id=tenant_id, pipeline_name=pipeline.name, job_id=job_id,
+                        severity="info", status="passed", channel_type="email", channel_id=channel.id,
+                        message=f"Pipeline {status_label.lower()} — email dispatched to {channel.destination} via '{channel.name}'.",
+                        is_read=False, environment_id=pipeline.environment_id,
+                    ))
+                    db.commit()
                     continue
 
                 # ── WEBHOOK CHANNELS ───────────────────────────────────────
@@ -1294,43 +1267,39 @@ class AlertService:
 
                 if is_passed:
                     status_desc = "passed"
-                    severity_val = "info"
                 elif is_mismatch:
                     status_desc = "completed with mismatches"
-                    severity_val = "warning"
                 elif job.status == "cancelled":
                     status_desc = "cancelled"
-                    severity_val = "info"
                 else:
                     status_desc = "failed"
-                    severity_val = "error"
 
-                # db.add(models.AlertFeed(
-                #     tenant_id=tenant_id, pipeline_name=pipeline.name, job_id=job_id,
-                #     severity=severity_val, status=job.status, channel_type=channel.channel_type,
-                #     message=f"Pipeline {status_desc} — dispatched to '{channel.name}' ({channel.channel_type}).",
-                #     is_read=False,
-                # ))
-                # db.commit()
-                pass
+                db.add(models.AlertFeed(
+                    tenant_id=tenant_id, pipeline_name=pipeline.name, job_id=job_id,
+                    severity="info", status="passed", channel_type=channel.channel_type, channel_id=channel.id,
+                    message=f"Pipeline {status_desc} — dispatched to '{channel.name}' ({channel.channel_type}).",
+                    is_read=False, environment_id=pipeline.environment_id,
+                ))
+                db.commit()
 
             except Exception as err:
                 err_str = str(err)
                 print(f"[AlertService] Failed to dispatch alert to '{channel.name}': {err_str}")
                 # Log the delivery failure to the alert feed so it's visible in the UI
                 try:
-                    # db.add(models.AlertFeed(
-                    #     tenant_id=tenant_id,
-                    #     pipeline_name=pipeline.name,
-                    #     job_id=job_id,
-                    #     severity="warning",
-                    #     status="failed",
-                    #     channel_type=channel.channel_type,
-                    #     message=f"Alert delivery to '{channel.name}' FAILED: {err_str[:300]}",
-                    #     is_read=False,
-                    # ))
-                    # db.commit()
-                    pass
+                    db.add(models.AlertFeed(
+                        tenant_id=tenant_id,
+                        pipeline_name=pipeline.name,
+                        job_id=job_id,
+                        severity="warning",
+                        status="failed",
+                        channel_type=channel.channel_type,
+                        channel_id=channel.id,
+                        message=f"Alert delivery to '{channel.name}' FAILED: {err_str[:300]}",
+                        is_read=False,
+                        environment_id=pipeline.environment_id,
+                    ))
+                    db.commit()
                 except Exception:
                     pass
 

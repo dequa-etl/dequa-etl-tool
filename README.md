@@ -11,9 +11,9 @@ The sidebar organises all features into seven workflow hubs:
 | Hub | Pages |
 |---|---|
 | **Home** | Dashboard |
-| **Pipelines** | Pipeline Wizard · Validation History |
-| **Connections** | Data Connections |
-| **Monitor** | Incident Triage Board · System Health · Trend & Volume Validation |
+| **Pipelines** | Pipeline Wizard · Validation History · GitOps Console |
+| **Connections** | Data Connections · SQL Scratchpad |
+| **Monitor** | Incident Triage Board · System Health · Trend & Volume Validation · Performance Metrics |
 | **Data Explorer** | Data Catalog · Data Lineage |
 | **AI Assistant** | AI Chat Playground · AI Data Testing · Custom Agent Builder · Validation Marketplace |
 | **Settings** | Alert Settings · Scheduled Reports · User Management |
@@ -52,6 +52,14 @@ The sidebar organises all features into seven workflow hubs:
 
 ---
 
+### GitOps Console
+- Version control pipeline configurations in local or remote Git repositories
+- Synchronize database configurations with JSON descriptors in Git
+- In-app terminal log showing live git command outputs (`status`, `commit`, `push`, `pull`)
+- Sync changes back and forth to keep multi-environment pipeline configs updated
+
+---
+
 ### Data Connections
 - Manage database connections: host, port, schema, credentials, SSL options
 - Supported types: SQLite, PostgreSQL, Oracle, Snowflake, BigQuery, MySQL, Databricks, Azure Synapse, dbt Core, SFTP/CSV/JSON file sources
@@ -61,6 +69,14 @@ The sidebar organises all features into seven workflow hubs:
 - Per-connection environment tagging (dev / staging / prod)
 - Import connections from JSON descriptor
 - PII column masking — sensitive columns are auto-detected and masked in previews
+
+---
+
+### SQL Scratchpad
+- Interactive query console to run custom SQL queries against any connected database
+- Real-time schema introspection — explore schemas, view tables, and search fields
+- Saved Queries library — save frequently used SQL statements for reuse
+- Direct query download and CSV export
 
 ---
 
@@ -97,6 +113,15 @@ The sidebar organises all features into seven workflow hubs:
 - **Run Selected** — multi-select checkboxes + bulk run action bar
 - Connection name displayed on each check card
 - Dual listbox table selector with virtual scrolling (`react-window`) and search filters
+
+---
+
+### Performance Metrics & Observability Intelligence
+- **Composite Data Quality Score (DQS):** Comprehensive 6-dimension score (Completeness, Uniqueness, Consistency, Validity, Timeliness, Accuracy) aggregated fleet-wide or per-pipeline.
+- **SRE Quality Metrics:** Automatically calculates Mean Time to Detect (MTTD), Mean Time to Resolve (MTTR), SLA compliance rate, and alert fatigue factors.
+- **Rule Effectiveness Tracker:** Detects redundant rules (dead weight) versus high-firing assertions.
+- **Flaky Pipeline Detector:** Flags brittle configurations that toggle statuses without data updates.
+- **Predictive Quality Score:** 7-day forecast of DQS trajectory and row-count anomaly scores.
 
 ---
 
