@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from sqlalchemy.orm import Session
+from sqlalchemy import create_engine
+from sqlalchemy.pool import QueuePool
 from typing import List
 import time
 from collections import defaultdict
@@ -9,6 +11,35 @@ from app.database.session import get_db
 from app.database import models
 from app.schemas import core as schemas
 from app.api import deps
+
+# ---------------------------------------------------------------------------
+# Per-process SQLAlchemy engine cache — avoids creating a new engine (and
+# therefore a new TCP connection) on every scratchpad query request.
+# Keyed by the connection URL string so each unique DB gets its own pool.
+# ---------------------------------------------------------------------------
+_engine_cache: dict = {}
+_engine_cache_lock = threading.Lock()
+
+
+def _get_or_create_engine(url: str):
+    """Return a cached SQLAlchemy engine for *url*, creating one if needed.
+
+    Uses a QueuePool (pool_size=3, max_overflow=2) so connections are reused
+    across requests.  pool_recycle=1800 prevents stale connections after the
+    DB server closes idle sockets.
+    """
+    with _engine_cache_lock:
+        if url not in _engine_cache:
+            _engine_cache[url] = create_engine(
+                url,
+                poolclass=QueuePool,
+                pool_size=3,
+                max_overflow=2,
+                pool_pre_ping=True,   # checks connection liveness before use
+                pool_recycle=1800,    # recycle connections every 30 min
+                connect_args={"connect_timeout": 10} if url.startswith("postgresql") else {},
+            )
+        return _engine_cache[url]
 
 router = APIRouter()
 
@@ -795,32 +826,59 @@ def run_connection_test_query(
             raise HTTPException(status_code=400, detail=f"File query failed: {str(e)}")
 
     from app.services.schema_extractor import ssh_tunnel_context, get_sqlalchemy_url
-    from sqlalchemy import create_engine, text
 
     try:
         with ssh_tunnel_context(conn.db_type, conn.connection_details) as local_port:
             url = get_sqlalchemy_url(conn.db_type, conn.connection_details, local_port)
             if not url:
                 raise HTTPException(status_code=400, detail=f"Unsupported db type: {conn.db_type}")
-            engine = create_engine(url)
-            with engine.connect() as connection:
-                result = connection.execute(text(sql))
-                columns = list(result.keys())
-                rows = []
-                for row in result:
-                    if len(rows) >= 200:
-                        break
-                    rows.append({
-                        col: str(val) if isinstance(val, (datetime, bytes)) else val
-                        for col, val in zip(columns, row)
-                    })
-                return {
-                    "status": "success",
-                    "columns": columns,
-                    "rows": rows,
-                    "execution_time_ms": int((time.time() - start) * 1000),
-                    "rows_affected": None,
-                }
+
+            # Use the cached engine — avoids a fresh TCP+auth handshake per query.
+            # SSH-tunnelled connections use a different local port each time so
+            # they cannot be pooled safely; fall back to a disposable engine.
+            if local_port:
+                from sqlalchemy import text
+                disposable = create_engine(url, pool_pre_ping=True)
+                try:
+                    with disposable.connect() as connection:
+                        start = time.time()  # measure SQL-only time
+                        result = connection.execute(text(sql))
+                        columns = list(result.keys())
+                        rows = []
+                        for row in result:
+                            if len(rows) >= 200:
+                                break
+                            from datetime import datetime
+                            rows.append({
+                                col: str(val) if isinstance(val, (datetime, bytes)) else val
+                                for col, val in zip(columns, row)
+                            })
+                finally:
+                    disposable.dispose()
+            else:
+                engine = _get_or_create_engine(url)
+                from sqlalchemy import text
+                with engine.connect() as connection:
+                    start = time.time()  # measure SQL-only time
+                    result = connection.execute(text(sql))
+                    columns = list(result.keys())
+                    rows = []
+                    for row in result:
+                        if len(rows) >= 200:
+                            break
+                        from datetime import datetime
+                        rows.append({
+                            col: str(val) if isinstance(val, (datetime, bytes)) else val
+                            for col, val in zip(columns, row)
+                        })
+
+            return {
+                "status": "success",
+                "columns": columns,
+                "rows": rows,
+                "execution_time_ms": int((time.time() - start) * 1000),
+                "rows_affected": None,
+            }
     except HTTPException:
         raise
     except Exception as e:

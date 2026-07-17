@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Database, Play, History, Bookmark, ChevronRight, ChevronDown, Download, Terminal, Loader2, Table2, Trash2 } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import { Database, Play, History, Bookmark, ChevronRight, ChevronDown, Download, Terminal, Loader2, Table2, Trash2, Columns } from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
 
@@ -49,7 +50,24 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
   const [queryHistory, setQueryHistory] = useState<QueryHistoryItem[]>([]);
   const [activeTab, setActiveTab] = useState<'history' | 'library'>('history');
 
+  // ── Autocomplete state ─────────────────────────────────────────────────────
+  interface AcSuggestion {
+    label: string;       // displayed text
+    value: string;       // inserted text
+    kind: 'schema' | 'table' | 'column' | 'keyword';
+    detail?: string;     // extra info (schema name for tables, type for columns)
+  }
+  const [acVisible, setAcVisible] = useState(false);
+  const [acSuggestions, setAcSuggestions] = useState<AcSuggestion[]>([]);
+  const [acIndex, setAcIndex] = useState(0);
+  const [acDropdownRect, setAcDropdownRect] = useState<{ top: number; left: number; width: number } | null>(null);
+  // character index in `query` where the current token starts
+  const [acTokenStart, setAcTokenStart] = useState(0);
+  // Map of schema → table list (eagerly loaded for fast autocomplete)
+  const [schemaTablesMap, setSchemaTablesMap] = useState<Record<string, string[]>>({});
+
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  const editorContainerRef = useRef<HTMLDivElement>(null);
 
   // Fetch initial connections
   useEffect(() => {
@@ -94,6 +112,26 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
       loadTablesForSchema(selectedConnectionId, selectedSchema);
     }
   }, [selectedConnectionId, selectedSchema]);
+
+  // Pre-load ALL schemas' tables so autocomplete is instant
+  useEffect(() => {
+    if (!selectedConnectionId || schemas.length === 0) return;
+    const load = async () => {
+      const map: Record<string, string[]> = {};
+      await Promise.all(
+        schemas.map(async (schema) => {
+          try {
+            const tbls = await apiService.getConnectionTables(selectedConnectionId, schema);
+            map[schema] = tbls;
+          } catch {
+            map[schema] = [];
+          }
+        })
+      );
+      setSchemaTablesMap(map);
+    };
+    load();
+  }, [selectedConnectionId, schemas]);
 
   const loadSchemas = async (connId: number) => {
     try {
@@ -298,7 +336,171 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
     document.body.removeChild(link);
   };
 
+  // ── Autocomplete logic ─────────────────────────────────────────────────────
+  const SQL_TABLE_KEYWORDS = /\b(FROM|JOIN|INTO|UPDATE|TABLE|ALTER\s+TABLE)\s+([^\s,;(]*)$/i;
+  const SQL_COLUMN_CONTEXT  = /\b(WHERE|AND|OR|ON|SET|SELECT|ORDER\s+BY|GROUP\s+BY)\s+([^\s,;(=<>]*)$/i;
+  const SQL_KEYWORDS = [
+    'SELECT', 'FROM', 'WHERE', 'JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'FULL JOIN',
+    'ON', 'AND', 'OR', 'NOT', 'IN', 'LIKE', 'IS NULL', 'IS NOT NULL', 'ORDER BY', 'GROUP BY',
+    'HAVING', 'LIMIT', 'OFFSET', 'INSERT INTO', 'UPDATE', 'DELETE FROM', 'CREATE TABLE',
+    'ALTER TABLE', 'DROP TABLE', 'WITH', 'UNION', 'UNION ALL', 'DISTINCT', 'AS', 'CASE', 'WHEN',
+    'THEN', 'ELSE', 'END', 'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'COALESCE', 'NULLIF', 'CAST',
+  ];
+
+  const runAutocompleteCheck = useCallback(
+    (text: string, cursorPos: number) => {
+      const textBefore = text.substring(0, cursorPos);
+
+      // ── Determine what token the user is currently typing ──────────────────
+      // A token starts after whitespace, comma, parenthesis, or dot
+      const tokenMatch = textBefore.match(/(?:^|[\s,(])([^\s,(]*)$/);
+      const token     = tokenMatch ? tokenMatch[1] : '';
+      const tokenStart = cursorPos - token.length;
+
+      if (token.length === 0) { setAcVisible(false); return; }
+
+      const suggestions: AcSuggestion[] = [];
+
+      // ── Case 1: schema. → suggest tables in that schema ───────────────────
+      if (token.includes('.')) {
+        const dotIdx    = token.indexOf('.');
+        const schemaPart = token.substring(0, dotIdx);
+        const tablePart  = token.substring(dotIdx + 1).toLowerCase();
+        const tblList    = schemaTablesMap[schemaPart] || [];
+        tblList.forEach((tbl) => {
+          if (tbl.toLowerCase().startsWith(tablePart)) {
+            suggestions.push({
+              label: `${schemaPart}.${tbl}`,
+              value: `${schemaPart}.${tbl}`,
+              kind: 'table',
+              detail: schemaPart,
+            });
+          }
+        });
+        // tokenStart should land BEFORE the schema prefix
+        setAcSuggestions(suggestions.slice(0, 20));
+        setAcIndex(0);
+        setAcTokenStart(tokenStart);
+        if (suggestions.length > 0) {
+          computeDropdownRect();
+          setAcVisible(true);
+        } else {
+          setAcVisible(false);
+        }
+        return;
+      }
+
+      const tokenLower = token.toLowerCase();
+
+      // ── Case 2: After a table-reference keyword → schemas + schema.table ──
+      const tableCtxMatch = SQL_TABLE_KEYWORDS.exec(textBefore);
+      if (tableCtxMatch) {
+        // Suggest schema names that start with typed token
+        schemas.forEach((s) => {
+          if (s.toLowerCase().startsWith(tokenLower)) {
+            suggestions.push({ label: s, value: s + '.', kind: 'schema' });
+          }
+        });
+        // Suggest schema.table where table starts with typed token
+        Object.entries(schemaTablesMap).forEach(([schema, tbls]) => {
+          tbls.forEach((tbl) => {
+            if (tbl.toLowerCase().startsWith(tokenLower)) {
+              suggestions.push({
+                label: `${schema}.${tbl}`,
+                value: `${schema}.${tbl}`,
+                kind: 'table',
+                detail: schema,
+              });
+            }
+          });
+        });
+      }
+
+      // ── Case 3: After column-context keyword → columns from loaded tables ──
+      const colCtxMatch = SQL_COLUMN_CONTEXT.exec(textBefore);
+      if (colCtxMatch) {
+        Object.entries(tableColumns).forEach(([tbl, cols]) => {
+          cols.forEach((col) => {
+            if (col.name.toLowerCase().startsWith(tokenLower)) {
+              suggestions.push({
+                label: col.name,
+                value: col.name,
+                kind: 'column',
+                detail: `${tbl} · ${col.type}`,
+              });
+            }
+          });
+        });
+      }
+
+      // ── Case 4: SQL keyword completion ────────────────────────────────────
+      if (token.length >= 2) {
+        SQL_KEYWORDS.forEach((kw) => {
+          if (kw.toLowerCase().startsWith(tokenLower) && kw.toLowerCase() !== tokenLower) {
+            suggestions.push({ label: kw, value: kw + ' ', kind: 'keyword' });
+          }
+        });
+      }
+
+      if (suggestions.length === 0) { setAcVisible(false); return; }
+
+      setAcSuggestions(suggestions.slice(0, 25));
+      setAcIndex(0);
+      setAcTokenStart(tokenStart);
+      computeDropdownRect();
+      setAcVisible(true);
+    },
+    [schemas, schemaTablesMap, tableColumns]
+  );
+
+  const computeDropdownRect = () => {
+    const container = editorContainerRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    setAcDropdownRect({ top: rect.bottom + 2, left: rect.left, width: rect.width });
+  };
+
+  const acceptSuggestion = (s: AcSuggestion) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const cursorPos = editor.selectionStart;
+    const before   = query.substring(0, acTokenStart);
+    const after    = query.substring(cursorPos);
+    const newQuery = before + s.value + after;
+    setQuery(newQuery);
+    setAcVisible(false);
+    setTimeout(() => {
+      editor.focus();
+      const newPos = acTokenStart + s.value.length;
+      editor.selectionStart = newPos;
+      editor.selectionEnd   = newPos;
+    }, 0);
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // ── Autocomplete keyboard navigation ──────────────────────────────────
+    if (acVisible && acSuggestions.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setAcIndex((prev) => (prev + 1) % acSuggestions.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setAcIndex((prev) => (prev - 1 + acSuggestions.length) % acSuggestions.length);
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        acceptSuggestion(acSuggestions[acIndex]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setAcVisible(false);
+        return;
+      }
+    }
     // Run query on Ctrl + Enter
     if (e.ctrlKey && e.key === 'Enter') {
       e.preventDefault();
@@ -309,13 +511,15 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
   // Quick templates helper
   const applyTemplate = (type: 'select' | 'count' | 'describe', tblName: string) => {
     if (!tblName) return;
+    // Always qualify with the currently-selected schema so the query resolves correctly.
+    const qualifiedName = selectedSchema ? `${selectedSchema}.${tblName}` : tblName;
     let sql = '';
     if (type === 'select') {
-      sql = `SELECT * FROM ${tblName} LIMIT 50;`;
+      sql = `SELECT * FROM ${qualifiedName} LIMIT 50;`;
     } else if (type === 'count') {
-      sql = `SELECT COUNT(*) AS row_count FROM ${tblName};`;
+      sql = `SELECT COUNT(*) AS row_count FROM ${qualifiedName};`;
     } else if (type === 'describe') {
-      sql = `SELECT column_name, data_type, is_nullable\nFROM information_schema.columns\nWHERE table_name = '${tblName}';`;
+      sql = `SELECT column_name, data_type, is_nullable\nFROM information_schema.columns\nWHERE table_schema = '${selectedSchema}' AND table_name = '${tblName}';`;
     }
     setQuery(sql);
     toast.success('SQL template applied.');
@@ -378,7 +582,16 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
                     <span className="flex items-center gap-1.5 font-semibold font-mono truncate">
                       {expandedTables[t] ? <ChevronDown size={12} className="text-slate-400" /> : <ChevronRight size={12} className="text-slate-400" />}
                       <Table2 size={13} className="text-blue-500" />
-                      <span onDoubleClick={() => insertTextAtCursor(t)}>{t}</span>
+                      <span
+                        onDoubleClick={() =>
+                          insertTextAtCursor(
+                            selectedSchema ? `${selectedSchema}.${t}` : t
+                          )
+                        }
+                        title="Double-click to insert schema-qualified name"
+                      >
+                        {t}
+                      </span>
                     </span>
                     {/* Action buttons on hover */}
                     <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 shrink-0">
@@ -406,6 +619,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
                         <div 
                           key={col.name} 
                           onDoubleClick={() => insertTextAtCursor(col.name)}
+                          title="Double-click to insert column name"
                           className="flex items-center justify-between hover:text-blue-600 dark:hover:text-blue-450 p-0.5 rounded cursor-pointer font-mono text-[10px] text-slate-500 select-none"
                         >
                           <span className="truncate">{col.name}</span>
@@ -428,7 +642,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
           <div className="flex items-center justify-between shrink-0">
             <span className="text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
               <Terminal size={14} className="text-blue-500" />
-              SQL Console <span className="text-[10px] text-slate-400 font-normal">(Double-click tree schemas to insert. Press Ctrl+Enter to run)</span>
+              SQL Console <span className="text-[10px] text-slate-400 font-normal">(Autocomplete after FROM/JOIN/WHERE · ↑↓ navigate · Tab/Enter select · Ctrl+Enter run)</span>
             </span>
             <button
               onClick={handleRunQuery}
@@ -440,14 +654,90 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
             </button>
           </div>
           
-          <div className="flex-1 relative rounded-xl border border-slate-200 dark:border-slate-750 overflow-hidden bg-slate-950">
+          <div ref={editorContainerRef} className="flex-1 relative rounded-xl border border-slate-200 dark:border-slate-750 overflow-visible bg-slate-950">
+            {/* ── Autocomplete dropdown (portaled so it renders above other layers) ── */}
+            {acVisible && acDropdownRect && acSuggestions.length > 0 && createPortal(
+              <div
+                className="fixed z-[10000] rounded-xl border border-slate-700 shadow-2xl overflow-hidden bg-slate-900 backdrop-blur-md"
+                style={{
+                  top:   acDropdownRect.top,
+                  left:  acDropdownRect.left,
+                  width: acDropdownRect.width,
+                  maxHeight: 280,
+                }}
+                onMouseDown={(e) => e.preventDefault()} /* keep focus in textarea */
+              >
+                {/* Header */}
+                <div className="px-3 py-1.5 border-b border-slate-700/80 bg-slate-800/60 flex items-center justify-between">
+                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                    SQL Autocomplete
+                  </span>
+                  <span className="text-[9px] text-slate-500 font-mono">
+                    ↑↓ Navigate · Tab/Enter Select · Esc Close
+                  </span>
+                </div>
+                {/* Suggestions list */}
+                <div className="overflow-y-auto" style={{ maxHeight: 236 }}>
+                  {acSuggestions.map((s, idx) => {
+                    const kindStyle: Record<string, string> = {
+                      schema:  'bg-purple-900/30 text-purple-300 border-purple-700',
+                      table:   'bg-blue-900/30 text-blue-300 border-blue-700',
+                      column:  'bg-emerald-900/30 text-emerald-300 border-emerald-700',
+                      keyword: 'bg-amber-900/30 text-amber-300 border-amber-700',
+                    };
+                    const kindIcon: Record<string, React.ReactNode> = {
+                      schema:  <Database size={11} />,
+                      table:   <Table2 size={11} />,
+                      column:  <Columns size={11} />,
+                      keyword: <Terminal size={11} />,
+                    };
+                    return (
+                      <button
+                        key={`${s.kind}-${s.value}-${idx}`}
+                        type="button"
+                        onClick={() => acceptSuggestion(s)}
+                        className={`w-full text-left px-3 py-2 flex items-center gap-2.5 transition-all border-l-2 ${
+                          idx === acIndex
+                            ? 'bg-slate-700/60 border-l-blue-400'
+                            : 'hover:bg-slate-800/60 border-l-transparent'
+                        }`}
+                      >
+                        <span className={`shrink-0 p-1 rounded border ${kindStyle[s.kind]}`}>
+                          {kindIcon[s.kind]}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <span className="block text-xs font-mono font-semibold text-slate-200 truncate">
+                            {s.label}
+                          </span>
+                          {s.detail && (
+                            <span className="block text-[10px] text-slate-500 truncate">{s.detail}</span>
+                          )}
+                        </div>
+                        <span className={`text-[8px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded border shrink-0 ${kindStyle[s.kind]}`}>
+                          {s.kind}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>,
+              document.body
+            )}
+
             <textarea
               ref={editorRef}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                runAutocompleteCheck(e.target.value, e.target.selectionStart);
+              }}
               onKeyDown={handleKeyDown}
+              onBlur={() => setTimeout(() => setAcVisible(false), 150)}
+              onClick={(e) => runAutocompleteCheck(query, (e.target as HTMLTextAreaElement).selectionStart)}
               disabled={loading}
-              spellCheck="false"
+              spellCheck={false}
+              autoCorrect="off"
+              autoCapitalize="none"
               className="w-full h-full p-3 font-mono text-xs text-slate-200 bg-transparent outline-none resize-none leading-relaxed border-none"
             />
           </div>
