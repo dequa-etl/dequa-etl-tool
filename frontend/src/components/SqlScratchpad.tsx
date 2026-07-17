@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Database, Play, History, Bookmark, ChevronRight, ChevronDown, Download, Terminal, Loader2, Table2, Trash2, Columns } from 'lucide-react';
+import { Database, Play, History, Bookmark, ChevronRight, ChevronDown, Download, Terminal, Loader2, Table2, Trash2, Columns, X } from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
 
@@ -68,6 +68,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
 
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const editorContainerRef = useRef<HTMLDivElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   // Fetch initial connections
   useEffect(() => {
@@ -218,6 +219,15 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
   };
 
   const handleRunQuery = async () => {
+    if (loading) {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+      setLoading(false);
+      setQueryError('Query execution cancelled.');
+      return;
+    }
+
     if (!selectedConnectionId) {
       toast.error('Please select a database connection first.');
       return;
@@ -232,9 +242,12 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
     setQuerySuccess('');
     setQueryResult(null);
 
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     const startTime = Date.now();
     try {
-      const res = await apiService.runConnectionQuery(selectedConnectionId, query);
+      const res = await apiService.runConnectionQuery(selectedConnectionId, query, controller.signal);
       setQueryResult(res);
       const timeMs = Date.now() - startTime;
       
@@ -252,6 +265,9 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
       };
       updateHistory(newHistoryItem);
     } catch (err: any) {
+      if (err.name === 'AbortError' || (err instanceof DOMException && err.name === 'AbortError')) {
+        return;
+      }
       console.error(err);
       const errorMsg = err.message || 'Failed to execute query.';
       setQueryError(errorMsg);
@@ -264,7 +280,9 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
       };
       updateHistory(newHistoryItem);
     } finally {
-      setLoading(false);
+      if (abortControllerRef.current === controller) {
+        setLoading(false);
+      }
     }
   };
 
@@ -646,11 +664,14 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
             </span>
             <button
               onClick={handleRunQuery}
-              disabled={loading}
-              className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 font-bold shadow-md shadow-blue-500/15"
+              className={`text-xs py-1.5 px-3 flex items-center gap-1.5 font-bold shadow-md transition-all rounded-lg ${
+                loading 
+                  ? 'bg-red-600 hover:bg-red-700 text-white shadow-red-500/15 animate-pulse' 
+                  : 'btn-primary shadow-blue-500/15'
+              }`}
             >
-              {loading ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />}
-              {loading ? 'Running...' : 'Run Query'}
+              {loading ? <X size={13} /> : <Play size={13} />}
+              {loading ? 'Cancel Execution' : 'Run Query'}
             </button>
           </div>
           

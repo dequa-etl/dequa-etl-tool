@@ -1161,9 +1161,17 @@ export const apiService = {
     return res.json();
   },
 
-  runConnectionQuery: async (connectionId: number, query: string) => {
+  runConnectionQuery: async (connectionId: number, query: string, signal?: AbortSignal) => {
     if (isSimulated) {
-      await new Promise(resolve => setTimeout(resolve, 800));
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(resolve, 800);
+        if (signal) {
+          signal.addEventListener('abort', () => {
+            clearTimeout(timeout);
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        }
+      });
       const sqlLower = query.trim().toLowerCase();
       if (!sqlLower.startsWith("select") && !sqlLower.startsWith("with")) {
         throw new Error("Only read-only SELECT or WITH queries are permitted for safety.");
@@ -1214,7 +1222,8 @@ export const apiService = {
     const res = await fetch(`${BASE_API_URL}/connections/test/${connectionId}/query`, {
       method: "POST",
       headers: getAuthHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ query })
+      body: JSON.stringify({ query }),
+      signal
     });
     
     if (!res.ok) {

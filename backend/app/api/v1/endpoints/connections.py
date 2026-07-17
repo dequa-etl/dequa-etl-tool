@@ -748,6 +748,20 @@ def _run_cloud_storage_query(db_type: str, conn_details: dict, sql: str):
     return columns, rows
 
 
+def _append_limit_if_missing(sql: str) -> str:
+    import re
+    # Strip trailing semicolons and whitespace for regex matching
+    clean_sql = sql.strip().rstrip(';').strip()
+    
+    # Check if the query ends with LIMIT followed by digits
+    if not re.search(r'\blimit\s+\d+\s*(?:;\s*)?$', clean_sql, re.IGNORECASE):
+        clean_sql += " LIMIT 200"
+        
+    if sql.strip().endswith(';'):
+        clean_sql += ";"
+    return clean_sql
+
+
 @router.post("/test/{connection_id}/query")
 def run_connection_test_query(
     connection_id: int,
@@ -774,6 +788,9 @@ def run_connection_test_query(
             status_code=400,
             detail="Only read-only SELECT or WITH queries are permitted for safety.",
         )
+
+    # Automatically add LIMIT 200 if the query doesn't specify one to prevent database load
+    sql = _append_limit_if_missing(sql)
 
     from datetime import datetime
 
