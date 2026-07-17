@@ -700,6 +700,21 @@ const App: React.FC = () => {
     );
   }
 
+  // Public shared chat session bypass
+  const shareMatch = window.location.pathname.match(/^\/share\/chat\/(\d+)/);
+  if (shareMatch) {
+    const sharedSessionId = parseInt(shareMatch[1], 10);
+    return (
+      <div className="h-screen w-full flex bg-slate-50 dark:bg-slate-950 font-sans p-2 sm:p-4 md:p-6">
+        <AIChatPlayground
+          currentUser={{ role: 'viewer' }}
+          isPublicSharedView={true}
+          sharedSessionId={sharedSessionId}
+        />
+      </div>
+    );
+  }
+
   // First-boot gate
   if (!setupChecked) return (
     <div className="min-h-screen bg-slate-900 flex items-center justify-center">

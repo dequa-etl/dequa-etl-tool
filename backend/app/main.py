@@ -122,6 +122,9 @@ try:
                 ("ai_suggested_severity", "VARCHAR"),
                 ("is_archived", "BOOLEAN DEFAULT FALSE"),
             ]),
+            ("chat_sessions", [
+                ("is_shared", "BOOLEAN DEFAULT FALSE"),
+            ]),
         ]
         for table, cols in _patches:
             for col_name, col_type in cols:

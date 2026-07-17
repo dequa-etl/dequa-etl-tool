@@ -2893,6 +2893,41 @@ export const apiService = {
     return res.json();
   },
 
+  dryRunScript: async (payload: {
+    pyspark_code: string;
+    source_connection_id: number;
+    source_table: string;
+    target_connection_id?: number | null;
+    target_table?: string | null;
+  }) => {
+    if (isSimulated) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      return {
+        status: 'success',
+        logs: [
+          "⚡ Initializing PySpark local dry-run worker...",
+          "⚙️ Checking script syntax and structure... [PASSED]",
+          "🔌 Establishing connection to Simulated Source...",
+          "🔌 Establishing connection to Simulated Target...",
+          `📊 Table count (Simulated Source.${payload.source_table}): 1000 rows`,
+          `📊 Table count (Simulated Target.${payload.target_table || 'N/A'}): 998 rows`,
+          "🧪 Running data reconciliation checks...",
+          "✅ Dry run completed successfully! No issues found."
+        ]
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/ai/dry-run`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.detail || `Dry run execution failed (HTTP ${res.status})`);
+    }
+    return res.json();
+  },
+
   // ── AI Provider Configurations ─────────────────────────────────────────────
   getProviderConfigs: async () => {
     if (isSimulated) {
@@ -4556,6 +4591,20 @@ export const platformService = {
     if (isSimulated) return;
     const res = await fetch(`${BASE_API_URL}/chat-sessions/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
     if (!res.ok && res.status !== 204) throw new Error('Failed to delete chat session');
+  },
+  shareChatSession: async (id: number) => {
+    if (isSimulated) return { id, is_shared: true };
+    const res = await fetch(`${BASE_API_URL}/chat-sessions/${id}/share`, {
+      method: 'POST', headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error('Failed to toggle chat sharing');
+    return res.json();
+  },
+  getPublicChatSession: async (id: number) => {
+    if (isSimulated) return { id, title: 'Simulated Public Chat', messages: [], is_shared: true };
+    const res = await fetch(`${BASE_API_URL}/chat-sessions/public/${id}`);
+    if (!res.ok) throw new Error('Failed to fetch public chat session');
+    return res.json();
   },
 
   // ── Admin ops ─────────────────────────────────────────────────────────────

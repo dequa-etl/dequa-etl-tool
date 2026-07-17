@@ -779,6 +779,7 @@ class ChatSession(TenantAwareBase):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     title = Column(String, nullable=False, default="New chat")
     messages = Column(JSON, nullable=False, default=list)   # [{role, content, ts}, ...]
+    is_shared = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 

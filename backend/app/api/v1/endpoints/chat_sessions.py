@@ -29,6 +29,7 @@ class ChatSessionResponse(BaseModel):
     id: int
     title: str
     messages: List[Any]
+    is_shared: bool
     created_at: datetime
     updated_at: datetime
 
@@ -101,3 +102,35 @@ def delete_session(
     db.delete(session)
     db.commit()
     return None
+
+
+@router.post("/{session_id}/share", response_model=ChatSessionResponse)
+def share_session(
+    session_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    session = db.query(models.ChatSession).filter(
+        models.ChatSession.id == session_id,
+        models.ChatSession.user_id == current_user.id,
+    ).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Chat session not found")
+    session.is_shared = not session.is_shared  # toggle share state
+    db.commit()
+    db.refresh(session)
+    return session
+
+
+@router.get("/public/{session_id}", response_model=ChatSessionResponse)
+def get_public_session(
+    session_id: int,
+    db: Session = Depends(get_db),
+):
+    session = db.query(models.ChatSession).filter(
+        models.ChatSession.id == session_id,
+        models.ChatSession.is_shared == True,
+    ).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Public chat session not found or access expired")
+    return session
