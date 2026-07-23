@@ -810,12 +810,65 @@ def list_alerts_cli(tenant_id: int, limit: int = 10):
         _err(f"Failed to fetch alerts: {e}")
 
 
+def check_contract_cli(file_path: str, connection_id: Optional[int] = None, table_name: Optional[str] = None, strict: bool = False):
+    print(f"\n{BOLD}{CYAN}━━━ Data Contract Verification Gatekeeper ━━━{RESET}")
+    if not os.path.exists(file_path):
+        _err(f"Contract file not found: {file_path}")
+        sys.exit(1)
+
+    with open(file_path, "r", encoding="utf-8") as f:
+        contract_content = f.read()
+
+    _info(f"Submitting contract '{file_path}' to Dequa backend for verification...")
+    payload = {
+        "contract_yaml": contract_content,
+        "connection_id": connection_id,
+        "table_name": table_name,
+        "strict_mode": strict
+    }
+
+    try:
+        res = _post("/contracts/validate", payload)
+        status_str = res.get("status", "FAIL")
+        is_valid = res.get("is_valid", False)
+        dataset = res.get("dataset", "unknown")
+        violations = res.get("violations", [])
+        warnings = res.get("warnings", [])
+
+        print(f"  Dataset: {BOLD}{dataset}{RESET}")
+        print(f"  Contract Columns: {res.get('total_contract_columns', 0)}")
+        print(f"  Status: {GREEN if is_valid else RED}{status_str}{RESET}")
+
+        if warnings:
+            for w in warnings:
+                _warn(f"[{w.get('issue')}] Column '{w.get('column')}': {w.get('message')}")
+
+        if violations:
+            print(f"\n{RED}{BOLD}Contract Breaking Change Violations ({len(violations)}):{RESET}")
+            for v in violations:
+                _err(f"[{v.get('severity')}] Column '{v.get('column')}': {v.get('message')}")
+            print(f"\n{RED}❌ Data Contract Check FAILED. Blocking deployment.{RESET}\n")
+            sys.exit(1)
+        else:
+            _ok("All schema data contract specifications satisfied!")
+            print(f"\n{GREEN}✅ Data Contract Check PASSED.{RESET}\n")
+
+    except Exception as e:
+        _err(f"Data contract validation request failed: {e}")
+        sys.exit(1)
+
+
 def main():
-    parser = argparse.ArgumentParser(
-        prog="dequa-cli",
-        description="Dequa ETL Infrastructure-as-Code CLI",
-    )
+    parser = argparse.ArgumentParser(description="Dequa ETL IaC CLI & Gatekeeper")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    # check-contract
+    p_check = sub.add_parser("check-contract", help="Validate a Data Contract YAML file against backend/live schema")
+    p_check.add_argument("--file", "-f", required=True, help="Path to Data Contract YAML file")
+    p_check.add_argument("--connection-id", type=int, help="Target connection ID to introspect DB schema")
+    p_check.add_argument("--table", help="Target table name to validate against")
+    p_check.add_argument("--strict", action="store_true", help="Fail on extra uncontracted columns")
+
 
     # apply
     p_apply = sub.add_parser("apply", help="Apply a YAML manifest to the backend")
@@ -856,6 +909,15 @@ def main():
 
     print(f"\n{BOLD}{CYAN}━━━ Dequa ETL • IaC CLI ━━━{RESET}")
     print(f"  API: {DEFAULT_BASE_URL}")
+
+    if args.command == "check-contract":
+        check_contract_cli(
+            file_path=args.file,
+            connection_id=args.connection_id,
+            table_name=args.table,
+            strict=args.strict
+        )
+        return
 
     if args.command == "export":
         export_state(args.tenant_id)
