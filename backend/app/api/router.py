@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import connections, ai, pipelines, auth, tenants, users, notifications, system, api_keys, reports, scheduler, custom_agents, incidents, format_profiles, ai_testing, observability, marketplace, setup, license as license_router, observability_intelligence, billing, support as support_router, feedback as feedback_router, catalog, chat_sessions, admin_ops, environments, gitops, contracts, agent_ws, self_healing
+from app.api.v1.endpoints import connections, ai, pipelines, auth, tenants, users, notifications, system, api_keys, reports, scheduler, custom_agents, incidents, format_profiles, ai_testing, observability, marketplace, setup, license as license_router, observability_intelligence, billing, support as support_router, feedback as feedback_router, catalog, chat_sessions, admin_ops, environments, gitops, contracts, agent_ws, self_healing, bi_validation
 from app.api.v1.graphql_router import graphql_app
 
 api_router = APIRouter()
@@ -38,6 +38,8 @@ api_router.include_router(chat_sessions.router, prefix="/chat-sessions", tags=["
 api_router.include_router(admin_ops.router, prefix="/admin", tags=["Admin Operations"])
 api_router.include_router(environments.router, prefix="/environments", tags=["Environments"])
 api_router.include_router(gitops.router, prefix="/gitops", tags=["GitOps Integration"])
+api_router.include_router(bi_validation.router, prefix="/bi-validation", tags=["BI Validation & Data Visualization Comparison"])
+
 
 
 

@@ -68,6 +68,8 @@ const GitOpsPanel = lazyWithRetry(() => import('./components/GitOpsPanel').then(
 const SqlScratchpad = lazyWithRetry(() => import('./components/SqlScratchpad').then(m => ({ default: m.SqlScratchpad })));
 const BillingSettings = lazyWithRetry(() => import('./components/BillingSettings').then(m => ({ default: m.BillingSettings })));
 const DeveloperPortal = lazyWithRetry(() => import('./components/DeveloperPortal').then(m => ({ default: m.DeveloperPortal })));
+const BIValidationPanel = lazyWithRetry(() => import('./components/BIValidationPanel'));
+
 
 const TabFallback = () => (
   <div className="flex items-center justify-center py-24">
@@ -130,7 +132,7 @@ type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
   | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing' | 'trends' | 'marketplace'
-  | 'llm-config' | 'license' | 'billing' | 'metrics' | 'developer' | 'gitops' | 'scratchpad';
+  | 'llm-config' | 'license' | 'billing' | 'metrics' | 'developer' | 'gitops' | 'scratchpad' | 'bi-validation';
 
 /* ─── Workflow Hubs ───────────────────────────────────────────────────────────
    The sidebar is organized by user journey (connect → build → run → monitor →
@@ -150,7 +152,7 @@ const HUBS: Hub[] = [
   { key: 'home', icon: LayoutDashboard, label: 'Home', description: 'Overview, KPIs and recent activity', tabs: ['dashboard'], tint: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400' },
   { key: 'connections', icon: Database, label: 'Connections', description: 'Manage database connections and local datasets', tabs: ['connections', 'scratchpad'], tint: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400' },
   { key: 'pipelines', icon: Layers, label: 'Pipelines', description: 'Build, schedule and review validation runs', tabs: ['pipelines', 'history', 'gitops'], tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' },
-  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['metrics', 'incidents', 'trends', 'health'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
+  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['metrics', 'incidents', 'trends', 'health', 'bi-validation'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
   { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
   { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'marketplace', 'agents'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
   { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, users, and license', tabs: ['management', 'alerts', 'reports', 'llm-config', 'developer', 'license', 'billing'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
@@ -167,6 +169,7 @@ const TAB_LABELS: Record<Tab, string> = {
   incidents: 'Incidents',
   health: 'System Health',
   trends: 'Trend Validation',
+  'bi-validation': 'BI & Viz Validation',
   metrics: 'Observability Intelligence',
   catalog: 'Catalog',
   lineage: 'Lineage',
@@ -196,6 +199,7 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   alerts: { title: 'Alerts & Webhooks', subtitle: 'Configure notifications and alert channels' },
   health: { title: 'System Health', subtitle: 'Infrastructure and service monitoring' },
   trends: { title: 'Trend Validation', subtitle: 'Monitor row count trends and configure alerts' },
+  'bi-validation': { title: 'BI & Data Visualization Validation', subtitle: 'Reconcile BI dashboard metrics against data warehouse baselines & visualize series diffs' },
   metrics: { title: 'Observability Intelligence', subtitle: 'Global Data Quality Score, SRE metrics, business impact, and forecasts' },
   lineage: { title: 'Data Lineage', subtitle: 'Visualize data provenance and transformations' },
   reports: { title: 'Scheduled Reports', subtitle: 'Automate report delivery via email' },
@@ -210,6 +214,7 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   billing: { title: 'SaaS Billing & Subscriptions', subtitle: 'Manage subscription plans, limits, and view past invoices' },
   developer: { title: 'Developer Portal & API Keys', subtitle: 'Access authentication tokens and view integration scripts' },
 };
+
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
 const App: React.FC = () => {
@@ -1412,6 +1417,14 @@ const App: React.FC = () => {
               </Suspense></TabErrorBoundary>
             </div>
           )}
+          {visitedTabs.has('bi-validation') && (
+            <div style={{ display: activeTab === 'bi-validation' ? 'block' : 'none' }} aria-hidden={activeTab !== 'bi-validation'}>
+              <TabErrorBoundary tabKey="bi-validation"><Suspense fallback={<TabFallback />}>
+                <BIValidationPanel />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+
           {visitedTabs.has('metrics') && (
             <div style={{ display: activeTab === 'metrics' ? 'block' : 'none' }} aria-hidden={activeTab !== 'metrics'}>
               <TabErrorBoundary tabKey="metrics"><Suspense fallback={<TabFallback />}>

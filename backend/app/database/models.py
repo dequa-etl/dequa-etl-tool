@@ -800,3 +800,44 @@ class GlobalAuditLog(TenantAwareBase):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
 
     tenant = relationship("Tenant")
+
+
+class BIReportConfig(TenantAwareBase):
+    """Configuration for validating a Business Intelligence (BI) report/dashboard against warehouse data."""
+    __tablename__ = "bi_report_configs"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    bi_tool = Column(String, nullable=False, default="custom_api")  # tableau, powerbi, looker, metabase, custom_api, csv_export
+    connection_id = Column(Integer, ForeignKey("data_connections.id"), nullable=True)  # warehouse connection
+    warehouse_table_or_query = Column(Text, nullable=False)
+    bi_endpoint_url = Column(String, nullable=True)
+    bi_query_payload = Column(JSON, nullable=True)
+    metrics_mapping = Column(JSON, nullable=False, default=dict)  # e.g. {"warehouse_col": "revenue", "bi_metric": "total_sales", "tolerance_pct": 1.0}
+    dimension_cols = Column(JSON, nullable=True, default=list)  # e.g. ["date", "region"]
+    enabled = Column(Boolean, default=True, nullable=False)
+    schedule_cron = Column(String, nullable=True)
+    last_run_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    tenant = relationship("Tenant")
+    connection = relationship("DataConnection")
+    results = relationship("BIValidationResult", back_populates="config", cascade="all, delete-orphan")
+
+
+class BIValidationResult(TenantAwareBase):
+    """Stores execution results of BI validation and data comparison runs."""
+    __tablename__ = "bi_validation_results"
+    id = Column(Integer, primary_key=True, index=True)
+    config_id = Column(Integer, ForeignKey("bi_report_configs.id", ondelete="CASCADE"), nullable=False, index=True)
+    status = Column(String, nullable=False, default="PASS")  # PASS, WARN, FAIL, ERROR
+    total_metrics_compared = Column(Integer, default=0, nullable=False)
+    passed_metrics = Column(Integer, default=0, nullable=False)
+    failed_metrics = Column(Integer, default=0, nullable=False)
+    max_variance_percent = Column(Float, default=0.0, nullable=False)
+    summary = Column(Text, nullable=True)
+    comparison_details = Column(JSON, nullable=False, default=dict)  # KPI card comparison & detailed point diffs
+    executed_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    tenant = relationship("Tenant")
+    config = relationship("BIReportConfig", back_populates="results")
+
