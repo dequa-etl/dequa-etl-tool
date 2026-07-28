@@ -8,7 +8,7 @@ interface DequaLogoProps {
 }
 
 const DequaLogo: React.FC<DequaLogoProps> = ({
-  size = 36,
+  size = 44,
   className = '',
   theme,
   showBackground

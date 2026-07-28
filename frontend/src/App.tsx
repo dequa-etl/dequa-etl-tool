@@ -768,9 +768,9 @@ const App: React.FC = () => {
         `}
       >
         {/* Logo */}
-        <div className="flex items-center border-b border-slate-100 dark:border-slate-800 h-14 shrink-0 px-3 gap-2.5 overflow-hidden">
+        <div className="flex items-center border-b border-slate-100 dark:border-slate-800 h-16 shrink-0 px-3 gap-2.5 overflow-hidden">
           <div className="shrink-0">
-            <DequaLogo size={36} theme={theme} />
+            <DequaLogo size={42} theme={theme} />
           </div>
           <div className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100'}`}>
             <p className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-none">Dequa</p>
@@ -872,7 +872,7 @@ const App: React.FC = () => {
 
             {/* Mobile header logo */}
             <div className="md:hidden flex items-center gap-2">
-              <DequaLogo size={28} theme={theme} />
+              <DequaLogo size={34} theme={theme} />
               <span className="font-extrabold text-sm text-slate-900 dark:text-slate-100">Dequa</span>
             </div>
 

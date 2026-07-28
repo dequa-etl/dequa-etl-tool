@@ -121,7 +121,7 @@ header.scrolled {
 .nav { display: flex; align-items: center; justify-content: space-between; height: 72px; max-width: 1400px; margin: 0 auto; padding: 0 32px; }
 
 .logo { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--text); }
-.logo img { height: 34px; width: 34px; border-radius: 8px; }
+.logo img { height: 46px; width: 46px; border-radius: 10px; }
 .logo-text {
   font-size: 1.35rem; font-weight: 800; font-family: 'Outfit', sans-serif;
   background: linear-gradient(135deg, #fff 0%, var(--text-muted) 100%);
