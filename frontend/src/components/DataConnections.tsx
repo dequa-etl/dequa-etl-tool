@@ -176,6 +176,127 @@ const renderDbBrandIcon = (dbType: string) => {
       </svg>
     );
   }
+  if (type === 'redshift') {
+    return (
+      <svg className="w-4 h-4 text-red-600" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z" fill="#fee2e2" stroke="#dc2626" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M12 12l9-5M12 12v10M12 12L3 7" stroke="#dc2626" strokeWidth="1.5" />
+      </svg>
+    );
+  }
+  if (type === 'clickhouse') {
+    return (
+      <svg className="w-4 h-4 text-yellow-600" viewBox="0 0 24 24" fill="none">
+        <rect x="3" y="4" width="3" height="16" rx="1" fill="#ca8a04" />
+        <rect x="8" y="4" width="3" height="16" rx="1" fill="#ca8a04" />
+        <rect x="13" y="4" width="3" height="16" rx="1" fill="#ca8a04" />
+        <rect x="18" y="4" width="3" height="16" rx="1" fill="#ca8a04" />
+      </svg>
+    );
+  }
+  if (type === 'mongodb') {
+    return (
+      <svg className="w-4 h-4 text-emerald-600" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2s-6 7.5-6 12a6 6 0 0012 0C18 9.5 12 2 12 2z" fill="#d1fae5" stroke="#059669" strokeWidth="2" />
+        <path d="M12 2v20" stroke="#059669" strokeWidth="1.5" />
+      </svg>
+    );
+  }
+  if (type === 'salesforce') {
+    return (
+      <svg className="w-4 h-4 text-sky-500" viewBox="0 0 24 24" fill="none">
+        <path d="M19.5 9A4.5 4.5 0 0015 4.5c-1.8 0-3.4.9-4.2 2.3A5.5 5.5 0 002 12a5.5 5.5 0 005.5 5.5h12a4.5 4.5 0 000-9.5z" fill="#e0f2fe" stroke="#0284c7" strokeWidth="2" />
+      </svg>
+    );
+  }
+  if (type === 'hubspot') {
+    return (
+      <svg className="w-4 h-4 text-orange-500" viewBox="0 0 24 24" fill="none">
+        <circle cx="12" cy="12" r="9" fill="#ffedd5" stroke="#ea580c" strokeWidth="2" />
+        <path d="M12 7v10M7 12h10" stroke="#ea580c" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (type === 'stripe') {
+    return (
+      <svg className="w-4 h-4 text-indigo-500" viewBox="0 0 24 24" fill="none">
+        <rect x="3" y="5" width="18" height="14" rx="3" fill="#e0e7ff" stroke="#4f46e5" strokeWidth="2" />
+        <path d="M7 15l4-6 6 6" stroke="#4f46e5" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (type === 'shopify') {
+    return (
+      <svg className="w-4 h-4 text-emerald-500" viewBox="0 0 24 24" fill="none">
+        <path d="M6 8l2-4h8l2 4M4 8h16l-2 12H6L4 8z" fill="#d1fae5" stroke="#10b981" strokeWidth="2" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (type === 'zendesk') {
+    return (
+      <svg className="w-4 h-4 text-teal-700" viewBox="0 0 24 24" fill="none">
+        <path d="M5 5h14L5 19h14" stroke="#0f766e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (type === 'ga4') {
+    return (
+      <svg className="w-4 h-4 text-amber-500" viewBox="0 0 24 24" fill="none">
+        <rect x="4" y="14" width="4" height="6" rx="1" fill="#fef3c7" stroke="#d97706" strokeWidth="1.5" />
+        <rect x="10" y="9" width="4" height="11" rx="1" fill="#fef3c7" stroke="#d97706" strokeWidth="1.5" />
+        <rect x="16" y="4" width="4" height="16" rx="1" fill="#f59e0b" />
+      </svg>
+    );
+  }
+  if (type === 'jira') {
+    return (
+      <svg className="w-4 h-4 text-blue-600" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2L4 10l8 8 8-8-8-8z" fill="#dbeafe" stroke="#2563eb" strokeWidth="2" />
+        <path d="M12 6L8 10l4 4 4-4-4-4z" fill="#2563eb" />
+      </svg>
+    );
+  }
+  if (type === 'servicenow') {
+    return (
+      <svg className="w-4 h-4 text-teal-600" viewBox="0 0 24 24" fill="none">
+        <circle cx="12" cy="12" r="9" fill="#ccfbf1" stroke="#0d9488" strokeWidth="2" />
+        <circle cx="12" cy="12" r="4" fill="#0d9488" />
+      </svg>
+    );
+  }
+  if (type === 'gsheets') {
+    return (
+      <svg className="w-4 h-4 text-emerald-600" viewBox="0 0 24 24" fill="none">
+        <rect x="4" y="3" width="16" height="18" rx="2" fill="#d1fae5" stroke="#059669" strokeWidth="2" />
+        <path d="M8 8h8M8 12h8M8 16h8M12 8v8" stroke="#059669" strokeWidth="1.5" />
+      </svg>
+    );
+  }
+  if (type === 'cockroachdb') {
+    return (
+      <svg className="w-4 h-4 text-purple-600" viewBox="0 0 24 24" fill="none">
+        <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" fill="#f3e8ff" stroke="#7e22ce" strokeWidth="2" />
+        <path d="M12 8v8M8 12h8" stroke="#7e22ce" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (type === 'kafka') {
+    return (
+      <svg className="w-4 h-4 text-slate-700 dark:text-slate-300" viewBox="0 0 24 24" fill="none">
+        <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="2" />
+        <circle cx="12" cy="12" r="3" fill="currentColor" />
+        <path d="M12 4v3M12 17v3M4 12h3M17 12h3" stroke="currentColor" strokeWidth="2" />
+      </svg>
+    );
+  }
+  if (type === 'graphql') {
+    return (
+      <svg className="w-4 h-4 text-pink-600" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2l9 5.2v10.4L12 22l-9-5.2V7.2L12 2z" fill="#fce7f3" stroke="#db2777" strokeWidth="2" />
+        <circle cx="12" cy="12" r="3" fill="#db2777" />
+      </svg>
+    );
+  }
   return <Database size={16} className="text-slate-500" />;
 };
 
@@ -970,12 +1091,23 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
     } else if (newType === 'databricks') {
       setFormPort('443');
       setFormUsername('token');
-    } else if (newType === 's3') {
-      setFormAwsRegion('us-east-1');
-    } else if (newType === 'azure_blob') {
-      // no defaults needed
-    } else if (newType === 'gcs') {
-      // no defaults needed
+    } else if (newType === 'redshift') {
+      setFormPort('5439');
+      setFormHost('localhost');
+    } else if (newType === 'clickhouse') {
+      setFormPort('8123');
+      setFormHost('localhost');
+    } else if (newType === 'mongodb') {
+      setFormPort('27017');
+      setFormHost('localhost');
+    } else if (newType === 'cockroachdb') {
+      setFormPort('26257');
+      setFormHost('localhost');
+    } else if (newType === 'kafka') {
+      setFormPort('9092');
+      setFormHost('localhost');
+    } else if (['salesforce', 'hubspot', 'stripe', 'shopify', 'zendesk', 'ga4', 'jira', 'servicenow', 'gsheets', 'graphql'].includes(newType)) {
+      setFormHost('https://api.cloud.service');
     }
     // snowflake: host/port left empty for user to fill in account identifier
   };
@@ -2084,23 +2216,46 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                           className={inputCls}
                           required
                         >
-                          <option value="postgresql">PostgreSQL</option>
-                          <option value="mysql">MySQL</option>
-                          <option value="sqlite">SQLite</option>
-                          <option value="snowflake">Snowflake</option>
-                          <option value="oracle">Oracle Database</option>
-                          <option value="bigquery">Google BigQuery</option>
-                          <option value="databricks">Databricks</option>
-                          <option value="mssql">MS SQL Server</option>
-                          <option value="azure_synapse">Azure Synapse</option>
-                          <option value="dbt">dbt Core</option>
-                          <option value="sftp">SFTP Endpoint</option>
-                          <option value="file">Local File Storage (CSV/JSON/Excel)</option>
-                          <option value="api">REST API Endpoint (JSON)</option>
-                          <optgroup label="Cloud Storage">
+                          <optgroup label="Relational & Warehouses">
+                            <option value="postgresql">PostgreSQL</option>
+                            <option value="mysql">MySQL</option>
+                            <option value="sqlite">SQLite</option>
+                            <option value="snowflake">Snowflake</option>
+                            <option value="bigquery">Google BigQuery</option>
+                            <option value="databricks">Databricks</option>
+                            <option value="mssql">MS SQL Server</option>
+                            <option value="oracle">Oracle Database</option>
+                            <option value="redshift">Amazon Redshift</option>
+                            <option value="clickhouse">ClickHouse</option>
+                            <option value="azure_synapse">Azure Synapse</option>
+                            <option value="cockroachdb">CockroachDB</option>
+                          </optgroup>
+                          <optgroup label="NoSQL & Event Streams">
+                            <option value="mongodb">MongoDB</option>
+                            <option value="kafka">Apache Kafka / Confluent</option>
+                          </optgroup>
+                          <optgroup label="SaaS & Business Apps">
+                            <option value="salesforce">Salesforce CRM</option>
+                            <option value="hubspot">HubSpot</option>
+                            <option value="stripe">Stripe Financial</option>
+                            <option value="shopify">Shopify E-Commerce</option>
+                            <option value="zendesk">Zendesk Support</option>
+                            <option value="ga4">Google Analytics 4 (GA4)</option>
+                            <option value="jira">Jira Service Management</option>
+                            <option value="servicenow">ServiceNow</option>
+                            <option value="gsheets">Google Sheets</option>
+                          </optgroup>
+                          <optgroup label="Cloud & File Storage">
                             <option value="s3">Amazon S3 (+ S3-Compatible)</option>
                             <option value="azure_blob">Azure Blob Storage</option>
-                            <option value="gcs">Google Cloud Storage</option>
+                            <option value="gcs">Google Cloud Storage (GCS)</option>
+                            <option value="sftp">SFTP Endpoint</option>
+                            <option value="file">Local File Storage (CSV/JSON/Excel/Parquet)</option>
+                          </optgroup>
+                          <optgroup label="APIs & Frameworks">
+                            <option value="api">REST API Endpoint (JSON)</option>
+                            <option value="graphql">GraphQL API Endpoint</option>
+                            <option value="dbt">dbt Core / dbt Cloud</option>
                           </optgroup>
                         </select>
                       </>

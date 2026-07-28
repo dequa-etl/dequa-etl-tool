@@ -964,7 +964,7 @@ X-API-Key: <your-api-key>`} />
 
       <Section title="Supported Databases">
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {['PostgreSQL','MySQL','SQLite','Oracle','Snowflake','BigQuery','Databricks','Azure Synapse','dbt Core','SQL Server','Redshift','ClickHouse'].map(db => (
+          {['PostgreSQL','MySQL','SQLite','Oracle','Snowflake','BigQuery','Databricks','Azure Synapse','Amazon Redshift','ClickHouse','MongoDB','Salesforce','HubSpot','Stripe','Shopify','Zendesk','Google Analytics 4','Jira','ServiceNow','Google Sheets','CockroachDB','Apache Kafka','Amazon S3','REST API / GraphQL','dbt Core'].map(db => (
             <div key={db} className="flex items-center gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 font-medium">
               <Database size={12} className="text-emerald-500 shrink-0" /> {db}
             </div>
@@ -1599,7 +1599,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
       {[
         {
           q: 'What databases does Dequa ETL support?',
-          a: 'PostgreSQL, MySQL, SQLite, Oracle, Snowflake, BigQuery, Databricks, Azure Synapse, Redshift, ClickHouse, dbt Core, and SQL Server. New connectors are added regularly — check System Health for the current driver list.',
+          a: 'PostgreSQL, MySQL, SQLite, Oracle, Snowflake, BigQuery, Databricks, Azure Synapse, Amazon Redshift, ClickHouse, MongoDB, Salesforce, HubSpot, Stripe, Shopify, Zendesk, GA4, Jira, ServiceNow, Google Sheets, CockroachDB, Apache Kafka, Amazon S3, Azure Blob, GCS, REST/GraphQL APIs, and dbt Core.',
         },
         {
           q: 'Do I need Ollama installed to use the AI Playground?',

@@ -245,6 +245,12 @@ def get_sqlalchemy_url(db_type: str, details: dict, local_port: int = None) -> s
         if http_path:
             url += f"?http_path={http_path}"
         return url
+    elif db_type_lower == "redshift":
+        return f"postgresql://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}:{details_copy.get('port', 5439)}/{details_copy.get('database')}"
+    elif db_type_lower == "clickhouse":
+        return f"clickhouse+native://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}:{details_copy.get('port', 8123)}/{details_copy.get('database')}"
+    elif db_type_lower == "cockroachdb":
+        return f"cockroachdb://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}:{details_copy.get('port', 26257)}/{details_copy.get('database')}"
     elif db_type_lower == "sqlite":
         db_file = details_copy.get('database', 'etl_saas.db')
         return f"sqlite:///{db_file}"
