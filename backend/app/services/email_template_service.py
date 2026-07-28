@@ -620,3 +620,66 @@ def build_system_digest_html(summary: dict) -> str:
         cta_text="Open Dequa Dashboard",
         footer_text="Dequa ETL · Weekly System Health Digest"
     )
+
+
+def build_contact_confirmation_html(
+    full_name: str,
+    work_email: str,
+    subject: str,
+    message: str,
+    ticket_id: str,
+    estimated_response_time: str = "Within 4 hours"
+) -> str:
+    """
+    Builds an automated confirmation HTML email sent to users who submit the public contact form.
+    """
+    subject_formatted = (subject or "General Inquiry").replace("_", " ").title()
+    message_preview = message[:350] + ("..." if len(message) > 350 else "")
+
+    info_rows = "".join(
+        f"""
+        <tr style="background:{'#f8fafc' if i % 2 == 0 else '#ffffff'};">
+          <td style="padding:10px 16px;font-size:12px;font-weight:600;color:#64748b;width:35%;border-bottom:1px solid #f1f5f9;">{lbl}</td>
+          <td style="padding:10px 16px;font-size:13px;font-weight:600;color:#0f172a;border-bottom:1px solid #f1f5f9;">{val}</td>
+        </tr>
+        """
+        for i, (lbl, val) in enumerate([
+            ("Ticket Reference", f"<span style='color:#4f46e5;font-family:monospace;font-weight:bold;'>{ticket_id}</span>"),
+            ("Subject Category", subject_formatted),
+            ("Submitter Email",  work_email),
+            ("Expected SLA",     f"<span style='color:#16a34a;font-weight:bold;'>{estimated_response_time}</span>"),
+        ])
+    )
+
+    content_html = f"""
+    <p style="margin:0 0 16px 0;font-size:14px;color:#334155;line-height:1.6;">
+      Hi <strong>{full_name}</strong>,
+    </p>
+    <p style="margin:0 0 20px 0;font-size:14px;color:#334155;line-height:1.6;">
+      Thank you for contacting <strong>Dequa ETL</strong>! We have successfully received your inquiry and created a dedicated support ticket for your request.
+    </p>
+
+    <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">Inquiry Details</div>
+    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin-bottom:24px;">
+      {info_rows}
+    </table>
+
+    <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:8px;">Message Summary</div>
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #4f46e5;padding:16px 20px;border-radius:0 8px 8px 0;font-size:13px;color:#334155;line-height:1.7;margin-bottom:24px;">
+      {message_preview}
+    </div>
+
+    <div style="background-color:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:14px 16px;font-size:13px;color:#1e40af;line-height:1.5;">
+      Our team is currently reviewing your message. If you need to send additional diagnostic files or logs, simply reply directly to this email referencing <strong>{ticket_id}</strong>.
+    </div>
+    """
+
+    return wrap_email_layout(
+        title="We Received Your Inquiry",
+        subtitle=f"Tracking Ref #{ticket_id} · {subject_formatted}",
+        content_html=content_html,
+        cta_url=settings.FRONTEND_URL,
+        cta_text="Explore Dequa Platform",
+        footer_text="Dequa ETL · Customer Care & Support System"
+    )
+

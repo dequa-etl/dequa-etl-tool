@@ -4657,4 +4657,168 @@ export const platformService = {
     if (!res.ok) throw new Error('Failed to load audit logs');
     return res.json();
   },
+
+  // ── BI Validation & Data Visualization Reconciliation ─────────────────────
+  getBIValidationConfigs: async () => {
+    if (isSimulated) {
+      try {
+        const saved = localStorage.getItem('dequa_bi_configs');
+        if (saved) return JSON.parse(saved);
+      } catch { }
+      return [];
+    }
+    const res = await fetch(`${BASE_API_URL}/bi-validation/configs`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to load BI validation configurations');
+    return res.json();
+  },
+
+  createBIValidationConfig: async (payload: any) => {
+    if (isSimulated) {
+      const existing = await apiService.getBIValidationConfigs();
+      const newCfg = { id: Date.now(), ...payload, enabled: true, last_run_at: 'Just now' };
+      const next = [newCfg, ...existing];
+      localStorage.setItem('dequa_bi_configs', JSON.stringify(next));
+      const comparison_details = {
+        status: 'WARN',
+        total_metrics: 3,
+        passed_metrics: 2,
+        failed_metrics: 1,
+        max_variance_percent: 3.8,
+        summary: 'Initial validation run. 2 Passed, 1 Mismatch detected.',
+        kpis: [
+          { metric_name: 'Total Revenue ($)', warehouse_col: 'revenue', bi_col: 'revenue', warehouse_value: 87750.00, bi_value: 86460.50, delta: -1289.50, variance_pct: 1.47, tolerance_pct: 1.0, status: 'FAIL' },
+          { metric_name: 'Order Volume', warehouse_col: 'orders', bi_col: 'orders', warehouse_value: 2310.00, bi_value: 2310.00, delta: 0.00, variance_pct: 0.0, tolerance_pct: 0.5, status: 'PASS' },
+          { metric_name: 'Active Users', warehouse_col: 'active_users', bi_col: 'active_users', warehouse_value: 7950.00, bi_value: 7982.00, delta: 32.00, variance_pct: 0.40, tolerance_pct: 2.0, status: 'PASS' }
+        ],
+        series_comparison: [
+          { dimension_key: '2026-07-18', date: '2026-07-18', revenue_wh: 12500, revenue_bi: 12500, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 340, orders_bi: 340, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1200, active_users_bi: 1200, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: false },
+          { dimension_key: '2026-07-19', date: '2026-07-19', revenue_wh: 13350, revenue_bi: 13350, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 358, orders_bi: 358, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1250, active_users_bi: 1250, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: false },
+          { dimension_key: '2026-07-20', date: '2026-07-20', revenue_wh: 14200, revenue_bi: 14200, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 376, orders_bi: 376, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1300, active_users_bi: 1300, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: false },
+          { dimension_key: '2026-07-21', date: '2026-07-21', revenue_wh: 15050, revenue_bi: 15050, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 394, orders_bi: 394, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1350, active_users_bi: 1383.75, active_users_delta: 33.75, active_users_variance_pct: 2.5, has_mismatch: false },
+          { dimension_key: '2026-07-22', date: '2026-07-22', revenue_wh: 15900, revenue_bi: 15300, revenue_delta: -600, revenue_variance_pct: 3.77, orders_wh: 412, orders_bi: 412, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1400, active_users_bi: 1400, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: true },
+          { dimension_key: '2026-07-23', date: '2026-07-23', revenue_wh: 16750, revenue_bi: 16110.50, revenue_delta: -639.50, revenue_variance_pct: 3.82, orders_wh: 430, orders_bi: 430, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1450, active_users_bi: 1450, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: true },
+        ]
+      };
+      return { config: newCfg, latest_result: { comparison_details } };
+    }
+    const res = await fetch(`${BASE_API_URL}/bi-validation/configs`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to create BI validation configuration');
+    return res.json();
+  },
+
+  updateBIValidationConfig: async (configId: number, payload: any) => {
+    if (isSimulated) {
+      const existing = await apiService.getBIValidationConfigs();
+      const updated = existing.map((c: any) => c.id === configId ? { ...c, ...payload } : c);
+      localStorage.setItem('dequa_bi_configs', JSON.stringify(updated));
+      return updated.find((c: any) => c.id === configId);
+    }
+    const res = await fetch(`${BASE_API_URL}/bi-validation/configs/${configId}`, {
+      method: 'PUT',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to update BI validation configuration');
+    return res.json();
+  },
+
+  deleteBIValidationConfig: async (configId: number) => {
+    if (isSimulated) {
+      const existing = await apiService.getBIValidationConfigs();
+      const filtered = existing.filter((c: any) => c.id !== configId);
+      localStorage.setItem('dequa_bi_configs', JSON.stringify(filtered));
+      return { message: 'Deleted' };
+    }
+    const res = await fetch(`${BASE_API_URL}/bi-validation/configs/${configId}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error('Failed to delete BI validation configuration');
+    return res.json();
+  },
+
+  runBIValidationConfig: async (configId: number) => {
+    if (isSimulated) {
+      const comparison_details = {
+        status: 'WARN',
+        total_metrics: 3,
+        passed_metrics: 2,
+        failed_metrics: 1,
+        max_variance_percent: 3.8,
+        summary: 'Simulated BI run completed. 2 Passed, 1 Mismatch detected.',
+        kpis: [
+          { metric_name: 'Total Revenue ($)', warehouse_col: 'revenue', bi_col: 'revenue', warehouse_value: 87750.00, bi_value: 86460.50, delta: -1289.50, variance_pct: 1.47, tolerance_pct: 1.0, status: 'FAIL' },
+          { metric_name: 'Order Volume', warehouse_col: 'orders', bi_col: 'orders', warehouse_value: 2310.00, bi_value: 2310.00, delta: 0.00, variance_pct: 0.0, tolerance_pct: 0.5, status: 'PASS' },
+          { metric_name: 'Active Users', warehouse_col: 'active_users', bi_col: 'active_users', warehouse_value: 7950.00, bi_value: 7982.00, delta: 32.00, variance_pct: 0.40, tolerance_pct: 2.0, status: 'PASS' }
+        ],
+        series_comparison: [
+          { dimension_key: '2026-07-18', date: '2026-07-18', revenue_wh: 12500, revenue_bi: 12500, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 340, orders_bi: 340, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1200, active_users_bi: 1200, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: false },
+          { dimension_key: '2026-07-19', date: '2026-07-19', revenue_wh: 13350, revenue_bi: 13350, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 358, orders_bi: 358, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1250, active_users_bi: 1250, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: false },
+          { dimension_key: '2026-07-20', date: '2026-07-20', revenue_wh: 14200, revenue_bi: 14200, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 376, orders_bi: 376, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1300, active_users_bi: 1300, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: false },
+          { dimension_key: '2026-07-21', date: '2026-07-21', revenue_wh: 15050, revenue_bi: 15050, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 394, orders_bi: 394, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1350, active_users_bi: 1383.75, active_users_delta: 33.75, active_users_variance_pct: 2.5, has_mismatch: false },
+          { dimension_key: '2026-07-22', date: '2026-07-22', revenue_wh: 15900, revenue_bi: 15300, revenue_delta: -600, revenue_variance_pct: 3.77, orders_wh: 412, orders_bi: 412, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1400, active_users_bi: 1400, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: true },
+          { dimension_key: '2026-07-23', date: '2026-07-23', revenue_wh: 16750, revenue_bi: 16110.50, revenue_delta: -639.50, revenue_variance_pct: 3.82, orders_wh: 430, orders_bi: 430, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1450, active_users_bi: 1450, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: true },
+        ]
+      };
+      return {
+        status: 'WARN',
+        total_metrics: 3,
+        passed_metrics: 2,
+        failed_metrics: 1,
+        max_variance_percent: 3.8,
+        summary: 'Simulated BI run completed. 2 Passed, 1 Mismatch detected.',
+        comparison_details,
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/bi-validation/configs/${configId}/run`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error('Failed to run BI validation');
+    return res.json();
+  },
+
+  compareLiveBIValidation: async (payload: any) => {
+    if (isSimulated) {
+      return {
+        status: 'WARN',
+        total_metrics: 3,
+        passed_metrics: 2,
+        failed_metrics: 1,
+        max_variance_percent: 3.8,
+        summary: 'Live BI vs Warehouse metric reconciliation complete.',
+        kpis: [
+          { metric_name: 'Total Revenue ($)', warehouse_col: 'revenue', bi_col: 'revenue', warehouse_value: 87750.00, bi_value: 86460.50, delta: -1289.50, variance_pct: 1.47, tolerance_pct: payload?.default_tolerance_pct || 1.0, status: 'FAIL' },
+          { metric_name: 'Order Volume', warehouse_col: 'orders', bi_col: 'orders', warehouse_value: 2310.00, bi_value: 2310.00, delta: 0.00, variance_pct: 0.0, tolerance_pct: 0.5, status: 'PASS' },
+          { metric_name: 'Active Users', warehouse_col: 'active_users', bi_col: 'active_users', warehouse_value: 7950.00, bi_value: 7982.00, delta: 32.00, variance_pct: 0.40, tolerance_pct: 2.0, status: 'PASS' }
+        ],
+        series_comparison: [
+          { dimension_key: '2026-07-18', date: '2026-07-18', revenue_wh: 12500, revenue_bi: 12500, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 340, orders_bi: 340, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1200, active_users_bi: 1200, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: false },
+          { dimension_key: '2026-07-19', date: '2026-07-19', revenue_wh: 13350, revenue_bi: 13350, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 358, orders_bi: 358, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1250, active_users_bi: 1250, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: false },
+          { dimension_key: '2026-07-20', date: '2026-07-20', revenue_wh: 14200, revenue_bi: 14200, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 376, orders_bi: 376, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1300, active_users_bi: 1300, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: false },
+          { dimension_key: '2026-07-21', date: '2026-07-21', revenue_wh: 15050, revenue_bi: 15050, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 394, orders_bi: 394, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1350, active_users_bi: 1383.75, active_users_delta: 33.75, active_users_variance_pct: 2.5, has_mismatch: false },
+          { dimension_key: '2026-07-22', date: '2026-07-22', revenue_wh: 15900, revenue_bi: 15300, revenue_delta: -600, revenue_variance_pct: 3.77, orders_wh: 412, orders_bi: 412, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1400, active_users_bi: 1400, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: true },
+          { dimension_key: '2026-07-23', date: '2026-07-23', revenue_wh: 16750, revenue_bi: 16110.50, revenue_delta: -639.50, revenue_variance_pct: 3.82, orders_wh: 430, orders_bi: 430, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1450, active_users_bi: 1450, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: true },
+        ]
+      };
+    }
+    const res = await fetch(`${BASE_API_URL}/bi-validation/compare-live`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to perform live BI comparison');
+    return res.json();
+  },
+
+  getBIValidationResults: async (configId: number) => {
+    if (isSimulated) return [];
+    const res = await fetch(`${BASE_API_URL}/bi-validation/results/${configId}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to load BI validation history');
+    return res.json();
+  },
 };

@@ -1512,7 +1512,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         <div class="header">
           <div>
             <div class="brand">
-              <div class="brand-logo"></div>
+              <svg width="26" height="26" viewBox="0 0 140 140" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect width="140" height="140" rx="30" fill="#23234A"/>
+                <rect x="37" y="35" width="14" height="70" rx="7" fill="#FFFFFF"/>
+                <rect x="57" y="36" width="19" height="4" rx="2" fill="#AFA9EC"/>
+                <rect x="57" y="44" width="34" height="4" rx="2" fill="#AFA9EC"/>
+                <rect x="57" y="52" width="41" height="4" rx="2" fill="#AFA9EC"/>
+                <rect x="57" y="60" width="45" height="4" rx="2" fill="#AFA9EC"/>
+                <rect x="57" y="68" width="46" height="4" rx="2" fill="#FFFFFF"/>
+                <rect x="57" y="76" width="45" height="4" rx="2" fill="#AFA9EC"/>
+                <rect x="57" y="84" width="41" height="4" rx="2" fill="#AFA9EC"/>
+                <rect x="57" y="92" width="34" height="4" rx="2" fill="#AFA9EC"/>
+                <rect x="57" y="100" width="19" height="4" rx="2" fill="#AFA9EC"/>
+              </svg>
               <div class="brand-name">Dequa ETL</div>
             </div>
             <div class="report-title">Data Quality Executive Summary</div>
@@ -5064,38 +5076,38 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         const doneCount = steps.filter(s => s.done).length;
         if (doneCount === steps.length) return null;
         return (
-          <div className="rounded-2xl border border-blue-100 bg-blue-50/60 overflow-hidden" style={fadeIn(30)}>
+          <div className="rounded-2xl border border-blue-200/80 dark:border-slate-800 bg-gradient-to-r from-blue-50/80 via-indigo-50/40 to-blue-50/60 dark:from-slate-900/90 dark:via-blue-950/30 dark:to-slate-900/90 shadow-sm overflow-hidden" style={fadeIn(30)}>
             <div className="flex items-center justify-between px-4 py-2.5 cursor-pointer select-none" onClick={() => setOnboardingOpen(v => !v)}>
               <div className="flex items-center gap-2.5">
-                <div className="h-7 w-7 rounded-lg bg-blue-600 flex items-center justify-center">
+                <div className="h-7 w-7 rounded-lg bg-blue-600 dark:bg-blue-500 flex items-center justify-center shadow-sm">
                   <CheckCircle size={14} className="text-white" />
                 </div>
-                <span className="text-sm font-bold text-blue-900">Getting Started</span>
-                <span className="text-[11px] font-semibold text-blue-600 bg-white border border-blue-200 rounded-full px-2 py-0.5">{doneCount}/{steps.length}</span>
-                <div className="h-1.5 w-28 rounded-full bg-blue-200 overflow-hidden">
-                  <div className="h-full rounded-full bg-blue-500 transition-all duration-500" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
+                <span className="text-sm font-bold text-blue-950 dark:text-blue-100">Getting Started</span>
+                <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-white/90 dark:bg-blue-950/80 border border-blue-200 dark:border-blue-800/80 rounded-full px-2 py-0.5">{doneCount}/{steps.length}</span>
+                <div className="h-1.5 w-28 rounded-full bg-blue-200/80 dark:bg-slate-800 overflow-hidden">
+                  <div className="h-full rounded-full bg-blue-600 dark:bg-blue-400 transition-all duration-500" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <button type="button" onClick={e => { e.stopPropagation(); setOnboardingDismissed(true); localStorage.setItem('dequa_onboarding_dismissed', 'true'); }}
-                  className="text-[11px] text-blue-400 hover:text-blue-600 font-medium transition-colors px-1">
+                  className="text-[11px] text-blue-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-slate-200 font-medium transition-colors px-1">
                   Dismiss
                 </button>
-                <ChevronDown size={14} className={`text-blue-400 transition-transform ${onboardingOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown size={14} className={`text-blue-500 dark:text-slate-400 transition-transform ${onboardingOpen ? 'rotate-180' : ''}`} />
               </div>
             </div>
             {onboardingOpen && (
-              <div className="px-4 pb-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              <div className="px-4 pb-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {steps.map((step, idx) => (
                   <div key={idx}
                     onClick={step.done ? undefined : step.onClick}
-                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-all ${step.done ? 'bg-white border-emerald-200 opacity-70' : 'bg-white border-blue-200 hover:border-blue-400 cursor-pointer hover:shadow-sm'}`}>
-                    <div className={`h-5 w-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${step.done ? 'bg-emerald-500' : 'bg-white border-2 border-blue-300'}`}>
+                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-all ${step.done ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300/60 dark:border-emerald-900/50 opacity-80' : 'bg-white dark:bg-slate-900/90 border-blue-200/80 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-500/80 cursor-pointer hover:shadow-md dark:hover:bg-slate-800/80'}`}>
+                    <div className={`h-5 w-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${step.done ? 'bg-emerald-500 dark:bg-emerald-600' : 'bg-white dark:bg-slate-800 border-2 border-blue-400 dark:border-blue-500'}`}>
                       {step.done && <Check size={10} className="text-white" />}
                     </div>
                     <div>
-                      <p className={`text-xs font-semibold leading-tight ${step.done ? 'text-emerald-700 line-through decoration-emerald-400' : 'text-slate-800'}`}>{step.label}</p>
-                      {!step.done && <p className="text-[10px] text-slate-400 mt-0.5">{step.hint}</p>}
+                      <p className={`text-xs font-semibold leading-tight ${step.done ? 'text-emerald-800 dark:text-emerald-300 line-through decoration-emerald-400 dark:decoration-emerald-600' : 'text-slate-900 dark:text-slate-100'}`}>{step.label}</p>
+                      {!step.done && <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{step.hint}</p>}
                     </div>
                   </div>
                 ))}

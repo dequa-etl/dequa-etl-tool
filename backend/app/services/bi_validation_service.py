@@ -117,6 +117,12 @@ def compare_bi_datasets(
                 diff_entry[f"{label}_delta"] = round(v_delta, 2)
                 diff_entry[f"{label}_variance_pct"] = v_var
 
+                if wh_col and wh_col != label:
+                    diff_entry[f"{wh_col}_wh"] = round(v_wh, 2)
+                    diff_entry[f"{wh_col}_bi"] = round(v_bi, 2)
+                    diff_entry[f"{wh_col}_delta"] = round(v_delta, 2)
+                    diff_entry[f"{wh_col}_variance_pct"] = v_var
+
                 if v_var > float(mapping.get("tolerance_pct", default_tolerance_pct)):
                     has_mismatch = True
 
@@ -194,8 +200,28 @@ def execute_bi_validation(
         except Exception as e:
             logger.warning(f"Failed to query live data connection ID {config.connection_id}: {e}")
 
-    # 2. Fetch BI Report Data
+    # 2. Fetch BI Report Data (live HTTP endpoint fetch if configured)
     bi_data = custom_bi_data
+    if not bi_data and config.bi_endpoint_url and config.bi_endpoint_url.startswith("http"):
+        try:
+            import json, urllib.request
+            headers = {"User-Agent": "Dequa-BIValidationEngine/1.0", "Accept": "application/json"}
+            payload = config.bi_query_payload or {}
+            auth_token = payload.get("auth_token") or payload.get("bi_auth_token")
+            if auth_token:
+                headers["Authorization"] = f"Bearer {auth_token}"
+
+            req = urllib.request.Request(config.bi_endpoint_url, headers=headers)
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                if resp.status == 200:
+                    raw = json.loads(resp.read().decode('utf-8'))
+                    if isinstance(raw, list):
+                        bi_data = raw
+                    elif isinstance(raw, dict):
+                        bi_data = raw.get("data") or raw.get("value") or raw.get("rows") or [raw]
+        except Exception as err:
+            logger.warning(f"Live BI endpoint query failed for config {config.id} ({config.bi_endpoint_url}): {err}")
+
     if not bi_data:
         payload = config.bi_query_payload or {}
         bi_data = payload.get("bi_sample")

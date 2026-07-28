@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dequa ETL — AI-Powered Data Pipeline Testing &amp; Observability</title>
+  <meta name="description" content="Validate schemas, detect drift, and resolve incidents with AI. Dequa ETL keeps your data pipelines healthy in minutes, not months.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="ambient-bg"></div>
+  <div class="ambient-orb orb-1"></div>
+  <div class="ambient-orb orb-2"></div>
+  <div class="ambient-orb orb-3"></div>
+  <canvas id="particles-canvas"></canvas>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- Header / Navigation                                                -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <header>
+    <nav class="nav container">
+      <a href="index.html" class="logo">
+        <img src="images/dequa-logo.svg" alt="Dequa ETL" style="height:34px;width:34px;border-radius:8px;">
+        <span class="logo-text">Dequa ETL</span>
+      </a>
+
+      <button class="nav-toggle" aria-label="Toggle navigation">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+      </button>
+
+      <ul class="nav-links">
+        <li><a href="index.html">Home</a></li>
+        <li><a href="features.html">Features</a></li>
+        <li><a href="pricing.html">Pricing</a></li>
+        <li><a href="comparison.html">Compare</a></li>
+        <li><a href="about.html">About</a></li>
+        <li><a href="demo.html">Demo</a></li>
+        <li><a href="blog.html">Blog</a></li>
+        <li><a href="contact.html">Contact</a></li>
+      </ul>
+
+      <div class="nav-cta">
+        <a href="demo.html" class="btn btn-ghost">Demo</a>
+        <a href="contact.html" class="btn btn-primary">Get Started</a>
+      </div>
+    </nav>
+  </header>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- Hero Section                                                       -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <section class="hero">
+    <div class="ambient-glow glow-1"></div>
+    <div class="container">
+
+      <div class="hero-eyebrow animate-in">
+        <span class="pulse-dot"></span>
+        AI-Powered Validation
+      </div>
+
+      <h1 class="animate-in animate-delay-1" style="font-size:4.5rem;">Data Quality at the<br>Speed of <span class="text-gradient">Thought</span></h1>
+
+      <p class="animate-in animate-delay-2">
+        Automate schema comparison, catch drift before it breaks your dashboards,
+        and let AI diagnose root causes in seconds — not hours.
+      </p>
+
+      <div class="hero-ctas animate-in animate-delay-3" style="margin-bottom: 56px;">
+        <a href="contact.html" class="btn btn-primary btn-lg">Get Started Free</a>
+        <a href="features.html" class="btn btn-secondary btn-lg">Explore Features</a>
+      </div>
+
+      <!-- Product Showcase Mockup -->
+      <div class="showcase animate-in animate-delay-4" style="margin-top: 64px;">
+        <div class="showcase-inner">
+          <div style="padding: 12px 20px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid rgba(255,255,255,0.05);">
+            <span style="width:12px;height:12px;border-radius:50%;background:#ef4444;display:inline-block;"></span>
+            <span style="width:12px;height:12px;border-radius:50%;background:#f59e0b;display:inline-block;"></span>
+            <span style="width:12px;height:12px;border-radius:50%;background:#10b981;display:inline-block;"></span>
+            <span style="margin-left:16px;font-size:0.75rem;color:var(--text-dim);font-family:'Outfit',sans-serif;">Dequa ETL — Dashboard</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:rgba(255,255,255,0.03);">
+
+            <!-- DQS Score -->
+            <div style="background:#0d121f;padding:40px 32px;text-align:center;">
+              <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:12px;">Data Quality Score</div>
+              <div style="font-size:3rem;font-weight:800;background:linear-gradient(135deg,#10b981,#34d399);-webkit-background-clip:text;-webkit-text-fill-color:transparent;line-height:1;">99.8%</div>
+              <div style="margin-top:12px;font-size:0.75rem;color:var(--success);">↑ 0.3% from last week</div>
+            </div>
+
+            <!-- Active Connections -->
+            <div style="background:#0d121f;padding:40px 32px;text-align:center;">
+              <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:12px;">Active Connections</div>
+              <div style="font-size:3rem;font-weight:800;color:var(--text);line-height:1;">24<span style="font-size:1.5rem;color:var(--text-dim);">/</span><span style="font-size:1.5rem;color:var(--text-dim);">25</span></div>
+              <div style="margin-top:12px;font-size:0.75rem;color:var(--success);">All healthy</div>
+            </div>
+
+            <!-- Incidents -->
+            <div style="background:#0d121f;padding:40px 32px;text-align:center;">
+              <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:12px;">Incidents Pending</div>
+              <div style="font-size:3rem;font-weight:800;color:var(--text);line-height:1;">0</div>
+              <div style="margin-top:12px;font-size:0.75rem;color:var(--success);">All resolved</div>
+            </div>
+          </div>
+
+          <!-- Alert Bar -->
+          <div style="padding:16px 24px;display:flex;align-items:center;gap:12px;background:rgba(16,185,129,0.08);border-top:1px solid rgba(16,185,129,0.15);">
+            <span style="width:8px;height:8px;border-radius:50%;background:var(--success);flex-shrink:0;animation:pulse 2s infinite;"></span>
+            <span style="font-size:0.8rem;color:var(--text-muted);">All 247 assertions passing — last scan 12s ago</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- Stats Bar                                                          -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <section class="section-sm section-border reveal">
+    <div class="container">
+      <div class="grid-4" style="text-align:center;">
+        <div class="stat-card">
+          <div class="hero-stat-value" data-count="10" data-suffix="+">0</div>
+          <div class="hero-stat-label">Data Sources</div>
+        </div>
+        <div class="stat-card">
+          <div class="hero-stat-value" data-count="267" data-suffix="">0</div>
+          <div class="hero-stat-label">Features Built</div>
+        </div>
+        <div class="stat-card">
+          <div class="hero-stat-value" data-count="99.8" data-suffix="%" data-prefix="">0</div>
+          <div class="hero-stat-label">Uptime SLA</div>
+        </div>
+        <div class="stat-card">
+          <div class="hero-stat-value" data-count="2" data-suffix="min" data-prefix="< ">0</div>
+          <div class="hero-stat-label">Setup Time</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- Features Grid                                                      -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <section id="features" class="section reveal">
+    <div class="ambient-glow glow-2"></div>
+    <div class="container">
+
+      <div class="section-header">
+        <span class="section-badge">Core Capabilities</span>
+        <h2 class="section-title">Everything You Need for<br>Data Reliability</h2>
+        <p class="section-subtitle">Stop firefighting data incidents. Dequa's AI engine prevents them before they reach your stakeholders.</p>
+      </div>
+
+      <div class="grid-4">
+        <div class="card reveal">
+          <div class="card-icon">✨</div>
+          <h3>Smart Assertions</h3>
+          <p>AI auto-generates column validations by learning your data patterns — no manual rule writing needed.</p>
+        </div>
+        <div class="card reveal">
+          <div class="card-icon">🔍</div>
+          <h3>AI Root-Cause Analysis</h3>
+          <p>Deep AI scans schema drift across upstream sources and pinpoints the exact pipeline stage causing failures.</p>
+        </div>
+        <div class="card reveal">
+          <div class="card-icon">⚡</div>
+          <h3>Data Drift Detection</h3>
+          <p>Continuously monitor distribution shifts, null-rate spikes, and type changes across every table.</p>
+        </div>
+        <div class="card reveal">
+          <div class="card-icon">🤝</div>
+          <h3>Incident Auto-Triage</h3>
+          <p>Group related logs, assign priority scores, and auto-push incidents to Jira or Slack — zero manual triage.</p>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- Feature Highlight: Self-Healing Pipelines                          -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <section class="section section-border reveal">
+    <div class="container">
+      <div class="feature-row">
+
+        <div class="feature-row-content">
+          <span class="section-badge">Automated Remediation</span>
+          <h3>Self-Healing Pipelines</h3>
+          <p>When a data issue is detected, Dequa's AI generates a SQL patch, presents it for approval, and executes the fix with a single click. No context-switching, no manual debugging.</p>
+          <ul class="feature-list">
+            <li>AI-powered patch generation from anomaly context</li>
+            <li>One-click backfill for historical data gaps</li>
+            <li>Automated remediation with rollback safety</li>
+            <li>Full audit trail for every change applied</li>
+          </ul>
+        </div>
+
+        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:32px;position:relative;overflow:hidden;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:20px;">
+            <span style="background:rgba(16,185,129,0.15);color:var(--success);padding:4px 10px;border-radius:100px;font-size:0.7rem;font-weight:700;">AI PATCH READY</span>
+          </div>
+          <pre style="font-size:0.75rem;color:var(--accent);line-height:1.6;overflow-x:auto;margin-bottom:20px;font-family:'Fira Code',monospace,inherit;"><code>UPDATE fact_orders
+SET   order_total = COALESCE(order_total, 0)
+WHERE order_total IS NULL
+  AND order_date >= '2026-07-01'
+-- Dequa AI: Null-rate spike detected
+-- Affected rows: ~1,240</code></pre>
+          <div style="display:flex;gap:12px;">
+            <span class="btn btn-primary btn-sm">Approve &amp; Execute</span>
+            <span class="btn btn-secondary btn-sm">Review Diff</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- Feature Highlight: BI Dashboard Reconciliation                    -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <section class="section section-border reveal">
+    <div class="container">
+      <div class="feature-row reverse">
+
+        <div class="feature-row-content">
+          <span class="section-badge">BI Integrity</span>
+          <h3>BI Dashboard Reconciliation</h3>
+          <p>Compare Power BI, Tableau, and Looker outputs against your warehouse of truth. Catch rendering errors, filter mismatches, and calculation drift before your executives see wrong numbers.</p>
+          <ul class="feature-list">
+            <li>Multi-platform support: Power BI, Tableau, Looker</li>
+            <li>KPI variance detection with configurable thresholds</li>
+            <li>Series-level comparison across chart types</li>
+            <li>Export reconciliation reports as CSV or JSON</li>
+          </ul>
+        </div>
+
+        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:32px;">
+          <div style="display:flex;justify-content:space-between;margin-bottom:24px;">
+            <div style="text-align:center;flex:1;">
+              <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:8px;">Warehouse</div>
+              <div style="font-size:1.5rem;font-weight:800;color:var(--text);">$4,281,092</div>
+            </div>
+            <div style="display:flex;align-items:center;padding:0 16px;color:var(--text-dim);font-size:0.75rem;">→</div>
+            <div style="text-align:center;flex:1;">
+              <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:8px;">Power BI</div>
+              <div style="font-size:1.5rem;font-weight:800;color:var(--text);">$4,281,092</div>
+            </div>
+          </div>
+          <div style="padding:12px 16px;border-radius:var(--radius-sm);background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.15);display:flex;align-items:center;gap:8px;">
+            <span style="color:var(--success);font-weight:700;">✓</span>
+            <span style="font-size:0.8rem;color:var(--text-muted);">All 38 KPIs match — variance &lt; 0.01%</span>
+          </div>
+          <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:0.65rem;padding:4px 10px;border-radius:100px;background:rgba(99,102,241,0.1);color:var(--accent);border:1px solid rgba(99,102,241,0.2);">Tableau</span>
+            <span style="font-size:0.65rem;padding:4px 10px;border-radius:100px;background:rgba(99,102,241,0.1);color:var(--accent);border:1px solid rgba(99,102,241,0.2);">Looker</span>
+            <span style="font-size:0.65rem;padding:4px 10px;border-radius:100px;background:rgba(99,102,241,0.1);color:var(--accent);border:1px solid rgba(99,102,241,0.2);">Metabase</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- Testimonials                                                       -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <section class="section section-border reveal">
+    <div class="container">
+
+      <div class="section-header">
+        <span class="section-badge">Trusted by Data Teams</span>
+        <h2 class="section-title">Loved by Engineers Who<br>Ship Data Fast</h2>
+        <p class="section-subtitle">Teams across finance, healthcare, and e-commerce trust Dequa to keep their pipelines reliable.</p>
+      </div>
+
+      <div class="testimonial-grid">
+
+        <!-- Testimonial 1 -->
+        <div class="testimonial-card reveal">
+          <div class="testimonial-header">
+            <div class="testimonial-stars">★★★★★</div>
+            <span class="testimonial-badge">Verified User</span>
+          </div>
+          <p class="testimonial-text">"We replaced a patchwork of Great Expectations scripts and manual SQL checks with Dequa. Setup took less than an hour and we caught a critical schema drift on day one."</p>
+          <div class="testimonial-author">
+            <div class="testimonial-avatar">SC</div>
+            <div class="testimonial-info">
+              <div class="testimonial-name">Sarah Chen</div>
+              <div class="testimonial-role">Head of Data at FinanceCo</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Testimonial 2 -->
+        <div class="testimonial-card reveal">
+          <div class="testimonial-header">
+            <div class="testimonial-stars">★★★★★</div>
+            <span class="testimonial-badge">Verified User</span>
+          </div>
+          <p class="testimonial-text">"The AI root-cause analysis is a game changer. What used to take our team hours of log-diving now resolves in under 60 seconds. The Jira integration alone saved us a full FTE."</p>
+          <div class="testimonial-author">
+            <div class="testimonial-avatar">MR</div>
+            <div class="testimonial-info">
+              <div class="testimonial-name">Marcus Rodriguez</div>
+              <div class="testimonial-role">VP Engineering at HealthTech</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Testimonial 3 -->
+        <div class="testimonial-card reveal">
+          <div class="testimonial-header">
+            <div class="testimonial-stars">★★★★★</div>
+            <span class="testimonial-badge">Verified User</span>
+          </div>
+          <p class="testimonial-text">"Our BI dashboards had silent calculation errors for weeks before Dequa flagged a KPI variance. It paid for itself in the first week by preventing a bad board presentation."</p>
+          <div class="testimonial-author">
+            <div class="testimonial-avatar">PS</div>
+            <div class="testimonial-info">
+              <div class="testimonial-name">Priya Sharma</div>
+              <div class="testimonial-role">Data Lead at E-commerceCo</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- CTA Banner                                                         -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <section class="section reveal">
+    <div class="container">
+      <div class="cta-banner">
+        <h2>Start Validating Your Data<br>in 2 Minutes</h2>
+        <p>Connect a data source, run your first assertion, and see your Data Quality Score — all in the free tier. No credit card required.</p>
+        <div style="display:flex;justify-content:center;gap:16px;flex-wrap:wrap;">
+          <a href="/" class="btn btn-primary btn-lg">Get Started Free</a>
+          <a href="features.html" class="btn btn-secondary btn-lg">Explore Features</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- Footer                                                             -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <footer>
+    <div class="container">
+
+      <div class="footer-grid">
+
+        <!-- Brand -->
+        <div class="footer-brand">
+          <a href="index.html" class="logo">
+            <img src="images/dequa-logo.svg" alt="Dequa ETL" style="height:34px;width:34px;border-radius:8px;">
+            <span class="logo-text">Dequa ETL</span>
+          </a>
+          <p>AI-powered data pipeline testing and observability. Catch issues before your users do.</p>
+        </div>
+
+        <!-- Product -->
+        <!-- Product -->
+        <div class="footer-col">
+          <h4>Product</h4>
+          <ul>
+            <li><a href="features.html">Features</a></li>
+            <li><a href="pricing.html">Pricing</a></li>
+            <li><a href="comparison.html">Compare</a></li>
+            <li><a href="demo.html">Interactive Demo</a></li>
+          </ul>
+        </div>
+
+        <!-- Company -->
+        <div class="footer-col">
+          <h4>Company</h4>
+          <ul>
+            <li><a href="about.html">About Us</a></li>
+            <li><a href="blog.html">Blog & Insights</a></li>
+            <li><a href="contact.html">Contact Sales</a></li>
+            <li><a href="contact.html">Support</a></li>
+          </ul>
+        </div>
+
+        <!-- Legal -->
+        <div class="footer-col">
+          <h4>Legal</h4>
+          <ul>
+            <li><a href="about.html">Security</a></li>
+            <li><a href="contact.html">GDPR & Compliance</a></li>
+            <li><a href="index.html">Terms of Service</a></li>
+            <li><a href="index.html">Privacy Policy</a></li>
+          </ul>
+        </div>
+
+        <!-- Support -->
+        <div class="footer-col">
+          <h4>Support</h4>
+          <ul>
+            <li><a href="contact.html">Help Center</a></li>
+            <li><a href="contact.html">Contact Us</a></li>
+            <li><a href="demo.html">System Status</a></li>
+            <li><a href="about.html">Security Overview</a></li>
+          </ul>
+        </div>
+
+      </div>
+
+      <div class="footer-bottom">
+        <span>&copy; 2026 Dequa ETL. All rights reserved.</span>
+        <span>SOC 2 Type II Compliant · GDPR Ready · HIPAA Eligible</span>
+      </div>
+
+      <div class="footer-bottom-links">
+        <a href="index.html">Terms</a>
+        <a href="index.html">Privacy</a>
+        <a href="contact.html">Contact Us</a>
+      </div>
+
+    </div>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

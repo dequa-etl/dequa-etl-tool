@@ -26,6 +26,8 @@ __pycache__/
 *.log
 .DS_Store
 powershell.cmd
+nul
+NUL
 
 # Large archives
 *.tar

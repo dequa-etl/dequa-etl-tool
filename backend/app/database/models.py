@@ -701,6 +701,23 @@ class SupportTicket(TenantAwareBase):
     tenant = relationship("Tenant")
 
 
+class ContactInquiry(Base):
+    """
+    Stores public contact form submissions (sales, support, general inquiries, partnerships, bug reports).
+    """
+    __tablename__ = "contact_inquiries"
+    id = Column(Integer, primary_key=True, index=True)
+    ticket_id = Column(String, unique=True, index=True, nullable=False)
+    full_name = Column(String, nullable=False)
+    work_email = Column(String, nullable=False, index=True)
+    company = Column(String, nullable=True)
+    subject = Column(String, nullable=False, default="general") # general, sales, support, partnership, bug
+    message = Column(Text, nullable=False)
+    status = Column(String, default="Received", nullable=False) # Received, In Progress, Responded, Closed
+    ip_address = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
 class FeedbackRequest(Base):
     """
     Stores customer product feedback, feature requests, and votes.

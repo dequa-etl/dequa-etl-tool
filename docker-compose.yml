@@ -142,3 +142,25 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  # ── 6. Marketing Website ───────────────────────────────────────────────────
+  marketing-website:
+    build:
+      context: ./marketing-website
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    networks:
+      - dequa-net
+    ports:
+      - "9090:80"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:80/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+

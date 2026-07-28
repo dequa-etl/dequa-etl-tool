@@ -685,11 +685,8 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
       {/* Right Pane - Visuals & News (hidden on mobile, visible on desktop) */}
       <div className="hidden lg:flex w-[48%] xl:w-[45%] flex-col justify-between p-12 border-l border-white/5 relative z-10">
 
-        {/* Logo/Branding in right panel header */}
         <div className="z-10 flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500/20 to-purple-500/20 border border-indigo-500/30 flex items-center justify-center shadow-[0_0_15px_rgba(99,102,241,0.15)]">
-            <DequaLogo size={28} />
-          </div>
+          <DequaLogo size={36} theme="dark" />
           <div>
             <div className="font-bold text-sm text-slate-100 tracking-wide">Dequa AI Engine</div>
             <div className="text-[10px] text-slate-400 font-semibold tracking-wider uppercase">Data Intelligence Hub</div>
