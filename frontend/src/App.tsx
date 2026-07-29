@@ -768,13 +768,13 @@ const App: React.FC = () => {
         `}
       >
         {/* Logo */}
-        <div className="flex items-center border-b border-slate-100 dark:border-slate-800 h-16 shrink-0 px-3 gap-2.5 overflow-hidden">
+        <div className="flex items-center border-b border-slate-100 dark:border-slate-800 h-16 shrink-0 px-3 gap-3 overflow-hidden">
           <div className="shrink-0">
-            <DequaLogo size={42} theme={theme} />
+            <DequaLogo size={48} theme={theme} />
           </div>
           <div className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100'}`}>
-            <p className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-none">Dequa</p>
-            <p className="text-[10px] text-slate-400 mt-0.5">AI SaaS Platform</p>
+            <p className="text-base font-extrabold text-slate-900 dark:text-slate-100 leading-tight">Dequa</p>
+            <p className="text-[11px] font-medium text-slate-400 mt-0.5">AI SaaS Platform</p>
           </div>
           <button
             onClick={() => setSidebarOpen(false)}
@@ -871,9 +871,9 @@ const App: React.FC = () => {
             </button>
 
             {/* Mobile header logo */}
-            <div className="md:hidden flex items-center gap-2">
-              <DequaLogo size={34} theme={theme} />
-              <span className="font-extrabold text-sm text-slate-900 dark:text-slate-100">Dequa</span>
+            <div className="md:hidden flex items-center gap-2.5">
+              <DequaLogo size={44} theme={theme} />
+              <span className="font-extrabold text-base text-slate-900 dark:text-slate-100">Dequa</span>
             </div>
 
             {/* Desktop Sidebar Toggle */}

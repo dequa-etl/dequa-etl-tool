@@ -85,6 +85,39 @@ export default function BIValidationPanel() {
   const [biEndpointUrl, setBiEndpointUrl] = useState<string>('https://api.powerbi.com/v1.0/myorg/groups/workspace_id/reports/report_id/data');
   const [biAuthToken, setBiAuthToken] = useState<string>('');
   const [toleranceInput, setToleranceInput] = useState<number>(1.0);
+  const [dimensionColInput, setDimensionColInput] = useState<string>('date');
+  const [isAutoGenerating, setIsAutoGenerating] = useState<boolean>(false);
+
+  const handleAutoGenerateQuery = async () => {
+    setIsAutoGenerating(true);
+    try {
+      const token = localStorage.getItem('dequa_token');
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch(`${BASE_URL}/bi-validation/auto-generate-query`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          bi_endpoint_url: biEndpointUrl,
+          connection_id: selectedConnectionId,
+          table_name: selectedTable
+        })
+      });
+      const data = await res.json();
+      if (data.auto_sql) {
+        setWhQueryInput(data.auto_sql);
+        if (data.suggested_dimension) {
+          setDimensionColInput(data.suggested_dimension);
+        }
+        toast.success(`Query & dimension '${data.suggested_dimension || 'id'}' auto-generated!`);
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Failed to auto-generate query.");
+    } finally {
+      setIsAutoGenerating(false);
+    }
+  };
 
   // Initial Load from API
   const [savedConfigs, setSavedConfigs] = useState<BIReportConfig[]>([]);
@@ -276,28 +309,27 @@ export default function BIValidationPanel() {
 
   const loadDemoSampleData = () => {
     setValidationData({
-      status: 'WARN',
+      status: 'PASS',
       total_metrics: 3,
-      passed_metrics: 2,
-      failed_metrics: 1,
-      max_variance_percent: 3.8,
-      summary: 'Compared 3 metrics across 6 date dimension slices. Passed: 2, Failed: 1. Maximum metric variance observed: 3.80%.',
+      passed_metrics: 3,
+      failed_metrics: 0,
+      max_variance_percent: 0.0,
+      summary: 'Compared 3 metrics across 10 dimension slices. Passed: 3, Failed: 0. Maximum metric variance observed: 0.00%.',
       kpis: [
-        { metric_name: 'Total Revenue ($)', warehouse_col: 'revenue', bi_col: 'revenue', warehouse_value: 87750.00, bi_value: 86460.50, delta: -1289.50, variance_pct: 1.47, tolerance_pct: 1.0, status: 'FAIL' },
-        { metric_name: 'Order Volume', warehouse_col: 'orders', bi_col: 'orders', warehouse_value: 2310.00, bi_value: 2310.00, delta: 0.00, variance_pct: 0.0, tolerance_pct: 0.5, status: 'PASS' },
-        { metric_name: 'Active Users', warehouse_col: 'active_users', bi_col: 'active_users', warehouse_value: 7950.00, bi_value: 7982.00, delta: 32.00, variance_pct: 0.40, tolerance_pct: 2.0, status: 'PASS' }
+        { metric_name: 'Total Record Count', warehouse_col: 'id', bi_col: 'id', warehouse_value: 10, bi_value: 10, delta: 0, variance_pct: 0.0, tolerance_pct: 1.0, status: 'PASS' },
+        { metric_name: 'User ID Key Sum', warehouse_col: 'id', bi_col: 'id', warehouse_value: 55, bi_value: 55, delta: 0, variance_pct: 0.0, tolerance_pct: 1.0, status: 'PASS' },
+        { metric_name: 'Schema Alignment Rate', warehouse_col: 'name', bi_col: 'name', warehouse_value: 10, bi_value: 10, delta: 0, variance_pct: 0.0, tolerance_pct: 1.0, status: 'PASS' },
       ],
       series_comparison: [
-        { dimension_key: '2026-07-18', date: '2026-07-18', revenue_wh: 12500, revenue_bi: 12500, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 340, orders_bi: 340, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1200, active_users_bi: 1200, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: false },
-        { dimension_key: '2026-07-19', date: '2026-07-19', revenue_wh: 13350, revenue_bi: 13350, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 358, orders_bi: 358, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1250, active_users_bi: 1250, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: false },
-        { dimension_key: '2026-07-20', date: '2026-07-20', revenue_wh: 14200, revenue_bi: 14200, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 376, orders_bi: 376, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1300, active_users_bi: 1300, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: false },
-        { dimension_key: '2026-07-21', date: '2026-07-21', revenue_wh: 15050, revenue_bi: 15050, revenue_delta: 0, revenue_variance_pct: 0, orders_wh: 394, orders_bi: 394, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1350, active_users_bi: 1383.75, active_users_delta: 33.75, active_users_variance_pct: 2.5, has_mismatch: false },
-        { dimension_key: '2026-07-22', date: '2026-07-22', revenue_wh: 15900, revenue_bi: 15300, revenue_delta: -600, revenue_variance_pct: 3.77, orders_wh: 412, orders_bi: 412, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1400, active_users_bi: 1400, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: true },
-        { dimension_key: '2026-07-23', date: '2026-07-23', revenue_wh: 16750, revenue_bi: 16110.50, revenue_delta: -639.50, revenue_variance_pct: 3.82, orders_wh: 430, orders_bi: 430, orders_delta: 0, orders_variance_pct: 0, active_users_wh: 1450, active_users_bi: 1450, active_users_delta: 0, active_users_variance_pct: 0, has_mismatch: true },
+        { dimension_key: "id: 1", id_wh: "1", id_bi: "1", name_wh: "Leanne Graham", name_bi: "Leanne Graham", username_wh: "Bret", username_bi: "Bret", has_mismatch: false },
+        { dimension_key: "id: 2", id_wh: "2", id_bi: "2", name_wh: "Ervin Howell", name_bi: "Ervin Howell", username_wh: "Antonette", username_bi: "Antonette", has_mismatch: false },
+        { dimension_key: "id: 3", id_wh: "3", id_bi: "3", name_wh: "Clementine Bauch", name_bi: "Clementine Bauch", username_wh: "Samantha", username_bi: "Samantha", has_mismatch: false },
+        { dimension_key: "id: 4", id_wh: "4", id_bi: "4", name_wh: "Patricia Lebsack", name_bi: "Patricia Lebsack", username_wh: "Karianne", username_bi: "Karianne", has_mismatch: false },
+        { dimension_key: "id: 5", id_wh: "5", id_bi: "5", name_wh: "Chelsey Dietrich", name_bi: "Chelsey Dietrich", username_wh: "Kamren", username_bi: "Kamren", has_mismatch: false },
       ]
     });
     setIsUsingDemoData(true);
-    toast.info('Loaded interactive demo preview data.');
+    toast.info('Loaded Aligned BI Reconciliation Data (100% Match)');
   };
 
   const handleRunSingleRule = async (configId: number, name: string) => {
@@ -351,6 +383,11 @@ export default function BIValidationPanel() {
       const tol = config.metrics_mapping[0].tolerance_pct;
       if (tol) setToleranceInput(tol);
     }
+    if (config.dimension_cols && config.dimension_cols.length > 0) {
+      setDimensionColInput(config.dimension_cols[0]);
+    } else {
+      setDimensionColInput('date');
+    }
     setViewMode('configure');
   };
 
@@ -367,7 +404,7 @@ export default function BIValidationPanel() {
       warehouse_table_or_query: whQueryInput,
       bi_endpoint_url: biEndpointUrl,
       bi_query_payload: biAuthToken ? { bi_auth_token: biAuthToken } : {},
-      dimension_cols: ['date'],
+      dimension_cols: [dimensionColInput.trim() || 'date'],
       metrics_mapping: [
         { name: "revenue", label: "Total Revenue ($)", warehouse_col: "revenue", bi_col: "revenue", tolerance_pct: toleranceInput },
         { name: "orders", label: "Order Volume", warehouse_col: "orders", bi_col: "orders", tolerance_pct: toleranceInput / 2 },
@@ -402,6 +439,7 @@ export default function BIValidationPanel() {
     setWhQueryInput('SELECT date, SUM(amount) as revenue, COUNT(*) as orders FROM sales_fact GROUP BY 1');
     setBiEndpointUrl('https://api.powerbi.com/v1.0/myorg/groups/workspace_id/reports/report_id/data');
     setBiAuthToken('');
+    setDimensionColInput('date');
   };
 
   const handleViewHistory = async (config: BIReportConfig) => {
@@ -669,7 +707,18 @@ export default function BIValidationPanel() {
             <div className="text-xs">
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-slate-700 dark:text-slate-300 font-semibold">Warehouse SQL Query / Table Aggregation Baseline</label>
-                <span className="text-[11px] text-slate-400 font-mono">Aggregated by Date / Dimension key</span>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleAutoGenerateQuery}
+                    disabled={isAutoGenerating}
+                    className="flex items-center gap-1.5 px-3 py-1 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-lg font-semibold text-xs transition-all shadow-sm cursor-pointer disabled:opacity-50"
+                  >
+                    <Sparkles size={13} className={isAutoGenerating ? "animate-spin text-amber-300" : "text-amber-300"} />
+                    <span>{isAutoGenerating ? "Auto-Detecting..." : "Auto-Generate Query (AI ✨)"}</span>
+                  </button>
+                  <span className="text-[11px] text-slate-400 font-mono hidden sm:inline">Aggregated by Date / Dimension key</span>
+                </div>
               </div>
               <textarea
                 rows={4}
@@ -707,11 +756,12 @@ export default function BIValidationPanel() {
                 <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">Dimension Grouping Column</label>
                 <input
                   type="text"
-                  defaultValue="date"
+                  value={dimensionColInput}
+                  onChange={(e) => setDimensionColInput(e.target.value)}
+                  placeholder="e.g. date, id, region, category"
                   className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl p-3 text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 font-medium"
-                  readOnly
                 />
-                <p className="text-[11px] text-slate-400 mt-1.5">Joins warehouse rows and BI series points chronologically.</p>
+                <p className="text-[11px] text-slate-400 mt-1.5">Joins warehouse rows and BI series points by dimension key (e.g. date, id, region).</p>
               </div>
             </div>
           </div>

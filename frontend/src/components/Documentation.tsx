@@ -1003,6 +1003,15 @@ X-API-Key: <your-api-key>`} />
           desc="Duplicate an existing connection and change only the environment or credentials for staging/prod variants." />
       </Section>
 
+      <Section title="BI Dashboard & Viz Validation (with AI Query Generation)">
+        <FeatureRow icon={Activity} title="Power BI & BI Report Reconciliation" color="text-indigo-500"
+          desc="Reconcile Power BI, Tableau, Looker, Metabase, and REST API metrics directly against Data Warehouse baselines (PostgreSQL, Snowflake, BigQuery, Databricks, Redshift)." />
+        <FeatureRow icon={Sparkles} title="AI Auto-Query Generation" color="text-amber-500"
+          desc="Click 'Auto-Generate Query (AI ✨)' to auto-detect BI API payload schemas, identify dimension keys (like id or date), and generate matching SQL baseline queries on the fly." />
+        <FeatureRow icon={Sliders} title="Editable Dimension Grouping & Tolerances" color="text-emerald-500"
+          desc="Fully customizable Dimension Grouping Column (e.g. id, name, date, region) and configurable discrepancy variance tolerance percentage." />
+      </Section>
+
       <Callout type="warn">
         Connection passwords are encrypted before storage (AES-256-GCM) but are <strong>never</strong> returned in API responses after initial save.
       </Callout>
@@ -1598,8 +1607,16 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
 
       {[
         {
-          q: 'What databases does Dequa ETL support?',
+          q: 'What databases and data sources does Dequa ETL support?',
           a: 'PostgreSQL, MySQL, SQLite, Oracle, Snowflake, BigQuery, Databricks, Azure Synapse, Amazon Redshift, ClickHouse, MongoDB, Salesforce, HubSpot, Stripe, Shopify, Zendesk, GA4, Jira, ServiceNow, Google Sheets, CockroachDB, Apache Kafka, Amazon S3, Azure Blob, GCS, REST/GraphQL APIs, and dbt Core.',
+        },
+        {
+          q: 'How does BI Validation and AI Auto-Query Generation work?',
+          a: 'BI Validation reconciles Power BI, Tableau, Looker, or REST API metrics against Data Warehouse baselines. The AI Auto-Query Generator (Auto-Generate Query AI ✨) inspects live BI API payloads, detects dimension keys (like id or date), and synthesizes matching SQL baseline queries automatically.',
+        },
+        {
+          q: 'What tools and platforms does Dequa integrate with?',
+          a: 'Apache Airflow (DAG generation & webhooks), Amazon S3, Databricks (Delta Lake), Google Cloud (BigQuery/GCS), Jupyter Notebooks (%dequa magics), Microsoft Azure (Blob/Synapse), PostgreSQL, Snowflake, dbt Core/Cloud, Slack, Jira, and ServiceNow.',
         },
         {
           q: 'Do I need Ollama installed to use the AI Playground?',

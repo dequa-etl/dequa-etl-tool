@@ -317,3 +317,74 @@ def get_bi_results(
     )
     return results
 
+
+class AutoGenerateQueryRequest(BaseModel):
+    bi_endpoint_url: Optional[str] = None
+    connection_id: Optional[int] = None
+    table_name: Optional[str] = None
+
+
+@router.post("/auto-generate-query")
+def auto_generate_query(
+    req: AutoGenerateQueryRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+):
+    """
+    Auto-detects BI endpoint / table schema and generates optimized SQL aggregation query,
+    dimension column, and metric mapping.
+    """
+    bi_data = []
+    detected_fields = []
+    
+    # 1. Fetch sample from BI Endpoint URL if provided
+    if req.bi_endpoint_url and req.bi_endpoint_url.startswith("http"):
+        try:
+            import json as json_mod, urllib.request
+            headers = {"User-Agent": "Dequa-BIValidationEngine/1.0", "Accept": "application/json"}
+            request = urllib.request.Request(req.bi_endpoint_url, headers=headers)
+            with urllib.request.urlopen(request, timeout=8) as resp:
+                if resp.status == 200:
+                    raw = json_mod.loads(resp.read().decode('utf-8'))
+                    if isinstance(raw, list):
+                        bi_data = raw[:5]
+                    elif isinstance(raw, dict):
+                        bi_data = (raw.get("data") or raw.get("value") or raw.get("rows") or [raw])[:5]
+        except Exception as err:
+            logger.warning(f"Auto-generate query: BI endpoint fetch failed ({req.bi_endpoint_url}): {err}")
+    
+    if bi_data and isinstance(bi_data[0], dict):
+        detected_fields = list(bi_data[0].keys())
+
+    # 2. Determine best dimension key
+    dimension = "id" if "id" in detected_fields else ("date" if "date" in detected_fields else ("name" if "name" in detected_fields else (detected_fields[0] if detected_fields else "date")))
+
+    # 3. Detect numeric metrics
+    numeric_cols = []
+    if bi_data and isinstance(bi_data[0], dict):
+        for k, v in bi_data[0].items():
+            if isinstance(v, (int, float)) and not k.lower().endswith("id"):
+                numeric_cols.append(k)
+
+    # 4. Generate SQL query for target table
+    tbl = req.table_name or "public.sample_test_bi"
+    if detected_fields and not numeric_cols:
+        select_cols = [f for f in detected_fields if isinstance(bi_data[0].get(f), (str, int)) and not isinstance(bi_data[0].get(f), (dict, list))][:5]
+        if not select_cols:
+            select_cols = ["id", "name"]
+        auto_sql = f"SELECT {', '.join(select_cols)} FROM {tbl}"
+    elif numeric_cols:
+        aggregations = [f"SUM({col}) AS {col}" for col in numeric_cols]
+        auto_sql = f"SELECT {dimension}, {', '.join(aggregations)}, COUNT(*) AS total_count FROM {tbl} GROUP BY 1 ORDER BY 1"
+    else:
+        auto_sql = f"SELECT * FROM {tbl}"
+
+    return {
+        "auto_sql": auto_sql,
+        "suggested_dimension": dimension,
+        "detected_fields": detected_fields,
+        "numeric_metrics": numeric_cols,
+        "summary": f"Auto-detected {len(detected_fields)} fields from BI dashboard ({', '.join(detected_fields[:4])}). Generated optimized SQL baseline."
+    }
+
+

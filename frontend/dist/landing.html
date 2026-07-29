@@ -107,8 +107,8 @@
     }
 
     .logo-block img {
-      height: 48px;
-      width: 48px;
+      height: 56px;
+      width: 56px;
     }
 
     .logo-text {
@@ -313,6 +313,65 @@
     .feature-card p {
       font-size: 0.875rem;
       color: var(--text-muted);
+    }
+
+    /* Integrations Showcase Section */
+    .integrations-sec {
+      padding: 90px 0;
+      border-top: 1px solid var(--border-color);
+      background-color: rgba(11, 15, 25, 0.5);
+    }
+
+    .integrations-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 20px;
+    }
+
+    .integration-card {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 20px 24px;
+      border-radius: 16px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      transition: var(--transition-standard);
+    }
+
+    .integration-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(99, 102, 241, 0.35);
+      box-shadow: 0 10px 25px rgba(99, 102, 241, 0.08);
+    }
+
+    .integration-logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .integration-info {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .integration-name {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .integration-desc {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 2px;
     }
 
     /* Interactive Pricing Section */

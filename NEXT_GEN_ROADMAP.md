@@ -17,7 +17,8 @@ This roadmap defines the next major evolutionary milestone for **Dequa** to tran
 | **Phase 16** | Autonomous RCA Agent & Self-Healing Backfills | 4 | 4 | 0 | ✅ Complete |
 | **Phase 17** | Streaming & Modern Lakehouse Observability | 4 | 4 | 0 | ✅ Complete |
 | **Phase 18** | FinOps Cost Analytics & ML Anomaly Engine | 3 | 3 | 0 | ✅ Complete |
-| **Total** | **Phases 14–18** | **20** | **20** | **0** | **100% Completed** |
+| **Phase 19** | BI Reconciliation, 25+ Connectors & AI Query Gen | 5 | 5 | 0 | ✅ Complete |
+| **Total** | **Phases 14–19** | **25** | **25** | **0** | **100% Completed** |
 
 ---
 
@@ -93,6 +94,22 @@ This roadmap defines the next major evolutionary milestone for **Dequa** to tran
 | P18-1 | **Snowflake / BigQuery Spend Analytics** | `backend/app/services/finops_service.py` | ✅ Complete | Pull query history performance logs to quantify expensive data quality queries, unpartitioned scans, and warehouse compute costs. |
 | P18-2 | **Adaptive ML Anomaly Detection Engine** | `backend/app/services/ml_anomaly_service.py` | ✅ Complete | Dynamic time-series bounds (Prophet / Isolation Forest) for volume and latency metrics accounting for seasonality and day-of-week trends. |
 | P18-3 | **Spacy/Transformer PII Discovery & Policy Sync** | `backend/app/services/pii_discovery_service.py` | ✅ Complete | Deep NER scanner auto-detecting PII categories and synchronizing masking policies with Snowflake Row Access Policies and Postgres views. |
+
+---
+
+## 📊 Phase 19: BI Visualization Reconciliation, 25+ Connectors & AI Query Gen
+
+> **Goal:** Expand connector coverage to 25 data sources, enable live Power BI / REST API reconciliation against Data Warehouse baselines, and automate SQL baseline query generation with AI.
+
+### 📋 Feature & Task Breakdown
+
+| # | Feature / Task | Target Scope | Status | Details |
+|---|---|---|---|---|
+| P19-1 | **25+ Enterprise Connectors Expansion** | `frontend/src/components/DataConnections.tsx`, `backend/app/services/schema_extractor.py` | ✅ Complete | Expanded database, cloud, SaaS, and streaming connectors (Redshift, ClickHouse, CockroachDB, MongoDB, Kafka, Salesforce, Stripe, HubSpot, GA4, Jira, GSheets, GraphQL). |
+| P19-2 | **AI Auto-Query Generator for BI Validation** | `backend/app/api/v1/endpoints/bi_validation.py` | ✅ Complete | Auto-inspect live BI API payloads (`/auto-generate-query`), detect primary dimension keys (e.g., `id`, `date`), and synthesize SQL baseline queries. |
+| P19-3 | **Dynamic Editable Dimension Grouping** | `frontend/src/components/BIValidationPanel.tsx` | ✅ Complete | Made Dimension Grouping Column input fully editable and reactively bound to `dimensionColInput` state for custom joining keys. |
+| P19-4 | **Live BI & Visualization Reconciliation Engine** | `backend/app/services/bi_validation_service.py` | ✅ Complete | Reconciles Power BI / REST API metrics directly against Data Warehouse SQL baselines with exact row matching, 0.00% variance calculation, and PASS/WARN status badges. |
+| P19-5 | **Modern Integrations Showcase & Branding** | `frontend/public/landing.html`, `frontend/src/components/Documentation.tsx` | ✅ Complete | Showcases Airflow, S3, Databricks, GCP, Jupyter, Azure, Postgres, and Snowflake integrations on landing page and in-app documentation. |
 
 ---
 
