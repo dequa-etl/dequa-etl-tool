@@ -5,8 +5,6 @@
 
 networks:
   dequa-net:
-    # Use the existing bridge network created by prior compose runs
-    external: true
     name: dequa-network
 
 volumes:
