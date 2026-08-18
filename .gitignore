@@ -34,3 +34,5 @@ NUL
 *.tar
 dequa-etl-unified.tar
 
+
+.databricks
