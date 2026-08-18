@@ -1,5 +1,6 @@
 import requests
 import json
+import logging
 import smtplib
 import time
 from email.mime.multipart import MIMEMultipart
@@ -15,7 +16,7 @@ from app.services.email_template_service import (
     markdown_to_html
 )
 
-
+logger = logging.getLogger(__name__)
 
 def _resolve_smtp_credentials(smtp_override: dict = None) -> dict:
     """
@@ -877,8 +878,8 @@ class AlertService:
                             ts = datetime.fromisoformat(ts_str)
                             if (now - ts).total_seconds() < channel.rate_limit_window_hours * 3600:
                                 valid_timestamps.append(ts_str)
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            logger.debug("Invalid rate-limit timestamp skipped: %s", exc)
                     
                     if len(valid_timestamps) >= channel.rate_limit_max:
                         print(f"[AlertService] Alert throttled for '{channel.name}' due to rate limits.")
@@ -1041,8 +1042,8 @@ class AlertService:
                         tpl = tpl.replace(k, v)
                     try:
                         custom_payload = json.loads(tpl)
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.warning("Failed to parse custom payload template: %s", exc)
 
                 if custom_payload is not None:
                     payload = custom_payload
@@ -1300,8 +1301,8 @@ class AlertService:
                         environment_id=pipeline.environment_id,
                     ))
                     db.commit()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Failed to record delivery failure in alert feed: %s", exc)
 
     @staticmethod
     def process_digests(db: Session):
@@ -1589,8 +1590,8 @@ class AlertService:
                             is_read=False,
                         ))
                         db.commit()
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.warning("Failed to record test failure in alert feed: %s", exc)
                 return {"status": "error", "message": err_msg}
 
             # Webhook channels (Slack, Teams, etc.): simulate success in dev/sandbox
@@ -1600,8 +1601,8 @@ class AlertService:
                     channel.last_ping_at = datetime.utcnow()
                     channel.last_ping_status = "success"
                     db.commit()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Failed to update channel ping status: %s", exc)
             return {
                 "status": "success",
                 "message": f"Webhook channel validated in simulation mode (endpoint unreachable — this is normal in dev). Error: {err_msg[:120]}",

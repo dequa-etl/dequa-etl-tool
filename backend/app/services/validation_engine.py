@@ -177,8 +177,8 @@ def _apply_format_config_pandas(
                     lambda v: src_tz.localize(v).astimezone(tgt_tz).replace(tzinfo=None)
                     if pd.notna(v) else v
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Format transform skipped for %s: %s", col, exc)
 
         # F3 — date-only comparison (strip time component)
         if rules.get("date_only"):
@@ -493,8 +493,8 @@ class _DuckDBFileEngine:
         if has_excel:
             try:
                 conn.execute("INSTALL excel; LOAD excel;")
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("DuckDB excel extension load skipped: %s", exc)
         for fname in files:
             fpath = os.path.abspath(os.path.join(self._folder, fname)).replace("\\", "/")
             ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
@@ -828,8 +828,8 @@ class _DuckDBSFTPEngine:
             if has_excel:
                 try:
                     conn.execute("INSTALL excel; LOAD excel;")
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("DuckDB excel extension load skipped: %s", exc)
             for fname in files:
                 ext = fname.rsplit(".", 1)[-1].lower()
                 try:
@@ -1128,8 +1128,8 @@ def _duckdb_full_recon(
                         if os.path.exists(_epath):
                             try:
                                 os.remove(_epath)
-                            except Exception:
-                                pass
+                            except Exception as exc:
+                                logger.debug("Optional operation skipped: %s", exc)
                         log(f"Warning: could not write not_in_target export: {_ex}")
             else:
                 add_result(metric_name="missing_in_target_row_count",
@@ -1166,8 +1166,8 @@ def _duckdb_full_recon(
                         if os.path.exists(_epath):
                             try:
                                 os.remove(_epath)
-                            except Exception:
-                                pass
+                            except Exception as exc:
+                                logger.debug("Optional operation skipped: %s", exc)
                         log(f"Warning: could not write not_in_source export: {_ex}")
             else:
                 add_result(metric_name="orphan_in_target_row_count",
@@ -1245,8 +1245,8 @@ def _duckdb_full_recon(
                             if os.path.exists(_epath):
                                 try:
                                     os.remove(_epath)
-                                except Exception:
-                                    pass
+                                except Exception as exc:
+                                    logger.debug("Optional operation skipped: %s", exc)
                             log(f"Warning: could not write value_mismatches export: {_ex}")
                 else:
                     log("  Value mismatch: 0 rows — all values match.")
@@ -1678,8 +1678,8 @@ def execute_validation_job(job_id: int, db: Session):
                 "level": emit_level,
                 "ts": datetime.utcnow().isoformat() + "Z",
             })
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Optional operation skipped: %s", exc)
         if is_warning or is_engine:
             try:
                 current_log = list(job.step_log or [])
@@ -1687,8 +1687,8 @@ def execute_validation_job(job_id: int, db: Session):
                 job.step_log = current_log + [entry]
                 db.commit()
                 broadcast_job_status(job)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Optional operation skipped: %s", exc)
 
     def add_result(**kwargs):
         db.add(models.ValidationResult(job_id=job_id, tenant_id=tenant_id, **kwargs))
@@ -1844,8 +1844,8 @@ def execute_validation_job(job_id: int, db: Session):
                 if conn.connection_details.get("headers"):
                     try:
                         headers = json.loads(conn.connection_details.get("headers"))
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.debug("Optional operation skipped: %s", exc)
                 token = conn.connection_details.get("token")
                 if token:
                     headers["Authorization"] = f"Bearer {token}"
@@ -2216,8 +2216,8 @@ def execute_validation_job(job_id: int, db: Session):
                                                 "target_value": "Duplicate" if side == "target" else "N/A",
                                                 "type": f"Duplicate Key ({side.title()})",
                                             })
-                                    except Exception:
-                                        pass
+                                    except Exception as exc:
+                                        logger.debug("Format transform skipped for %s: %s", col, exc)
 
                             add_result(
                                 metric_name=f"{side}_key_{col}_nulls",
@@ -2297,8 +2297,8 @@ def execute_validation_job(job_id: int, db: Session):
                                             src_sums[sc] = float(s_sum_row[0][i])
                                         if t_sum_row[0][i] is not None:
                                             tgt_sums[tc] = float(t_sum_row[0][i])
-                            except Exception:
-                                pass
+                            except Exception as exc:
+                                logger.debug("Optional operation skipped: %s", exc)
 
                         if src_agg and tgt_agg:
                             for i, (sc, tc) in enumerate(valid_pairs):
@@ -2456,8 +2456,8 @@ def execute_validation_job(job_id: int, db: Session):
                                             "source_value": "Present", "target_value": "Missing",
                                             "type": "Orphan In Source",
                                         })
-                            except Exception:
-                                pass
+                            except Exception as exc:
+                                logger.debug("Optional operation skipped: %s", exc)
                             if _MISMATCH_EXPORT_DIR:
                                 try:
                                     import csv as _csv, os as _os
@@ -2477,8 +2477,8 @@ def execute_validation_job(job_id: int, db: Session):
                                     if _os.path.exists(_epath):
                                         try:
                                             _os.remove(_epath)
-                                        except Exception:
-                                            pass
+                                        except Exception as exc:
+                                            logger.debug("Optional operation skipped: %s", exc)
                                     log(f"Warning: could not write not_in_target export: {_ex}")
                         else:
                             add_result(metric_name="missing_in_target_row_count",
@@ -2501,8 +2501,8 @@ def execute_validation_job(job_id: int, db: Session):
                                             "source_value": "Missing", "target_value": "Present",
                                             "type": "Orphan In Target",
                                         })
-                            except Exception:
-                                pass
+                            except Exception as exc:
+                                logger.debug("Optional operation skipped: %s", exc)
                             if _MISMATCH_EXPORT_DIR:
                                 try:
                                     import csv as _csv, os as _os
@@ -2522,8 +2522,8 @@ def execute_validation_job(job_id: int, db: Session):
                                     if _os.path.exists(_epath):
                                         try:
                                             _os.remove(_epath)
-                                        except Exception:
-                                            pass
+                                        except Exception as exc:
+                                            logger.debug("Optional operation skipped: %s", exc)
                                     log(f"Warning: could not write not_in_source export: {_ex}")
                         else:
                             add_result(metric_name="orphan_in_target_row_count",
@@ -2628,8 +2628,8 @@ def execute_validation_job(job_id: int, db: Session):
                                             if _os.path.exists(_epath):
                                                 try:
                                                     _os.remove(_epath)
-                                                except Exception:
-                                                    pass
+                                                except Exception as exc:
+                                                    logger.debug("Optional operation skipped: %s", exc)
                                             log(f"Warning: could not write value_mismatches export: {_ex}")
                                 else:
                                     log("Same-DB value reconciliation: 0 mismatches found.")
@@ -2650,8 +2650,8 @@ def execute_validation_job(job_id: int, db: Session):
                             if _src_ext in ("xlsx", "xls") or _tgt_ext in ("xlsx", "xls"):
                                 try:
                                     shared.execute("INSTALL excel; LOAD excel;")
-                                except Exception:
-                                    pass
+                                except Exception as exc:
+                                    logger.debug("DuckDB excel extension load skipped: %s", exc)
 
                             def _fpath(conn, tname):
                                 folder = conn.connection_details.get("folder_path") or conn.connection_details.get("database") or "test_files"
@@ -2699,9 +2699,9 @@ def execute_validation_job(job_id: int, db: Session):
                                         if len(mismatch_samples) < 10:
                                             mismatch_samples.append({"key": str(r[0]), "column": "Row Ingestion",
                                                                       "source_value": "Present", "target_value": "Missing",
-                                                                      "type": "Orphan In Source"})
-                                except Exception:
-                                    pass
+                                                                      "type": "Orphan In Source"                                      })
+                                except Exception as exc:
+                                    logger.debug("Optional operation skipped: %s", exc)
                                 try:
                                     os.makedirs(_MISMATCH_EXPORT_DIR, exist_ok=True)
                                     _epath = os.path.join(_MISMATCH_EXPORT_DIR, f"job_{job_id}_not_in_target.csv")
@@ -2717,8 +2717,8 @@ def execute_validation_job(job_id: int, db: Session):
                                     if os.path.exists(_epath):
                                         try:
                                             os.remove(_epath)
-                                        except Exception:
-                                            pass
+                                        except Exception as exc:
+                                            logger.debug("Optional operation skipped: %s", exc)
                                     log(f"Warning: could not write not_in_target export: {_ex}")
 
                             if missing_src > 0:
@@ -2734,9 +2734,9 @@ def execute_validation_job(job_id: int, db: Session):
                                         if len(mismatch_samples) < 10:
                                             mismatch_samples.append({"key": str(r[0]), "column": "Row Ingestion",
                                                                       "source_value": "Missing", "target_value": "Present",
-                                                                      "type": "Orphan In Target"})
-                                except Exception:
-                                    pass
+                                                                      "type": "Orphan In Target"                                            })
+                                except Exception as exc:
+                                    logger.debug("Optional operation skipped: %s", exc)
                                 try:
                                     os.makedirs(_MISMATCH_EXPORT_DIR, exist_ok=True)
                                     _epath = os.path.join(_MISMATCH_EXPORT_DIR, f"job_{job_id}_not_in_source.csv")
@@ -2752,8 +2752,8 @@ def execute_validation_job(job_id: int, db: Session):
                                     if os.path.exists(_epath):
                                         try:
                                             os.remove(_epath)
-                                        except Exception:
-                                            pass
+                                        except Exception as exc:
+                                            logger.debug("Optional operation skipped: %s", exc)
                                     log(f"Warning: could not write not_in_source export: {_ex}")
 
                             # Cross-file Value Reconciliation for compare_cols
@@ -2827,8 +2827,8 @@ def execute_validation_job(job_id: int, db: Session):
                                             if os.path.exists(_epath):
                                                 try:
                                                     os.remove(_epath)
-                                                except Exception:
-                                                    pass
+                                                except Exception as exc:
+                                                    logger.debug("Optional operation skipped: %s", exc)
                                             log(f"Warning: could not write value_mismatches export: {_ex}")
 
                                         for row in val_mismatch_rows:
@@ -2951,8 +2951,8 @@ def execute_validation_job(job_id: int, db: Session):
                                     if ext in ("xlsx", "xls"):
                                         try:
                                             duck.execute("INSTALL excel; LOAD excel;")
-                                        except Exception:
-                                            pass
+                                        except Exception as exc:
+                                            logger.debug("DuckDB excel extension load skipped: %s", exc)
                                         return f"read_excel('{fpath}')"
                                     if ext == "json":
                                         return f"read_json_auto('{fpath}')"
@@ -3049,9 +3049,9 @@ def execute_validation_job(job_id: int, db: Session):
                                                     "source_value": str(list(row)),
                                                     "target_value": "No matching row",
                                                     "type": "Missing In Target",
-                                                })
-                                    except Exception:
-                                        pass
+                                                    })
+                                    except Exception as exc:
+                                        logger.debug("Optional operation skipped: %s", exc)
                                 else:
                                     add_result(metric_name="missing_in_target_row_count",
                                                source_value="0", target_value="0", is_anomaly=False)
@@ -3073,9 +3073,9 @@ def execute_validation_job(job_id: int, db: Session):
                                                     "source_value": "No matching row",
                                                     "target_value": str(list(row)),
                                                     "type": "Orphan In Target",
-                                                })
-                                    except Exception:
-                                        pass
+                                                    })
+                                    except Exception as exc:
+                                        logger.debug("Optional operation skipped: %s", exc)
                                 else:
                                     add_result(metric_name="orphan_in_target_row_count",
                                                source_value="0", target_value="0", is_anomaly=False)
@@ -3390,15 +3390,15 @@ def execute_validation_job(job_id: int, db: Session):
                                         s_sum = _scalar_raw(src_eng, run_db_query_src(f"SELECT SUM({sum_expr}) FROM {qts(src_table)}"))
                                         if s_sum is not None:
                                             add_result(metric_name=f"source_col_{sc}_sum", source_value=str(s_sum), target_value="N/A", is_anomaly=False)
-                                    except Exception:
-                                        pass
+                                    except Exception as exc:
+                                        logger.debug("Format transform skipped for %s: %s", sc, exc)
                                 else:
                                     try:
                                         s_avg_len = _scalar_raw(src_eng, run_db_query_src(f"SELECT AVG(LENGTH(CAST({qs(sc)} AS VARCHAR))) FROM {qts(src_table)}"))
                                         if s_avg_len is not None:
                                             add_result(metric_name=f"source_col_{sc}_avg_len", source_value=f"{float(s_avg_len):.1f}", target_value="N/A", is_anomaly=False)
-                                    except Exception:
-                                        pass
+                                    except Exception as exc:
+                                        logger.debug("Format transform skipped for %s: %s", sc, exc)
                             except Exception as e:
                                 log(f"  Failed profiling source column '{sc}': {e}")
 
@@ -3422,15 +3422,15 @@ def execute_validation_job(job_id: int, db: Session):
                                         t_sum = _scalar_raw(tgt_eng, run_db_query_tgt(f"SELECT SUM({sum_expr}) FROM {qtt(tgt_table)}"))
                                         if t_sum is not None:
                                             add_result(metric_name=f"target_col_{sc}_sum", source_value="N/A", target_value=str(t_sum), is_anomaly=False)
-                                    except Exception:
-                                        pass
+                                    except Exception as exc:
+                                        logger.debug("Format transform skipped for %s: %s", tc, exc)
                                 else:
                                     try:
                                         t_avg_len = _scalar_raw(tgt_eng, run_db_query_tgt(f"SELECT AVG(LENGTH(CAST({qt(tc)} AS VARCHAR))) FROM {qtt(tgt_table)}"))
                                         if t_avg_len is not None:
                                             add_result(metric_name=f"target_col_{sc}_avg_len", source_value="N/A", target_value=f"{float(t_avg_len):.1f}", is_anomaly=False)
-                                    except Exception:
-                                        pass
+                                    except Exception as exc:
+                                        logger.debug("Format transform skipped for %s: %s", tc, exc)
                             except Exception as e:
                                 log(f"  Failed profiling target column '{tc}': {e}")
 
@@ -3647,8 +3647,8 @@ def execute_validation_job(job_id: int, db: Session):
             db.commit()
             try:
                 broadcast_job_status(job)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Optional operation skipped: %s", exc)
         except Exception as db_exc:
             logger.error("Failed to mark job %s as failed in DB: %s", job_id, db_exc)
 
@@ -3717,8 +3717,8 @@ def execute_validation_job(job_id: int, db: Session):
         log("Validation execution terminated.")
         try:
             broadcast_job_status(job)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Optional operation skipped: %s", exc)
 
         from app.services.alert_service import AlertService
 
@@ -4340,8 +4340,8 @@ def _run_mixed_checks(
                         for i, (_, _, _, dbc) in enumerate(valid_pairs):
                             if sum_row[0][i] is not None:
                                 db_sums[dbc] = float(sum_row[0][i])
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Optional operation skipped: %s", exc)
 
             for i, (sc, tc, file_col, db_col) in enumerate(valid_pairs):
                 # File aggregates from pandas (no extra I/O — already loaded)

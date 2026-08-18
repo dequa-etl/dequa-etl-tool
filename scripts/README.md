@@ -21,8 +21,8 @@ python scripts/generate_license.py
 ## Deployment Scripts (deploy.sh & deploy.ps1)
 
 These scripts automate the process of committing/pushing changes to GitHub and building/pushing production Docker images to Docker Hub.
-- Use [deploy.sh](file:///d:/AI-Agent/etl_agent_saas/scripts/deploy.sh) on Unix, macOS, or WSL.
-- Use [deploy.ps1](file:///d:/AI-Agent/etl_agent_saas/scripts/deploy.ps1) on Windows (PowerShell).
+- Use [deploy.sh](deploy.sh) on Unix, macOS, or WSL.
+- Use [deploy.ps1](deploy.ps1) on Windows (PowerShell).
 
 ### Prerequisites
 1. Git CLI installed and configured.
@@ -49,7 +49,7 @@ Both scripts accept the same options:
 # Run a full deploy using custom repo and auto-commit message
 ./scripts/deploy.sh --repo "mohanrajvelu/dequa-etl" -m "deploy: fix validation engine"
 
-sed -i 's/\r//' /mnt/d/AI-Agent/etl_agent_saas/scripts/deploy.sh && chmod +x /mnt/d/AI-Agent/etl_agent_saas/scripts/deploy.sh && ./scripts/deploy.sh --repo "mohanrajvelu/dequa-etl" -m "deploy: fix validation engine"
+sed -i 's/\r//' scripts/deploy.sh && chmod +x scripts/deploy.sh && ./scripts/deploy.sh --repo "mohanrajvelu/dequa-etl" -m "deploy: fix validation engine"
 
 # Deploy docker images without syncing Git
 ./scripts/deploy.sh --no-git

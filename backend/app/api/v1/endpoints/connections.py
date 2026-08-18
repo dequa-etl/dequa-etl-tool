@@ -1,3 +1,4 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from sqlalchemy.orm import Session
 from sqlalchemy import create_engine
@@ -6,6 +7,8 @@ from typing import List
 import time
 from collections import defaultdict
 import threading
+
+logger = logging.getLogger(__name__)
 
 from app.database.session import get_db
 from app.database import models
@@ -1201,8 +1204,8 @@ def upload_file_to_connection(
         os.makedirs(folder_path, mode=0o777, exist_ok=True)
         try:
             os.chmod(folder_path, 0o777)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Connection operation skipped: %s", exc)
         filename = os.path.basename(file.filename)
         dest = os.path.join(folder_path, filename)
         

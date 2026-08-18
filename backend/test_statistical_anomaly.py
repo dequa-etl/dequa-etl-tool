@@ -5,8 +5,8 @@ Tests both z_score and iqr validation rules using the Pandas in-memory path
 (no external database required — works standalone in WSL/CI).
 
 Run with:
-    cd /mnt/d/AI-Agent/etl_agent_saas
-    PYTHONPATH=/mnt/d/AI-Agent/etl_agent_saas/backend backend/venv/bin/python backend/test_statistical_anomaly.py
+    cd <project-root>
+    PYTHONPATH=backend backend/venv/bin/python backend/test_statistical_anomaly.py
 """
 
 import sys, os, math

@@ -1,7 +1,10 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from datetime import datetime
+
+logger = logging.getLogger(__name__)
 
 from app.database.session import get_db
 from app.database import models
@@ -365,8 +368,8 @@ async def slack_slash_command(
                 cfg_data = json.loads(cfg)
                 signing_secret = cfg_data.get("signing_secret")
                 tenant_id = slack_channel.tenant_id
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Notification dispatch skipped: %s", exc)
 
     if signing_secret and not _verify_slack_signature(signing_secret, body, timestamp, signature):
         return Response(content='{"error": "Invalid signature"}', media_type="application/json", status_code=403)

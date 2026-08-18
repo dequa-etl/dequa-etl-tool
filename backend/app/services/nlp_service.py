@@ -38,8 +38,8 @@ def extract_tables_from_prompt(prompt: str, connections: List[models.DataConnect
             tbls = fetch_tables(conn.db_type, conn.connection_details)
             for t in tbls:
                 known_tables.append((t, conn.id))
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"[NLP] Failed to fetch tables from connection {conn.id}: {exc}")
             
     # Search for known tables in prompt (case-insensitive)
     matched = []

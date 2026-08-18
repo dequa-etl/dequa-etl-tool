@@ -1,6 +1,6 @@
 # Architecture and Security Models
 
-Dequa ETL supports three primary authentication options. Depending on your organization's infrastructure and network model, you can configure these options inside the main environment file ([.env](file:///D:/AI-Agent/etl_agent_saas/.env)).
+Dequa ETL supports three primary authentication options. Depending on your organization's infrastructure and network model, you can configure these options inside the main environment file ([.env](.env)).
 
 ---
 
@@ -20,13 +20,13 @@ Dequa ETL supports three primary authentication options. Depending on your organ
 ## Detailed Model Breakdown
 
 ### 1. Local Credentials
-In this model, user accounts are created by administrators within the platform. Passwords are securely hashed using `bcrypt` and stored inside the platform's SQL database ([models.py](file:///D:/AI-Agent/etl_agent_saas/backend/app/database/models.py)).
+In this model, user accounts are created by administrators within the platform. Passwords are securely hashed using `bcrypt` and stored inside the platform's SQL database ([models.py](backend/app/database/models.py)).
 * **Security Strengths:** Complete control over login credentials; offline operation makes it immune to internet routing outages.
 * **Best For:** Small teams, isolated private clouds, and highly secured network zones.
 
 ### 2. Social OAuth 2.0 (Google / Microsoft)
 When configured, users can log in using their public Google or Microsoft accounts.
-* **Integration Details:** The application redirects users to Google's or Microsoft's official login page. On successful login, the provider sends a validation code to our backend ([auth.py](file:///D:/AI-Agent/etl_agent_saas/backend/app/api/v1/endpoints/auth.py)), which retrieves the user's email and signs them in.
+* **Integration Details:** The application redirects users to Google's or Microsoft's official login page. On successful login, the provider sends a validation code to our backend ([auth.py](backend/app/api/v1/endpoints/auth.py)), which retrieves the user's email and signs them in.
 * **Auto-Provisioning:** If a new corporate user logs in, the platform auto-provisions a new local account with the `DATA_ENGINEER` role under the default tenant.
 * **Best For:** Small-to-medium SaaS deployments where users are already hosted on Google Workspace or Microsoft 365, and the server has outbound internet access.
 

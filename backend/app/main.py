@@ -137,8 +137,8 @@ try:
                         conn.rollback()
                     except Exception:
                         pass
-except Exception:
-    pass
+except Exception as exc:
+    print(f"[Startup] Schema migration patch failed: {exc}")
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -589,8 +589,8 @@ def on_startup():
                     if getattr(p, "is_paused", False):
                         SchedulerService.pause_pipeline(p.id)
                         paused_count += 1
-                except Exception:
-                    pass
+                except Exception as exc:
+                    print(f"[Scheduler] Failed to restore pause state for pipeline {p.id}: {exc}")
         print(f"[Scheduler] Re-synced {synced}/{len(scheduled)} pipeline schedule(s), {paused_count} restored as paused")
     except Exception as exc:
         print(f"[Scheduler] Failed to sync pipeline schedules: {exc}")

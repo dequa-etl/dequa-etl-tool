@@ -5,7 +5,7 @@ This checklist is designed for system administrators, security officers, and dev
 ---
 
 ## 📋 Pre-Deployment Settings (All Environments)
-Prior to deploying the application to staging or production, ensure the following core configurations are audited in the environment configuration ([.env](file:///D:/AI-Agent/etl_agent_saas/.env)):
+Prior to deploying the application to staging or production, ensure the following core configurations are audited in the environment configuration ([.env](.env)):
 
 - [ ] **Generate Secure Secret Keys:** Change the default keys. 
   ```bash
@@ -31,7 +31,7 @@ Prior to deploying the application to staging or production, ensure the followin
 ## 🔐 Option A: Local Credentials Only (No External Integrations)
 To use local database-backed logins exclusively (the default, clean setup):
 
-- [ ] Clear or omit the following variables in the [.env](file:///D:/AI-Agent/etl_agent_saas/.env) file:
+- [ ] Clear or omit the following variables in the [.env](.env) file:
   * `GOOGLE_CLIENT_ID=`
   * `GOOGLE_CLIENT_SECRET=`
   * `MICROSOFT_CLIENT_ID=`
@@ -64,7 +64,7 @@ If you decide to re-enable Google or Microsoft social logins:
 - [ ] Create credentials in the provider developer portals:
   * **Google:** Register a new Web App in the [Google Cloud Console](https://console.cloud.google.com/) and whitelist `https://api.yourdomain.com/api/v1/auth/google/callback` as an Authorized Redirect URI.
   * **Microsoft:** Register an app in the [Azure App Registrations](https://portal.azure.com/) portal and set redirect URI to `https://api.yourdomain.com/api/v1/auth/microsoft/callback`.
-- [ ] Input the credentials in the [.env](file:///D:/AI-Agent/etl_agent_saas/.env) file:
+- [ ] Input the credentials in the [.env](.env) file:
   ```bash
   GOOGLE_CLIENT_ID=your_id.apps.googleusercontent.com
   GOOGLE_CLIENT_SECRET=your_secret

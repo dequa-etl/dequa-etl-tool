@@ -11,6 +11,9 @@ from app.api import deps
 from app.agents.crew import ETLAgentCrew
 from app.agents.agents import build_custom_crewai_agent
 from app.database.session import SessionLocal
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 crew_engine = ETLAgentCrew()
@@ -88,8 +91,8 @@ def _log_ai_usage(db: Session, tenant_id: int, usage: dict, call_type: str, job_
         )
         db.add(record)
         db.commit()
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("AI token usage logging skipped: %s", exc)
 
 
 def calculate_token_usage(prompt_text: str, completion_text: str, provider: str = None) -> dict:
@@ -235,8 +238,8 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
                     ).first()
             finally:
                 _db_auth.close()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("WebSocket authentication failed: %s", exc)
 
     if not current_user:
         await websocket.send_text("❌ Authentication required. Please log in again.")
@@ -835,8 +838,8 @@ async def websocket_chat(websocket: WebSocket, token: Optional[str] = None):
                     ).first()
             finally:
                 _db_auth.close()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("WebSocket authentication failed: %s", exc)
 
     if not current_user:
         await websocket.send_json({"type": "error", "message": "Authentication required. Please log in again."})
@@ -972,8 +975,8 @@ async def websocket_chat(websocket: WebSocket, token: Optional[str] = None):
                 "type": "done", "text": text, "token_usage": usage,
                 "provider_fallback": True, "provider_error": str(e)[:250],
             })
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("AI fallback completion send failed: %s", exc)
 
 
 class DataValidationRequest(BaseModel):
@@ -1004,8 +1007,8 @@ def fetch_data_sample(conn_model, table_name: str, cols: list, limit: int = 15, 
                     return data[:limit]
                 elif isinstance(data, dict):
                     return [data]
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("AI data source query skipped: %s", exc)
         return []
 
     if db_type == "file":
@@ -1926,8 +1929,8 @@ JSON:"""
             if name and description:
                 return {"name": name, "description": description, "source": "ai"}
 
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("AI schema extraction skipped: %s", exc)
 
     return {"name": "", "description": "", "source": "fallback"}
 

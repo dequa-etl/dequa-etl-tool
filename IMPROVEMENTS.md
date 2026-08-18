@@ -2,7 +2,7 @@
 
 > **Legend:** ✅ Complete · ⬜ Pending · 🔒 Deferred (Security — implementing last)
 >
-> Last updated: 2026-06-12 (session 8 — Phase 10 AI-Powered Data Testing)
+> Last updated: 2026-08-18 (session 9 — Code Quality & Security Hardening)
 
 ---
 
@@ -699,3 +699,66 @@ The following areas focus on enterprise data observability, AI-driven root cause
 | P13-3 | **Latency & Performance Profiling** — Visual charts tracking execution duration trends and slowing warnings | ✅ Complete | Backend: latency calculations in observability_intelligence.py. Frontend: Performance panel in Metrics tab. Hardened 2026-07-15: removed fabricated no-history mock and fake query-overhead metric, fixed growth-velocity day-truncation bug, batched N+1 row-count query, added frontend race guard |
 | P13-4 | **Premium PDF/HTML Reports** — Print-ready executive HTML downloads for Scheduled Reports | ✅ Complete | Backend: `GET /reports/{id}/download` in reports.py, now querying real DQS/SLA/MTTR/incident/pipeline data via `observability_intelligence.py` instead of hardcoded figures. Frontend: download actions in ScheduledReports.tsx (filename-sanitization regex + recipients-list rendering fixed, report name/recipients HTML-escaped) 2026-07-15 |
 | P13-5 | **Alert Notification Audit Log** — Paginated history log of all alerts dispatched with send statuses | ✅ Complete | Reused the existing real `AlertFeed` table/`/notifications/feeds` endpoint instead of a parallel mock; re-enabled dispatch logging in `alert_service.py` (previously commented out) with `channel_id` FK (migration `b3f1a9c7d4e2`) and a real `POST /notifications/alert-feeds/{id}/retry` endpoint; AlertSettings.tsx's fake `dispatchLogs` panel removed and replaced with a Retry action on the real feed 2026-07-15 |
+
+---
+
+## 🛠️ Code Quality & Security Fixes (August 2026)
+
+> Codebase audit and hardening pass — fixing security vulnerabilities, silent error swallowing, stale references, and test infrastructure gaps.
+
+### Security Fixes
+
+| # | Fix | Status | Notes |
+|---|-----|--------|-------|
+| Q1 | Remove hardcoded Gemini API key from `backend/scratch/list_gemini_models.py` | ✅ Complete | Replaced with `os.environ.get("GEMINI_API_KEY")` with validation 2026-08-18 |
+| Q2 | Sanitize `.env.example` — replace real LICENSE_SECRET with placeholder | ✅ Complete | Root `.env.example` and `deployment/.env.example` now use `change-me-to-a-strong-random-secret` 2026-08-18 |
+| Q3 | Ensure `.env.example` files are never gitignored | ✅ Complete | Added `!.env.example` exception to `.gitignore` 2026-08-18 |
+
+### Error Handling Fixes
+
+| # | Fix | Status | Notes |
+|---|-----|--------|-------|
+| Q4 | Replace silent `except: pass` with logging in top offenders | ✅ Complete | `main.py` schema migration + scheduler pause, `nlp_service.py` table fetch — all now log errors 2026-08-18 |
+| Q5 | Fix empty `catch(err) {}` blocks in `PipelineWizard.tsx` | ✅ Complete | 3 empty catch blocks now log warnings instead of silently swallowing errors 2026-08-18 |
+| Q15 | Replace 32 silent `except: pass` blocks in `validation_engine.py` | ✅ Complete | All 32 blocks now emit `logger.debug()` with context-appropriate messages (format transforms, DuckDB ops, file cleanup) 2026-08-18 |
+| Q16 | Replace 6 silent `except: pass` blocks in `ai.py` endpoints | ✅ Complete | Token usage, WebSocket auth, fallback send, data source query, schema extraction — all now log 2026-08-18 |
+| Q17 | Replace 5 silent `except: pass` blocks in `alert_service.py` | ✅ Complete | Rate-limit parsing, payload template, delivery/ping recording — all now log at WARNING level 2026-08-18 |
+| Q18 | Replace 10 silent `except: pass` blocks in remaining services | ✅ Complete | `scheduler_service.py` (2), `observability_intelligence.py` (1), `git_service.py` (1), `schema_extractor.py` (1), `connections.py` (1), `notifications.py` (1), `middleware.py` (1) — all now log 2026-08-18 |
+
+### File & Structure Fixes
+
+| # | Fix | Status | Notes |
+|---|-----|--------|-------|
+| Q6 | Rename `deployement_guide.md` → `deployment_guide.md` | ✅ Complete | Fixed filename typo 2026-08-18 |
+| Q7 | Remove duplicate `dequa-cli.py` at project root | ✅ Complete | Canonical version is `cli/dequa_cli/main.py` 2026-08-18 |
+| Q8 | Remove duplicate nested `backend/backend/scratch/` directory | ✅ Complete | Was an accidental duplicate with `backend/scratch/` 2026-08-18 |
+| Q9 | Fix stale path references in `README.md` | ✅ Complete | All 5 references to `/mnt/d/AI-Agent/etl_agent_saas/` replaced with relative paths; removed non-existent `airflow/dags/` from project structure diagram 2026-08-18 |
+| Q10 | Add `.gitkeep` to `test_files/` directory | ✅ Complete | Ensures empty directory is tracked by git 2026-08-18 |
+| Q11 | Remove committed `test_temp.db-journal` | ✅ Complete | Was tracked despite `.gitignore` rules 2026-08-18 |
+
+### Test Infrastructure
+
+| # | Fix | Status | Notes |
+|---|-----|--------|-------|
+| Q12 | Add `pytest.ini` test configuration | ✅ Complete | Configured test discovery paths, markers (`slow`, `integration`), and output options 2026-08-18 |
+| Q13 | Add `conftest.py` shared fixtures | ✅ Complete | Basic pytest configuration with `sys.path` setup and `anyio_backend` fixture 2026-08-18 |
+
+### Dependency Management
+
+| # | Fix | Status | Notes |
+|---|-----|--------|-------|
+| Q14 | Add upper-bound version pinning to `requirements.txt` | ✅ Complete | All 50+ dependencies now have `<N.0` upper bounds to prevent breaking changes from major version bumps 2026-08-18 |
+
+### Frontend Hardcoded URL Fixes
+
+| # | Fix | Status | Notes |
+|---|-----|--------|-------|
+| Q19 | Replace hardcoded `localhost:3000` in `DeveloperPortal.tsx` | ✅ Complete | Code templates and Swagger/ReDoc links now use dynamic `apiOrigin` from environment config 2026-08-18 |
+| Q20 | Replace hardcoded `localhost:1234` in `CustomAgentBuilder.tsx` | ✅ Complete | LM Studio default URL now uses `window.location.hostname` for LAN-compatible defaults 2026-08-18 |
+
+### Documentation Path Fixes
+
+| # | Fix | Status | Notes |
+|---|-----|--------|-------|
+| Q21 | Fix stale path references in `docs/auth-business-guide/` | ✅ Complete | All `file:///D:/AI-Agent/etl_agent_saas/` prefixes removed across 4 doc files (17 links) 2026-08-18 |
+| Q22 | Fix stale path references in `COMMERCIAL_READINESS.md` and `scripts/README.md` | ✅ Complete | 30 hardcoded paths replaced with relative references 2026-08-18 |

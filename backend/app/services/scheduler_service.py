@@ -181,8 +181,8 @@ def _execute_pipeline(pipeline_id: int, tenant_id: int) -> None:
         try:
             from app.services.validation_engine import broadcast_job_status
             broadcast_job_status(job)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Scheduler operation skipped: %s", exc)
 
         logger.info("[Scheduler] Triggered pipeline %d → job %d", pipeline_id, job.id)
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as _exec:
@@ -397,8 +397,8 @@ class SchedulerService:
         if _leader_socket is not None:
             try:
                 _leader_socket.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Scheduler operation skipped: %s", exc)
             _leader_socket = None
 
     @classmethod

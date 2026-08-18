@@ -1,3 +1,4 @@
+import logging
 import math
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
@@ -6,6 +7,8 @@ from sqlalchemy.orm import Session
 from app.database import models
 from app.services.coverage_scorer import score_pipeline_coverage
 from app.services.anomaly_detection import AnomalyDetector
+
+logger = logging.getLogger(__name__)
 
 
 def calculate_dqs_for_pipeline(
@@ -779,8 +782,8 @@ def get_predictions_and_forecasts(db: Session, tenant_id: int, environment_id: i
                             "current_count": int(curr),
                             "historical_mean": round(mean, 1)
                         })
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.warning("Observability check skipped: %s", exc)
 
     # 2. Schema Change Velocity (P12-19)
     # Count how many schema mismatch alerts occurred per week

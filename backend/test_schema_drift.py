@@ -8,8 +8,8 @@ V4 uses the existing custom_sql push-down path via SQLite, confirming
 that assertions fire correctly based on the threshold setting.
 
 Run with:
-    cd /mnt/d/AI-Agent/etl_agent_saas
-    PYTHONPATH=/mnt/d/AI-Agent/etl_agent_saas/backend backend/venv/bin/python backend/test_schema_drift.py
+    cd <project-root>
+    PYTHONPATH=backend backend/venv/bin/python backend/test_schema_drift.py
 """
 
 import sys, os

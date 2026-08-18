@@ -1,3 +1,4 @@
+import logging
 import os
 import json
 import subprocess
@@ -6,6 +7,8 @@ from typing import Dict, Any, List
 from sqlalchemy.orm import Session
 from app.database import models
 from app.api.v1.endpoints.pipelines import _EXPORT_FIELDS, _EXPORT_VERSION
+
+logger = logging.getLogger(__name__)
 
 GITOPS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "gitops_pipelines"))
 
@@ -120,8 +123,8 @@ def serialize_pipeline(pipeline: models.Pipeline) -> Dict[str, Any]:
         if field in ["key_columns", "compare_columns", "validation_rules", "format_config"] and isinstance(val, str):
             try:
                 val = json.loads(val)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Git operation skipped: %s", exc)
         payload[field] = val
     return payload
 

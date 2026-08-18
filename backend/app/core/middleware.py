@@ -1,3 +1,4 @@
+import logging
 import time
 import uuid
 import threading
@@ -7,6 +8,8 @@ from starlette.requests import Request
 from starlette.responses import Response, JSONResponse
 
 from app.core.logging_config import request_id_var
+
+logger = logging.getLogger(__name__)
 
 
 class RequestIDMiddleware(BaseHTTPMiddleware):
@@ -162,8 +165,8 @@ class IPAllowlistMiddleware(BaseHTTPMiddleware):
                                 tenant_id = user.tenant_id
                         finally:
                             db.close()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Middleware operation skipped: %s", exc)
                     
         # If we found a tenant_id, check allowlist
         if tenant_id:

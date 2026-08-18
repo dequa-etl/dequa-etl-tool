@@ -3,7 +3,10 @@ from google import genai
 from google.genai import types
 
 def list_models():
-    api_key = "AIzaSyCPNDkeQcC6SIqd6TRhKO0Rpx-LY5_5lVM"
+    api_key = os.environ.get("GEMINI_API_KEY", "")
+    if not api_key:
+        print("Error: GEMINI_API_KEY environment variable is not set.")
+        return
     client = genai.Client(api_key=api_key)
     
     print("Listing models available via google-genai Client:")

@@ -1,3 +1,4 @@
+import logging
 from sqlalchemy import create_engine, inspect, text
 import time
 import os
@@ -6,6 +7,8 @@ import redis
 from typing import Dict, Tuple, Any
 from contextlib import contextmanager
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 # Global Redis client configuration
 _redis_client = None
@@ -560,8 +563,8 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
                         try:
                             tbls = inspector.get_table_names(schema=s)
                             res.extend([f"{s}.{t}" for t in tbls])
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            logger.warning("Schema extraction skipped: %s", exc)
                     if not res:
                         res = inspector.get_table_names()
             else:

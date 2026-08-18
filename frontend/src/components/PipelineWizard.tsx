@@ -6072,7 +6072,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                         let existing: string[] = [];
                                         try {
                                           existing = await apiService.getConnectionTables(srcConn!.id);
-                                        } catch (err) { }
+                                        } catch (err) {
+                                          console.warn("Failed to check existing tables:", err);
+                                        }
 
                                         if (!existing.includes(file.name)) {
                                           await apiService.uploadFileToConnection(srcConn!.id, file);
@@ -6186,7 +6188,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                         let existing: string[] = [];
                                         try {
                                           existing = await apiService.getConnectionTables(tgtConn!.id);
-                                        } catch (err) { }
+                                        } catch (err) {
+                                          console.warn("Failed to check existing tables:", err);
+                                        }
 
                                         if (!existing.includes(file.name)) {
                                           await apiService.uploadFileToConnection(tgtConn!.id, file);
@@ -7382,7 +7386,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                                   syncInputsFromMappings(updated);
                                                   toast.success(`Mapped ${data.column} to ${col}`);
                                                 }
-                                              } catch (err) { }
+                                              } catch (err) {
+                                                console.warn("Failed to parse drop data:", err);
+                                              }
                                             }}
                                             onClick={() => handleTargetClick(col)}
                                             onMouseEnter={() => {

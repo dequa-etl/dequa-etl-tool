@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Cpu, Sparkles, Plus, Trash2, Edit3, Loader2, X, Check, AlertTriangle, Save, Search, Key, Eye, EyeOff, ShieldCheck, LayoutGrid, List, BookOpen, Lightbulb, Copy, CheckCircle2, Link, ChevronDown as ChevronDownIcon, Rocket, Zap, Database, BarChart2, Shield, GitBranch, Brain, FlaskConical } from 'lucide-react';
-import { apiService, platformService } from '../services/api';
+import { apiService, platformService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
 
 export const CustomAgentBuilder: React.FC = () => {
@@ -1261,7 +1261,7 @@ export const CustomAgentBuilder: React.FC = () => {
                           badgeColor: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600',
                           color: 'border-slate-200 dark:border-slate-700 hover:border-slate-400',
                           accent: 'text-slate-600 dark:text-slate-400',
-                          url: 'http://localhost:1234/v1/chat/completions',
+                          url: `${window.location.protocol}//${window.location.hostname}:1234/v1/chat/completions`,
                           models: 'Any GGUF model — Llama 70B Q4 needs ~40 GB · 13B Q4 ~8 GB',
                           desc: 'GUI app for local model hosting. Download GGUF models from HuggingFace, load in LM Studio, start local server.',
                           suggestedModel: 'local-model',

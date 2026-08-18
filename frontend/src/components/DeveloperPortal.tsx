@@ -4,6 +4,7 @@ import {
   Terminal, Shield, Database, Sparkles, BookOpen, Cpu
 } from 'lucide-react';
 import { toast } from '../utils/toast';
+import { apiOrigin } from '../services/api';
 
 interface DeveloperPortalProps {
   currentUser?: any;
@@ -40,7 +41,7 @@ export const DeveloperPortal: React.FC<DeveloperPortalProps> = ({ currentUser })
 import json
 
 # Configuration
-DEQUA_API_URL = "http://localhost:3000/api/v1"
+DEQUA_API_URL = "${apiOrigin}/api/v1"
 PIPELINE_ID = 1  # Replace with your Dequa Pipeline ID
 JWT_TOKEN = "${token ? token.substring(0, 15) + '...' : '<your-jwt-token>'}"
 
@@ -74,7 +75,7 @@ AS
 SELECT dequa_validate_pipeline(1); -- Execute Dequa pipeline ID 1`,
 
     boomi: `HTTP Method: POST
-Endpoint: http://localhost:3000/api/v1/pipelines/{pipeline_id}/run
+Endpoint: ${apiOrigin}/api/v1/pipelines/{pipeline_id}/run
 
 Headers:
   Authorization: Bearer <your-jwt-token>
@@ -192,7 +193,7 @@ Request Body:
 
           <div className="flex items-center gap-3">
             <a
-              href="http://localhost:3000/docs"
+              href={`${apiOrigin}/docs`}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 font-semibold hover:underline"
@@ -202,7 +203,7 @@ Request Body:
             </a>
             <span className="w-1.5 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700" />
             <a
-              href="http://localhost:3000/redoc"
+              href={`${apiOrigin}/redoc`}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 font-semibold hover:underline"

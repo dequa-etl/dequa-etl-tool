@@ -243,6 +243,14 @@ The **Docs** tab provides a RAG-powered chat interface over this documentation. 
 ### Public Status Page
 Unauthenticated `/status` route showing live system health for external monitoring integrations.
 
+### Code Quality & Security Hardening (Aug 2026)
+- Removed hardcoded API keys from source code
+- Sanitized all `.env.example` files with placeholder secrets
+- Added proper error logging to silent `except: pass` blocks
+- Fixed stale path references and duplicate files
+- Added `pytest.ini` + `conftest.py` for test configuration
+- Pinned all dependency versions with upper bounds
+
 ---
 
 ## Architecture & Stack
@@ -272,7 +280,7 @@ cp .env.example .env
 
 Edit `.env` for your environment. SQLite path for WSL:
 ```env
-DATABASE_URL=sqlite:////mnt/d/AI-Agent/etl_agent_saas/backend/etl_saas.db
+DATABASE_URL=sqlite:////home/user/dequa-etl/backend/etl_saas.db
 ```
 
 ---
@@ -280,7 +288,7 @@ DATABASE_URL=sqlite:////mnt/d/AI-Agent/etl_agent_saas/backend/etl_saas.db
 ### 2. Run the FastAPI Backend
 
 ```bash
-cd /mnt/d/AI-Agent/etl_agent_saas/backend
+cd backend
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
@@ -300,7 +308,7 @@ alembic upgrade head
 ### 3. Run the React Frontend
 
 ```bash
-cd d:\AI-Agent\etl_agent_saas\frontend
+cd frontend
 npm install
 npm run dev
 ```
@@ -341,7 +349,6 @@ The active engine is displayed on the System Health page once detected.
 ### 5. Optional: Apache Airflow (DAG scheduling)
 
 ```bash
-cd /mnt/d/AI-Agent/etl_agent_saas
 docker compose up --build -d
 ```
 
@@ -353,7 +360,7 @@ Airflow UI: `http://localhost:8085` · username `admin` / password `admin`
 
 ```bash
 # Via script
-cd /mnt/d/AI-Agent/etl_agent_saas/backend
+cd backend
 python test_phase4.py
 
 # Or via browser
@@ -472,8 +479,7 @@ etl_agent_saas/
 │       │   ├── toast.ts           # Toast notification utility
 │       │   ├── deepLink.ts        # URL hash deep-link helpers
 │       │   └── i18n.ts            # Internationalisation strings
-│       └── App.tsx                # Hub navigation + lazy routing
-├── airflow/dags/                  # Airflow DAG templates
+│   └── App.tsx                # Hub navigation + lazy routing
 ├── docker-compose.yml
 ├── .env.example
 └── README.md
