@@ -56,6 +56,7 @@ const CustomAgentBuilder = lazyWithRetry(() => import('./components/CustomAgentB
 const MultiplayerCursors = lazyWithRetry(() => import('./components/MultiplayerCursors').then(m => ({ default: m.MultiplayerCursors })));
 const FloatingChatWidget = lazyWithRetry(() => import('./components/FloatingChatWidget').then(m => ({ default: m.FloatingChatWidget })));
 const LLMProviderSettings = lazyWithRetry(() => import('./components/LLMProviderSettings').then(m => ({ default: m.LLMProviderSettings })));
+const TicketIntegrationSettings = lazyWithRetry(() => import('./components/TicketIntegrationSettings').then(m => ({ default: m.TicketIntegrationSettings })));
 const ManageEnvironmentsModal = lazyWithRetry(() => import('./components/ManageEnvironmentsModal').then(m => ({ default: m.ManageEnvironmentsModal })));
 const IncidentBoard = lazyWithRetry(() => import('./components/IncidentBoard').then(m => ({ default: m.IncidentBoard })));
 const StatusPage = lazyWithRetry(() => import('./components/StatusPage').then(m => ({ default: m.StatusPage })));
@@ -132,7 +133,7 @@ type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
   | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing' | 'trends' | 'marketplace'
-  | 'llm-config' | 'license' | 'billing' | 'metrics' | 'developer' | 'gitops' | 'scratchpad' | 'bi-validation';
+  | 'llm-config' | 'license' | 'billing' | 'metrics' | 'developer' | 'gitops' | 'scratchpad' | 'bi-validation' | 'ticket-integrations';
 
 /* ─── Workflow Hubs ───────────────────────────────────────────────────────────
    The sidebar is organized by user journey (connect → build → run → monitor →
@@ -155,7 +156,7 @@ const HUBS: Hub[] = [
   { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['metrics', 'incidents', 'trends', 'health', 'bi-validation'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
   { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
   { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'marketplace', 'agents'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
-  { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, users, and license', tabs: ['management', 'alerts', 'reports', 'llm-config', 'developer', 'license', 'billing'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
+  { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, users, and license', tabs: ['management', 'alerts', 'reports', 'llm-config', 'ticket-integrations', 'developer', 'license', 'billing'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
 ];
 
 /* Short labels for the sub-tab bar inside a hub */
@@ -180,6 +181,7 @@ const TAB_LABELS: Record<Tab, string> = {
   reports: 'Scheduled Reports',
   management: 'Users',
   'llm-config': 'AI Providers',
+  'ticket-integrations': 'Ticketing',
   license: 'License',
   docs: 'Documentation',
   marketplace: 'Marketplace',
@@ -210,6 +212,7 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   testing: { title: 'AI Data Testing', subtitle: 'Profile tables, generate tests, detect drift, and triage mismatches with AI' },
   marketplace: { title: 'Validation Marketplace', subtitle: 'Apply industry-curated validation rule packs in one click' },
   'llm-config': { title: 'AI Provider Settings', subtitle: 'Configure LLM providers, API keys, and default models' },
+  'ticket-integrations': { title: 'Ticketing Integrations', subtitle: 'Connect Jira, Azure DevOps, or ServiceNow for real incident tickets and two-way sync' },
   license: { title: 'License', subtitle: 'Activate and manage your Dequa software license' },
   billing: { title: 'SaaS Billing & Subscriptions', subtitle: 'Manage subscription plans, limits, and view past invoices' },
   developer: { title: 'Developer Portal & API Keys', subtitle: 'Access authentication tokens and view integration scripts' },
@@ -317,7 +320,7 @@ const App: React.FC = () => {
     return tabs.filter(tb => {
       if (tb === 'billing' && deploymentMode === 'on-premise') return false;
       if (tb === 'license' && deploymentMode === 'saas') return false;
-      if (['management', 'health', 'agents', 'trends', 'license', 'llm-config', 'billing'].includes(tb)) return isAdmin;
+      if (['management', 'health', 'agents', 'trends', 'license', 'llm-config', 'ticket-integrations', 'billing'].includes(tb)) return isAdmin;
       if (['alerts', 'playground', 'testing', 'developer'].includes(tb)) return !isViewer;
       return true;
     });
@@ -1364,6 +1367,13 @@ const App: React.FC = () => {
             <div style={{ display: activeTab === 'llm-config' ? 'block' : 'none' }} aria-hidden={activeTab !== 'llm-config'}>
               <TabErrorBoundary tabKey="llm-config"><Suspense fallback={<TabFallback />}>
                 <LLMProviderSettings currentUser={currentUser} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('ticket-integrations') && isAdmin && (
+            <div style={{ display: activeTab === 'ticket-integrations' ? 'block' : 'none' }} aria-hidden={activeTab !== 'ticket-integrations'}>
+              <TabErrorBoundary tabKey="ticket-integrations"><Suspense fallback={<TabFallback />}>
+                <TicketIntegrationSettings currentUser={currentUser} />
               </Suspense></TabErrorBoundary>
             </div>
           )}

@@ -575,6 +575,8 @@ class IncidentBase(BaseModel):
     assigned_to: Optional[str] = None
     jira_ticket_id: Optional[str] = None
     servicenow_ticket_id: Optional[str] = None
+    ticket_provider: Optional[str] = None
+    ticket_url: Optional[str] = None
     ai_suggested_severity: Optional[str] = None
 
 class IncidentCreate(IncidentBase):
@@ -586,6 +588,8 @@ class IncidentUpdate(BaseModel):
     assigned_to: Optional[str] = None
     jira_ticket_id: Optional[str] = None
     servicenow_ticket_id: Optional[str] = None
+    ticket_provider: Optional[str] = None
+    ticket_url: Optional[str] = None
     ai_suggested_severity: Optional[str] = None
 
 class IncidentResponse(IncidentBase):
@@ -614,6 +618,63 @@ class StatusPageResponse(BaseModel):
     pipelines: List[PipelineStatusSummary]
     incidents: List[IncidentResponse]
     checked_at: datetime
+
+
+# --- Ticket Integration Schemas (E14 Phase 1: Jira / Azure DevOps) ---
+class TicketIntegrationBase(BaseModel):
+    name: str
+    provider: str  # jira | azure_devops
+    base_url: str
+    project_key: str
+    email: Optional[str] = None
+    api_token: Optional[str] = None  # write-only; never returned in responses
+    issue_type: Optional[str] = "Bug"
+    is_active: Optional[bool] = False
+    auto_create: Optional[bool] = False
+    status_mapping: Optional[Dict[str, Any]] = None  # {"remote_to_local": {...}, "local_to_remote": {...}}
+    sync_status: Optional[bool] = True
+    sync_comments: Optional[bool] = True
+    sync_assignee: Optional[bool] = True
+
+class TicketIntegrationCreate(TicketIntegrationBase):
+    pass
+
+class TicketIntegrationUpdate(BaseModel):
+    name: Optional[str] = None
+    provider: Optional[str] = None
+    base_url: Optional[str] = None
+    project_key: Optional[str] = None
+    email: Optional[str] = None
+    api_token: Optional[str] = None
+    issue_type: Optional[str] = None
+    is_active: Optional[bool] = None
+    auto_create: Optional[bool] = None
+    status_mapping: Optional[Dict[str, Any]] = None
+    sync_status: Optional[bool] = None
+    sync_comments: Optional[bool] = None
+    sync_assignee: Optional[bool] = None
+
+class TicketIntegrationResponse(BaseModel):
+    id: int
+    name: str
+    provider: str
+    base_url: str
+    project_key: str
+    email: Optional[str] = None
+    issue_type: str
+    is_active: bool
+    auto_create: bool
+    has_token: bool = False  # true if a credential is stored — token itself never leaves the API
+    status_mapping: Optional[Dict[str, Any]] = None
+    sync_status: bool = True
+    sync_comments: bool = True
+    sync_assignee: bool = True
+    webhook_path: Optional[str] = None  # relative webhook URL to register in Jira / ADO (contains the secret)
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
 
 
 # --- Format Profile Schemas (Phase 8 F14) ---

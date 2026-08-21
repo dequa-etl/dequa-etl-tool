@@ -315,8 +315,8 @@ export const ValidationHistory: React.FC<Props> = ({
         }
       };
 
-      socket.onerror = (err) => {
-        console.error("WebSocket error on jobs stream in ValidationHistory:", err);
+      socket.onerror = () => {
+        console.warn("WebSocket disconnect or transport warning on jobs stream in ValidationHistory");
         socket?.close();
       };
     };

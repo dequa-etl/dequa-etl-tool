@@ -58,6 +58,18 @@ try:
                 ("last_run_at", "TIMESTAMP"),
                 ("is_private", "BOOLEAN DEFAULT FALSE"),
                 ("owner_user_id", "INTEGER"),
+                ("folder", "VARCHAR"),
+                ("tags", "JSON"),
+                ("schedule_cron", "VARCHAR"),
+                ("schedule_timezone", "VARCHAR"),
+                ("version", "INTEGER DEFAULT 1"),
+                ("git_commit_sha", "VARCHAR"),
+                ("git_branch", "VARCHAR"),
+                ("format_profile_id", "INTEGER"),
+                ("run_count", "INTEGER DEFAULT 0"),
+                ("pass_rate", "FLOAT DEFAULT 100.0"),
+                ("mean_duration_seconds", "FLOAT DEFAULT 0.0"),
+                ("environment_id", "INTEGER"),
             ]),
             ("validation_jobs", [
                 ("mismatch_samples", "JSON"),
@@ -67,9 +79,11 @@ try:
                 ("export_not_in_target", "VARCHAR"),
                 ("export_not_in_source", "VARCHAR"),
                 ("export_value_mismatches", "VARCHAR"),
+                ("environment_id", "INTEGER"),
             ]),
             ("data_connections", [
                 ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+                ("environment_id", "INTEGER"),
             ]),
             ("custom_agents", [
                 ("api_key", "VARCHAR"),
@@ -77,7 +91,6 @@ try:
                 ("custom_headers", "JSON"),
                 ("is_deployed", "BOOLEAN DEFAULT FALSE"),
             ]),
-            # Auth & Security columns added in session 5
             ("users", [
                 ("last_login_at", "TIMESTAMP"),
                 ("failed_login_attempts", "INTEGER DEFAULT 0"),
@@ -86,17 +99,19 @@ try:
                 ("password_reset_expires_at", "TIMESTAMP"),
                 ("totp_secret", "VARCHAR"),
                 ("totp_enabled", "BOOLEAN DEFAULT FALSE"),
-                # OAuth SSO columns
                 ("oauth_provider", "VARCHAR"),
                 ("oauth_id", "VARCHAR"),
-                # Email Verification
                 ("email_verified", "BOOLEAN DEFAULT TRUE"),
                 ("email_verification_token", "VARCHAR"),
+                ("environment_permissions", "JSON"),
             ]),
-            # #104 Scheduled Reports table
-            ("scheduled_reports", []),  # create_all handles new tables; patch is a no-op guard
+            ("scheduled_reports", [
+                ("environment_id", "INTEGER"),
+            ]),
             ("alert_feeds", [
                 ("recipient_email", "VARCHAR"),
+                ("environment_id", "INTEGER"),
+                ("channel_id", "INTEGER"),
             ]),
             ("table_observability_configs", [
                 ("trend_type", "VARCHAR DEFAULT 'daily'"),
@@ -108,8 +123,8 @@ try:
                 ("schedule_enabled", "BOOLEAN DEFAULT FALSE"),
                 ("next_run_at", "TIMESTAMP"),
                 ("last_run_at", "TIMESTAMP"),
+                ("environment_id", "INTEGER"),
             ]),
-            # License columns added for self-hosted commercial licensing
             ("tenants", [
                 ("ip_allowlist", "JSON"),
                 ("license_key", "VARCHAR"),
@@ -121,6 +136,18 @@ try:
             ("incidents", [
                 ("ai_suggested_severity", "VARCHAR"),
                 ("is_archived", "BOOLEAN DEFAULT FALSE"),
+                ("ticket_provider", "VARCHAR"),
+                ("ticket_url", "VARCHAR"),
+                ("jira_ticket_id", "VARCHAR"),
+                ("servicenow_ticket_id", "VARCHAR"),
+                ("environment_id", "INTEGER"),
+            ]),
+            ("ticket_integrations", [
+                ("webhook_secret", "VARCHAR"),
+                ("status_mapping", "JSON"),
+                ("sync_status", "BOOLEAN DEFAULT TRUE"),
+                ("sync_comments", "BOOLEAN DEFAULT TRUE"),
+                ("sync_assignee", "BOOLEAN DEFAULT TRUE"),
             ]),
             ("chat_sessions", [
                 ("is_shared", "BOOLEAN DEFAULT FALSE"),
@@ -132,7 +159,6 @@ try:
                     conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_type}"))
                     conn.commit()
                 except Exception:
-                    # Roll back the failed statement so the connection stays usable
                     try:
                         conn.rollback()
                     except Exception:
@@ -161,7 +187,6 @@ _cors_origins = [
 if settings.ALLOWED_ORIGINS:
     # Production: only allow explicitly listed origins
     _cors_origins = [o.strip() for o in settings.ALLOWED_ORIGINS.split(",") if o.strip()]
-
 # ---------------------------------------------------------------------------
 # Middleware stack — Starlette executes in REVERSE order of add_middleware():
 #   Last added = outermost wrapper = runs FIRST on every request/response.

@@ -1656,6 +1656,7 @@ def get_rag_context(
             for i in open_incidents
         ]
     except Exception:
+        db.rollback()
         incident_summaries = []
 
     # --- Recent alerts (last 10) ---
@@ -1679,16 +1680,21 @@ def get_rag_context(
             for a in recent_alerts
         ]
     except Exception:
+        db.rollback()
         alert_summaries = []
 
     # --- Data connections ---
-    connections = db.query(models.DataConnection).filter(
-        models.DataConnection.tenant_id == tenant_id
-    ).limit(20).all()
-    connection_summaries = [
-        {"id": c.id, "name": c.name, "db_type": c.db_type}
-        for c in connections
-    ]
+    try:
+        connections = db.query(models.DataConnection).filter(
+            models.DataConnection.tenant_id == tenant_id
+        ).limit(20).all()
+        connection_summaries = [
+            {"id": c.id, "name": c.name, "db_type": c.db_type}
+            for c in connections
+        ]
+    except Exception:
+        db.rollback()
+        connection_summaries = []
 
     return {
         "status": "success",

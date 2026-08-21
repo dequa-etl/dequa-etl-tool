@@ -31,8 +31,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Pre-compile all wheels into /wheels for the production stage
 COPY ./backend/requirements.txt .
 RUN pip install --upgrade pip && \
-    pip wheel --no-cache-dir --wheel-dir=/wheels -r requirements.txt && \
-    pip wheel --no-cache-dir --wheel-dir=/wheels psycopg2-binary gunicorn
+    pip wheel --no-cache-dir --prefer-binary --wheel-dir=/wheels -r requirements.txt
 
 # ── Stage 2: Production Runtime ───────────────────────────────────────────────
 FROM python:3.11-slim AS production
@@ -60,10 +59,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install pre-compiled wheels from builder (no internet needed)
+COPY ./backend/requirements.txt .
 COPY --from=builder /wheels /wheels
 RUN pip install --upgrade pip && \
-    pip install --no-cache-dir --no-index --find-links=/wheels /wheels/* && \
-    rm -rf /wheels
+    pip install --no-cache-dir --no-index --find-links=/wheels -r requirements.txt && \
+    rm -rf /wheels requirements.txt
 
 # Copy backend application source code
 COPY ./backend/app /app/app

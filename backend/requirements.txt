@@ -2,6 +2,7 @@
 fastapi>=0.110.0,<1.0
 uvicorn[standard]>=0.29.0,<1.0
 sqlalchemy>=2.0.29,<3.0
+psycopg2-binary>=2.9.9,<3.0
 alembic>=1.13.0,<2.0
 pydantic-settings>=2.2.1,<3.0
 pydantic[email]>=2.0.0,<3.0
@@ -14,12 +15,9 @@ websockets>=12.0,<14.0
 pyotp>=2.9.0,<3.0
 
 # AI Engine (Phase 3)
-crewai>=0.28.0,<1.0
-langchain>=0.1.16,<1.0
-langchain-community>=0.0.34,<1.0
-langchain-ollama>=0.1.0,<1.0
+crewai>=0.100.0,<1.0
 google-genai>=1.0.0,<2.0
-anthropic>=0.100.0,<1.0      # Anthropic Claude provider (crewai native support)
+anthropic>=0.40.0,<1.0
 
 # Data Validation & Execution (Phase 4)
 pandas>=2.2.2,<3.0
@@ -31,8 +29,7 @@ openpyxl>=3.1.0,<4.0
 # pyspark>=3.5.0,<4.0
 
 # Database Connectors
-databricks-sql-connector>=3.0.0,<4.0
-databricks-sqlalchemy>=1.0.0,<2.0
+databricks-sql-connector>=3.0.0,<5.0
 
 
 # MSSQL / Azure Synapse — pyodbc needs ODBC Driver 17/18 installed in the container
@@ -60,7 +57,6 @@ azure-storage-blob>=12.19.0,<13.0         # Azure Blob Storage
 google-cloud-storage>=2.16.0,<3.0         # Google Cloud Storage (GCS)
 
 # Redshift
-sqlalchemy-redshift>=0.8.14,<1.0
 redshift-connector>=2.1.0,<3.0
 
 # MySQL (already covered by pymysql in SQLAlchemy URL, but adding explicit pin)

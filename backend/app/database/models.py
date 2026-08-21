@@ -548,6 +548,8 @@ class Incident(TenantAwareBase):
     assigned_to = Column(String, nullable=True) # user email
     jira_ticket_id = Column(String, nullable=True)
     servicenow_ticket_id = Column(String, nullable=True)
+    ticket_provider = Column(String, nullable=True)  # jira | azure_devops — provider of the real linked ticket
+    ticket_url = Column(String, nullable=True)       # deep link to the real external ticket
     is_archived = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -557,6 +559,33 @@ class Incident(TenantAwareBase):
     tenant = relationship("Tenant")
     pipeline = relationship("Pipeline")
     job = relationship("ValidationJob")
+
+
+class TicketIntegration(TenantAwareBase):
+    """
+    E14 Phase 1: External ticketing integration (Jira / Azure DevOps) per tenant.
+    When active, incidents are filed as real tickets and linked back via
+    Incident.ticket_provider / jira_ticket_id / ticket_url.
+    """
+    __tablename__ = "ticket_integrations"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    provider = Column(String, nullable=False, default="jira")  # jira | azure_devops
+    base_url = Column(String, nullable=False)                  # e.g. https://acme.atlassian.net or https://dev.azure.com/org
+    project_key = Column(String, nullable=False)               # Jira project key or ADO project name
+    email = Column(String, nullable=True)                      # Jira: account email used for Basic auth
+    api_token = Column(EncryptedString, nullable=True)         # Jira API token / ADO PAT — encrypted at rest
+    issue_type = Column(String, default="Bug", nullable=False) # Jira issue type / ADO work item type
+    is_active = Column(Boolean, default=False, nullable=False)
+    auto_create = Column(Boolean, default=False, nullable=False)  # file a real ticket automatically on incident creation
+    # E14 Phase 2: bidirectional sync
+    webhook_secret = Column(String, nullable=True, unique=True, index=True)  # path token for inbound webhooks
+    status_mapping = Column(JSON, nullable=True)  # {"remote_to_local": {...}, "local_to_remote": {...}} — overrides defaults
+    sync_status = Column(Boolean, default=True, nullable=False)     # push local status changes to the remote tracker
+    sync_comments = Column(Boolean, default=True, nullable=False)   # mirror local comments to the remote tracker
+    sync_assignee = Column(Boolean, default=True, nullable=False)   # mirror assignee changes both ways
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
 class FormatProfile(TenantAwareBase):

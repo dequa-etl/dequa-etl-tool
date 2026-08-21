@@ -3695,10 +3695,23 @@ def execute_validation_job(job_id: int, db: Session):
                         severity="critical" if job.status == "failed" else "warning",
                         assigned_to="engineer@dequa.com"
                     )
-                    # Generate mock external Jira & ServiceNow tickets (E14)
-                    incident.jira_ticket_id = f"DEQUA-{100 + (db.query(models.Incident).count() or 0)}"
-                    incident.servicenow_ticket_id = f"INC{1000 + (db.query(models.Incident).count() or 0)}"
                     db.add(incident)
+                    db.flush()  # assign id — needed for external filing + activity timeline
+                    # E14 Phase 1: file a REAL ticket when the tenant has an active
+                    # auto-create integration (Jira / Azure DevOps)
+                    try:
+                        from app.services.ticket_sync import get_active_integration, create_external_ticket
+                        integration = get_active_integration(db, tenant_id, require_auto_create=True)
+                        if integration is not None:
+                            create_external_ticket(db, incident, integration)
+                            log(f"Incident for job run #{job.id} filed as {integration.provider} ticket {incident.jira_ticket_id}.")
+                    except Exception as t_err:
+                        log(f"Warning: Failed to file external ticket for job run #{job.id}: {t_err}")
+                    # Generate mock external Jira & ServiceNow tickets (E14 demo mode)
+                    if not incident.jira_ticket_id:
+                        incident.jira_ticket_id = f"DEQUA-{100 + (db.query(models.Incident).count() or 0)}"
+                    if not incident.servicenow_ticket_id:
+                        incident.servicenow_ticket_id = f"INC{1000 + (db.query(models.Incident).count() or 0)}"
                     db.commit()
                     log(f"Incident automatically created for job run #{job.id} (Jira: {incident.jira_ticket_id}).")
             except Exception as inc_err:

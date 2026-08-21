@@ -49,13 +49,28 @@ def create_incident(
         ai_suggested_severity=incident_in.ai_suggested_severity or incident_in.severity or "critical",
         environment_id=pipeline.environment_id if pipeline else None,
     )
-    # E14: Trigger simulated external ticketing systems sync
+    db.add(db_incident)
+    db.flush()  # assign id — needed for external filing + activity timeline
+
+    # E14 Phase 1: file a REAL ticket when the tenant has an active auto-create
+    # integration (Jira / Azure DevOps); fall back to simulated trackers below.
+    real_ticket_filed = False
+    if not db_incident.jira_ticket_id:
+        try:
+            from app.services.ticket_sync import get_active_integration, create_external_ticket
+            integration = get_active_integration(db, current_user.tenant_id, require_auto_create=True)
+            if integration is not None:
+                create_external_ticket(db, db_incident, integration)
+                real_ticket_filed = True
+        except Exception as e:
+            print(f"[Incident Endpoint] Failed to file external ticket: {e}")
+
+    # E14: Trigger simulated external ticketing systems sync (demo mode only)
     if not db_incident.jira_ticket_id:
         db_incident.jira_ticket_id = f"DEQUA-{100 + (db.query(models.Incident).count() or 0)}"
-    if not db_incident.servicenow_ticket_id:
+    if not db_incident.servicenow_ticket_id and not real_ticket_filed:
         db_incident.servicenow_ticket_id = f"INC{1000 + (db.query(models.Incident).count() or 0)}"
 
-    db.add(db_incident)
     db.commit()
     db.refresh(db_incident)
 
@@ -85,6 +100,7 @@ def update_incident(
         raise HTTPException(status_code=404, detail="Incident not found.")
 
     old_assignee = db_incident.assigned_to
+    old_status = db_incident.status
 
     if incident_in.status is not None:
         db_incident.status = incident_in.status
@@ -96,11 +112,51 @@ def update_incident(
         db_incident.jira_ticket_id = incident_in.jira_ticket_id
     if incident_in.servicenow_ticket_id is not None:
         db_incident.servicenow_ticket_id = incident_in.servicenow_ticket_id
+    if getattr(incident_in, "ticket_provider", None) is not None:
+        db_incident.ticket_provider = incident_in.ticket_provider
+    if getattr(incident_in, "ticket_url", None) is not None:
+        db_incident.ticket_url = incident_in.ticket_url
     if getattr(incident_in, "ai_suggested_severity", None) is not None:
         db_incident.ai_suggested_severity = incident_in.ai_suggested_severity
 
     db.commit()
     db.refresh(db_incident)
+
+    # E14 Phase 2: push local status changes outward to the linked tracker
+    if incident_in.status is not None and incident_in.status != old_status and db_incident.jira_ticket_id:
+        try:
+            from app.services.ticket_sync import get_integration_for_incident, transition_remote_status
+            integration = get_integration_for_incident(db, db_incident)
+            if integration is not None and integration.sync_status:
+                if transition_remote_status(db, db_incident, integration, incident_in.status):
+                    db.add(models.IncidentActivity(
+                        incident_id=db_incident.id,
+                        tenant_id=db_incident.tenant_id,
+                        actor_email=current_user.email,
+                        action="status_changed",
+                        detail=f"Status change pushed to {integration.provider} ticket {db_incident.jira_ticket_id}.",
+                    ))
+                    db.commit()
+        except Exception as e:
+            print(f"[Incident Endpoint] Failed to push status to external ticket: {e}")
+
+    # E14 Phase 3: push assignee changes outward to the linked tracker
+    if incident_in.assigned_to is not None and incident_in.assigned_to != old_assignee and db_incident.jira_ticket_id:
+        try:
+            from app.services.ticket_sync import get_integration_for_incident, assign_remote_user
+            integration = get_integration_for_incident(db, db_incident)
+            if integration is not None and integration.sync_assignee:
+                if assign_remote_user(db, db_incident, integration, incident_in.assigned_to):
+                    db.add(models.IncidentActivity(
+                        incident_id=db_incident.id,
+                        tenant_id=db_incident.tenant_id,
+                        actor_email=current_user.email,
+                        action="assignee_changed",
+                        detail=f"Assignee pushed to {integration.provider} ticket {db_incident.jira_ticket_id}.",
+                    ))
+                    db.commit()
+        except Exception as e:
+            print(f"[Incident Endpoint] Failed to push assignee to external ticket: {e}")
 
     if incident_in.assigned_to is not None and incident_in.assigned_to != old_assignee:
         try:
@@ -136,6 +192,33 @@ def sync_external_issue(
     db_incident.updated_at = datetime.utcnow()
 
     db.commit()
+    db.refresh(db_incident)
+    return db_incident
+
+
+@router.post("/{incident_id}/push-ticket", response_model=schemas.IncidentResponse)
+def push_incident_ticket(
+    incident_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
+    """
+    E14 Phase 1: File this incident as a real ticket in the tenant's active
+    tracker (Jira / Azure DevOps) and link the returned key + URL back.
+    """
+    db_incident = _get_tenant_incident(incident_id, db, current_user)
+
+    from app.services.ticket_sync import get_active_integration, create_external_ticket
+    integration = get_active_integration(db, current_user.tenant_id)
+    if integration is None:
+        raise HTTPException(status_code=400, detail="No active ticket integration configured. Add one under Integrations → Ticketing.")
+
+    try:
+        create_external_ticket(db, db_incident, integration)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(status_code=502, detail=f"Failed to file external ticket: {exc}")
     db.refresh(db_incident)
     return db_incident
 
@@ -264,7 +347,7 @@ def create_incident_comment(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user),
 ):
-    _get_tenant_incident(incident_id, db, current_user)
+    db_incident = _get_tenant_incident(incident_id, db, current_user)
     comment = models.IncidentComment(
         incident_id=incident_id,
         tenant_id=current_user.tenant_id,
@@ -282,6 +365,17 @@ def create_incident_comment(
     ))
     db.commit()
     db.refresh(comment)
+
+    # E14 Phase 2: mirror the comment to the linked tracker ticket (best-effort).
+    if db_incident.jira_ticket_id:
+        try:
+            from app.services.ticket_sync import get_integration_for_incident, add_remote_comment
+            integration = get_integration_for_incident(db, db_incident)
+            if integration is not None and integration.sync_comments:
+                add_remote_comment(db, db_incident, integration, current_user.email, body.body)
+        except Exception as e:
+            print(f"[Incident Endpoint] Failed to mirror comment to external ticket: {e}")
+
     return comment
 
 
