@@ -57,7 +57,7 @@ azure-storage-blob>=12.19.0,<13.0         # Azure Blob Storage
 google-cloud-storage>=2.16.0,<3.0         # Google Cloud Storage (GCS)
 
 # Redshift
-redshift-connector>=2.1.0,<3.0
+redshift-connector>=2.1.16,<3.0
 
 # MySQL (already covered by pymysql in SQLAlchemy URL, but adding explicit pin)
 PyMySQL>=1.1.0,<2.0
