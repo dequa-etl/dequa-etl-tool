@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",
-    "i18next": "^23.11.0",
+    "i18next": "^26.4.0",
     "lucide-react": "^0.378.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
