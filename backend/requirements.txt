@@ -23,7 +23,7 @@ anthropic>=0.40.0,<1.0
 pandas>=2.2.2,<3.0
 pyarrow>=15.0.2,<19.0
 duckdb>=0.10.0,<2.0
-openpyxl>=3.1.0,<4.0
+openpyxl>=3.1.5,<4.0
 # PySpark — optional; only required when FULL_RECON_ENGINE=spark or USE_SPARK=true
 # Uncomment the line below to enable Spark-based full reconciliation for 10M+ row tables:
 # pyspark>=3.5.0,<4.0
