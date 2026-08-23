@@ -22,6 +22,13 @@ pip install dequa-sdk[airflow]
 pip install dequa-sdk[dbt]
 ```
 
+### ✅ Verify Installation
+
+Run the built-in self-test smoke verification:
+```bash
+python -m dequa_sdk.verify_install
+```
+
 ---
 
 ## 🚀 Quick Usage
