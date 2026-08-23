@@ -1,0 +1,78 @@
+# Core Backend (Phase 2)
+fastapi>=0.110.0,<1.0
+uvicorn[standard]>=0.29.0,<1.0
+sqlalchemy>=2.0.29,<3.0
+psycopg2-binary>=2.9.9,<3.0
+alembic>=1.13.0,<2.0
+pydantic-settings>=2.2.1,<3.0
+pydantic[email]>=2.0.0,<3.0
+email-validator>=2.0.0,<3.0
+python-jose[cryptography]>=3.3.0,<4.0
+passlib[bcrypt]>=1.7.4,<2.0
+bcrypt==4.3.0
+python-multipart>=0.0.9,<1.0
+websockets>=12.0,<14.0
+pyotp>=2.9.0,<3.0
+
+# AI Engine (Phase 3)
+crewai>=0.100.0,<1.0
+google-genai>=1.0.0,<2.0
+anthropic>=0.40.0,<1.0
+
+# Data Validation & Execution (Phase 4)
+pandas>=2.2.2,<3.0
+pyarrow>=15.0.2,<19.0
+duckdb>=0.10.0,<2.0
+openpyxl>=3.1.0,<4.0
+# PySpark — optional; only required when FULL_RECON_ENGINE=spark or USE_SPARK=true
+# Uncomment the line below to enable Spark-based full reconciliation for 10M+ row tables:
+# pyspark>=3.5.0,<4.0
+
+# Database Connectors
+databricks-sql-connector>=3.0.0,<5.0
+
+
+# MSSQL / Azure Synapse — pyodbc needs ODBC Driver 17/18 installed in the container
+pyodbc>=5.0.1,<6.0
+pymssql>=2.3.0,<3.0          # pure-Python MSSQL driver (fallback, no system ODBC needed)
+
+# Snowflake
+snowflake-sqlalchemy>=1.6.0,<3.0
+snowflake-connector-python>=3.10.0,<4.0
+
+# Oracle
+oracledb>=2.3.0,<3.0         # thin-mode; no Oracle Instant Client required
+
+# BigQuery
+sqlalchemy-bigquery>=1.10.0,<2.0
+google-cloud-bigquery>=3.19.0,<4.0
+
+# SSH / SFTP
+paramiko>=3.4.0,<4.0                      # SFTP connections and SSH tunnels
+sshtunnel>=0.4.0,<1.0                     # SSH tunnel forwarding for DB connections
+
+# Cloud Storage Connectors
+boto3>=1.34.0,<2.0                        # Amazon S3
+azure-storage-blob>=12.19.0,<13.0         # Azure Blob Storage
+google-cloud-storage>=2.16.0,<3.0         # Google Cloud Storage (GCS)
+
+# Redshift
+redshift-connector>=2.1.0,<3.0
+
+# MySQL (already covered by pymysql in SQLAlchemy URL, but adding explicit pin)
+PyMySQL>=1.1.0,<2.0
+
+# Scheduling
+apscheduler>=3.10.4,<4.0
+
+# System Health & Monitoring (Phase 9)
+psutil>=5.9.0,<7.0
+httpx>=0.27.0,<1.0
+gunicorn>=22.0.0,<23.0
+redis>=5.0.1,<6.0
+
+# Phase 6 Dependencies
+PyYAML>=6.0.1,<7.0
+strawberry-graphql>=0.23.0,<1.0
+confluent-kafka>=2.4.0,<3.0
+dbt-core>=1.8.2,<2.0

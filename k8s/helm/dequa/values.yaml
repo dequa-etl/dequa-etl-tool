@@ -1,0 +1,69 @@
+# Default values for Dequa ETL SaaS Stack
+replicaCount: 1
+
+image:
+  repository: dequa-etl
+  pullPolicy: IfNotPresent
+  # Overrides the image tag whose default is the chart appVersion.
+  tag: "latest"
+
+backend:
+  replicaCount: 2
+  image:
+    repository: dequa-backend
+    tag: "latest"
+  service:
+    type: ClusterIP
+    port: 8000
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 1024Mi
+    requests:
+      cpu: 100m
+      memory: 256Mi
+  env:
+    USE_CELERY: "true"
+    REDIS_URL: "redis://dequa-redis-master:6379/0"
+    DATABASE_URL: "postgresql://postgres:postgres@dequa-postgres:5432/dequa"
+
+frontend:
+  replicaCount: 1
+  image:
+    repository: dequa-frontend
+    tag: "latest"
+  service:
+    type: ClusterIP
+    port: 80
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 50m
+      memory: 128Mi
+
+redis:
+  enabled: true
+  architecture: standalone
+  auth:
+    enabled: false
+
+postgresql:
+  enabled: true
+  auth:
+    postgresPassword: postgres
+    database: dequa
+
+ingress:
+  enabled: true
+  className: "nginx"
+  hosts:
+    - host: dequa.local
+      paths:
+        - path: /api
+          pathType: Prefix
+          backend: backend
+        - path: /
+          pathType: Prefix
+          backend: frontend

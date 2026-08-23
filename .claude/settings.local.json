@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx tsc *)",
+      "Bash(Get-ChildItem -Path \"d:\\\\AI-Agent\\\\etl_agent_saas\\\\frontend\\\\src\" -Recurse -Filter \"*.jsx\" -o Name)",
+      "Bash(Select-Object -First 50)",
+      "Bash(venv/bin/python -m alembic heads)",
+      "Bash(where python *)"
+    ]
+  }
+}

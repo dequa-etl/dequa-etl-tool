@@ -1,0 +1,12 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.git/
+.DS_Store
+*.db
+test_files/
+dequa.db
+etl_saas.db

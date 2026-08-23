@@ -1,0 +1,103 @@
+# =============================================================================
+# Dequa ETL SaaS — Ollama AI Inference Engine (Kubernetes)
+# StatefulSet ensures stable network identity for model persistence
+# =============================================================================
+
+# ── Persistent Volume Claim for Ollama model storage ─────────────────────────
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ollama-pvc
+  namespace: dequa
+  labels:
+    app: ollama
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 50Gi  # Adjust based on models you plan to pull
+
+---
+# ── Headless Service for StatefulSet DNS ─────────────────────────────────────
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama-service
+  namespace: dequa
+  labels:
+    app: ollama
+spec:
+  ports:
+    - port: 11434
+      targetPort: 11434
+      protocol: TCP
+      name: api
+  selector:
+    app: ollama
+  type: ClusterIP
+
+---
+# ── StatefulSet for stable pod identity + persistent model storage ────────────
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ollama
+  namespace: dequa
+  labels:
+    app: ollama
+spec:
+  serviceName: "ollama-service"
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ollama
+  template:
+    metadata:
+      labels:
+        app: ollama
+    spec:
+      containers:
+        - name: ollama
+          image: ollama/ollama:latest
+          ports:
+            - containerPort: 11434
+              name: api
+          env:
+            - name: OLLAMA_HOST
+              value: "0.0.0.0"
+          resources:
+            requests:
+              cpu: "1000m"
+              memory: "2Gi"
+            limits:
+              cpu: "4000m"
+              memory: "8Gi"
+          volumeMounts:
+            - name: ollama-storage
+              mountPath: /root/.ollama
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 11434
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 11434
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+      volumes:
+        - name: ollama-storage
+          persistentVolumeClaim:
+            claimName: ollama-pvc
+      # Uncomment for GPU node scheduling:
+      # nodeSelector:
+      #   accelerator: nvidia-tesla-t4
+      # tolerations:
+      #   - key: nvidia.com/gpu
+      #     operator: Exists
+      #     effect: NoSchedule

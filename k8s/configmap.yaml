@@ -1,0 +1,37 @@
+# =============================================================================
+# Dequa ETL SaaS — Kubernetes ConfigMap & Secrets
+# =============================================================================
+
+# ── Application ConfigMap ─────────────────────────────────────────────────────
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dequa-config
+  namespace: dequa
+  labels:
+    app.kubernetes.io/name: dequa-etl
+data:
+  PROJECT_NAME: "Dequa ETL AI Platform"
+  API_V1_STR: "/api/v1"
+  OLLAMA_API_URL: "http://ollama-service.dequa.svc.cluster.local:11434"
+  DATABASE_NAME: "etl_saas_db"
+  DATABASE_USER: "postgres_user"
+  DATABASE_HOST: "postgres-service.dequa.svc.cluster.local"
+  DATABASE_PORT: "5432"
+  LOG_LEVEL: "info"
+  # Airflow env vars
+  AIRFLOW__CORE__EXECUTOR: "LocalExecutor"
+  AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+
+---
+# ── Secrets ──────────────────────────────────────────────────────────────────
+# Secret manifests are NOT stored in this repository (base64 is not encryption).
+#
+# Setup:
+#   1. cp k8s/secrets.example.yaml k8s/secrets.yaml
+#   2. Fill in real values (see generation commands in that file)
+#   3. kubectl apply -f k8s/secrets.yaml
+#
+# k8s/secrets.yaml is gitignored. Referenced by backend/airflow/postgres manifests
+# via secretKeyRef name: dequa-secrets.
+# =============================================================================

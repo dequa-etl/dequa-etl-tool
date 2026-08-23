@@ -1,0 +1,166 @@
+# =============================================================================
+# Dequa ETL SaaS — Automated Docker Hub Push CI/CD Workflow
+# =============================================================================
+name: Build and Deploy Production Docker Images
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+    paths-ignore:
+      - 'README.md'
+      - 'IMPROVEMENTS.md'
+      - 'docs/**'
+      - 'design-exports/**'
+
+jobs:
+  lint:
+    name: Code Quality and Linting
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.10'
+
+      - name: Install Linting dependencies
+        run: |
+          cd backend
+          python -m pip install --upgrade pip
+          pip install flake8
+
+      - name: Lint Python Code
+        run: |
+          cd backend
+          # stop the build if there are Python syntax errors or undefined names
+          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+          # exit-zero treats all errors as warnings.
+          flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+
+  test:
+    name: Backend Test Suite
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          cd backend
+          python -m pip install --upgrade pip
+          python -m venv venv
+          ./venv/bin/pip install -r requirements.txt
+
+      - name: Run backend tests
+        run: |
+          cd backend
+          DATABASE_URL=sqlite:///./test_temp.db ./venv/bin/python -m unittest test_billing_endpoints.py
+
+  build-and-deploy:
+    name: Build & Push Images
+    runs-on: ubuntu-latest
+    needs: test
+    environment: Dequa-Environments
+    
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+
+      - name: Set up QEMU (for multi-architecture builds)
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Get Git short SHA for image tag
+      - name: Generate short SHA tag
+        id: vars
+        run: echo "sha_short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+
+      # ── 1. Build and Push FastAPI Backend Unified (Production image) ──
+      - name: Build & Push Unified FastAPI Backend
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: backend/Dockerfile
+          target: production
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/dequa-etl-tool:backend-unified-${{ steps.vars.outputs.sha_short }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/dequa-etl-tool:backend-unified-latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # ── 2. Build and Push Standalone Backend ──
+      - name: Build & Push Standalone Backend
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: backend/Dockerfile
+          target: builder
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/dequa-etl-tool:backend-standalone-${{ steps.vars.outputs.sha_short }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/dequa-etl-tool:backend-standalone-latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # ── 3. Build and Push Standalone Frontend ──
+      - name: Build & Push Standalone Frontend
+        uses: docker/build-push-action@v7
+        with:
+          context: ./frontend
+          file: frontend/Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/dequa-etl-tool:frontend-standalone-${{ steps.vars.outputs.sha_short }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/dequa-etl-tool:frontend-standalone-latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # ── 4. Vulnerability Scanning on Docker Images (S13) ──
+      - name: Scan Backend image for vulnerabilities (Trivy)
+        # Pinned to v0.35.0 by immutable commit SHA — DO NOT use a tag or @master here.
+        # 76 of 77 trivy-action tags (and master) were force-pushed with credential-stealing
+        # malware in the March 2026 Trivy supply chain attack; v0.35.0 is the one release
+        # confirmed unaffected (protected by GitHub's immutable-releases feature).
+        # https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: '${{ secrets.DOCKERHUB_USERNAME }}/dequa-etl-tool:backend-unified-latest'
+          format: 'table'
+          exit-code: '0'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Scan Frontend image for vulnerabilities (Trivy)
+        # Pinned to v0.35.0 by immutable commit SHA — DO NOT use a tag or @master here.
+        # 76 of 77 trivy-action tags (and master) were force-pushed with credential-stealing
+        # malware in the March 2026 Trivy supply chain attack; v0.35.0 is the one release
+        # confirmed unaffected (protected by GitHub's immutable-releases feature).
+        # https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: '${{ secrets.DOCKERHUB_USERNAME }}/dequa-etl-tool:frontend-standalone-latest'
+          format: 'table'
+          exit-code: '0'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'

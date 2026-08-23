@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dequa ETL - Authentication & Security Presentation</title>
+  <style>
+    :root {
+      --bg-primary: #0f172a;
+      --bg-secondary: #1e293b;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --color-accent: #6366f1;
+      --color-accent-hover: #4f46e5;
+      --color-success: #10b981;
+      --color-warning: #f59e0b;
+      --gradient-accent: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      overflow: hidden;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Presentation Header & Progress */
+    header {
+      padding: 1rem 2rem;
+      background-color: rgba(15, 23, 42, 0.8);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+    }
+
+    .logo-container {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .logo-badge {
+      background: var(--gradient-accent);
+      width: 2rem;
+      height: 2rem;
+      border-radius: 0.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 1.1rem;
+    }
+
+    .project-name {
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .slide-count {
+      color: var(--text-secondary);
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+
+    .progress-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 4px;
+      background-color: rgba(255, 255, 255, 0.1);
+      z-index: 20;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--gradient-accent);
+      transition: width 0.3s ease;
+    }
+
+    /* Slide Container */
+    .slides-wrapper {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .slide {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      padding: 3rem 6rem;
+      opacity: 0;
+      transform: translateX(100px);
+      transition: opacity 0.5s ease, transform 0.5s ease;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .slide.active {
+      opacity: 1;
+      transform: translateX(0);
+      pointer-events: all;
+    }
+
+    .slide.previous {
+      transform: translateX(-100px);
+    }
+
+    /* Typography & Layouts */
+    h1 {
+      font-size: 3rem;
+      font-weight: 800;
+      margin-bottom: 1.5rem;
+      line-height: 1.2;
+      background: var(--gradient-accent);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    h2 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      margin-bottom: 1.25rem;
+      color: #fff;
+    }
+
+    h3 {
+      font-size: 1.3rem;
+      font-weight: 600;
+      margin-bottom: 0.5rem;
+      color: var(--color-accent);
+    }
+
+    p {
+      font-size: 1.15rem;
+      color: var(--text-secondary);
+      line-height: 1.6;
+      margin-bottom: 1.5rem;
+      max-width: 800px;
+    }
+
+    .subtitle {
+      font-size: 1.4rem;
+      font-weight: 400;
+      color: var(--text-secondary);
+      margin-top: -0.5rem;
+      margin-bottom: 2rem;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2.5rem;
+      align-items: start;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 1.5rem;
+    }
+
+    /* Cards */
+    .card {
+      background-color: var(--bg-secondary);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      border-radius: 1rem;
+      padding: 1.75rem;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+      transition: border-color 0.3s ease;
+    }
+
+    .card:hover {
+      border-color: rgba(99, 102, 241, 0.3);
+    }
+
+    .card-title {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .card ul {
+      margin-left: 1.25rem;
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+      line-height: 1.6;
+    }
+
+    .card li {
+      margin-bottom: 0.5rem;
+    }
+
+    /* Comparison Table */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 1rem;
+      font-size: 1rem;
+    }
+
+    th, td {
+      padding: 1rem 1.25rem;
+      text-align: left;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    th {
+      font-weight: 700;
+      color: #fff;
+      background-color: rgba(255, 255, 255, 0.02);
+    }
+
+    tr:hover td {
+      background-color: rgba(255, 255, 255, 0.01);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.6rem;
+      border-radius: 0.25rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .badge-success { background-color: rgba(16, 185, 129, 0.15); color: #34d399; }
+    .badge-accent { background-color: rgba(99, 102, 241, 0.15); color: #818cf8; }
+    .badge-warning { background-color: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+
+    /* Controls */
+    .controls {
+      position: absolute;
+      bottom: 2rem;
+      right: 2rem;
+      display: flex;
+      gap: 0.75rem;
+      z-index: 10;
+    }
+
+    .btn-nav {
+      background-color: var(--bg-secondary);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #fff;
+      width: 3rem;
+      height: 3rem;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 1.2rem;
+      font-weight: bold;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+      outline: none;
+    }
+
+    .btn-nav:hover {
+      background-color: rgba(255, 255, 255, 0.05);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .presentation-hint {
+      position: absolute;
+      bottom: 2rem;
+      left: 2rem;
+      color: var(--text-secondary);
+      font-size: 0.8rem;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 768px) {
+      .slide {
+        padding: 2rem;
+      }
+      h1 { font-size: 2.2rem; }
+      h2 { font-size: 1.8rem; }
+      .grid-2, .grid-3 {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="progress-container">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+
+  <header>
+    <div class="logo-container">
+      <div class="logo-badge">Æ</div>
+      <div class="project-name">Dequa ETL Platform</div>
+    </div>
+    <div class="slide-count" id="slideCount">1 / 6</div>
+  </header>
+
+  <div class="slides-wrapper">
+    <!-- Slide 1: Title -->
+    <div class="slide active">
+      <h1>Enterprise Authentication &amp; Deployment Security</h1>
+      <p class="subtitle">Evaluating Identity Controls and On-Premises Strategy</p>
+      <div style="border-left: 3px solid var(--color-accent); padding-left: 1.5rem; margin-top: 1rem;">
+        <p style="margin-bottom: 0.5rem; font-weight: 500; color: #fff;">Dequa ETL Platform Security Review</p>
+        <p style="font-size: 0.95rem; margin-bottom: 0;">Designed for executive alignment, product managers, and security officers.</p>
+      </div>
+    </div>
+
+    <!-- Slide 2: Executive Overview -->
+    <div class="slide">
+      <h2>Simplified Corporate Interface</h2>
+      <p>We transitioned to a white-labeled, credentials-first login page by removing public social OAuth buttons. This delivers a cleaner landing layout tailored for corporate tenants.</p>
+      
+      <div class="grid-3" style="margin-top: 1rem;">
+        <div class="card">
+          <div class="card-title">
+            <span style="color: var(--color-accent)">✔</span> Professional Aesthetic
+          </div>
+          <p style="font-size: 0.9rem; margin-bottom: 0;">Eliminates external consumer branding, matching corporate portal layouts.</p>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <span style="color: var(--color-accent)">✔</span> Strict Lockout Rules
+          </div>
+          <p style="font-size: 0.9rem; margin-bottom: 0;">Brute-force protection blocks accounts for 30 mins after 5 failed tries.</p>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <span style="color: var(--color-accent)">✔</span> Built-in 2FA/TOTP
+          </div>
+          <p style="font-size: 0.9rem; margin-bottom: 0;">Provides native multi-factor authentication using Google/Microsoft Authenticator.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 3: Architecture Comparison -->
+    <div class="slide">
+      <h2>Supported Authentication Models</h2>
+      <p>Dequa ETL handles three different deployment configurations to meet various security profiles:</p>
+      
+      <table>
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th>Identity Registry</th>
+            <th>Outbound Internet</th>
+            <th>On-Premises Profile</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td style="font-weight: 700;">Local Credentials</td>
+            <td>Local SQL Database</td>
+            <td><span class="badge badge-success">No (Air-gapped)</span></td>
+            <td>Excellent / Independent</td>
+          </tr>
+          <tr>
+            <td style="font-weight: 700;">Public OAuth 2.0</td>
+            <td>Google / Outlook directories</td>
+            <td><span class="badge badge-warning">Yes (Required)</span></td>
+            <td>Requires Outbound Gateway</td>
+          </tr>
+          <tr>
+            <td style="font-weight: 700;">Enterprise SSO</td>
+            <td>Keycloak, Okta, Active Directory</td>
+            <td><span class="badge badge-accent">Optional (Intranet)</span></td>
+            <td>Highly Recommended</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Slide 4: On-Premises Strategy -->
+    <div class="slide">
+      <h2>On-Premises &amp; Air-Gapped Deployments</h2>
+      <div class="grid-2">
+        <div>
+          <h3>Zero External Dependencies</h3>
+          <p style="font-size: 1rem; margin-top: 0.5rem;">Local credential validation occurs fully within the on-premises database instance. No calls leave your network, guaranteeing uptime and protecting against third-party routing vulnerabilities.</p>
+          
+          <h3>Enterprise Compliance integration</h3>
+          <p style="font-size: 1rem; margin-top: 0.5rem;">By setting `SSO_OIDC_ISSUER_URL`, the application integrates natively with corporate SSO systems (like Keycloak or local AD) residing inside your secure perimeter.</p>
+        </div>
+        <div class="card">
+          <p style="color: #fff; font-weight: 700; margin-bottom: 0.75rem;">Deployment Summary:</p>
+          <ul>
+            <li>No cloud dependencies required to log in.</li>
+            <li>Passwords are hashed using production-grade Bcrypt algorithms.</li>
+            <li>Allows seamless integration with internal SSO to enforce central employee offboarding rules.</li>
+            <li>Fully compliant with isolated network zones.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 5: User Protection & MFA -->
+    <div class="slide">
+      <h2>Native Multi-Factor Security</h2>
+      <p>For organizations not using an external SSO IdP, Dequa ETL offers robust, self-service security options.</p>
+      
+      <div class="grid-2" style="margin-top: 1rem;">
+        <div class="card">
+          <div class="card-title" style="color: var(--color-success)">TOTP Two-Factor Setup</div>
+          <ul>
+            <li>User generates a unique secret key in the app dashboard.</li>
+            <li>Scans the generated QR code using Google Authenticator, Authy, or Microsoft Authenticator.</li>
+            <li>Forces 2FA verification on every subsequent login session.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="card-title" style="color: var(--color-warning)">Session Token Controls</div>
+          <ul>
+            <li>Standard login token expires automatically in 24 hours.</li>
+            <li>Optional "Remember Me" sessions persist for 30 days.</li>
+            <li>Admin can configure custom token limits in the server environment settings file.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 6: Summary & Next Steps -->
+    <div class="slide">
+      <h2>Deployment and Alignment Steps</h2>
+      <p>To prepare your team for deploying the authentication module:</p>
+      
+      <div class="grid-3" style="margin-top: 1rem;">
+        <div class="card">
+          <h3>1. Choose the Model</h3>
+          <p style="font-size: 0.9rem; margin-top: 0.5rem; margin-bottom: 0;">Align with the security team on whether to keep local credentials only, connect OIDC, or set up Google/MS credentials.</p>
+        </div>
+        <div class="card">
+          <h3>2. Audit Settings</h3>
+          <p style="font-size: 0.9rem; margin-top: 0.5rem; margin-bottom: 0;">Verify production variables (SECRET_KEY, ALLOWED_ORIGINS) inside the platform environment files.</p>
+        </div>
+        <div class="card">
+          <h3>3. Deploy &amp; Seed</h3>
+          <p style="font-size: 0.9rem; margin-top: 0.5rem; margin-bottom: 0;">Spin up the containers, set SEED_DEV_DATA to false, and provision initial company administrators.</p>
+        </div>
+      </div>
+      
+      <p style="margin-top: 2rem; text-align: center; font-weight: bold; color: #fff;">Detailed configuration steps can be found in the <span style="color: var(--color-accent)">deployment_checklist.md</span> file.</p>
+    </div>
+  </div>
+
+  <div class="presentation-hint">
+    Use <strong>Left / Right arrows</strong>, <strong>Space</strong>, or the buttons on the right to navigate.
+  </div>
+
+  <div class="controls">
+    <button class="btn-nav" id="btnPrev" aria-label="Previous Slide">&lt;</button>
+    <button class="btn-nav" id="btnNext" aria-label="Next Slide">&gt;</button>
+  </div>
+
+  <script>
+    const slides = document.querySelectorAll('.slide');
+    const progressBar = document.getElementById('progressBar');
+    const slideCountIndicator = document.getElementById('slideCount');
+    const btnPrev = document.getElementById('btnPrev');
+    const btnNext = document.getElementById('btnNext');
+    
+    let currentSlideIndex = 0;
+
+    function updatePresentation() {
+      slides.forEach((slide, index) => {
+        slide.classList.remove('active', 'previous');
+        if (index === currentSlideIndex) {
+          slide.classList.add('active');
+        } else if (index < currentSlideIndex) {
+          slide.classList.add('previous');
+        }
+      });
+
+      // Update progress bar
+      const progressPercent = (currentSlideIndex / (slides.length - 1)) * 100;
+      progressBar.style.width = `${progressPercent}%`;
+
+      // Update slide number indicator
+      slideCountIndicator.textContent = `${currentSlideIndex + 1} / ${slides.length}`;
+    }
+
+    function nextSlide() {
+      if (currentSlideIndex < slides.length - 1) {
+        currentSlideIndex++;
+        updatePresentation();
+      }
+    }
+
+    function prevSlide() {
+      if (currentSlideIndex > 0) {
+        currentSlideIndex--;
+        updatePresentation();
+      }
+    }
+
+    // Event listeners
+    btnNext.addEventListener('click', nextSlide);
+    btnPrev.addEventListener('click', prevSlide);
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') {
+        nextSlide();
+      } else if (e.key === 'ArrowLeft' || e.key === 'Backspace') {
+        prevSlide();
+      }
+    });
+
+    // Initialize
+    updatePresentation();
+  </script>
+</body>
+</html>

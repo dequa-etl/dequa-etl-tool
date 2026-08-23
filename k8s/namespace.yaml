@@ -1,0 +1,11 @@
+# =============================================================================
+# Dequa ETL SaaS — Kubernetes Namespace
+# Isolates all Dequa workloads from the default namespace
+# =============================================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dequa
+  labels:
+    app.kubernetes.io/name: dequa-etl
+    app.kubernetes.io/managed-by: kubectl

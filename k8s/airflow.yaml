@@ -1,0 +1,290 @@
+# =============================================================================
+# Dequa ETL SaaS — Apache Airflow (Kubernetes)
+# Includes: airflow-init Job, webserver Deployment, scheduler Deployment,
+#           shared DAGs PVC, and Airflow-specific ConfigMap
+# =============================================================================
+
+# ── Shared DAGs PersistentVolumeClaim (RWX for scheduler + webserver) ─────────
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: airflow-dags-pvc
+  namespace: dequa
+  labels:
+    app: airflow
+spec:
+  accessModes:
+    - ReadWriteMany  # Both webserver + scheduler read DAGs simultaneously
+  resources:
+    requests:
+      storage: 5Gi
+
+---
+# ── Airflow Logs PVC ──────────────────────────────────────────────────────────
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: airflow-logs-pvc
+  namespace: dequa
+  labels:
+    app: airflow
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 10Gi
+
+---
+# ── Airflow ConfigMap ─────────────────────────────────────────────────────────
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: airflow-config
+  namespace: dequa
+data:
+  AIRFLOW__CORE__EXECUTOR: "LocalExecutor"
+  AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+  AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "False"
+  AIRFLOW__WEBSERVER__RBAC: "True"
+  AIRFLOW_VAR_API_URL: "http://fastapi-backend.dequa.svc.cluster.local:8000/api/v1"
+
+---
+# ── Airflow DB Init Job (runs once, idempotent) ───────────────────────────────
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: airflow-init
+  namespace: dequa
+  labels:
+    app: airflow
+    component: init
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: airflow
+        component: init
+    spec:
+      restartPolicy: OnFailure
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:15-alpine
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h postgres-service -U $(POSTGRES_USER) -d airflow_db; do
+                echo "Waiting for PostgreSQL..."; sleep 3;
+              done
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: dequa-config
+                  key: DATABASE_USER
+      containers:
+        - name: airflow-init
+          image: dequa-etl-airflow:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - bash
+            - -c
+            - |
+              airflow db migrate &&
+              airflow users create \
+                --username admin \
+                --password $(AIRFLOW_ADMIN_PASSWORD) \
+                --firstname Admin \
+                --lastname Admin \
+                --role Admin \
+                --email admin@dequa-etl.com || true
+          env:
+            - name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
+              valueFrom:
+                secretKeyRef:
+                  name: dequa-secrets
+                  key: AIRFLOW_DB_CONN
+            - name: AIRFLOW__CORE__FERNET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: dequa-secrets
+                  key: AIRFLOW_FERNET_KEY
+            - name: AIRFLOW_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dequa-secrets
+                  key: AIRFLOW_ADMIN_PASSWORD
+          envFrom:
+            - configMapRef:
+                name: airflow-config
+
+---
+# ── Airflow Webserver Service ─────────────────────────────────────────────────
+apiVersion: v1
+kind: Service
+metadata:
+  name: airflow-webserver
+  namespace: dequa
+  labels:
+    app: airflow
+    component: webserver
+spec:
+  ports:
+    - port: 8080
+      targetPort: 8080
+      protocol: TCP
+      name: http
+  selector:
+    app: airflow
+    component: webserver
+  type: ClusterIP
+
+---
+# ── Airflow Webserver Deployment ──────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: airflow-webserver
+  namespace: dequa
+  labels:
+    app: airflow
+    component: webserver
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: airflow
+      component: webserver
+  template:
+    metadata:
+      labels:
+        app: airflow
+        component: webserver
+    spec:
+      containers:
+        - name: airflow-webserver
+          image: dequa-etl-airflow:latest
+          imagePullPolicy: IfNotPresent
+          command: ["airflow", "webserver"]
+          ports:
+            - containerPort: 8080
+              name: http
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+          env:
+            - name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
+              valueFrom:
+                secretKeyRef:
+                  name: dequa-secrets
+                  key: AIRFLOW_DB_CONN
+            - name: AIRFLOW__CORE__FERNET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: dequa-secrets
+                  key: AIRFLOW_FERNET_KEY
+          envFrom:
+            - configMapRef:
+                name: airflow-config
+          volumeMounts:
+            - name: dags
+              mountPath: /opt/airflow/dags
+            - name: logs
+              mountPath: /opt/airflow/logs
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 15
+      volumes:
+        - name: dags
+          persistentVolumeClaim:
+            claimName: airflow-dags-pvc
+        - name: logs
+          persistentVolumeClaim:
+            claimName: airflow-logs-pvc
+
+---
+# ── Airflow Scheduler Deployment ──────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: airflow-scheduler
+  namespace: dequa
+  labels:
+    app: airflow
+    component: scheduler
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: airflow
+      component: scheduler
+  template:
+    metadata:
+      labels:
+        app: airflow
+        component: scheduler
+    spec:
+      containers:
+        - name: airflow-scheduler
+          image: dequa-etl-airflow:latest
+          imagePullPolicy: IfNotPresent
+          command: ["airflow", "scheduler"]
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+          env:
+            - name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
+              valueFrom:
+                secretKeyRef:
+                  name: dequa-secrets
+                  key: AIRFLOW_DB_CONN
+            - name: AIRFLOW__CORE__FERNET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: dequa-secrets
+                  key: AIRFLOW_FERNET_KEY
+          envFrom:
+            - configMapRef:
+                name: airflow-config
+          volumeMounts:
+            - name: dags
+              mountPath: /opt/airflow/dags
+            - name: logs
+              mountPath: /opt/airflow/logs
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - airflow jobs check --job-type SchedulerJob --local
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 15
+      volumes:
+        - name: dags
+          persistentVolumeClaim:
+            claimName: airflow-dags-pvc
+        - name: logs
+          persistentVolumeClaim:
+            claimName: airflow-logs-pvc

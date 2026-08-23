@@ -1,0 +1,47 @@
+# Dequa ETL — Infrastructure as Code Manifest
+# Apply with:  python dequa-cli.py apply main.yaml
+
+tenant_id: 1
+
+connections:
+  - name: "Production PostgreSQL"
+    db_type: postgresql
+    connection_details:
+      host: "db.example.com"
+      port: 5432
+      database: "production"
+      username: "dequa_reader"
+      password: "changeme"
+
+  - name: "Analytics Snowflake"
+    db_type: snowflake
+    connection_details:
+      account: "xy12345.us-east-1"
+      database: "ANALYTICS_DB"
+      schema: "PUBLIC"
+      warehouse: "COMPUTE_WH"
+      username: "dequa_svc"
+      password: "changeme"
+
+pipelines:
+  - name: "Customer Sync Validation"
+    description: "Validates customer data between PostgreSQL and Snowflake"
+    source_connection: "Production PostgreSQL"
+    target_connection: "Analytics Snowflake"
+    source_table: "public.customers"
+    target_table: "PUBLIC.CUSTOMERS"
+    key_columns: ["id"]
+    compare_columns: ["name", "email", "status"]
+    schedule_interval: "0 6 * * *"    # daily at 06:00
+    folder: "Customer Pipelines"
+
+  - name: "Orders Reconciliation"
+    description: "Nightly reconciliation of orders table"
+    source_connection: "Production PostgreSQL"
+    target_connection: "Analytics Snowflake"
+    source_table: "public.orders"
+    target_table: "PUBLIC.ORDERS"
+    key_columns: ["order_id"]
+    compare_columns: ["amount", "status", "created_at"]
+    schedule_interval: "0 2 * * *"    # daily at 02:00
+    folder: "Order Pipelines"

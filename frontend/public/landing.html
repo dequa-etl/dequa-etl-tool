@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dequa ETL — AI-Native Data Quality & Observability Platform</title>
+  
+  <!-- SEO Meta Tags -->
+  <meta name="description" content="Dequa ETL is an enterprise-ready, AI-powered data validation and observability platform. Automate assertions, diagnose schema anomalies with AI, and triage incidents.">
+  <meta name="keywords" content="data validation tool, ETL testing, data observability, data quality score, AI data test generator">
+  <link rel="icon" type="image/svg+xml" href="/dequa-logo.svg">
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    /* Reset & Base Settings */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    
+    :root {
+      --bg-dark: #090d16;
+      --bg-card: rgba(17, 24, 39, 0.7);
+      --border-color: rgba(255, 255, 255, 0.08);
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+      --primary: #6366f1;
+      --primary-hover: #4f46e5;
+      --secondary: #a855f7;
+      --glow-color: rgba(99, 102, 241, 0.15);
+      --transition-standard: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+      line-height: 1.6;
+    }
+
+    h1, h2, h3, h4 {
+      font-family: 'Outfit', sans-serif;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    /* Ambient Background Gradients */
+    .ambient-glow {
+      position: absolute;
+      width: 600px;
+      height: 600px;
+      background: radial-gradient(circle, rgba(99, 102, 241, 0.12) 0%, rgba(168, 85, 247, 0.03) 70%, transparent 100%);
+      top: -100px;
+      right: -100px;
+      z-index: -1;
+      pointer-events: none;
+      filter: blur(80px);
+    }
+
+    .ambient-glow-2 {
+      position: absolute;
+      width: 500px;
+      height: 500px;
+      background: radial-gradient(circle, rgba(168, 85, 247, 0.08) 0%, rgba(99, 102, 241, 0.02) 60%, transparent 100%);
+      top: 600px;
+      left: -150px;
+      z-index: -1;
+      pointer-events: none;
+      filter: blur(60px);
+    }
+
+    /* Layout & Navigation */
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    header {
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border-color);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background-color: rgba(9, 13, 22, 0.75);
+    }
+
+    .nav-wrapper {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 72px;
+    }
+
+    .logo-block {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text-main);
+    }
+
+    .logo-block img {
+      height: 56px;
+      width: 56px;
+    }
+
+    .logo-text {
+      font-size: 1.25rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, #ffffff 40%, var(--text-muted) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    nav ul {
+      display: flex;
+      list-style: none;
+      gap: 32px;
+      align-items: center;
+    }
+
+    nav a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: var(--transition-standard);
+    }
+
+    nav a:hover {
+      color: var(--text-main);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 20px;
+      border-radius: 10px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: var(--transition-standard);
+      cursor: pointer;
+      border: none;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+      color: white;
+      box-shadow: 0 4px 20px rgba(99, 102, 241, 0.25);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 24px rgba(99, 102, 241, 0.4);
+    }
+
+    .btn-secondary {
+      background-color: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+    }
+
+    .btn-secondary:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+    }
+
+    /* Hero Section */
+    .hero {
+      padding: 100px 0 60px 0;
+      text-align: center;
+      position: relative;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 16px;
+      border-radius: 100px;
+      background: rgba(99, 102, 241, 0.1);
+      border: 1px solid rgba(99, 102, 241, 0.25);
+      color: #818cf8;
+      font-size: 0.75rem;
+      font-weight: 600;
+      margin-bottom: 24px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .hero h1 {
+      font-size: 3.5rem;
+      line-height: 1.15;
+      margin-bottom: 24px;
+      background: linear-gradient(135deg, #ffffff 40%, rgba(255, 255, 255, 0.6) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero p {
+      font-size: 1.125rem;
+      color: var(--text-muted);
+      max-width: 680px;
+      margin: 0 auto 36px auto;
+    }
+
+    .hero-ctas {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      margin-bottom: 60px;
+    }
+
+    /* Showcase Board Graphic */
+    .showcase-wrapper {
+      border-radius: 16px;
+      padding: 6px;
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.3) 0%, rgba(168, 85, 247, 0.1) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    }
+
+    .showcase-content {
+      border-radius: 12px;
+      overflow: hidden;
+      background-color: #0d121f;
+      aspect-ratio: 16/9;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid rgba(255, 255, 255, 0.03);
+      position: relative;
+    }
+
+    .showcase-header {
+      height: 40px;
+      background-color: #090c15;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      gap: 8px;
+    }
+
+    .dot {
+      height: 8px;
+      width: 8px;
+      border-radius: 50%;
+    }
+    .dot-red { background-color: #ef4444; }
+    .dot-yellow { background-color: #f59e0b; }
+    .dot-green { background-color: #10b981; }
+
+    /* Features Grid */
+    .features {
+      padding: 100px 0;
+      border-top: 1px solid var(--border-color);
+    }
+
+    .section-title {
+      text-align: center;
+      font-size: 2.25rem;
+      margin-bottom: 16px;
+    }
+
+    .section-subtitle {
+      text-align: center;
+      color: var(--text-muted);
+      max-width: 600px;
+      margin: 0 auto 60px auto;
+      font-size: 1rem;
+    }
+
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 24px;
+    }
+
+    .feature-card {
+      border-radius: 16px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      padding: 32px;
+      transition: var(--transition-standard);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .feature-card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(99, 102, 241, 0.3);
+      box-shadow: 0 10px 30px rgba(99, 102, 241, 0.05);
+    }
+
+    .feature-icon {
+      font-size: 2rem;
+      margin-bottom: 20px;
+    }
+
+    .feature-card h3 {
+      font-size: 1.25rem;
+      margin-bottom: 12px;
+    }
+
+    .feature-card p {
+      font-size: 0.875rem;
+      color: var(--text-muted);
+    }
+
+    /* Integrations Showcase Section */
+    .integrations-sec {
+      padding: 90px 0;
+      border-top: 1px solid var(--border-color);
+      background-color: rgba(11, 15, 25, 0.5);
+    }
+
+    .integrations-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 20px;
+    }
+
+    .integration-card {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 20px 24px;
+      border-radius: 16px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      transition: var(--transition-standard);
+    }
+
+    .integration-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(99, 102, 241, 0.35);
+      box-shadow: 0 10px 25px rgba(99, 102, 241, 0.08);
+    }
+
+    .integration-logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .integration-info {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .integration-name {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .integration-desc {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Interactive Pricing Section */
+    .pricing-sec {
+      padding: 100px 0;
+      background-color: rgba(17, 24, 39, 0.3);
+      border-top: 1px solid var(--border-color);
+      position: relative;
+    }
+
+    .calc-container {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 36px;
+      margin-top: 40px;
+    }
+
+    @media (min-width: 768px) {
+      .calc-container {
+        grid-template-columns: 1.2fr 0.8fr;
+      }
+    }
+
+    .calc-card {
+      border-radius: 16px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      padding: 36px;
+    }
+
+    .calc-slider-group {
+      margin-bottom: 32px;
+    }
+
+    .calc-slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .calc-slider-label {
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+
+    .calc-slider-val {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: #818cf8;
+    }
+
+    .calc-input-range {
+      width: 100%;
+      height: 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.1);
+      outline: none;
+      -webkit-appearance: none;
+    }
+
+    .calc-input-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--primary);
+      cursor: pointer;
+      box-shadow: 0 0 10px var(--primary);
+      transition: 0.15s;
+    }
+
+    .billing-toggle {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 40px;
+    }
+
+    .toggle-label {
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .toggle-switch {
+      position: relative;
+      display: inline-block;
+      width: 48px;
+      height: 24px;
+    }
+
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle-slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: rgba(255, 255, 255, 0.1);
+      transition: .4s;
+      border-radius: 34px;
+      border: 1px solid var(--border-color);
+    }
+
+    .toggle-slider:before {
+      position: absolute;
+      content: "";
+      height: 16px;
+      width: 16px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: .4s;
+      border-radius: 50%;
+    }
+
+    input:checked + .toggle-slider {
+      background-color: var(--primary);
+    }
+
+    input:checked + .toggle-slider:before {
+      transform: translateX(24px);
+    }
+
+    .discount-badge {
+      background-color: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: #34d399;
+      font-size: 0.75rem;
+      padding: 2px 8px;
+      border-radius: 100px;
+      font-weight: 700;
+    }
+
+    /* Savings Cards */
+    .summary-card {
+      border-radius: 16px;
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.1) 0%, rgba(168, 85, 247, 0.05) 100%);
+      border: 1px solid rgba(99, 102, 241, 0.2);
+      padding: 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .plan-header {
+      font-size: 1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #a78bfa;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .plan-price-label {
+      font-size: 3rem;
+      font-weight: 800;
+      margin-bottom: 24px;
+    }
+
+    .plan-price-label span {
+      font-size: 1rem;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .savings-item {
+      padding: 16px 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.875rem;
+    }
+
+    .savings-item span {
+      color: var(--text-muted);
+    }
+
+    .savings-item strong {
+      color: var(--text-main);
+    }
+
+    .savings-highlight {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: #34d399;
+    }
+
+    /* Comparison Table Section */
+    .comparison {
+      padding: 100px 0;
+      border-top: 1px solid var(--border-color);
+    }
+
+    .table-wrapper {
+      width: 100%;
+      overflow-x: auto;
+      border-radius: 16px;
+      border: 1px solid var(--border-color);
+      background-color: var(--bg-card);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.875rem;
+    }
+
+    th, td {
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    th {
+      background-color: rgba(9, 13, 22, 0.9);
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    td {
+      color: var(--text-muted);
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .text-highlight {
+      color: #818cf8;
+      font-weight: 600;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border-color);
+      padding: 60px 0 40px 0;
+      background-color: #070910;
+    }
+
+    .footer-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 40px;
+      margin-bottom: 60px;
+    }
+
+    .footer-logo {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .footer-desc {
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .footer-col h4 {
+      font-size: 0.875rem;
+      color: var(--text-main);
+      margin-bottom: 20px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .footer-col ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .footer-col a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.8125rem;
+      transition: var(--transition-standard);
+    }
+
+    .footer-col a:hover {
+      color: var(--text-main);
+    }
+
+    .footer-bottom {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 40px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    @media (min-width: 768px) {
+      .footer-bottom {
+        flex-direction: row;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Background glows -->
+  <div class="ambient-glow"></div>
+  <div class="ambient-glow-2"></div>
+
+  <!-- Header Nav -->
+  <header>
+    <div class="container nav-wrapper">
+      <a href="#" class="logo-block">
+        <img src="/dequa-logo.svg" alt="Dequa ETL Logo">
+        <span class="logo-text">Dequa ETL</span>
+      </a>
+      
+      <nav>
+        <ul>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#pricing">Pricing</a></li>
+          <li><a href="#comparison">Compare</a></li>
+          <li><a href="/">Go to App</a></li>
+          <li><a href="/" class="btn btn-primary">Sign Up Free</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="container hero">
+    <div class="hero-badge">
+      <span>✨ AI-Powered Validation</span>
+    </div>
+    <h1>Data Quality at the Speed of Thought</h1>
+    <p>
+      Compare heterogeneous data connection schemas, normalise formatting, detect drift, and let AI identify root causes of mismatch failures automatically.
+    </p>
+    <div class="hero-ctas">
+      <a href="/" class="btn btn-primary">Get Started Free</a>
+      <a href="#pricing" class="btn btn-secondary">Compare Pricing</a>
+    </div>
+
+    <!-- Product Showcase Mockup -->
+    <div class="showcase-wrapper">
+      <div class="showcase-content">
+        <div class="showcase-header">
+          <span class="dot dot-red"></span>
+          <span class="dot dot-yellow"></span>
+          <span class="dot dot-green"></span>
+          <span style="font-size: 10px; font-family: monospace; color: var(--text-muted); margin-left: 8px;">Dequa Observability Board</span>
+        </div>
+        <!-- Simple pure CSS graphic representing the dashboard structure -->
+        <div style="flex: 1; display: grid; grid-template-columns: 200px 1fr; background-color: #0b0f19;">
+          <!-- Sidebar -->
+          <div style="border-right: 1px solid rgba(255,255,255,0.05); padding: 16px; text-align: left; font-size: 10px; color: var(--text-muted); space-y: 8px;">
+            <div style="height: 24px; background-color: rgba(99, 102, 241, 0.15); border-radius: 6px; margin-bottom: 8px; display: flex; align-items: center; padding: 0 8px; color: white;">🏠 Home</div>
+            <div style="padding: 6px 8px;">🔗 Connections</div>
+            <div style="padding: 6px 8px;">🏗️ Pipelines</div>
+            <div style="padding: 6px 8px;">🚨 Incidents</div>
+          </div>
+          <!-- Main Content -->
+          <div style="padding: 24px; text-align: left; display: flex; flex-direction: column; gap: 16px;">
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;">
+              <div style="background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px;">
+                <p style="font-size: 9px; text-transform: uppercase; color: var(--text-muted);">Data Quality Score</p>
+                <p style="font-size: 20px; font-weight: 700; color: #10b981; margin-top: 4px;">99.8%</p>
+              </div>
+              <div style="background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px;">
+                <p style="font-size: 9px; text-transform: uppercase; color: var(--text-muted);">Active Connections</p>
+                <p style="font-size: 20px; font-weight: 700; color: #6366f1; margin-top: 4px;">24 / 25</p>
+              </div>
+              <div style="background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px;">
+                <p style="font-size: 9px; text-transform: uppercase; color: var(--text-muted);">Incidents Triaged</p>
+                <p style="font-size: 20px; font-weight: 700; color: #f59e0b; margin-top: 4px;">0 Pending</p>
+              </div>
+            </div>
+            <!-- Alert bar representing AI diagnostics -->
+            <div style="background: linear-gradient(135deg, rgba(239, 68, 68, 0.1) 0%, rgba(99, 102, 241, 0.05) 100%); border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 8px; padding: 16px; font-size: 11px;">
+              <strong style="color: #ef4444;">🚨 Pipeline Check Fail:</strong> Source table row count mismatches target by 1.2%. <span style="color: #818cf8; cursor: pointer; text-decoration: underline;">Run AI Root-Cause Analysis (RCA)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features Grid Section -->
+  <section id="features" class="features">
+    <div class="container">
+      <h2 class="section-title">Engineered for Modern Data Teams</h2>
+      <p class="section-subtitle">Dequa bridges the gap between traditional testing tools and data quality dashboards.</p>
+      
+      <div class="feature-grid">
+        <div class="feature-card">
+          <div class="feature-icon">✨</div>
+          <h3>Smart Assertions</h3>
+          <p>Let AI profile your datasets and automatically build a suite of column validations, statistical assertions, and null-checks in seconds.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🔍</div>
+          <h3>AI Root-Cause Analysis</h3>
+          <p>When tests fail, our deep AI integration scans schema alterations and data drift patterns, explaining precisely why metrics diverged.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">⚡</div>
+          <h3>Data Drift Detection</h3>
+          <p>Monitor column distribution shifts and statistical changes dynamically before data discrepancies contaminate production dashboards.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🤝</div>
+          <h3>Incident Auto-Triage</h3>
+          <p>Group duplicated logs, auto-assign priority tags, and push diagnostic links directly into Jira, Slack, or ServiceNow.</p>
+        </div>
+      </div>
+    </div>
+  <!-- Integrations Showcase Section -->
+  <section id="integrations" class="integrations-sec">
+    <div class="container">
+      <h2 class="section-title">Integrations</h2>
+      <p class="section-subtitle">Dequa works seamlessly with all 25+ data engineering tools, warehouses, and storage engines you know and love.</p>
+
+      <div class="integrations-grid">
+        <div class="integration-card">
+          <div class="integration-logo">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
+              <path d="M12 2L4 7v10l8 5 8-5V7l-8-5z" fill="#00C7B7" fill-opacity="0.2" stroke="#00C7B7" stroke-width="2"/>
+              <path d="M12 12L20 7M12 12v10M12 12L4 7" stroke="#00C7B7" stroke-width="1.5"/>
+            </svg>
+          </div>
+          <div class="integration-info">
+            <span class="integration-name">Apache Airflow</span>
+            <span class="integration-desc">DAG Generators & Webhooks</span>
+          </div>
+        </div>
+
+        <div class="integration-card">
+          <div class="integration-logo">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
+              <path d="M12 3L3 8v8l9 5 9-5V8l-9-5z" fill="#FF9900" fill-opacity="0.2" stroke="#FF9900" stroke-width="2"/>
+            </svg>
+          </div>
+          <div class="integration-info">
+            <span class="integration-name">Amazon S3</span>
+            <span class="integration-desc">Cloud Object Storage</span>
+          </div>
+        </div>
+
+        <div class="integration-card">
+          <div class="integration-logo">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
+              <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" fill="#FF3621" fill-opacity="0.2" stroke="#FF3621" stroke-width="2"/>
+            </svg>
+          </div>
+          <div class="integration-info">
+            <span class="integration-name">Databricks</span>
+            <span class="integration-desc">Delta Lake & SQL Warehouses</span>
+          </div>
+        </div>
+
+        <div class="integration-card">
+          <div class="integration-logo">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
+              <path d="M6.5 19h11a3.5 3.5 0 000-7h-.5a5 5 0 00-9.8-1A3.5 3.5 0 006.5 19z" fill="#4285F4" fill-opacity="0.2" stroke="#4285F4" stroke-width="2"/>
+            </svg>
+          </div>
+          <div class="integration-info">
+            <span class="integration-name">Google Cloud</span>
+            <span class="integration-desc">BigQuery & Cloud Storage</span>
+          </div>
+        </div>
+
+        <div class="integration-card">
+          <div class="integration-logo">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
+              <circle cx="12" cy="12" r="9" fill="#F37626" fill-opacity="0.2" stroke="#F37626" stroke-width="2"/>
+              <path d="M12 7v10M7 12h10" stroke="#F37626" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="integration-info">
+            <span class="integration-name">Jupyter</span>
+            <span class="integration-desc">Notebooks & PyTest Code</span>
+          </div>
+        </div>
+
+        <div class="integration-card">
+          <div class="integration-logo">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
+              <rect x="3" y="4" width="18" height="16" rx="3" fill="#0089D6" fill-opacity="0.2" stroke="#0089D6" stroke-width="2"/>
+            </svg>
+          </div>
+          <div class="integration-info">
+            <span class="integration-name">Microsoft Azure</span>
+            <span class="integration-desc">Azure Blob & Synapse</span>
+          </div>
+        </div>
+
+        <div class="integration-card">
+          <div class="integration-logo">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
+              <circle cx="12" cy="12" r="9" fill="#336791" fill-opacity="0.2" stroke="#336791" stroke-width="2"/>
+            </svg>
+          </div>
+          <div class="integration-info">
+            <span class="integration-name">PostgreSQL</span>
+            <span class="integration-desc">Transactional & Data Marts</span>
+          </div>
+        </div>
+
+        <div class="integration-card">
+          <div class="integration-logo">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
+              <path d="M12 2l3 7h7l-5.5 4.5 2 7.5-6.5-4.5-6.5 4.5 2-7.5L3 9h7l2-7z" fill="#29B5E8" fill-opacity="0.2" stroke="#29B5E8" stroke-width="2"/>
+            </svg>
+          </div>
+          <div class="integration-info">
+            <span class="integration-name">Snowflake</span>
+            <span class="integration-desc">Cloud Data Warehouse</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pricing Calculator Section -->
+  <section id="pricing" class="pricing-sec">
+    <div class="container">
+      <h2 class="section-title">Calculate Your Custom Plan</h2>
+      <p class="section-subtitle">Slide parameters below to estimate costs and verify your team's budget requirements.</p>
+
+      <div class="billing-toggle">
+        <span class="toggle-label" id="monthly-lbl">Monthly</span>
+        <label class="toggle-switch">
+          <input type="checkbox" id="pricing-cycle-checkbox">
+          <span class="toggle-slider"></span>
+        </label>
+        <span class="toggle-label" id="annual-lbl">Annual <span class="discount-badge">Save 20%</span></span>
+      </div>
+
+      <div class="calc-container">
+        <!-- Sliders -->
+        <div class="calc-card">
+          <div class="calc-slider-group">
+            <div class="calc-slider-header">
+              <span class="calc-slider-label">Data Connections</span>
+              <span class="calc-slider-val" id="val-connections">5</span>
+            </div>
+            <input type="range" min="1" max="100" value="5" class="calc-input-range" id="slider-connections">
+          </div>
+
+          <div class="calc-slider-group">
+            <div class="calc-slider-header">
+              <span class="calc-slider-label">Daily Validation Runs</span>
+              <span class="calc-slider-val" id="val-runs">50</span>
+            </div>
+            <input type="range" min="10" max="1000" step="10" value="50" class="calc-input-range" id="slider-runs">
+          </div>
+          
+          <div style="font-size: 0.75rem; color: var(--text-muted); line-height: 1.5; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 16px;">
+            👉 <strong>Starter Limits:</strong> Up to 5 connections, 10 active pipelines, 50 runs/day.<br>
+            🚀 <strong>Professional limits:</strong> Up to 25 connections, unlimited pipelines, 500 runs/day.
+          </div>
+        </div>
+
+        <!-- Cost display -->
+        <div class="summary-card">
+          <div>
+            <div class="plan-header" id="plan-tier-name">Starter Plan</div>
+            <div class="plan-price-label" id="plan-cost-display">$299<span>/mo</span></div>
+          </div>
+          
+          <div>
+            <div class="savings-item">
+              <span>Selected Connections:</span>
+              <strong id="summary-connections">5</strong>
+            </div>
+            <div class="savings-item">
+              <span>Daily Runs capacity:</span>
+              <strong id="summary-runs">50</strong>
+            </div>
+            <div class="savings-item">
+              <span>Estimated Uptime SLA:</span>
+              <strong id="summary-sla">99.9% Uptime</strong>
+            </div>
+            <div class="savings-item" style="border-top: 1.5px solid var(--primary); padding-top: 20px;">
+              <span style="font-weight: 700; color: var(--text-main);">Cost Comparison:</span>
+              <strong class="savings-highlight" id="summary-comparison">Save 75% vs. MC</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Competitor Comparison Section -->
+  <section id="comparison" class="comparison">
+    <div class="container">
+      <h2 class="section-title">Why Dequa ETL?</h2>
+      <p class="section-subtitle">How Dequa compares to market-leading data validation and observability solutions.</p>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th>Dequa ETL</th>
+              <th>Monte Carlo</th>
+              <th>Great Expectations</th>
+              <th>Soda</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="text-highlight">AI Automated Diagnostics</td>
+              <td>✅ Standard (Auto-RCA)</td>
+              <td>❌ Metric anomaly only</td>
+              <td>❌ Manual setup</td>
+              <td>❌ Manual yaml</td>
+            </tr>
+            <tr>
+              <td class="text-highlight">NL-to-SQL Assertion Generator</td>
+              <td>✅ Included</td>
+              <td>❌ No</td>
+              <td>❌ No</td>
+              <td>❌ No</td>
+            </tr>
+            <tr>
+              <td class="text-highlight">Deployment flexibility</td>
+              <td>SaaS + Self-Hosted Keys</td>
+              <td>SaaS Only</td>
+              <td>Open-source library</td>
+              <td>SaaS Agent</td>
+            </tr>
+            <tr>
+              <td class="text-highlight">Hourly Execution Cost</td>
+              <td>Included in quota</td>
+              <td>High API volume fees</td>
+              <td>Compute cost on you</td>
+              <td>Soda Agent compute</td>
+            </tr>
+            <tr>
+              <td class="text-highlight">Self-Service Support Tickets</td>
+              <td>✅ Built-in SLA board</td>
+              <td>Email only</td>
+              <td>Community Slack</td>
+              <td>Chatbot</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer>
+    <div class="container footer-grid">
+      <div class="footer-col footer-logo">
+        <a href="#" class="logo-block">
+          <img src="/dequa-logo.svg" alt="Dequa ETL Logo">
+          <span class="logo-text">Dequa ETL</span>
+        </a>
+        <p class="footer-desc">
+          AI-Native data quality verification and observation engine.
+        </p>
+      </div>
+
+      <div class="footer-col">
+        <h4>Product</h4>
+        <ul>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#pricing">Pricing</a></li>
+          <li><a href="/">Login portal</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4>Legal</h4>
+        <ul>
+          <li><a href="/docs/legal/TERMS_OF_SERVICE.md" target="_blank">Terms of Service</a></li>
+          <li><a href="/docs/legal/PRIVACY_POLICY.md" target="_blank">Privacy Policy</a></li>
+          <li><a href="/docs/legal/SERVICE_LEVEL_AGREEMENT.md" target="_blank">SLA Agreement</a></li>
+          <li><a href="/docs/legal/DATA_PROCESSING_AGREEMENT.md" target="_blank">DPA (GDPR)</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4>Support</h4>
+        <ul>
+          <li><a href="mailto:support@dequa-etl.io">support@dequa-etl.io</a></li>
+          <li><a href="mailto:security@dequa-etl.io">Report Vulnerability</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="container footer-bottom">
+      <p>&copy; 2026 Dequa ETL. All rights reserved.</p>
+      <p>Securely engineered in compliance with GDPR, CCPA, and DPDP rules.</p>
+    </div>
+  </footer>
+
+  <!-- Interactive pricing calculator logic -->
+  <script>
+    const sliderConn = document.getElementById('slider-connections');
+    const sliderRuns = document.getElementById('slider-runs');
+    
+    const valConn = document.getElementById('val-connections');
+    const valRuns = document.getElementById('val-runs');
+    
+    const displayConn = document.getElementById('summary-connections');
+    const displayRuns = document.getElementById('summary-runs');
+    
+    const cycleCheckbox = document.getElementById('pricing-cycle-checkbox');
+    
+    const planTierName = document.getElementById('plan-tier-name');
+    const planCost = document.getElementById('plan-cost-display');
+    const planComparison = document.getElementById('summary-comparison');
+
+    function updatePricing() {
+      const conn = parseInt(sliderConn.value);
+      const runs = parseInt(sliderRuns.value);
+      const isAnnual = cycleCheckbox.checked;
+      
+      valConn.textContent = conn;
+      valRuns.textContent = runs;
+      displayConn.textContent = conn;
+      displayRuns.textContent = runs;
+      
+      let tier = "Starter Plan";
+      let baseCost = 299;
+      let mcComparison = "Save 80% vs MC";
+
+      if (conn > 25 || runs > 500) {
+        tier = "Enterprise Tier";
+        baseCost = 1499;
+        mcComparison = "Custom quote";
+      } else if (conn > 5 || runs > 50) {
+        tier = "Professional Plan";
+        baseCost = 999;
+        mcComparison = "Save 65% vs MC";
+      }
+      
+      let finalCost = baseCost;
+      if (isAnnual && tier !== "Enterprise Tier") {
+        finalCost = Math.round(baseCost * 0.8);
+      }
+      
+      planTierName.textContent = tier;
+      if (tier === "Enterprise Tier") {
+        planCost.innerHTML = "Custom<span>/mo</span>";
+        planComparison.textContent = "Contact sales";
+      } else {
+        planCost.innerHTML = `$${finalCost}<span>/mo</span>`;
+        planComparison.textContent = mcComparison;
+      }
+    }
+
+    sliderConn.addEventListener('input', updatePricing);
+    sliderRuns.addEventListener('input', updatePricing);
+    cycleCheckbox.addEventListener('change', updatePricing);
+
+    // Run once on load
+    updatePricing();
+  </script>
+</body>
+</html>
