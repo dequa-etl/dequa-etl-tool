@@ -29,7 +29,7 @@ openpyxl>=3.1.0,<4.0
 # pyspark>=3.5.0,<4.0
 
 # Database Connectors
-databricks-sql-connector>=3.0.0,<5.0
+databricks-sql-connector>=4.4.0,<5.0
 
 
 # MSSQL / Azure Synapse — pyodbc needs ODBC Driver 17/18 installed in the container
