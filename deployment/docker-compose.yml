@@ -113,8 +113,8 @@ services:
       HOME: /app
       
       # License configuration secret
-      LICENSE_SECRET: ${LICENSE_SECRET:-7_zj5dHi9EDc87CgFATqfLeLiB7ekQ1mMv9nPR0SoTD9cpVD-kQw7O8J1_l_vVed}
-      LICENSE_CONTACT_EMAIL: ${LICENSE_CONTACT_EMAIL:-velmohan33@gmail.com}
+      LICENSE_SECRET: ${LICENSE_SECRET:-change-this-to-a-secure-random-license-secret}
+      LICENSE_CONTACT_EMAIL: ${LICENSE_CONTACT_EMAIL:-support@dequa-etl.io}
     depends_on:
       postgres:
         condition: service_healthy
