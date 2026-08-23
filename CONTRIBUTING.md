@@ -14,8 +14,8 @@ Thank you for your interest in contributing to **Dequa ETL**! We welcome contrib
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/MohanRajV97/Dequa-ETL-Tool.git
-cd Dequa-ETL-Tool
+git clone https://github.com/dequa-etl/dequa-etl-tool.git
+cd dequa-etl-tool
 ```
 
 ### 2. Run with Docker Compose (Fastest)

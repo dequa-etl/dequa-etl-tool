@@ -12,7 +12,7 @@
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11+-3776AB.svg?logo=python&logoColor=white" alt="Python 3.11+"></a>
   <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-Backend-009688.svg?logo=fastapi&logoColor=white" alt="FastAPI"></a>
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB.svg?logo=react&logoColor=black" alt="React 19"></a>
-  <a href="https://github.com/MohanRajV97/Dequa-ETL-Tool/stargazers"><img src="https://img.shields.io/github/stars/MohanRajV97/Dequa-ETL-Tool?style=social" alt="GitHub Stars"></a>
+  <a href="https://github.com/dequa-etl/dequa-etl-tool/stargazers"><img src="https://img.shields.io/github/stars/dequa-etl/dequa-etl-tool?style=social" alt="GitHub Stars"></a>
 </p>
 
 <p align="center">
@@ -34,8 +34,8 @@ Get Dequa running locally with Docker Compose:
 
 ```bash
 # 1. Clone the open-source repository
-git clone https://github.com/MohanRajV97/Dequa-ETL-Tool.git
-cd Dequa-ETL-Tool
+git clone https://github.com/dequa-etl/dequa-etl-tool.git
+cd dequa-etl-tool
 
 # 2. Launch all services
 docker compose up -d
