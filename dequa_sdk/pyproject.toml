@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dequa-sdk"
-version = "1.0.0"
+version = "1.0.1"
 description = "Native Python SDK & Integrations for Dequa ETL Data Quality Engine"
 readme = "README.md"
 authors = [{ name = "Dequa ETL Team", email = "support@dequa-etl.io" }]
