@@ -1,0 +1,52 @@
+name: 🐛 Bug Report
+description: Report a reproducible bug or unexpected behavior in Dequa ETL
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report an issue! Please provide as much detail as possible to help us reproduce and resolve it quickly.
+
+  - type: input
+    id: version
+    attributes:
+      label: Dequa ETL Version / Commit
+      description: What version or commit hash are you running? (e.g. `v1.0.0`, `latest docker image`)
+      placeholder: e.g. v1.0.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      options:
+        - "Backend (FastAPI / Scheduler)"
+        - "Frontend (React UI)"
+        - "Connectors (Postgres / MySQL / Snowflake / etc.)"
+        - "CLI / SDK (`dequa-sdk`)"
+        - "Docker / Deployment"
+        - "Other"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description & Steps to Reproduce
+      description: A clear and concise description of what happened and steps to reproduce.
+      placeholder: |
+        1. Connect to PostgreSQL database...
+        2. Create a new validation pipeline...
+        3. Run assertion...
+        4. See error...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Error Output
+      description: Paste any relevant terminal logs, stack traces, or browser console outputs.
+      render: shell

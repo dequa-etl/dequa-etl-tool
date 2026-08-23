@@ -1,0 +1,105 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dequa-marketing-website
+  namespace: dequa-production
+  labels:
+    app: dequa-marketing-website
+    tier: frontend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: dequa-marketing-website
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: dequa-marketing-website
+        tier: frontend
+    spec:
+      containers:
+        - name: marketing-website
+          image: dequa/marketing-website:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+              name: http
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "250m"
+              memory: "256Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dequa-marketing-service
+  namespace: dequa-production
+  labels:
+    app: dequa-marketing-website
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: 80
+      protocol: TCP
+      name: http
+  selector:
+    app: dequa-marketing-website
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dequa-marketing-ingress
+  namespace: dequa-production
+  annotations:
+    kubernetes.io/ingress.class: "nginx"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+spec:
+  tls:
+    - hosts:
+        - dequa-etl.io
+        - www.dequa-etl.io
+      secretName: dequa-marketing-tls
+  rules:
+    - host: dequa-etl.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: dequa-marketing-service
+                port:
+                  number: 80
+    - host: www.dequa-etl.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: dequa-marketing-service
+                port:
+                  number: 80

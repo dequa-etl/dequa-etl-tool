@@ -187,6 +187,7 @@ _cors_origins = [
 if settings.ALLOWED_ORIGINS:
     # Production: only allow explicitly listed origins
     _cors_origins = [o.strip() for o in settings.ALLOWED_ORIGINS.split(",") if o.strip()]
+
 # ---------------------------------------------------------------------------
 # Middleware stack — Starlette executes in REVERSE order of add_middleware():
 #   Last added = outermost wrapper = runs FIRST on every request/response.
@@ -204,9 +205,9 @@ app.add_middleware(SecurityHeadersMiddleware, environment=settings.ENVIRONMENT) 
 app.add_middleware(                                                              # outermost
     CORSMiddleware,
     allow_origins=_cors_origins,
-    # Allow all localhost ports in dev for Vite HMR etc.
+    # Allow all localhost and preview ports in dev
     allow_origin_regex=(
-        r"https?://localhost:(3000|5173|8080|8000)" if settings.ENVIRONMENT == "development" else None
+        r"https?://(localhost|127\.0\.0\.1):(3000|5173|8080|8899|9090|8000)" if settings.ENVIRONMENT == "development" else None
     ),
     allow_credentials=True,
     allow_methods=["*"],

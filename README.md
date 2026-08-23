@@ -1,10 +1,79 @@
-# Dequa — AI-Powered Data Pipeline Testing & Observability Platform
+<div align="center">
 
-Dequa is a production-ready, enterprise-grade SaaS platform for validating, monitoring, and governing data pipelines. It combines a glassmorphic React frontend with a FastAPI backend, APScheduler-driven automation, and a suite of Claude-powered AI services to automate schema validation, incident triage, trend monitoring, and data quality analysis across heterogeneous database systems.
+# ⚡ Dequa ETL — AI-Powered Data Pipeline Testing & Observability
+
+<p align="center">
+  <strong>Automate schema reconciliation, detect data drift, validate BI dashboards, and diagnose root causes in seconds with AI.</strong>
+</p>
+
+<p align="center">
+  <a href="https://opensource.org/licenses/Apache-2.0"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache 2.0"></a>
+  <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Ready-2496ED.svg?logo=docker&logoColor=white" alt="Docker"></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11+-3776AB.svg?logo=python&logoColor=white" alt="Python 3.11+"></a>
+  <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-Backend-009688.svg?logo=fastapi&logoColor=white" alt="FastAPI"></a>
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB.svg?logo=react&logoColor=black" alt="React 19"></a>
+  <a href="https://github.com/MohanRajV97/Dequa-ETL-Tool/stargazers"><img src="https://img.shields.io/github/stars/MohanRajV97/Dequa-ETL-Tool?style=social" alt="GitHub Stars"></a>
+</p>
+
+<p align="center">
+  <a href="#-quickstart-in-1-minute">Quickstart</a> •
+  <a href="#-key-features">Key Features</a> •
+  <a href="#-workflow-hubs">Workflow Hubs</a> •
+  <a href="#-community-vs-enterprise">Community vs Enterprise</a> •
+  <a href="#-contributing">Contributing</a> •
+  <a href="http://localhost/">Marketing Site</a>
+</p>
 
 ---
 
-## Navigation Hubs
+</div>
+
+## 🚀 Quickstart in 1 Minute
+
+Get Dequa running locally with Docker Compose:
+
+```bash
+# 1. Clone the open-source repository
+git clone https://github.com/MohanRajV97/Dequa-ETL-Tool.git
+cd Dequa-ETL-Tool
+
+# 2. Launch all services
+docker compose up -d
+```
+
+Open your browser:
+- 🌐 **Web App (React Dashboard)**: [http://localhost:3000](http://localhost:3000)
+- ⚙️ **FastAPI Interactive API Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
+- 🚀 **Marketing & Product Site**: [http://localhost/](http://localhost/)
+
+---
+
+## 🌟 What is Dequa ETL?
+
+Dequa is an **open-source, AI-native data quality and pipeline observability platform**. It bridges the gap between manual rule-writing (like Great Expectations) and expensive black-box enterprise monitoring (like Monte Carlo). 
+
+- **Autonomous Schema Recon**: Automatically introspects heterogeneous databases (Postgres, Snowflake, BigQuery, MySQL, SQLite, CSV) and detects discrepancies.
+- **AI Root-Cause Diagnosis**: Uses local (Ollama) or cloud (Claude, OpenAI, Gemini) LLMs to pinpoint why pipelines broke and suggest 1-click self-healing SQL patches.
+- **BI Dashboard Reconciliation**: Verifies that downstream KPIs in Power BI, Tableau, and Looker match data warehouse truths.
+- **Zero-Trust & Air-Gapped**: Raw data never leaves your VPC — all computations execute within your own database engine.
+
+---
+
+## 📊 Community (Open Source) vs. Enterprise
+
+| Capability | 🌟 Community Edition (Open Source) | 💼 Enterprise Edition (Commercial) |
+| :--- | :--- | :--- |
+| **License** | **Apache 2.0 (Free Forever)** | Commercial Proprietary |
+| **Core Validation Engine** | Complete Schema Recon & Statistical Checks | Complete Schema Recon & Statistical Checks |
+| **Data Sources** | Postgres, MySQL, SQLite, CSV, Parquet, JSON | Snowflake, BigQuery, Databricks, Redshift, Kafka |
+| **AI Triage** | Local LLMs (Ollama) & BYO API Key | Built-in Multi-LLM Studio & RAG Memory |
+| **Deployment** | Self-Hosted Docker / Single VM | Hybrid VPC Agents & Multi-Cluster Kubernetes |
+| **Security & Auth** | Single Admin / Built-in Auth | Multi-Tenant RBAC, SAML/Okta SSO, Audit Logs |
+| **Incident Management** | Webhooks & Email Alerts | Two-Way Jira, ServiceNow & PagerDuty Sync |
+
+---
+
+## 🧭 Workflow Hubs
 
 The sidebar organises all features into seven workflow hubs:
 

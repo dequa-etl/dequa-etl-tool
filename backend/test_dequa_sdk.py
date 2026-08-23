@@ -44,10 +44,12 @@ def test_sdk_validate_and_quarantine():
     assert len(report.failed_rules) == 3
 
     # Test Quarantine Router
+    # Row 1 fails not_null + min_value; rows 1 & 2 fail unique (keep=False).
+    # Rows 0 and 3 violate no rules and stay clean.
     clean_df, quarantine_df = QuarantineRouter.route(df, report)
-    assert len(clean_df) == 1  # Row 0 is the only pristine row
-    assert len(quarantine_df) == 3
-    assert set(quarantine_df.index) == {1, 2, 3}
+    assert len(clean_df) == 2
+    assert len(quarantine_df) == 2
+    assert set(quarantine_df.index) == {1, 2}
 
 
 def test_sdk_client_offline_mode():
