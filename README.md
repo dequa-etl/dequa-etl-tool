@@ -7,6 +7,7 @@
 </p>
 
 <p align="center">
+  <a href="https://pypi.org/project/dequa-sdk/"><img src="https://img.shields.io/pypi/v/dequa-sdk.svg?color=blue" alt="PyPI"></a>
   <a href="https://opensource.org/licenses/Apache-2.0"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache 2.0"></a>
   <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Ready-2496ED.svg?logo=docker&logoColor=white" alt="Docker"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11+-3776AB.svg?logo=python&logoColor=white" alt="Python 3.11+"></a>
@@ -17,11 +18,11 @@
 
 <p align="center">
   <a href="#-quickstart-in-1-minute">Quickstart</a> •
+  <a href="#-python-sdk--self-test">Python SDK & Test</a> •
   <a href="#-key-features">Key Features</a> •
   <a href="#-workflow-hubs">Workflow Hubs</a> •
   <a href="#-community-vs-enterprise">Community vs Enterprise</a> •
-  <a href="#-contributing">Contributing</a> •
-  <a href="http://localhost/">Marketing Site</a>
+  <a href="#-contributing">Contributing</a>
 </p>
 
 ---
@@ -30,7 +31,7 @@
 
 ## 🚀 Quickstart in 1 Minute
 
-Get Dequa running locally with Docker Compose:
+### Option A: Launch Full Platform via Docker Compose
 
 ```bash
 # 1. Clone the open-source repository
@@ -44,7 +45,38 @@ docker compose up -d
 Open your browser:
 - 🌐 **Web App (React Dashboard)**: [http://localhost:3000](http://localhost:3000)
 - ⚙️ **FastAPI Interactive API Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
-- 🚀 **Marketing & Product Site**: [http://localhost/](http://localhost/)
+
+---
+
+### Option B: Python SDK & 1-Command Self-Test
+
+Install the official Python package and run the built-in test suite to verify everything works:
+
+```bash
+# 1. Install from PyPI
+pip install dequa-sdk
+
+# 2. Run the 1-command verification test
+python -m dequa_sdk.verify_install
+```
+
+```python
+# 3. Use in your ETL pipeline
+import pandas as pd
+from dequa_sdk import validate
+
+source_df = pd.read_csv("bronze_orders.csv")
+target_df = pd.read_csv("gold_orders.csv")
+
+report = validate(
+    source=source_df,
+    target=target_df,
+    key_columns=["order_id"],
+    compare_columns=["amount", "status"]
+)
+
+print(report.summary())
+```
 
 ---
 
