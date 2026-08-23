@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dequa-sdk"
+version = "1.0.0"
+description = "Native Python SDK & Integrations for Dequa ETL Data Quality Engine"
+readme = "README.md"
+authors = [{ name = "Dequa ETL Team", email = "support@dequa-etl.io" }]
+license = { text = "Apache-2.0" }
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Topic :: Database",
+    "Topic :: Software Development :: Quality Assurance",
+]
+requires-python = ">=3.9"
+dependencies = [
+    "requests>=2.28.0",
+    "pandas>=1.5.0",
+    "duckdb>=0.9.0",
+    "pydantic>=2.0.0",
+]
+
+[project.optional-dependencies]
+airflow = [
+    "apache-airflow>=2.4.0",
+]
+dbt = [
+    "dbt-core>=1.5.0",
+]
+all = [
+    "apache-airflow>=2.4.0",
+    "dbt-core>=1.5.0",
+]
+
+[project.urls]
+"Homepage" = "https://github.com/dequa-etl/dequa-etl-tool"
+"Bug Tracker" = "https://github.com/dequa-etl/dequa-etl-tool/issues"
+"Documentation" = "https://github.com/dequa-etl/dequa-etl-tool#readme"

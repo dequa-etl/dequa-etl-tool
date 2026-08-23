@@ -57,6 +57,43 @@ Dequa is an **open-source, AI-native data quality and pipeline observability pla
 - **BI Dashboard Reconciliation**: Verifies that downstream KPIs in Power BI, Tableau, and Looker match data warehouse truths.
 - **Zero-Trust & Air-Gapped**: Raw data never leaves your VPC — all computations execute within your own database engine.
 
+```mermaid
+flowchart TD
+    subgraph DataSources["Heterogeneous Data Sources"]
+        PG[("PostgreSQL")]
+        MY[("MySQL")]
+        SQLITE[("SQLite / DuckDB")]
+        FILES[("Flat Files (CSV, Parquet)")]
+        LAKE[("Data Lakes (Snowflake, BigQuery)")]
+    end
+
+    subgraph CoreEngine["Dequa Core Platform (Docker / Self-Hosted)"]
+        UI["React 19 Workspace UI<br>Port 3000"]
+        API["FastAPI Backend API<br>Port 8000"]
+        SCHED["APScheduler<br>Automated Cron Runner"]
+        RECON["Vectorized Recon Engine<br>DuckDB In-Memory Diff"]
+        
+        UI <-->|REST & WebSockets| API
+        API <--> SCHED
+        API <--> RECON
+    end
+
+    subgraph AIInference["AI Diagnostic Layer"]
+        OLLAMA["Local Ollama<br>(Mistral / Llama 3)"]
+        CLOUD_AI["Cloud AI<br>(Claude / OpenAI / Gemini)"]
+    end
+
+    subgraph Alerts["Observability & Notifications"]
+        SLACK["Slack / Webhooks"]
+        EMAIL["SMTP Email Alerts"]
+        JIRA["Jira / ServiceNow Tickets"]
+    end
+
+    DataSources <-->|Schema Introspection & Sampling| RECON
+    API <-->|Error Signatures & Anomaly Context| AIInference
+    API --> Alerts
+```
+
 ---
 
 ## 📊 Community (Open Source) vs. Enterprise
