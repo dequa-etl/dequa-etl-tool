@@ -35,4 +35,8 @@ NUL
 dequa-etl-unified.tar
 
 
-.databricks
+# Databricks
+.databricks/
+databricks.yml
+*.bundlevars.json
+*.overrides.json
