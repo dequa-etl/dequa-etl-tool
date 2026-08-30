@@ -296,11 +296,6 @@ export const SystemHealth: React.FC = () => {
   const [digestLoading, setDigestLoading] = useState(false);
   const [digestResult, setDigestResult] = useState<any | null>(null);
 
-  // #110 Slack Bot
-  const [slackCmd, setSlackCmd] = useState('');
-  const [slackSimResult, setSlackSimResult] = useState<string | null>(null);
-  const [slackSimLoading, setSlackSimLoading] = useState(false);
-
   // Admin Diagnostics tab
   const [diagnostics, setDiagnostics] = useState<DiagnosticsData | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -1237,57 +1232,6 @@ export const SystemHealth: React.FC = () => {
                       <div><code>/dequa run &lt;name&gt;</code> <span className="text-slate-400 font-sans">— Trigger run</span></div>
                     </div>
                   </div>
-                </div>
-
-                {/* Command Simulator */}
-                <div className="space-y-2">
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
-                    Interactive Simulator
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <div className="flex-1 flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-                      <span className="text-slate-400 font-mono text-xs">/dequa</span>
-                      <input
-                        id="slack-cmd-simulator"
-                        type="text"
-                        value={slackCmd}
-                        onChange={e => setSlackCmd(e.target.value)}
-                        placeholder="status  or  run sales pipeline"
-                        className="flex-1 bg-transparent text-xs text-slate-800 placeholder-slate-450 outline-none font-mono"
-                        onKeyDown={e => { if (e.key === 'Enter') document.getElementById('slack-sim-send')?.click(); }}
-                      />
-                    </div>
-                    <button
-                      id="slack-sim-send"
-                      type="button"
-                      onClick={async () => {
-                        setSlackSimLoading(true);
-                        setSlackSimResult(null);
-                        await new Promise(r => setTimeout(r, 400));
-                        const cmd = slackCmd.trim().toLowerCase();
-                        if (cmd === '' || cmd === 'status') {
-                          setSlackSimResult(
-                            '✅ `Sales Bronze to Gold Reconciliation` — **failed** — 2026-05-22 17:39\n✅ `Customer Silver Master Sync` — **passed** — 2026-05-22 16:15'
-                          );
-                        } else if (cmd.startsWith('run ')) {
-                          const name = cmd.slice(4);
-                          setSlackSimResult(`🚀 Run triggered for **${name}** by @you. Check back shortly for results.`);
-                        } else {
-                          setSlackSimResult('❓ Unknown command. Try `/dequa status` or `/dequa run <name>`');
-                        }
-                        setSlackSimLoading(false);
-                      }}
-                      disabled={slackSimLoading}
-                      className="shrink-0 px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 disabled:opacity-60 text-white text-xs font-semibold shadow-sm transition-colors active:scale-95"
-                    >
-                      {slackSimLoading ? <RefreshCw size={12} className="animate-spin" /> : 'Send'}
-                    </button>
-                  </div>
-                  {slackSimResult && (
-                    <div className="bg-slate-950 text-slate-200 rounded-lg p-3 font-mono text-[10px] whitespace-pre-line leading-relaxed border border-slate-800">
-                      {slackSimResult}
-                    </div>
-                  )}
                 </div>
               </div>
             )}

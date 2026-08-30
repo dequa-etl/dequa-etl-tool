@@ -9,7 +9,7 @@ db = SessionLocal()
 channel = db.query(models.NotificationChannel).first()
 if not channel:
     print("No channel found")
-    sys.exit(0)
+    return
 
 print("Channel ID:", channel.id)
 

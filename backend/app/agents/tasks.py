@@ -1,4 +1,10 @@
-from crewai import Task
+try:
+    from crewai import Task
+    HAS_CREWAI = True
+except ImportError:
+    Task = None
+    HAS_CREWAI = False
+
 from .agents import (
     create_test_generation_agent,
     create_root_cause_analyzer_agent,
@@ -9,6 +15,9 @@ from .agents import (
 )
 
 def task_generate_pyspark_script(source_details: dict, target_details: dict, requirements: str, provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Task:
+    if not HAS_CREWAI:
+        raise RuntimeError("crewai not installed - cannot create task")
+    
     agent = create_test_generation_agent(provider, api_key, model_name, custom_url)
     return Task(
         description=(

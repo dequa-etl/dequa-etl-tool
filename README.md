@@ -12,7 +12,7 @@
   <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Ready-2496ED.svg?logo=docker&logoColor=white" alt="Docker"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11+-3776AB.svg?logo=python&logoColor=white" alt="Python 3.11+"></a>
   <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-Backend-009688.svg?logo=fastapi&logoColor=white" alt="FastAPI"></a>
-  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB.svg?logo=react&logoColor=black" alt="React 19"></a>
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-18-61DAFB.svg?logo=react&logoColor=black" alt="React 18"></a>
   <a href="https://github.com/dequa-etl/dequa-etl-tool/stargazers"><img src="https://img.shields.io/github/stars/dequa-etl/dequa-etl-tool?style=social" alt="GitHub Stars"></a>
 </p>
 
@@ -100,7 +100,7 @@ flowchart TD
     end
 
     subgraph CoreEngine["Dequa Core Platform (Docker / Self-Hosted)"]
-        UI["React 19 Workspace UI<br>Port 3000"]
+        UI["React 18 Workspace UI<br>Port 3000"]
         API["FastAPI Backend API<br>Port 8000"]
         SCHED["APScheduler<br>Automated Cron Runner"]
         RECON["Vectorized Recon Engine<br>DuckDB In-Memory Diff"]
@@ -391,6 +391,48 @@ Unauthenticated `/status` route showing live system health for external monitori
 
 ---
 
+## 🆕 New Enterprise-Grade Features (Aug 2026)
+
+### Change Data Capture (CDC) — Real-Time Data Replication
+- **Debezium Integration**: Native support for PostgreSQL, MySQL, SQL Server, Oracle, MongoDB CDC via Kafka Connect
+- **Log-Based CDC**: Captures INSERT/UPDATE/DELETE from database transaction logs with sub-second latency
+- **Schema Evolution**: Automatic schema change propagation with Avro/JSON Schema/Protobuf support
+- **Exactly-Once Processing**: Offset tracking with Kafka for guaranteed delivery
+- **Managed via Kafka Connect REST API**: Create, pause, resume, monitor connectors programmatically
+
+### Schema Registry — Multi-Format Schema Management
+- **Multi-Format Support**: Avro, JSON Schema, and Protobuf schemas with validation
+- **Compatibility Checking**: BACKWARD, FORWARD, FULL, and TRANSITIVE compatibility levels
+- **Schema Versioning**: Automatic version management with deduplication via schema hashing
+- **Schema Inference**: Generate schemas from sample data (records, CSV, JSON)
+- **REST API**: Confluent-compatible schema registry endpoints
+
+### Data Contracts — Declarative Data Governance
+- **Versioned Contracts**: Full contract lifecycle (draft → active → deprecated → archived)
+- **Schema Registry Integration**: Contracts linked to registered schemas for validation
+- **Breaking Change Detection**: Policy-driven enforcement (BLOCK, WARN, ALLOW)
+- **SLA Definitions**: Freshness SLAs, quality rules (not_null, unique, range), ownership
+- **Database Validation**: Validate contracts against live database schemas
+- **YAML Export/Import**: Portable contract definitions for CI/CD pipelines
+
+### Reverse ETL — Data Activation
+- **Destination Connectors**: Salesforce, HubSpot, Braze, Segment, Custom APIs, Databases, S3, Snowflake, BigQuery, Redshift
+- **Sync Modes**: INSERT, UPSERT, UPDATE, DELETE with configurable primary keys
+- **Incremental Sync**: Cursor-based incremental processing with watermark tracking
+- **Field Mapping**: Flexible source-to-destination field transformation
+- **Batching & Rate Limiting**: Configurable batch sizes and requests-per-second limits
+- **Execution Logs**: Detailed per-run logging with error tracking
+
+### Workflow Orchestration — Declarative, Event-Driven Pipelines
+- **DAG-Based Execution**: YAML-defined workflows with dependency resolution and parallel execution
+- **Node Types**: Validation, CDC Sync, Reverse ETL, dbt Run, SQL Script, Python Script, HTTP Request, Condition, Wait
+- **Event Triggers**: CDC changes, webhook events, schedule-based triggers
+- **Retry & Timeout Policies**: Configurable exponential backoff, max retries, node-level timeouts
+- **Visual DAG**: Topological execution order with level-based parallelism
+- **Run History**: Full execution state tracking with DAG visualization
+
+---
+
 ## Architecture & Stack
 
 | Layer | Technology |
@@ -564,22 +606,32 @@ etl_agent_saas/
 │   │   │   ├── observability.py   # Trend & Volume Validation API
 │   │   │   ├── incidents.py
 │   │   │   ├── ai.py
+│   │   │   ├── cdc.py             # Change Data Capture endpoints
+│   │   │   ├── schema_registry.py # Schema Registry endpoints
+│   │   │   ├── data_contracts.py  # Data Contracts endpoints
+│   │   │   ├── reverse_etl.py     # Reverse ETL endpoints
+│   │   │   ├── orchestration.py   # Workflow Orchestration endpoints
 │   │   │   └── ...
 │   │   ├── services/              # Business logic & AI services
-│   │   │   ├── scheduler_service.py   # APScheduler (pipelines + trend checks)
-│   │   │   ├── observability.py       # Row-count trend engine
-│   │   │   ├── incident_triage.py     # AI auto-triage (P11-1)
-│   │   │   ├── rag_service.py         # Documentation RAG (P11-2)
-│   │   │   ├── alert_dedup_service.py # Alert deduplication (P11-3)
-│   │   │   ├── summary_service.py     # AI executive summaries (P11-4)
-│   │   │   ├── coverage_scorer.py     # Validation coverage score (P11-5)
-│   │   │   ├── sql_advisor.py         # SQL optimisation advisor (P11-6)
-│   │   │   ├── marketplace_service.py # Validation packs (P11-7)
-│   │   │   ├── data_profiler.py       # Column statistical profiler
-│   │   │   ├── mismatch_advisor.py    # Reconciliation root-cause advisor
-│   │   │   ├── vault_service.py       # HashiCorp Vault secrets
-│   │   │   ├── streaming_engine.py    # Real-time stream validation
-│   │   │   └── hash_recon.py          # Checksum-based fast comparison
+│   │   │   ├── scheduler_service.py       # APScheduler (pipelines + trend checks)
+│   │   │   ├── observability.py           # Row-count trend engine
+│   │   │   ├── incident_triage.py         # AI auto-triage (P11-1)
+│   │   │   ├── rag_service.py             # Documentation RAG (P11-2)
+│   │   │   ├── alert_dedup_service.py     # Alert deduplication (P11-3)
+│   │   │   ├── summary_service.py         # AI executive summaries (P11-4)
+│   │   │   ├── coverage_scorer.py         # Validation coverage score (P11-5)
+│   │   │   ├── sql_advisor.py             # SQL optimisation advisor (P11-6)
+│   │   │   ├── marketplace_service.py     # Validation packs (P11-7)
+│   │   │   ├── data_profiler.py           # Column statistical profiler
+│   │   │   ├── mismatch_advisor.py        # Reconciliation root-cause advisor
+│   │   │   ├── vault_service.py           # HashiCorp Vault secrets
+│   │   │   ├── streaming_engine.py        # Real-time stream validation
+│   │   │   ├── hash_recon.py              # Checksum-based fast comparison
+│   │   │   ├── cdc_service.py             # Change Data Capture (Debezium/Kafka Connect)
+│   │   │   ├── schema_registry_service.py # Schema Registry (Avro/JSON/Protobuf)
+│   │   │   ├── data_contract_service.py   # Versioned Data Contracts
+│   │   │   ├── reverse_etl_service.py     # Reverse ETL (Data Activation)
+│   │   │   └── orchestration_service.py   # Declarative Workflow Orchestration
 │   │   ├── database/
 │   │   │   ├── models.py          # SQLAlchemy ORM models
 │   │   │   └── session.py

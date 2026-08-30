@@ -158,14 +158,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
       setTables(tbls);
     } catch (err) {
       console.error(err);
-      // Fallback tables if metadata fetching fails in simulation/dev
-      if (schemaName === 'bronze') {
-        setTables(['bronze_sales', 'bronze_customers']);
-      } else if (schemaName === 'gold') {
-        setTables(['gold_sales_agg', 'gold_vendor_metrics']);
-      } else {
-        setTables(['bronze_sales', 'gold_sales', 'customers', 'inventory_logs']);
-      }
+      setTables([]);
     } finally {
       setSchemaLoading(false);
     }
@@ -181,14 +174,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
       setTableColumns(prev => ({ ...prev, [tableName]: mapped }));
     } catch (err) {
       console.error(err);
-      // Mock columns for safety
-      const defaultCols = [
-        { name: 'id', type: 'INTEGER' },
-        { name: 'amount', type: 'DECIMAL(10,2)' },
-        { name: 'status', type: 'VARCHAR(50)' },
-        { name: 'created_at', type: 'TIMESTAMP' }
-      ];
-      setTableColumns(prev => ({ ...prev, [tableName]: defaultCols }));
+      setTableColumns(prev => ({ ...prev, [tableName]: [] }));
     }
   };
 

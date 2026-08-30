@@ -139,7 +139,7 @@ export const StatusPage: React.FC = () => {
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800/80 pb-6">
           <div className="flex items-center gap-3.5">
-            <DequaLogo className="h-14 w-14 text-blue-550 shrink-0" />
+            <DequaLogo size={36} className="shrink-0" />
             <div>
               <h1 className="text-xl font-black tracking-tight text-white flex items-center gap-2">
                 DEQUA <span className="text-xs font-semibold px-2 py-0.5 bg-slate-900 border border-slate-800 rounded-full text-slate-450 uppercase tracking-widest">STATUS</span>

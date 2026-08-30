@@ -2,7 +2,13 @@ import json
 import logging
 from typing import List, Dict, Any, Tuple, Optional
 from sqlalchemy.orm import Session
-from crewai import Crew, Process
+
+try:
+    from crewai import Crew, Process
+    HAS_CREWAI = True
+except ImportError:
+    Crew = Process = None
+    HAS_CREWAI = False
 
 from app.core.config import settings
 from app.agents.tasks import task_suggest_column_mappings
@@ -150,6 +156,9 @@ def suggest_column_mappings(
             model_name=model_name,
             custom_url=custom_url
         )
+        
+        if not HAS_CREWAI:
+            raise RuntimeError("crewai not installed - cannot run AI mapping")
         
         crew = Crew(
             agents=[task.agent],

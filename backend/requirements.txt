@@ -15,9 +15,9 @@ websockets>=12.0,<14.0
 pyotp>=2.9.0,<3.0
 
 # AI Engine (Phase 3)
-crewai>=0.100.0,<1.0
-google-genai>=1.0.0,<2.0
-anthropic>=0.40.0,<1.0
+# crewai>=0.28.0,<1.0  # Optional - for AI agent workflows (commented out to avoid dep conflicts)
+# google-genai>=1.0.0,<2.0
+# anthropic>=0.40.0,<1.0
 
 # Data Validation & Execution (Phase 4)
 pandas>=2.2.2,<3.0
@@ -30,7 +30,6 @@ openpyxl>=3.1.0,<4.0
 
 # Database Connectors
 databricks-sql-connector>=3.0.0,<5.0
-
 
 # MSSQL / Azure Synapse — pyodbc needs ODBC Driver 17/18 installed in the container
 pyodbc>=5.0.1,<6.0
@@ -76,3 +75,11 @@ PyYAML>=6.0.1,<7.0
 strawberry-graphql>=0.23.0,<1.0
 confluent-kafka>=2.4.0,<3.0
 dbt-core>=1.8.2,<2.0
+
+# CDC & Schema Registry Dependencies
+fastavro>=1.9.0,<2.0
+jsonschema>=4.20.0,<5.0
+protobuf>=4.25.0,<5.0
+
+# HTTP Client for connectors
+requests>=2.31.0,<3.0

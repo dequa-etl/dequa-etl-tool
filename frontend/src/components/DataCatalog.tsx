@@ -65,55 +65,6 @@ const CATEGORIES = ['All', 'Financial', 'PII', 'Customer', 'Core'] as const;
 const LS_GLOSSARY_KEY = 'dequa_glossary_terms';
 const LS_PII_PREFIX = 'dequa_pii_overrides';
 
-const MOCK_GLOSSARY: GlossaryTerm[] = [
-  {
-    id: 'term-1',
-    term: 'Gross Transaction Amount',
-    category: 'Financial',
-    description: 'The total value of a sales transaction prior to any discounts, taxes, or adjustments. Must align strictly between source and target tables.',
-    mappedColumns: [
-      { connectionId: 1, connectionName: 'Bronze SQLite Connection', dbType: 'sqlite', table: 'BRONZE_SALES', column: 'amount', piiTag: null, owner: 'Finance Revenue Team', health: 'failing', lastVerified: '2026-06-10T15:30:00Z' },
-      { connectionId: 2, connectionName: 'Gold Snowflake Warehouse', dbType: 'snowflake', table: 'GOLD_SALES_AGG', column: 'total_amount', piiTag: null, owner: 'Core Analytics BI', health: 'failing', lastVerified: '2026-06-10T15:30:00Z' },
-    ],
-  },
-  {
-    id: 'term-2',
-    term: 'Customer Email Address',
-    category: 'PII',
-    description: 'Unique email address linked to customer accounts. Classified as highly sensitive PII. Subject to automatic masking in dev environments.',
-    mappedColumns: [
-      { connectionId: 1, connectionName: 'Bronze SQLite Connection', dbType: 'sqlite', table: 'MOCK_CUSTOMERS', column: 'email', piiTag: 'EMAIL', owner: 'Customer Ops Team', health: 'healthy', lastVerified: '2026-06-10T16:15:00Z' },
-    ],
-  },
-  {
-    id: 'term-3',
-    term: 'Social Security Number (SSN)',
-    category: 'PII',
-    description: 'United States government-issued 9-digit tax identifier. Strict compliance regulations (GDPR/HIPAA/CCPA). Restricted access only.',
-    mappedColumns: [
-      { connectionId: 3, connectionName: 'Oracle ERP Connection', dbType: 'oracle', table: 'SECURE_USERS', column: 'ssn_raw', piiTag: 'SSN', owner: 'HR Legal & Compliance', health: 'healthy', lastVerified: '2026-06-09T08:00:00Z' },
-    ],
-  },
-  {
-    id: 'term-4',
-    term: 'Customer Credit Card Number',
-    category: 'PII',
-    description: '16-digit primary account number (PAN) for user billing profiles. Must be masked under PCI-DSS specifications.',
-    mappedColumns: [
-      { connectionId: 4, connectionName: 'Postgres Production DB', dbType: 'postgresql', table: 'BILLING_PROFILES', column: 'cc_num', piiTag: 'CREDIT_CARD', owner: 'Payment Operations', health: 'warning', lastVerified: '2026-06-10T11:45:00Z' },
-    ],
-  },
-  {
-    id: 'term-5',
-    term: 'Account Status Code',
-    category: 'Core',
-    description: 'State machine enumerations of current client lifecycles (e.g., ACTIVE, INACTIVE, DRFT, DELETED).',
-    mappedColumns: [
-      { connectionId: 1, connectionName: 'Bronze SQLite Connection', dbType: 'sqlite', table: 'MOCK_CUSTOMERS', column: 'status', piiTag: null, owner: 'Data Platform Team', health: 'healthy', lastVerified: '2026-06-10T16:15:00Z' },
-    ],
-  },
-];
-
 const CATEGORY_CONFIG: Record<string, { icon: React.ElementType; activeBg: string; bg: string; color: string; border: string }> = {
   All:       { icon: BookOpen,    activeBg: 'bg-slate-600',   bg: 'bg-slate-100 dark:bg-slate-800',      color: 'text-slate-600 dark:text-slate-300',   border: 'border-slate-200 dark:border-slate-700' },
   Financial: { icon: DollarSign,  activeBg: 'bg-blue-600',    bg: 'bg-blue-50 dark:bg-blue-950/30',      color: 'text-blue-600 dark:text-blue-400',     border: 'border-blue-200 dark:border-blue-900/40' },
@@ -131,7 +82,7 @@ function loadGlossary(): GlossaryTerm[] {
     const raw = localStorage.getItem(LS_GLOSSARY_KEY);
     if (raw) return JSON.parse(raw);
   } catch {}
-  return MOCK_GLOSSARY;
+  return [];
 }
 function saveGlossary(terms: GlossaryTerm[]) {
   localStorage.setItem(LS_GLOSSARY_KEY, JSON.stringify(terms));

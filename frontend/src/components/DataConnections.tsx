@@ -710,7 +710,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
         });
 
         const imported = await apiService.importConnections(sanitized);
-        setSuccess(`Successfully bulk-imported ${imported.length} database connections!`);
+        setSuccess(`Successfully bulk-imported ${imported?.length ?? 0} database connections!`);
         setTimeout(() => setSuccess(''), 5000);
         loadConnections();
       } catch (err: any) {

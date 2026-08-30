@@ -51,11 +51,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # Install runtime system deps (libpq for PostgreSQL, curl for healthcheck,
-# git for the GitOps pipeline-versioning feature)
+# git for the GitOps pipeline-versioning feature, librdkafka for Kafka)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     curl \
     git \
+    librdkafka1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Install pre-compiled wheels from builder (no internet needed)

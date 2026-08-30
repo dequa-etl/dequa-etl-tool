@@ -52,6 +52,7 @@ interface BIReportConfig {
   enabled: boolean;
   last_run_at?: string;
   schedule_cron?: string;
+  dimension_cols?: string[];
   metrics_mapping?: any[];
 }
 
@@ -124,7 +125,6 @@ export default function BIValidationPanel() {
 
   // Validation Data starts as null so no fake sample data is shown until user runs comparison or configures rule
   const [validationData, setValidationData] = useState<BIValidationResultData | null>(null);
-  const [isUsingDemoData, setIsUsingDemoData] = useState<boolean>(false);
 
   useEffect(() => {
     // Load Connections
@@ -274,7 +274,7 @@ export default function BIValidationPanel() {
     if (savedConfigs.length === 0) {
       toast.error(
         'No BI Rule Configured',
-        'Please click "+ New BI Report Config" to configure a BI dashboard rule before running comparison, or click "Preview Demo Data".'
+        'Please click "+ New BI Report Config" to configure a BI dashboard rule before running comparison.'
       );
       return;
     }
@@ -283,7 +283,7 @@ export default function BIValidationPanel() {
     if (!activeConfig) {
       toast.error(
         'No BI Rule Configured',
-        'Please click "+ New BI Report Config" to configure a BI dashboard rule before running comparison, or click "Preview Demo Data".'
+        'Please click "+ New BI Report Config" to configure a BI dashboard rule before running comparison.'
       );
       return;
     }
@@ -294,7 +294,6 @@ export default function BIValidationPanel() {
       const details = res?.comparison_details || res;
       if (details && (details.kpis || details.series_comparison)) {
         setValidationData(details);
-        setIsUsingDemoData(false);
         toast.success(`BI Validation run for "${activeConfig.name}" completed successfully! (${res.status || 'PASS'})`);
         loadSavedConfigs();
       } else {
@@ -307,31 +306,6 @@ export default function BIValidationPanel() {
     }
   };
 
-  const loadDemoSampleData = () => {
-    setValidationData({
-      status: 'PASS',
-      total_metrics: 3,
-      passed_metrics: 3,
-      failed_metrics: 0,
-      max_variance_percent: 0.0,
-      summary: 'Compared 3 metrics across 10 dimension slices. Passed: 3, Failed: 0. Maximum metric variance observed: 0.00%.',
-      kpis: [
-        { metric_name: 'Total Record Count', warehouse_col: 'id', bi_col: 'id', warehouse_value: 10, bi_value: 10, delta: 0, variance_pct: 0.0, tolerance_pct: 1.0, status: 'PASS' },
-        { metric_name: 'User ID Key Sum', warehouse_col: 'id', bi_col: 'id', warehouse_value: 55, bi_value: 55, delta: 0, variance_pct: 0.0, tolerance_pct: 1.0, status: 'PASS' },
-        { metric_name: 'Schema Alignment Rate', warehouse_col: 'name', bi_col: 'name', warehouse_value: 10, bi_value: 10, delta: 0, variance_pct: 0.0, tolerance_pct: 1.0, status: 'PASS' },
-      ],
-      series_comparison: [
-        { dimension_key: "id: 1", id_wh: "1", id_bi: "1", name_wh: "Leanne Graham", name_bi: "Leanne Graham", username_wh: "Bret", username_bi: "Bret", has_mismatch: false },
-        { dimension_key: "id: 2", id_wh: "2", id_bi: "2", name_wh: "Ervin Howell", name_bi: "Ervin Howell", username_wh: "Antonette", username_bi: "Antonette", has_mismatch: false },
-        { dimension_key: "id: 3", id_wh: "3", id_bi: "3", name_wh: "Clementine Bauch", name_bi: "Clementine Bauch", username_wh: "Samantha", username_bi: "Samantha", has_mismatch: false },
-        { dimension_key: "id: 4", id_wh: "4", id_bi: "4", name_wh: "Patricia Lebsack", name_bi: "Patricia Lebsack", username_wh: "Karianne", username_bi: "Karianne", has_mismatch: false },
-        { dimension_key: "id: 5", id_wh: "5", id_bi: "5", name_wh: "Chelsey Dietrich", name_bi: "Chelsey Dietrich", username_wh: "Kamren", username_bi: "Kamren", has_mismatch: false },
-      ]
-    });
-    setIsUsingDemoData(true);
-    toast.info('Loaded Aligned BI Reconciliation Data (100% Match)');
-  };
-
   const handleRunSingleRule = async (configId: number, name: string) => {
     toast.info(`Executing live test for "${name}"...`);
     try {
@@ -339,7 +313,6 @@ export default function BIValidationPanel() {
       const details = res?.comparison_details || res;
       if (details && (details.kpis || details.series_comparison)) {
         setValidationData(details);
-        setIsUsingDemoData(false);
       }
       toast.success(`BI Validation run for "${name}" completed successfully! (${res.status || 'PASS'})`);
       loadSavedConfigs();
@@ -420,8 +393,7 @@ export default function BIValidationPanel() {
         const res = await safeCreateConfig(payload);
         if (res?.latest_result?.comparison_details) {
           setValidationData(res.latest_result.comparison_details);
-          setIsUsingDemoData(false);
-        }
+          }
         toast.success(`BI Validation rule "${configName}" saved and live scheduled!`);
       }
       loadSavedConfigs();
@@ -460,7 +432,6 @@ export default function BIValidationPanel() {
     const details = run.comparison_details || run;
     if (details && (details.kpis || details.series_comparison)) {
       setValidationData(details);
-      setIsUsingDemoData(false);
       setShowHistoryModal(false);
       toast.info(`Loaded historical validation run result (${new Date(run.executed_at).toLocaleString()}) into dashboard.`);
     }
@@ -806,11 +777,7 @@ export default function BIValidationPanel() {
                 <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">
                   BI & Visualization Data Reconciliation
                 </h1>
-                {isUsingDemoData ? (
-                  <span className="text-[10px] font-bold px-2 py-0.5 bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 rounded-full flex items-center gap-1">
-                    <Sparkles size={12} /> Interactive Demo Sample Data
-                  </span>
-                ) : validationData ? (
+                {validationData ? (
                   <span className="text-[10px] font-bold px-2 py-0.5 bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 rounded-full flex items-center gap-1">
                     <ShieldCheck size={12} /> Live Database Engine Active
                   </span>
@@ -942,13 +909,6 @@ export default function BIValidationPanel() {
             >
               <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
               <span>Run Live Comparison</span>
-            </button>
-            <button
-              onClick={loadDemoSampleData}
-              className="px-3.5 py-2.5 text-xs text-indigo-600 dark:text-indigo-400 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
-            >
-              <Sparkles size={14} />
-              <span>Preview Demo Data</span>
             </button>
           </div>
         </div>

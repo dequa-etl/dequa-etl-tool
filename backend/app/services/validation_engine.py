@@ -13,10 +13,18 @@ from sqlalchemy import create_engine, text, inspect as sa_inspect, event
 
 from app.database import models
 from app.services.schema_extractor import get_sqlalchemy_url, ssh_tunnel_context
-from app.agents.crew import ETLAgentCrew
+# from app.agents.crew import ETLAgentCrew  # Optional - requires crewai
 from app.core.telemetry import trace_decorator
 
 logger = logging.getLogger(__name__)
+
+# Try to import ETLAgentCrew, but make it optional
+try:
+    from app.agents.crew import ETLAgentCrew
+    HAS_CREWAI = True
+except ImportError:
+    ETLAgentCrew = None
+    HAS_CREWAI = False
 
 _FILE_API  = {"api"}          # only REST-API sources still use pandas (inherently small)
 _DUCK_FILE = {"file"}         # file sources use DuckDB push-down — no SELECT * ever
@@ -3570,8 +3578,11 @@ def execute_validation_job(job_id: int, db: Session):
                 f"Detected Anomalies:\n" + "\n".join(f"- {a}" for a in anomalies)
             )
             ai_analysis = None
-            if os.getenv("SKIP_CREWAI") == "1":
-                log("SKIP_CREWAI=1 is set. Using fallback diagnostic immediately.")
+            if os.getenv("SKIP_CREWAI") == "1" or not HAS_CREWAI:
+                if not HAS_CREWAI:
+                    log("crewai not installed. Using fallback diagnostic.")
+                else:
+                    log("SKIP_CREWAI=1 is set. Using fallback diagnostic immediately.")
                 ai_analysis = _build_fallback_analysis(anomalies, logs, pipeline)
             else:
                 try:

@@ -1740,28 +1740,34 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     if (!showDataPreview) {
       setLoadingPreview(true);
       setShowDataPreview(true);
-      const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
-      const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
 
-      // Simulate network request
-      await new Promise(r => setTimeout(r, 800));
-
-      const generateMockRow = (cols: string[], i: number) => {
-        const row: any = {};
-        cols.forEach(c => {
-          const lower = c.toLowerCase();
-          if (lower.includes('id')) row[c] = 1000 + i;
-          else if (lower.includes('name') || lower.includes('user')) row[c] = `User_${i}`;
-          else if (lower.includes('amount') || lower.includes('price') || lower.includes('balance')) row[c] = (Math.random() * 100).toFixed(2);
-          else if (lower.includes('date') || lower.includes('time')) row[c] = new Date(Date.now() - i * 86400000).toISOString().split('T')[0];
-          else if (lower.includes('status') || lower.includes('state')) row[c] = ['active', 'pending', 'completed'][i % 3];
-          else row[c] = `Value_${i}`;
-        });
-        return row;
+      const loadPreview = async (isSrc: boolean) => {
+        const connId = isSrc ? parseInt(formData.source_conn_id || '0') : parseInt(formData.target_conn_id || '0');
+        const rawTableOrQuery = isSrc ? formData.source_table : formData.target_table;
+        if (!connId || !rawTableOrQuery?.trim()) return [];
+        const isSqliteConn = isConnectionSqlite(isSrc ? formData.source_conn_id : formData.target_conn_id);
+        const isFileConn = isConnectionFile(isSrc ? formData.source_conn_id : formData.target_conn_id);
+        const schema = isSrc ? selectedSourceSchema : selectedTargetSchema;
+        const tableOrQuery = (useCustomQuery || manualTableInput || isSqliteConn || isFileConn || !schema)
+          ? rawTableOrQuery
+          : `${schema}.${rawTableOrQuery}`;
+        try {
+          const res = await apiService.previewTableData(connId, tableOrQuery, useCustomQuery, 10);
+          const cols = res?.columns ?? [];
+          const rows = (res?.rows ?? []).map((r: Record<string, any>, i: number) => {
+            const row: Record<string, any> = {};
+            cols.forEach((c: string) => { row[c] = r[c] ?? ''; });
+            return row;
+          });
+          return rows;
+        } catch {
+          return [];
+        }
       };
 
-      setPreviewDataSrc(Array.from({ length: 5 }).map((_, i) => generateMockRow(colsSrc, i)));
-      setPreviewDataTgt(Array.from({ length: 5 }).map((_, i) => generateMockRow(colsTgt, i)));
+      const [srcRows, tgtRows] = await Promise.all([loadPreview(true), loadPreview(false)]);
+      setPreviewDataSrc(srcRows);
+      setPreviewDataTgt(tgtRows);
       setLoadingPreview(false);
     } else {
       setShowDataPreview(false);

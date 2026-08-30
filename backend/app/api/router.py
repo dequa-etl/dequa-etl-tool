@@ -1,5 +1,12 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import connections, ai, pipelines, auth, tenants, users, notifications, system, api_keys, reports, scheduler, custom_agents, incidents, format_profiles, ai_testing, observability, marketplace, setup, license as license_router, observability_intelligence, billing, support as support_router, feedback as feedback_router, catalog, chat_sessions, admin_ops, environments, gitops, contracts, agent_ws, self_healing, bi_validation, integrations
+from app.api.v1.endpoints import (
+    connections, ai, pipelines, auth, tenants, users, notifications, system, api_keys, reports,
+    scheduler, custom_agents, incidents, format_profiles, ai_testing, observability, marketplace,
+    setup, license as license_router, observability_intelligence, billing, support as support_router,
+    feedback as feedback_router, catalog, chat_sessions, admin_ops, environments, gitops, contracts,
+    agent_ws, self_healing, bi_validation, integrations, cdc, schema_registry, data_contracts,
+    reverse_etl, orchestration, sessions
+)
 from app.api.v1.graphql_router import graphql_app
 
 api_router = APIRouter()
@@ -40,6 +47,12 @@ api_router.include_router(environments.router, prefix="/environments", tags=["En
 api_router.include_router(gitops.router, prefix="/gitops", tags=["GitOps Integration"])
 api_router.include_router(bi_validation.router, prefix="/bi-validation", tags=["BI Validation & Data Visualization Comparison"])
 api_router.include_router(integrations.router, prefix="/integrations/tickets", tags=["Ticket Integrations"])
+api_router.include_router(cdc.router, prefix="/cdc", tags=["Change Data Capture (CDC)"])
+api_router.include_router(schema_registry.router, prefix="/schema-registry", tags=["Schema Registry"])
+api_router.include_router(data_contracts.router, prefix="/data-contracts", tags=["Data Contracts"])
+api_router.include_router(reverse_etl.router, prefix="/reverse-etl", tags=["Reverse ETL"])
+api_router.include_router(orchestration.router, prefix="/orchestration", tags=["Workflow Orchestration"])
+api_router.include_router(sessions.router, prefix="/users", tags=["Session Management"])
 
 
 

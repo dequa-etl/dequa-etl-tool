@@ -1,4 +1,10 @@
-from crewai import Agent, LLM
+try:
+    from crewai import Agent, LLM
+    HAS_CREWAI = True
+except ImportError:
+    Agent = LLM = None
+    HAS_CREWAI = False
+
 from app.core.config import settings
 
 def get_llm(provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None, stream: bool = False) -> LLM:
@@ -8,6 +14,9 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
     When stream=True, the LLM emits LLMStreamChunkEvent on the crewai event bus
     as tokens arrive, instead of only returning the full text at the end.
     """
+    if not HAS_CREWAI:
+        raise RuntimeError("crewai not installed - cannot get LLM")
+    
     llm_provider = provider.lower() if provider else settings.LLM_PROVIDER.lower()
 
     # Determine overrides. Standard mask/empty key string is treated as None

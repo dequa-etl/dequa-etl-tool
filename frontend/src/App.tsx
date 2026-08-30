@@ -4,7 +4,7 @@ import {
   LogOut, Layers, Activity, Search, Menu, X,
   ChevronDown, HelpCircle, BookOpen,
   ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info,
-  Keyboard, Bell, KeyRound
+  Keyboard, Bell, KeyRound, Boxes
 } from 'lucide-react';
 import { Login } from './components/Login';
 import { FirstBootWizard } from './components/FirstBootWizard';
@@ -53,7 +53,6 @@ const ScheduledReports = lazyWithRetry(() => import('./components/ScheduledRepor
 const ValidationHistory = lazyWithRetry(() => import('./components/ValidationHistory').then(m => ({ default: m.ValidationHistory })));
 const Documentation = lazyWithRetry(() => import('./components/Documentation').then(m => ({ default: m.Documentation })));
 const CustomAgentBuilder = lazyWithRetry(() => import('./components/CustomAgentBuilder').then(m => ({ default: m.CustomAgentBuilder })));
-const MultiplayerCursors = lazyWithRetry(() => import('./components/MultiplayerCursors').then(m => ({ default: m.MultiplayerCursors })));
 const FloatingChatWidget = lazyWithRetry(() => import('./components/FloatingChatWidget').then(m => ({ default: m.FloatingChatWidget })));
 const LLMProviderSettings = lazyWithRetry(() => import('./components/LLMProviderSettings').then(m => ({ default: m.LLMProviderSettings })));
 const TicketIntegrationSettings = lazyWithRetry(() => import('./components/TicketIntegrationSettings').then(m => ({ default: m.TicketIntegrationSettings })));
@@ -70,6 +69,11 @@ const SqlScratchpad = lazyWithRetry(() => import('./components/SqlScratchpad').t
 const BillingSettings = lazyWithRetry(() => import('./components/BillingSettings').then(m => ({ default: m.BillingSettings })));
 const DeveloperPortal = lazyWithRetry(() => import('./components/DeveloperPortal').then(m => ({ default: m.DeveloperPortal })));
 const BIValidationPanel = lazyWithRetry(() => import('./components/BIValidationPanel'));
+const CDCConnectorManager = lazyWithRetry(() => import('./components/CDCConnectorManager').then(m => ({ default: m.CDCConnectorManager })));
+const SchemaRegistryExplorer = lazyWithRetry(() => import('./components/SchemaRegistryExplorer').then(m => ({ default: m.SchemaRegistryExplorer })));
+const DataContractManager = lazyWithRetry(() => import('./components/DataContractManager').then(m => ({ default: m.DataContractManager })));
+const ReverseEtlManager = lazyWithRetry(() => import('./components/ReverseEtlManager').then(m => ({ default: m.ReverseEtlManager })));
+const OrchestrationManager = lazyWithRetry(() => import('./components/OrchestrationManager').then(m => ({ default: m.OrchestrationManager })));
 
 
 const TabFallback = () => (
@@ -133,7 +137,8 @@ type Tab =
   | 'dashboard' | 'history' | 'playground' | 'pipelines'
   | 'management' | 'connections' | 'alerts' | 'health'
   | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing' | 'trends' | 'marketplace'
-  | 'llm-config' | 'license' | 'billing' | 'metrics' | 'developer' | 'gitops' | 'scratchpad' | 'bi-validation' | 'ticket-integrations';
+  | 'llm-config' | 'license' | 'billing' | 'metrics' | 'developer' | 'gitops' | 'scratchpad' | 'bi-validation' | 'ticket-integrations'
+  | 'cdc' | 'schema-registry' | 'data-contracts' | 'reverse-etl' | 'orchestration';
 
 /* ─── Workflow Hubs ───────────────────────────────────────────────────────────
    The sidebar is organized by user journey (connect → build → run → monitor →
@@ -155,8 +160,9 @@ const HUBS: Hub[] = [
   { key: 'pipelines', icon: Layers, label: 'Pipelines', description: 'Build, schedule and review validation runs', tabs: ['pipelines', 'history', 'gitops'], tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' },
   { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['metrics', 'incidents', 'trends', 'health', 'bi-validation'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
   { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
+  { key: 'platform', icon: Boxes, label: 'Data Platform', description: 'CDC, schema registry, contracts, reverse ETL and orchestration', tabs: ['orchestration', 'cdc', 'schema-registry', 'data-contracts', 'reverse-etl'], tint: 'bg-teal-50 text-teal-600 dark:bg-teal-950/50 dark:text-teal-400' },
   { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'marketplace', 'agents'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
-  { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, users, and license', tabs: ['management', 'alerts', 'reports', 'llm-config', 'ticket-integrations', 'developer', 'license', 'billing'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
+  { key: 'settings', icon: Settings, label: 'Settings', description: 'Documentation, notifications, reports, users, and license', tabs: ['docs', 'management', 'alerts', 'reports', 'llm-config', 'ticket-integrations', 'developer', 'license', 'billing'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
 ];
 
 /* Short labels for the sub-tab bar inside a hub */
@@ -187,6 +193,11 @@ const TAB_LABELS: Record<Tab, string> = {
   marketplace: 'Marketplace',
   billing: 'Billing',
   developer: 'Developer Portal',
+  cdc: 'CDC Connectors',
+  'schema-registry': 'Schema Registry',
+  'data-contracts': 'Data Contracts',
+  'reverse-etl': 'Reverse ETL',
+  orchestration: 'Orchestration',
 };
 
 const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
@@ -216,6 +227,11 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   license: { title: 'License', subtitle: 'Activate and manage your Dequa software license' },
   billing: { title: 'SaaS Billing & Subscriptions', subtitle: 'Manage subscription plans, limits, and view past invoices' },
   developer: { title: 'Developer Portal & API Keys', subtitle: 'Access authentication tokens and view integration scripts' },
+  cdc: { title: 'Change Data Capture', subtitle: 'Real-time data replication from databases via Debezium & Kafka Connect' },
+  'schema-registry': { title: 'Schema Registry', subtitle: 'Register, version and enforce compatibility for Avro, JSON Schema and Protobuf' },
+  'data-contracts': { title: 'Data Contracts', subtitle: 'Versioned schema agreements with SLA enforcement and breaking-change policies' },
+  'reverse-etl': { title: 'Reverse ETL', subtitle: 'Activate warehouse data by syncing it into operational systems' },
+  orchestration: { title: 'Workflow Orchestration', subtitle: 'Declarative DAG pipelines chaining CDC, validation, reverse ETL and more' },
 };
 
 
@@ -269,7 +285,6 @@ const App: React.FC = () => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('dequa_sidebar_collapsed') === 'true');
   const [searchOpen, setSearchOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
-  const [isSimulated, setIsSimulated] = useState(false);
   const [checkingConnection, setCheckingConnection] = useState(false);
   const [showEnvMenu, setShowEnvMenu] = useState(false);
   const [deploymentMode, setDeploymentMode] = useState<'on-premise' | 'saas'>('on-premise');
@@ -440,7 +455,7 @@ const App: React.FC = () => {
   const [licenseWarning, setLicenseWarning] = useState<{ expired: boolean; days: number } | null>(null);
   const [licenseBannerDismissed, setLicenseBannerDismissed] = useState(false);
   useEffect(() => {
-    if (!currentUser || apiService.isSimulatedMode()) return;
+    if (!currentUser) return;
     fetch(`${apiOrigin}/api/v1/license/status`, {
       headers: { Authorization: `Bearer ${localStorage.getItem('dequa_token')}` },
     })
@@ -500,13 +515,12 @@ const App: React.FC = () => {
     const init = async () => {
       setCheckingConnection(true);
       await apiService.initialize();
-      setIsSimulated(apiService.isSimulatedMode());
       setCheckingConnection(false);
       const saved = apiService.getCurrentUser();
       if (saved) {
         const token = localStorage.getItem('dequa_token');
         const isRealJwt = !!token && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(token);
-        if (!apiService.isSimulatedMode() && !isRealJwt) {
+        if (!isRealJwt) {
           localStorage.removeItem('dequa_token');
           localStorage.removeItem('dequa_user');
         } else {
@@ -654,7 +668,6 @@ const App: React.FC = () => {
   const handleRetry = async () => {
     setCheckingConnection(true);
     await apiService.initialize();
-    setIsSimulated(apiService.isSimulatedMode());
     setCheckingConnection(false);
   };
 
@@ -772,8 +785,8 @@ const App: React.FC = () => {
       >
         {/* Logo */}
         <div className="flex items-center border-b border-slate-100 dark:border-slate-800 h-16 shrink-0 px-3 gap-3 overflow-hidden">
-          <div className="shrink-0">
-            <DequaLogo size={48} theme={theme} />
+          <div className="shrink-0 flex items-center justify-center">
+            <DequaLogo size={32} theme={theme} />
           </div>
           <div className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100'}`}>
             <p className="text-base font-extrabold text-slate-900 dark:text-slate-100 leading-tight">Dequa</p>
@@ -874,8 +887,8 @@ const App: React.FC = () => {
             </button>
 
             {/* Mobile header logo */}
-            <div className="md:hidden flex items-center gap-2.5">
-              <DequaLogo size={44} theme={theme} />
+            <div className="md:hidden flex items-center gap-2">
+              <DequaLogo size={28} theme={theme} />
               <span className="font-extrabold text-base text-slate-900 dark:text-slate-100">Dequa</span>
             </div>
 
@@ -1455,6 +1468,43 @@ const App: React.FC = () => {
               </Suspense></TabErrorBoundary>
             </div>
           )}
+
+          {/* ── Data Platform hub: CDC, Schema Registry, Contracts, Reverse ETL, Orchestration ── */}
+          {visitedTabs.has('cdc') && (
+            <div style={{ display: activeTab === 'cdc' ? 'block' : 'none' }} aria-hidden={activeTab !== 'cdc'}>
+              <TabErrorBoundary tabKey="cdc"><Suspense fallback={<TabFallback />}>
+                <CDCConnectorManager />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('schema-registry') && (
+            <div style={{ display: activeTab === 'schema-registry' ? 'block' : 'none' }} aria-hidden={activeTab !== 'schema-registry'}>
+              <TabErrorBoundary tabKey="schema-registry"><Suspense fallback={<TabFallback />}>
+                <SchemaRegistryExplorer />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('data-contracts') && (
+            <div style={{ display: activeTab === 'data-contracts' ? 'block' : 'none' }} aria-hidden={activeTab !== 'data-contracts'}>
+              <TabErrorBoundary tabKey="data-contracts"><Suspense fallback={<TabFallback />}>
+                <DataContractManager />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('reverse-etl') && (
+            <div style={{ display: activeTab === 'reverse-etl' ? 'block' : 'none' }} aria-hidden={activeTab !== 'reverse-etl'}>
+              <TabErrorBoundary tabKey="reverse-etl"><Suspense fallback={<TabFallback />}>
+                <ReverseEtlManager />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('orchestration') && (
+            <div style={{ display: activeTab === 'orchestration' ? 'block' : 'none' }} aria-hidden={activeTab !== 'orchestration'}>
+              <TabErrorBoundary tabKey="orchestration"><Suspense fallback={<TabFallback />}>
+                <OrchestrationManager />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
           {visitedTabs.has('scratchpad') && (
             <div style={{ display: activeTab === 'scratchpad' ? 'block' : 'none' }} aria-hidden={activeTab !== 'scratchpad'}>
               <TabErrorBoundary tabKey="scratchpad"><Suspense fallback={<TabFallback />}>
@@ -1651,11 +1701,6 @@ const App: React.FC = () => {
           />
         </Suspense>
       )}
-
-      {/* Multiplayer Cursors */}
-      <Suspense fallback={null}>
-        <MultiplayerCursors currentUser={currentUser} />
-      </Suspense>
 
       {/* Floating AI Chat Widget — visible on every page */}
       {currentUser && chatWidgetVisible && (

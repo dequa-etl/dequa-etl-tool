@@ -3,13 +3,18 @@ import json
 import logging
 from typing import List, Dict, Any, Tuple, Optional
 from sqlalchemy.orm import Session
-from crewai import Crew, Process
+
+try:
+    from crewai import Crew, Process, Agent, Task
+    HAS_CREWAI = True
+except ImportError:
+    Crew = Process = Agent = Task = None
+    HAS_CREWAI = False
 
 from app.database import models
 from app.core.config import settings
 from app.services.schema_extractor import fetch_tables, fetch_columns
 from app.agents.agents import get_llm
-from crewai import Agent, Task
 
 logger = logging.getLogger(__name__)
 

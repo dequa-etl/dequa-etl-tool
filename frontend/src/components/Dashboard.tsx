@@ -4936,12 +4936,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-lg font-black text-slate-900 dark:text-slate-100 leading-tight">Data Quality Dashboard</h1>
-              {apiService.isSimulatedMode() && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-200 text-[10px] font-bold dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-900/50">
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-                  Sandbox
-                </span>
-              )}
             </div>
             <div className="flex items-center gap-2.5 mt-0.5 text-xs flex-wrap">
               <span className="font-semibold text-slate-600 dark:text-slate-400">{pipelines.length} pipeline{pipelines.length !== 1 ? 's' : ''}</span>

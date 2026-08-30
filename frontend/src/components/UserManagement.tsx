@@ -94,12 +94,8 @@ export const UserManagement: React.FC = () => {
   const [permsLoading, setPermsLoading] = useState(false);
   const [permsSaving, setPermsSaving] = useState(false);
 
-  const [activeSessions, setActiveSessions] = useState<any[]>([
-    { id: '1', email: 'super@dequa.com', device: 'Chrome v124 on Windows 11', ip: '192.168.1.45', location: 'San Francisco, CA', activeSince: '2 hours ago', isCurrent: true },
-    { id: '2', email: 'admin@dequa.com', device: 'Safari Mobile on Apple iPhone (iOS 17)', ip: '24.120.89.12', location: 'Austin, TX', activeSince: '5 hours ago', isCurrent: false },
-    { id: '3', email: 'engineer@dequa.com', device: 'Firefox v125 on Ubuntu Linux', ip: '198.51.100.74', location: 'London, UK', activeSince: '1 day ago', isCurrent: false },
-    { id: '4', email: 'viewer@dequa.com', device: 'Edge v123 on macOS Sonoma', ip: '203.0.113.195', location: 'Berlin, DE', activeSince: '3 days ago', isCurrent: false }
-  ]);
+  const [activeSessions, setActiveSessions] = useState<any[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
 
   useEffect(() => {
     if (success) {
@@ -114,6 +110,25 @@ export const UserManagement: React.FC = () => {
       return () => clearTimeout(timer);
     }
   }, [error]);
+
+  // Load sessions from the API when the sessions tab is active
+  const loadSessions = async () => {
+    setSessionsLoading(true);
+    try {
+      const data = await apiService.getSessions();
+      setActiveSessions(Array.isArray(data) ? data : []);
+    } catch {
+      setActiveSessions([]);
+    } finally {
+      setSessionsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'sessions') {
+      loadSessions();
+    }
+  }, [activeTab]);
 
   const handleOpenCreateModal = () => {
     setIsEditingId(null);
@@ -346,15 +361,19 @@ export const UserManagement: React.FC = () => {
       confirmText: 'Yes, Revoke',
       cancelText: 'Cancel',
       variant: 'warning',
-      onConfirm: () => {
+      onConfirm: async () => {
         setConfirmDialog(prev => ({ ...prev, isOpen: false }));
         setActionLoading(Number(sessionId));
-        setTimeout(() => {
+        try {
+          await apiService.revokeSession(sessionId);
           setActiveSessions(prev => prev.filter(s => s.id !== sessionId));
-          setActionLoading(null);
           setSuccess(`Active remote session terminated for ${email}!`);
           setTimeout(() => setSuccess(''), 3000);
-        }, 800);
+        } catch (err: any) {
+          setError(err.message || 'Failed to revoke session.');
+        } finally {
+          setActionLoading(null);
+        }
       }
     });
   };
@@ -369,18 +388,19 @@ export const UserManagement: React.FC = () => {
       confirmText: 'Yes, Revoke All',
       cancelText: 'Cancel',
       variant: 'warning',
-      onConfirm: () => {
+      onConfirm: async () => {
         setConfirmDialog(prev => ({ ...prev, isOpen: false }));
         setRevokeAllLoading(true);
-        const revokePromises = nonCurrentSessions.map(
-          s => new Promise<void>(resolve => setTimeout(resolve, 800))
-        );
-        Promise.all(revokePromises).then(() => {
+        try {
+          await apiService.revokeAllSessions();
           setActiveSessions(prev => prev.filter(s => s.isCurrent));
-          setRevokeAllLoading(false);
           setSuccess(`All ${nonCurrentSessions.length} remote session(s) have been revoked.`);
           setTimeout(() => setSuccess(''), 3000);
-        });
+        } catch (err: any) {
+          setError(err.message || 'Failed to revoke sessions.');
+        } finally {
+          setRevokeAllLoading(false);
+        }
       }
     });
   };
@@ -1170,7 +1190,7 @@ export const UserManagement: React.FC = () => {
                 </button>
               )}
               <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-900/50">
-                {activeSessions.length} Online
+                {sessionsLoading ? <Loader2 size={11} className="animate-spin inline" /> : activeSessions.length} Online
               </span>
             </div>
           </div>

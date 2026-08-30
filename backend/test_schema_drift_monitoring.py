@@ -67,4 +67,3 @@ msg = format_drift_message(diffs, "TestConnection")
 print(msg)
 
 print("All comparative tests passed! ✅")
-sys.exit(0)

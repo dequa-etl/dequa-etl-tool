@@ -503,6 +503,53 @@ class SchedulerService:
             return False
 
     @classmethod
+    def schedule_workflow(cls, workflow_id: int, schedule_cron: str) -> bool:
+        """Add or replace the cron job for an orchestration workflow. Returns True on success."""
+        if not cls.is_running():
+            logger.warning("[Scheduler] Scheduler not running — cannot schedule workflow %d", workflow_id)
+            return False
+        try:
+            trigger = _parse_cron_trigger(schedule_cron)
+            job_id = f"workflow_{workflow_id}"
+            def _run_wf():
+                from app.database.session import SessionLocal
+                from app.services.orchestration_service import get_orchestration_manager
+                db = SessionLocal()
+                try:
+                    manager = get_orchestration_manager()
+                    manager.trigger_workflow(db, workflow_id, triggered_by="scheduler")
+                finally:
+                    db.close()
+
+            cls._scheduler.add_job(
+                func=_run_wf,
+                trigger=trigger,
+                id=job_id,
+                name=f"Workflow_{workflow_id}",
+                replace_existing=True,
+            )
+            return True
+        except Exception:
+            logger.exception("[Scheduler] Failed to schedule workflow %d", workflow_id)
+            return False
+
+    @classmethod
+    def unschedule_workflow(cls, workflow_id: int) -> bool:
+        """Remove an orchestration workflow's scheduled job."""
+        if not cls.is_running():
+            return False
+        job_id = f"workflow_{workflow_id}"
+        try:
+            if cls._scheduler.get_job(job_id):
+                cls._scheduler.remove_job(job_id)
+                logger.info("[Scheduler] Unscheduled workflow %d", workflow_id)
+            return True
+        except Exception:
+            logger.exception("[Scheduler] Failed to unschedule workflow %d", workflow_id)
+            return False
+
+
+    @classmethod
     def schedule_schema_drift(
         cls,
         config_id: int,

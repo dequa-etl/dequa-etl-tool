@@ -2158,7 +2158,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
     if (isPublicSharedView) {
       if (sharedSessionId) {
         setLoading(true);
-        apiService.getPublicChatSession(sharedSessionId)
+        platformService.getPublicChatSession(sharedSessionId)
           .then((res: any) => {
             if (res.messages && Array.isArray(res.messages)) {
               setMessages(res.messages);
@@ -3515,7 +3515,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
       completeOnce(() => {
         clearInterval(elapsedInterval);
         if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
-        setStreamingLogs((prev) => [...prev, '⚠️ LLM response timeout (50 s). Switching to local script synthesizer…']);
+        setStreamingLogs((prev) => [...prev, '⚠️ LLM response timeout (50 s). Aborting request — no script generated.']);
         isSimulatedFallback(queryText, payload);
       });
     }, HARD_TIMEOUT_MS);
@@ -3586,7 +3586,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
           } else {
             completeOnce(() => {
               clearTimers();
-              console.warn('WebSocket retries exhausted. Falling back to simulation.');
+              console.warn('WebSocket retries exhausted. Aborting script generation request.');
               isSimulatedFallback(queryText, payload);
             });
           }
@@ -3601,7 +3601,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
         } else {
           completeOnce(() => {
             clearTimers();
-            console.warn('WebSocket initialization failed after retries. Loading backup simulation.', e);
+            console.warn('WebSocket initialization failed after retries. Aborting script generation request.', e);
             isSimulatedFallback(queryText, payload);
           });
         }
@@ -4318,105 +4318,18 @@ Here is a list of all available commands you can run inside this chat window:
   };
 
   const isSimulatedFallback = async (userText: string, payload: any) => {
-    console.log('Simulating fallback user prompt generation:', userText);
-    const logs = [
-      '⚡ Initiating AI Test Generation Specialist...',
-      `🔍 Analyzing source database schema properties for connection ID #${payload.source_connection_id}...`,
-      `👉 Discovered source columns: ${JSON.stringify(payload.source_columns)} on table '${payload.source_table}'`,
-      `🔍 Analyzing target database schema properties for connection ID #${payload.target_connection_id}...`,
-      `👉 Discovered target columns: ${JSON.stringify(payload.target_columns)} on table '${payload.target_table}'`,
-      '🔀 Deciding schema mappings and primary key alignment rules...',
-      '⚠️ No configured AI provider responded in time (connection/network issue). Shifting to local script compiler...',
-      '🛠️ Processing column schema mapping rules...',
-      `  - Key Join keys: [${payload.key_columns}]`,
-      `  - Compare fields: [${payload.compare_columns}]`,
-      '✍️ Synthesizing highly optimized Python PySpark reconciliation script...',
-      '⚙️ Injecting schema assertion test routines and log formatters...',
-      '✅ Script synthesis complete!',
-    ];
-
-    for (let i = 0; i < logs.length; i++) {
-      await new Promise((r) => setTimeout(r, 50));
-      setStreamingLogs((prev) => [...prev, logs[i]]);
-    }
-
     setLoading(false);
-    setStreamingLogs((prev) => [...prev, '✅ Fallback script synthesis complete — see pipeline preview in chat.']);
+    setStreamingLogs((prev) => [
+      ...prev,
+      '❌ AI provider did not respond. Request aborted — no script was generated.',
+    ]);
     setRightPanelOpen(true);
-
-    const mockScript = `# =========================================================================
-# AUTO-GENERATED DEQUA ETL RECONCILIATION TEST SCRIPT (SIMULATED FALLBACK)
-# Pipeline: Reconciliation for ${payload.source_table} -> ${payload.target_table}
-# Generated At: ${new Date().toISOString()}
-# Mappings: Key [${payload.key_columns}] | Compare [${payload.compare_columns}]
-# =========================================================================
-
-import sys
-import pandas as pd
-from sqlalchemy import create_engine
-
-def run_validation():
-    print("[INFO] Starting Cross-DB Reconciliation: ${payload.source_table} vs ${payload.target_table}")
-    print("[INFO] Target Join Primary Key: ['${payload.key_columns}']")
-    print("[INFO] Verification Field List: ['${payload.compare_columns}']")
-
-    try:
-        # Load tables
-        src_engine = create_engine("sqlite:///etl_saas.db")
-        df_src = pd.read_sql("SELECT * FROM ${payload.source_table}", src_engine)
-
-        tgt_engine = create_engine("sqlite:///etl_saas.db")
-        df_tgt = pd.read_sql("SELECT * FROM ${payload.target_table}", tgt_engine)
-        print(f"[SUCCESS] Loaded {len(df_src)} source rows and {len(df_tgt)} target rows.")
-    except Exception as e:
-        print(f"[ERROR] Failed to load data tables: {e}")
-        sys.exit(1)
-
-    # Perform reconciliations
-    merged = pd.merge(df_src, df_tgt, on=['${payload.key_columns}'], suffixes=("_src", "_tgt"), how="outer", indicator=True)
-    source_only = merged[merged["_merge"] == "left_only"]
-    target_only = merged[merged["_merge"] == "right_only"]
-
-    print(f"[VALIDATION] Orphan rows count - Source: {len(source_only)} | Target: {len(target_only)}")
-
-    print("[SUCCESS] Column value assertions finished.")
-    if len(source_only) > 0 or len(target_only) > 0:
-        print("ETL Reconciliation Validation Status: FAILED anomalies found.")
-        sys.exit(1)
-    else:
-        print("ETL Reconciliation Validation Status: PASSED successfully!")
-        sys.exit(0)
-
-if __name__ == "__main__":
-    run_validation()`;
-
-    // No AI provider actually ran here (client never got a response from the backend),
-    // so report honest, deterministically-derived figures for the offline synthesizer
-    // instead of fabricating plausible-looking usage/cost numbers.
-    const promptText = `${JSON.stringify(payload.source_columns)}${JSON.stringify(payload.target_columns)}${userText}`;
-    const promptTokens = Math.ceil(promptText.length / 3.8);
-    const completionTokens = Math.ceil(mockScript.length / 3.8);
-    const mockUsage = {
-      prompt_tokens: promptTokens,
-      completion_tokens: completionTokens,
-      total_tokens: promptTokens + completionTokens,
-      estimated_cost: 0,
-      provider: 'offline-synthesizer',
-      model: 'local-template-synthesizer',
-    };
-
-    const preview = buildPipelinePreview(userText, mockScript);
     setMessages((prev) => [
       ...prev,
       {
         sender: 'agent',
-        text: `${isAdmin
-          ? `⚠️ **The selected AI provider — ${PROVIDER_LABELS[provider] || provider} — did not respond in time**, so this plan was generated by the built-in offline synthesizer instead. Check your API key and settings under **Settings → AI Providers**.\n\n`
-          : `ℹ️ *Live AI assistance is temporarily unavailable, so this was prepared by our built-in generator instead — still fully usable, just less tailored. Try again shortly for the AI-enhanced version.*\n\n`
-        }I've analysed your pipeline configuration and prepared a **${preview.focus_label}** plan for **${sourceTable} → ${targetTable}** — ${preview.validation_checks.filter(c => c.enabled).length} of ${preview.validation_checks.length} checks enabled. Review below, toggle any extra checks you want, then deploy with one click.`,
-        pipeline_preview: preview,
-        token_usage: mockUsage,
-        originalPrompt: userText,
+        text: `⚠️ **The AI provider ${PROVIDER_LABELS[provider] || provider} did not respond in time.**\n\nNo script was generated because the request could not be completed. Please check the provider configuration under **Settings → AI Providers**, verify the connection, and try again.`,
+        timestamp: Date.now(),
       },
     ]);
   };
@@ -5111,7 +5024,7 @@ if __name__ == "__main__":
             type="button"
             onClick={async () => {
               try {
-                const updated = await apiService.shareChatSession(parseInt(activeSessionId));
+                const updated = await platformService.shareChatSession(parseInt(activeSessionId));
                 setSessions(prev => prev.map(s => s.id === updated.id ? { ...s, is_shared: updated.is_shared } : s));
                 if (updated.is_shared) {
                   const shareUrl = `${window.location.origin}/share/chat/${updated.id}`;

@@ -365,47 +365,24 @@ def readyz(db: Session = Depends(get_db)):
         db.execute(text("SELECT 1"))
         return {"status": "ready", "database": "connected"}
     except Exception as e:
-            db.close()
-    except Exception as exc:
-        print(f"[License] Boot check failed (non-fatal): {exc}")
-
-    # Only seed demo data when explicitly enabled (default in dev, disabled in prod)
-    if settings.SEED_DEV_DATA:
-        seed_db()
-        seed_sqlite_db()
-    else:
-        # Still ensure at least one tenant and admin exist for first-boot
-        db = SessionLocal()
-        try:
-            if db.query(models.Tenant).count() == 0 or db.query(models.User).count() == 0:
-                print("[Startup] No users found and SEED_DEV_DATA=false. "
-                      "Create your first admin via the CLI or API.")
-        finally:
-            db.close()
-
-    db = SessionLocal()
-    try:
-        users = db.query(models.User).all()
-        print("=" * 40)
-        print(f"USERS IN DATABASE ({len(users)})")
-        for u in users:
-            print(f"  {u.email} | {u.role} | active={u.is_active}")
-        print("=" * 40)
+        return {"status": "not ready", "database": "unreachable", "error": str(e)}
     finally:
         db.close()
 
-    # Ensure upload directory exists with write permission
-    import os as _os
-    _upload_dir = _os.environ.get("UPLOAD_BASE_DIR", _os.path.join(_os.getcwd(), "test_files"))
+
+@app.on_event("startup")
+def on_startup():
+    from datetime import datetime as _dt
+    from app.services.scheduler_service import SchedulerService
+
+    # Ensure upload directory exists with safe permissions
+    _upload_dir = os.environ.get("UPLOAD_BASE_DIR", os.path.join(os.getcwd(), "test_files"))
     try:
-        _os.makedirs(_upload_dir, mode=0o777, exist_ok=True)
-        _os.chmod(_upload_dir, 0o777)
+        os.makedirs(_upload_dir, mode=0o755, exist_ok=True)
     except Exception as _e:
         print(f"[Startup] Could not ensure upload dir {_upload_dir}: {_e}")
 
-    # ── Start APScheduler and re-sync all scheduled pipelines ──────────────
-    from app.services.scheduler_service import SchedulerService
-
+    # Start APScheduler and re-sync all scheduled pipelines
     SchedulerService.start()
 
     db = SessionLocal()
@@ -427,7 +404,6 @@ def readyz(db: Session = Depends(get_db)):
             )
             if ok:
                 synced += 1
-                # Restore persisted pause state — pipeline was paused before restart
                 try:
                     if getattr(p, "is_paused", False):
                         SchedulerService.pause_pipeline(p.id)
@@ -440,11 +416,7 @@ def readyz(db: Session = Depends(get_db)):
     finally:
         db.close()
 
-    # ── Mark stale running/pending jobs as failed ───────────────────────────
-    # If the server was restarted (or crashed) while jobs were running, those
-    # jobs are stuck forever in 'running' or 'pending' state because their
-    # worker threads died without updating the DB. Clean them up on startup.
-    from datetime import datetime as _dt
+    # Mark stale running/pending jobs as failed
     db = SessionLocal()
     try:
         stale_jobs = db.query(models.ValidationJob).filter(

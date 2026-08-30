@@ -217,7 +217,6 @@ if FAILED:
     print("FAILED tests:")
     for f in FAILED:
         print(f"  - {f}")
-    sys.exit(1)
+    raise SystemExit(1)
 else:
     print("All tests passed! ✅")
-    sys.exit(0)

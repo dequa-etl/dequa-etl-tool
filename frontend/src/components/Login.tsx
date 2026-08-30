@@ -337,7 +337,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
                   <Smartphone size={28} className="text-indigo-300" />
                 </div>
               )
-              : <DequaLogo size={64} />
+              : <DequaLogo size={44} />
             }
           </div>
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-50 -tracking-[0.02em]">
@@ -686,7 +686,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
       <div className="hidden lg:flex w-[48%] xl:w-[45%] flex-col justify-between p-12 border-l border-white/5 relative z-10">
 
         <div className="z-10 flex items-center gap-3">
-          <DequaLogo size={52} theme="dark" />
+          <DequaLogo size={36} theme="dark" />
           <div>
             <div className="font-extrabold text-base text-slate-100 tracking-wide">Dequa AI Engine</div>
             <div className="text-[11px] text-slate-400 font-semibold tracking-wider uppercase">Data Intelligence Hub</div>

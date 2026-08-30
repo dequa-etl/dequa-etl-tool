@@ -846,3 +846,19 @@ class SchemaSnapshotResponse(SchemaSnapshotBase):
 
     class Config:
         from_attributes = True
+
+
+# --- User Session Schemas ---
+class UserSessionResponse(BaseModel):
+    id: int
+    user_id: int
+    email: str = ""
+    device: Optional[str] = None
+    ip_address: Optional[str] = None
+    location: Optional[str] = None
+    is_current: bool = False
+    created_at: datetime
+    last_active_at: datetime
+
+    class Config:
+        from_attributes = True

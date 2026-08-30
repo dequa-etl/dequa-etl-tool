@@ -5,7 +5,7 @@ import {
   Zap, Key, Shield, Terminal, HelpCircle, Keyboard, ExternalLink, Copy, Check,
   PlayCircle, Settings, AlertTriangle, CheckCircle, Info, ArrowRight, BookMarked,
   Code2, Cpu, RefreshCw, Hash, Star, LifeBuoy, ChevronLeft, Bot, Sparkles,
-  Send, X, Loader2, FileText, Heart,
+  Send, X, Loader2, FileText, Heart, Boxes, Workflow, Network, Sliders,
 } from 'lucide-react';
 import { phase11Service, apiService } from '../services/api';
 import { toast } from '../utils/toast';
@@ -531,7 +531,8 @@ type DocSection =
   | 'overview' | 'quickstart' | 'dashboard' | 'connections' | 'pipelines'
   | 'playground' | 'alerts' | 'reports' | 'health' | 'lineage' | 'history'
   | 'management' | 'auth' | 'api' | 'shortcuts' | 'faq' | 'troubleshooting' | 'agents'
-  | 'catalog' | 'support' | 'legal' | 'gitops' | 'scratchpad' | 'metrics';
+  | 'catalog' | 'support' | 'legal' | 'gitops' | 'scratchpad' | 'metrics'
+  | 'orchestration' | 'cdc' | 'schema-registry' | 'data-contracts' | 'reverse-etl';
 
 interface NavItem {
   id: DocSection;
@@ -545,8 +546,8 @@ interface NavItem {
 const CodeBlock: React.FC<{ code: string; language?: string }> = ({ code, language = 'bash' }) => {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="relative rounded-lg bg-slate-900 overflow-hidden my-3">
-      <div className="flex items-center justify-between px-4 py-2 border-b border-slate-700">
+    <div className="relative rounded-lg bg-slate-900 border border-slate-800 overflow-hidden my-3">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-slate-800 bg-slate-950/60">
         <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider">{language}</span>
         <button
           onClick={() => { navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1800); }}
@@ -563,14 +564,14 @@ const CodeBlock: React.FC<{ code: string; language?: string }> = ({ code, langua
 
 const Callout: React.FC<{ type?: 'info' | 'warn' | 'tip' | 'danger'; children: React.ReactNode }> = ({ type = 'info', children }) => {
   const styles = {
-    info:   { bg: 'bg-blue-50 border-blue-200',   icon: Info,          iconColor: 'text-blue-500',   textColor: 'text-blue-800',   label: 'Note' },
-    warn:   { bg: 'bg-amber-50 border-amber-200',  icon: AlertTriangle, iconColor: 'text-amber-500',  textColor: 'text-amber-800',  label: 'Warning' },
-    tip:    { bg: 'bg-green-50 border-green-200',  icon: Star,          iconColor: 'text-green-500',  textColor: 'text-green-800',  label: 'Tip' },
-    danger: { bg: 'bg-red-50 border-red-200',      icon: AlertTriangle, iconColor: 'text-red-500',    textColor: 'text-red-800',    label: 'Danger' },
+    info:   { bg: 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800/60',   icon: Info,          iconColor: 'text-blue-500 dark:text-blue-400',   textColor: 'text-blue-900 dark:text-blue-200',   label: 'Note' },
+    warn:   { bg: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60',  icon: AlertTriangle, iconColor: 'text-amber-500 dark:text-amber-400',  textColor: 'text-amber-900 dark:text-amber-200',  label: 'Warning' },
+    tip:    { bg: 'bg-green-50 dark:bg-green-950/40 border-green-200 dark:border-green-800/60',  icon: Star,          iconColor: 'text-green-500 dark:text-green-400',  textColor: 'text-green-900 dark:text-green-200',  label: 'Tip' },
+    danger: { bg: 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/60',      icon: AlertTriangle, iconColor: 'text-red-500 dark:text-red-400',    textColor: 'text-red-900 dark:text-red-200',    label: 'Danger' },
   }[type];
   const Icon = styles.icon;
   return (
-    <div className={`flex gap-3 p-4 rounded-lg border ${styles.bg} my-3`}>
+    <div className={`flex gap-3 p-4 rounded-xl border ${styles.bg} my-3`}>
       <Icon size={16} className={`${styles.iconColor} shrink-0 mt-0.5`} />
       <div>
         <span className={`text-xs font-bold ${styles.iconColor} block mb-1`}>{styles.label}</span>
@@ -582,9 +583,9 @@ const Callout: React.FC<{ type?: 'info' | 'warn' | 'tip' | 'danger'; children: R
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <div className="mb-8">
-    <h3 className="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
+    <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-3 flex items-center gap-2">
       {title}
-      <span className="h-px flex-1 bg-slate-200" />
+      <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
     </h3>
     {children}
   </div>
@@ -594,30 +595,30 @@ const StepCard: React.FC<{ step: number; title: string; children: React.ReactNod
   <div className="flex gap-4 mb-4">
     <div className="shrink-0 h-7 w-7 rounded-full bg-blue-600 flex items-center justify-center text-[11px] font-extrabold text-white">{step}</div>
     <div className="flex-1">
-      <p className="text-sm font-semibold text-slate-800 mb-1">{title}</p>
-      <div className="text-xs text-slate-500 leading-relaxed">{children}</div>
+      <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 mb-1">{title}</p>
+      <div className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{children}</div>
     </div>
   </div>
 );
 
 const FeatureRow: React.FC<{ icon: React.ElementType; title: string; desc: string; color?: string }> = ({ icon: Icon, title, desc, color = 'text-blue-500' }) => (
-  <div className="flex items-start gap-3 p-3 rounded-lg bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-all mb-2">
+  <div className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-all mb-2">
     <Icon size={16} className={`${color} shrink-0 mt-0.5`} />
     <div>
-      <p className="text-xs font-semibold text-slate-700">{title}</p>
-      <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">{desc}</p>
+      <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{title}</p>
+      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{desc}</p>
     </div>
   </div>
 );
 
 const ShortcutRow: React.FC<{ keys: string[]; desc: string }> = ({ keys, desc }) => (
-  <div className="flex items-center justify-between py-2.5 border-b border-slate-100 last:border-0">
-    <span className="text-xs text-slate-600">{desc}</span>
+  <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
+    <span className="text-xs text-slate-600 dark:text-slate-300">{desc}</span>
     <div className="flex items-center gap-1">
       {keys.map((k, i) => (
         <React.Fragment key={i}>
-          <kbd className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-300 text-[10px] font-mono text-slate-600">{k}</kbd>
-          {i < keys.length - 1 && <span className="text-slate-400 text-[10px]">+</span>}
+          <kbd className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[10px] font-mono text-slate-600 dark:text-slate-300">{k}</kbd>
+          {i < keys.length - 1 && <span className="text-slate-400 dark:text-slate-500 text-[10px]">+</span>}
         </React.Fragment>
       ))}
     </div>
@@ -627,16 +628,16 @@ const ShortcutRow: React.FC<{ keys: string[]; desc: string }> = ({ keys, desc })
 const FaqItem: React.FC<{ q: string; a: React.ReactNode }> = ({ q, a }) => {
   const [open, setOpen] = useState(false);
   return (
-    <div className="border border-slate-200 rounded-lg overflow-hidden mb-2">
+    <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden mb-2 bg-white dark:bg-slate-900/40">
       <button
         onClick={() => setOpen(p => !p)}
-        className="w-full flex items-center justify-between p-4 text-left hover:bg-slate-50 transition-all"
+        className="w-full flex items-center justify-between p-4 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-all"
       >
-        <span className="text-sm font-semibold text-slate-700">{q}</span>
+        <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{q}</span>
         <ChevronDown size={14} className={`text-slate-400 transition-transform shrink-0 ml-3 ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div className="px-4 pb-4 text-xs text-slate-500 leading-relaxed border-t border-slate-100 pt-3">
+        <div className="px-4 pb-4 text-xs text-slate-500 dark:text-slate-400 leading-relaxed border-t border-slate-100 dark:border-slate-800 pt-3">
           {a}
         </div>
       )}
@@ -649,6 +650,13 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'overview',       label: 'Overview',               icon: BookOpen,        group: 'Getting Started' },
   { id: 'quickstart',     label: 'Quick Start Guide',      icon: Zap,             group: 'Getting Started', badge: 'Start Here' },
   { id: 'auth',           label: 'Authentication & Security', icon: Shield,        group: 'Getting Started' },
+  
+  { id: 'orchestration',  label: 'Workflow Orchestration', icon: Workflow,        group: 'Data Platform', badge: 'DAG' },
+  { id: 'cdc',            label: 'CDC Connectors',         icon: Activity,        group: 'Data Platform', badge: 'Debezium' },
+  { id: 'schema-registry',label: 'Schema Registry',        icon: Network,         group: 'Data Platform' },
+  { id: 'data-contracts', label: 'Data Contracts',         icon: FileCheck,       group: 'Data Platform', badge: 'SLA' },
+  { id: 'reverse-etl',    label: 'Reverse ETL',            icon: RefreshCw,       group: 'Data Platform' },
+
   { id: 'dashboard',      label: 'Reconciliation Dashboard', icon: LayoutDashboard, group: 'Features' },
   { id: 'metrics',        label: 'Metrics & Observability', icon: Activity,         group: 'Features', badge: 'New' },
   { id: 'connections',    label: 'Data Connections',        icon: Database,         group: 'Features' },
@@ -1984,20 +1992,28 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
 
         <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
           <div className="flex items-center gap-2">
+            <span className="text-base">📋</span>
+            <h3 className="text-sm font-bold text-slate-850 dark:text-slate-200">Terms of Service (ToS)</h3>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            Covers usage terms, subscription billing, licensing grants for SaaS and local on-premise keys, and limitations of liability.
+          </p>
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 text-[11px] text-slate-600 dark:text-slate-300">
+            Available in repository root under <code className="text-blue-600 dark:text-blue-400">docs/legal/TERMS_OF_SERVICE.md</code>
+          </div>
+        </div>
+
+        <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
+          <div className="flex items-center gap-2">
             <span className="text-base">🔒</span>
             <h3 className="text-sm font-bold text-slate-850 dark:text-slate-200">Privacy Policy</h3>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             Details cookie consent practices, AES-256 database credential encryption, and compliance with GDPR, CCPA, and the India DPDP Act.
           </p>
-          <a
-            href="file:///d:/AI-Agent/etl_agent_saas/docs/legal/PRIVACY_POLICY.md"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold pt-1"
-          >
-            Open Privacy Policy <ExternalLink size={12} />
-          </a>
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 text-[11px] text-slate-600 dark:text-slate-300">
+            Available in repository root under <code className="text-blue-600 dark:text-blue-400">docs/legal/PRIVACY_POLICY.md</code>
+          </div>
         </div>
 
         <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
@@ -2008,14 +2024,9 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             Guarantees 99.9% monthly uptime availability, outlines billing credits, and defines support response times (e.g. 1-hour critical response).
           </p>
-          <a
-            href="file:///d:/AI-Agent/etl_agent_saas/docs/legal/SERVICE_LEVEL_AGREEMENT.md"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold pt-1"
-          >
-            Open SLA Document <ExternalLink size={12} />
-          </a>
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 text-[11px] text-slate-600 dark:text-slate-300">
+            Available in repository root under <code className="text-blue-600 dark:text-blue-400">docs/legal/SERVICE_LEVEL_AGREEMENT.md</code>
+          </div>
         </div>
 
         <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
@@ -2026,16 +2037,166 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             Defines the processor/controller obligations for handling personal records, subprocessor registry, and technical security controls.
           </p>
-          <a
-            href="file:///d:/AI-Agent/etl_agent_saas/docs/legal/DATA_PROCESSING_AGREEMENT.md"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold pt-1"
-          >
-            Open DPA Document <ExternalLink size={12} />
-          </a>
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 text-[11px] text-slate-600 dark:text-slate-300">
+            Available in repository root under <code className="text-blue-600 dark:text-blue-400">docs/legal/DATA_PROCESSING_AGREEMENT.md</code>
+          </div>
         </div>
       </div>
+    </div>
+  ),
+
+  /* ── Workflow Orchestration ────────────────────────────────────────────── */
+  'orchestration': (
+    <div>
+      <h2 className="text-xl font-extrabold text-slate-900 dark:text-slate-100 mb-2">Workflow Orchestration</h2>
+      <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
+        Build, execute, and monitor declarative DAG (Directed Acyclic Graph) pipelines. Chain together CDC streaming, data validation checks, dbt models, SQL tasks, and Reverse ETL syncs with dependency resolution and automated cron schedules.
+      </p>
+
+      <Section title="Overview & Architecture">
+        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-3">
+          Dequa Orchestration uses a declarative YAML DAG engine powered by topological sort algorithms and APScheduler. It coordinates complex multi-step data pipelines across heterogeneous databases and SaaS tools.
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+          <FeatureRow icon={Workflow} title="Declarative YAML DAGs" desc="Define nodes, upstream/downstream dependencies, retry policies, and timeouts." color="text-indigo-500" />
+          <FeatureRow icon={CalendarClock} title="Cron & Trigger Scheduling" desc="Run on recurring cron patterns or trigger ad-hoc via REST API." color="text-blue-500" />
+          <FeatureRow icon={Activity} title="Execution Logs & Runs" desc="Inspect step-by-step task logs, duration, error stacks, and artifacts." color="text-emerald-500" />
+          <FeatureRow icon={Shield} title="Automatic Failure Halting" desc="Prevent downstream corruption when upstream assertions or contracts fail." color="text-rose-500" />
+        </div>
+      </Section>
+
+      <Section title="Sample Workflow YAML Definition">
+        <CodeBlock language="yaml" code={`name: daily_finance_reconciliation
+version: 1
+description: Reconciles PostgreSQL transactions with BigQuery and pushes to CRM
+schedule_cron: "0 2 * * *"
+nodes:
+  - id: cdc_ingest
+    name: Ingest Orders CDC Stream
+    type: cdc_sync
+    config:
+      connector_id: 1
+      timeout_seconds: 300
+    dependencies: []
+
+  - id: validate_contract
+    name: Validate Gold Contract
+    type: validation
+    config:
+      contract_id: 2
+      strict_mode: true
+    dependencies:
+      - cdc_ingest
+
+  - id: reverse_etl_sync
+    name: Sync High-Value Customers to CRM
+    type: reverse_etl
+    config:
+      sync_id: 4
+      batch_size: 250
+    dependencies:
+      - validate_contract`} />
+      </Section>
+    </div>
+  ),
+
+  /* ── CDC Connectors ─────────────────────────────────────────────────────── */
+  'cdc': (
+    <div>
+      <h2 className="text-xl font-extrabold text-slate-900 dark:text-slate-100 mb-2">Change Data Capture (CDC)</h2>
+      <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
+        Capture row-level database changes in real-time from PostgreSQL, MySQL, and Oracle using Debezium and Apache Kafka Connect with zero polling overhead.
+      </p>
+
+      <Section title="Key Capabilities">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+          <FeatureRow icon={Activity} title="Debezium Engine" desc="Read database transaction logs (WAL/binlog) with minimal source database load." color="text-teal-500" />
+          <FeatureRow icon={Database} title="Table Filtering & Routing" desc="Whitelist specific schemas and tables to replicate into targeted Kafka topics." color="text-indigo-500" />
+          <FeatureRow icon={RefreshCw} title="Snapshot + Streaming" desc="Perform initial full baseline snapshot followed by uninterrupted change streaming." color="text-blue-500" />
+          <FeatureRow icon={Shield} title="Health & Lag Monitoring" desc="Monitor connector status, consumer lag, and automatic restart on crash." color="text-amber-500" />
+        </div>
+      </Section>
+
+      <Section title="PostgreSQL Configuration">
+        <Callout type="info">
+          Ensure your PostgreSQL instance has <code>wal_level = logical</code> enabled in <code>postgresql.conf</code> and appropriate replication permissions granted.
+        </Callout>
+      </Section>
+    </div>
+  ),
+
+  /* ── Schema Registry ───────────────────────────────────────────────────── */
+  'schema-registry': (
+    <div>
+      <h2 className="text-xl font-extrabold text-slate-900 dark:text-slate-100 mb-2">Schema Registry</h2>
+      <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
+        Centralized schema catalog and evolution manager for streaming topics. Register schemas, track version diffs, and enforce compatibility rules across event producers and consumers.
+      </p>
+
+      <Section title="Supported Schema Formats">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+          <FeatureRow icon={Code2} title="Apache Avro" desc="Binary serialization with schema evolution." color="text-blue-500" />
+          <FeatureRow icon={FileText} title="JSON Schema" desc="Standardized JSON validation definitions." color="text-amber-500" />
+          <FeatureRow icon={Cpu} title="Protocol Buffers" desc="Google Protobuf streaming schemas." color="text-purple-500" />
+        </div>
+      </Section>
+
+      <Section title="Compatibility Modes">
+        <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
+            <strong className="text-slate-800 dark:text-slate-100">BACKWARD (Default):</strong> Consumers with new schema can read data produced with previous schema.
+          </div>
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
+            <strong className="text-slate-800 dark:text-slate-100">FORWARD:</strong> Consumers with previous schema can read data produced with new schema.
+          </div>
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
+            <strong className="text-slate-800 dark:text-slate-100">FULL:</strong> Both backward and forward compatibility guaranteed.
+          </div>
+        </div>
+      </Section>
+    </div>
+  ),
+
+  /* ── Data Contracts ────────────────────────────────────────────────────── */
+  'data-contracts': (
+    <div>
+      <h2 className="text-xl font-extrabold text-slate-900 dark:text-slate-100 mb-2">Data Contracts & SLA Enforcers</h2>
+      <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
+        Establish formal, machine-readable contracts between data producers and consumers. Define column schema specifications, freshness SLAs, nullability constraints, and breaking change policies.
+      </p>
+
+      <Section title="Contract Lifecycle">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+          <StepCard step={1} title="Draft">Author schema specification, freshness threshold (e.g. 24h), and SLA owner.</StepCard>
+          <StepCard step={2} title="Active">Enforce against live database tables; breaches trigger alert webhooks.</StepCard>
+          <StepCard step={3} title="Deprecated">Retire versioned contracts with an audit trail and reason code.</StepCard>
+        </div>
+      </Section>
+
+      <Section title="Breaking Change Policies">
+        <Callout type="warn">
+          <strong>BLOCK Policy:</strong> Automatically halts downstream ingestion or transformation if an unexpected column deletion or data type mismatch violates the active contract.
+        </Callout>
+      </Section>
+    </div>
+  ),
+
+  /* ── Reverse ETL ───────────────────────────────────────────────────────── */
+  'reverse-etl': (
+    <div>
+      <h2 className="text-xl font-extrabold text-slate-900 dark:text-slate-100 mb-2">Reverse ETL</h2>
+      <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
+        Sync transformed, reconciled warehouse models back into operational business tools (HubSpot, Salesforce, webhook endpoints, and external databases).
+      </p>
+
+      <Section title="Capabilities">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+          <FeatureRow icon={Database} title="SQL Source Queries" desc="Extract enriched metrics using arbitrary SQL queries with incremental cursor timestamps." color="text-indigo-500" />
+          <FeatureRow icon={Zap} title="Flexible Destinations" desc="Deliver batches via REST Webhooks, PostgreSQL, MySQL, or cloud endpoints." color="text-emerald-500" />
+          <FeatureRow icon={Layers} title="Custom Field Mappings" desc="Map source database columns directly to destination JSON schema keys." color="text-blue-500" />
+          <FeatureRow icon={Activity} title="Execution Logs & Auditing" desc="Track success counts, failed records, and retry failed batches automatically." color="text-amber-500" />
+        </div>
+      </Section>
     </div>
   ),
 };

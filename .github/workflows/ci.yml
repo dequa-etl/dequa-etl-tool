@@ -30,7 +30,7 @@ jobs:
       - name: Run Backend Pytest Suite
         run: |
           cd backend
-          python -m pytest tests/ -v || true
+          python -m pytest test_*.py -v --tb=short
 
   frontend-build:
     name: Frontend Build & Type Check

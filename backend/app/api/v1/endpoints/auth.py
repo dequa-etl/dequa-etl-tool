@@ -6,7 +6,7 @@ from email.mime.text import MIMEText
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from jose import JWTError
@@ -18,6 +18,7 @@ from app.core import security
 from app.core.config import settings
 from app.database import models
 from app.database.session import get_db
+from app.services import session_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -166,6 +167,7 @@ def _send_verification_email(to_email: str, token: str) -> None:
 
 @router.post("/login", response_model=LoginResponse)
 def login(
+    request: Request,
     db: Session = Depends(get_db),
     form_data: OAuth2PasswordRequestForm = Depends(),
 ):
@@ -224,11 +226,17 @@ def login(
     remember_me = "remember_me" in (form_data.scopes or [])
     expire = timedelta(days=settings.REMEMBER_ME_EXPIRE_DAYS) if remember_me else timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
 
-    return LoginResponse(access_token=security.create_access_token(user.id, expires_delta=expire))
+    token = security.create_access_token(user.id, expires_delta=expire)
+
+    # Record the login session
+    user_agent = request.headers.get("user-agent", "")
+    session_service.record_login(db, user, user_agent=user_agent, request=request, remember_me=remember_me)
+
+    return LoginResponse(access_token=token)
 
 
 @router.post("/2fa/complete", response_model=Token)
-def complete_2fa_login(payload: TwoFALoginRequest, db: Session = Depends(get_db)):
+def complete_2fa_login(request: Request, payload: TwoFALoginRequest, db: Session = Depends(get_db)):
     """Verify a TOTP code and exchange the partial token for a full access token."""
     try:
         claims = security.decode_token(payload.partial_token)
@@ -246,7 +254,14 @@ def complete_2fa_login(payload: TwoFALoginRequest, db: Session = Depends(get_db)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid authenticator code")
 
     _clear_failed_attempts(user, db)
-    return Token(access_token=security.create_access_token(user.id))
+
+    token = security.create_access_token(user.id)
+
+    # Record the login session after 2FA
+    user_agent = request.headers.get("user-agent", "")
+    session_service.record_login(db, user, user_agent=user_agent, request=request)
+
+    return Token(access_token=token)
 
 
 @router.post("/refresh", response_model=Token)

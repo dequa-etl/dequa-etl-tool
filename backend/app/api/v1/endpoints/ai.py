@@ -8,15 +8,25 @@ from app.database.session import get_db
 from app.database import models
 from app.schemas import core as schemas
 from app.api import deps
-from app.agents.crew import ETLAgentCrew
-from app.agents.agents import build_custom_crewai_agent
 from app.database.session import SessionLocal
 import logging
 
 logger = logging.getLogger(__name__)
 
+# Try to import crewai, make it optional
+try:
+    import crewai
+    from app.agents.crew import ETLAgentCrew
+    from app.agents.agents import build_custom_crewai_agent
+    HAS_CREWAI = True
+except ImportError:
+    ETLAgentCrew = None
+    build_custom_crewai_agent = None
+    HAS_CREWAI = False
+
+crew_engine = ETLAgentCrew() if HAS_CREWAI else None
+
 router = APIRouter()
-crew_engine = ETLAgentCrew()
 
 
 def _generate_script_with_fallback(tenant_id: int, source_context: dict, target_context: dict,
