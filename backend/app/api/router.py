@@ -5,7 +5,9 @@ from app.api.v1.endpoints import (
     setup, license as license_router, observability_intelligence, billing, support as support_router,
     feedback as feedback_router, catalog, chat_sessions, admin_ops, environments, gitops, contracts,
     agent_ws, self_healing, bi_validation, integrations, cdc, schema_registry, data_contracts,
-    reverse_etl, orchestration, sessions
+    reverse_etl, orchestration, sessions, finops, data_diff, synthetic_data, pii_governance, lakehouse,
+    cicd_gate, column_lineage, streaming, vector_rag, visual_canvas, data_sla,
+    abac_security, data_mesh, query_federation, anomaly_rca
 )
 from app.api.v1.graphql_router import graphql_app
 
@@ -53,6 +55,29 @@ api_router.include_router(data_contracts.router, prefix="/data-contracts", tags=
 api_router.include_router(reverse_etl.router, prefix="/reverse-etl", tags=["Reverse ETL"])
 api_router.include_router(orchestration.router, prefix="/orchestration", tags=["Workflow Orchestration"])
 api_router.include_router(sessions.router, prefix="/users", tags=["Session Management"])
+api_router.include_router(finops.router, prefix="/finops", tags=["FinOps Cost Analytics"])
+api_router.include_router(data_diff.router, prefix="/data-diff", tags=["Tabular Data Diff & Reconciliation"])
+api_router.include_router(synthetic_data.router, prefix="/synthetic-data", tags=["AI Synthetic Test Data & Chaos"])
+api_router.include_router(pii_governance.router, prefix="/pii-governance", tags=["AI PII & Sensitive Data Governance"])
+api_router.include_router(lakehouse.router, prefix="/lakehouse", tags=["Lakehouse & Open Table Format"])
+api_router.include_router(cicd_gate.router, prefix="/cicd-gate", tags=["CI/CD Quality Gate & GitHub Bot"])
+api_router.include_router(column_lineage.router, prefix="/column-lineage", tags=["Column Lineage & Blast Radius"])
+api_router.include_router(streaming.router, prefix="/streaming", tags=["Real-Time Stream Quality & DLQ"])
+api_router.include_router(vector_rag.router, prefix="/vector-rag", tags=["Vector DB & RAG Quality Inspector"])
+api_router.include_router(visual_canvas.router, prefix="/visual-canvas", tags=["Visual Pipeline Canvas"])
+api_router.include_router(data_sla.router, prefix="/data-sla", tags=["Data SLA & Freshness Scorecard"])
+api_router.include_router(abac_security.router, prefix="/abac", tags=["Enterprise ABAC & Dynamic Masking"])
+api_router.include_router(data_mesh.router, prefix="/data-mesh", tags=["Data Mesh & Domain Governance"])
+api_router.include_router(query_federation.router, prefix="/query-federation", tags=["Multi-Engine Query Federation"])
+api_router.include_router(anomaly_rca.router, prefix="/anomaly-rca", tags=["Multi-Dimensional Anomaly RCA"])
+
+
+
+
+
+
+
+
 
 
 

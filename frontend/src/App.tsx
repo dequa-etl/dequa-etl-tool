@@ -41,6 +41,7 @@ const lazyWithRetry = (componentImport: () => Promise<any>) => {
 const Dashboard = lazyWithRetry(() => import('./components/Dashboard').then(m => ({ default: m.Dashboard })));
 const AIChatPlayground = lazyWithRetry(() => import('./components/AIChatPlayground').then(m => ({ default: m.AIChatPlayground })));
 const PipelineWizard = lazyWithRetry(() => import('./components/PipelineWizard').then(m => ({ default: m.PipelineWizard })));
+const CopilotPipelineStudio = lazyWithRetry(() => import('./components/CopilotPipelineStudio').then(m => ({ default: m.CopilotPipelineStudio })));
 const UserManagement = lazyWithRetry(() => import('./components/UserManagement').then(m => ({ default: m.UserManagement })));
 const DataConnections = lazyWithRetry(() => import('./components/DataConnections').then(m => ({ default: m.DataConnections })));
 const AlertSettings = lazyWithRetry(() => import('./components/AlertSettings').then(m => ({ default: m.AlertSettings })));
@@ -74,6 +75,34 @@ const SchemaRegistryExplorer = lazyWithRetry(() => import('./components/SchemaRe
 const DataContractManager = lazyWithRetry(() => import('./components/DataContractManager').then(m => ({ default: m.DataContractManager })));
 const ReverseEtlManager = lazyWithRetry(() => import('./components/ReverseEtlManager').then(m => ({ default: m.ReverseEtlManager })));
 const OrchestrationManager = lazyWithRetry(() => import('./components/OrchestrationManager').then(m => ({ default: m.OrchestrationManager })));
+const FinOpsCostManager = lazyWithRetry(() => import('./components/FinOpsCostManager').then(m => ({ default: m.FinOpsCostManager })));
+const TabularDataDiff = lazyWithRetry(() => import('./components/TabularDataDiff').then(m => ({ default: m.TabularDataDiff })));
+const SyntheticDataStudio = lazyWithRetry(() => import('./components/SyntheticDataStudio').then(m => ({ default: m.SyntheticDataStudio })));
+const PIIGovernanceStudio = lazyWithRetry(() => import('./components/PIIGovernanceStudio').then(m => ({ default: m.PIIGovernanceStudio })));
+const LakehouseInspector = lazyWithRetry(() => import('./components/LakehouseInspector').then(m => ({ default: m.LakehouseInspector })));
+const CICDQualityGate = lazyWithRetry(() => import('./components/CICDQualityGate').then(m => ({ default: m.CICDQualityGate })));
+const ColumnLineageBlastRadius = lazyWithRetry(() => import('./components/ColumnLineageBlastRadius').then(m => ({ default: m.ColumnLineageBlastRadius })));
+const StreamingDLQManager = lazyWithRetry(() => import('./components/StreamingDLQManager').then(m => ({ default: m.StreamingDLQManager })));
+const VectorRAGInspector = lazyWithRetry(() => import('./components/VectorRAGInspector').then(m => ({ default: m.VectorRAGInspector })));
+const AutonomousSelfHealing = lazyWithRetry(() => import('./components/AutonomousSelfHealing').then(m => ({ default: m.AutonomousSelfHealing })));
+const VisualPipelineCanvas = lazyWithRetry(() => import('./components/VisualPipelineCanvas').then(m => ({ default: m.VisualPipelineCanvas })));
+const DataSLAScorecard = lazyWithRetry(() => import('./components/DataSLAScorecard').then(m => ({ default: m.DataSLAScorecard })));
+const ABACSecurityStudio = lazyWithRetry(() => import('./components/ABACSecurityStudio').then(m => ({ default: m.ABACSecurityStudio })));
+const DataMeshStudio = lazyWithRetry(() => import('./components/DataMeshStudio').then(m => ({ default: m.DataMeshStudio })));
+const QueryFederationStudio = lazyWithRetry(() => import('./components/QueryFederationStudio').then(m => ({ default: m.QueryFederationStudio })));
+const AnomalyRCASuite = lazyWithRetry(() => import('./components/AnomalyRCASuite').then(m => ({ default: m.AnomalyRCASuite })));
+import { InteractiveTourGuide } from './components/InteractiveTourGuide';
+import { HubLandingView } from './components/HubLandingView';
+
+
+
+
+
+
+
+
+
+
 
 
 const TabFallback = () => (
@@ -134,11 +163,13 @@ class TabErrorBoundary extends React.Component<
 }
 
 type Tab =
-  | 'dashboard' | 'history' | 'playground' | 'pipelines'
+  | 'dashboard' | 'history' | 'playground' | 'pipelines' | 'copilot-studio'
   | 'management' | 'connections' | 'alerts' | 'health'
   | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing' | 'trends' | 'marketplace'
   | 'llm-config' | 'license' | 'billing' | 'metrics' | 'developer' | 'gitops' | 'scratchpad' | 'bi-validation' | 'ticket-integrations'
-  | 'cdc' | 'schema-registry' | 'data-contracts' | 'reverse-etl' | 'orchestration';
+  | 'cdc' | 'schema-registry' | 'data-contracts' | 'reverse-etl' | 'orchestration' | 'finops' | 'data-diff' | 'synthetic-data' | 'pii-governance' | 'lakehouse' | 'cicd-gate' | 'column-lineage' | 'streaming'
+  | 'vector-rag' | 'self-healing' | 'visual-canvas' | 'data-sla'
+  | 'access-control' | 'data-mesh' | 'query-federation' | 'anomaly-rca';
 
 /* ─── Workflow Hubs ───────────────────────────────────────────────────────────
    The sidebar is organized by user journey (connect → build → run → monitor →
@@ -156,35 +187,50 @@ interface Hub {
 
 const HUBS: Hub[] = [
   { key: 'home', icon: LayoutDashboard, label: 'Home', description: 'Overview, KPIs and recent activity', tabs: ['dashboard'], tint: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400' },
-  { key: 'connections', icon: Database, label: 'Connections', description: 'Manage database connections and local datasets', tabs: ['connections', 'scratchpad'], tint: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400' },
-  { key: 'pipelines', icon: Layers, label: 'Pipelines', description: 'Build, schedule and review validation runs', tabs: ['pipelines', 'history', 'gitops'], tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' },
-  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['metrics', 'incidents', 'trends', 'health', 'bi-validation'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
-  { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
-  { key: 'platform', icon: Boxes, label: 'Data Platform', description: 'CDC, schema registry, contracts, reverse ETL and orchestration', tabs: ['orchestration', 'cdc', 'schema-registry', 'data-contracts', 'reverse-etl'], tint: 'bg-teal-50 text-teal-600 dark:bg-teal-950/50 dark:text-teal-400' },
-  { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'marketplace', 'agents'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
-  { key: 'settings', icon: Settings, label: 'Settings', description: 'Documentation, notifications, reports, users, and license', tabs: ['docs', 'management', 'alerts', 'reports', 'llm-config', 'ticket-integrations', 'developer', 'license', 'billing'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
+  { key: 'connections', icon: Database, label: 'Connections', description: 'Manage database connections, virtual warehouse, and local datasets', tabs: ['connections', 'query-federation', 'scratchpad'], tint: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400' },
+  { key: 'pipelines', icon: Layers, label: 'Pipelines', description: 'Build, self-heal, canvas, diff, CI/CD, and review validation runs', tabs: ['copilot-studio', 'pipelines', 'self-healing', 'visual-canvas', 'data-diff', 'cicd-gate', 'history', 'gitops'], tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' },
+  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Anomaly RCA, Data SLAs, Incidents, FinOps spend and system health', tabs: ['metrics', 'anomaly-rca', 'data-sla', 'finops', 'incidents', 'trends', 'health', 'bi-validation'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
+  { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'Data mesh domains, catalog, privacy classification, and column lineage', tabs: ['catalog', 'data-mesh', 'pii-governance', 'lineage', 'column-lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
+  { key: 'platform', icon: Boxes, label: 'Data Platform', description: 'Lakehouse, streaming & DLQ, CDC, schema registry, contracts, reverse ETL and orchestration', tabs: ['orchestration', 'streaming', 'lakehouse', 'cdc', 'schema-registry', 'data-contracts', 'reverse-etl'], tint: 'bg-teal-50 text-teal-600 dark:bg-teal-950/50 dark:text-teal-400' },
+  { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, Vector & RAG quality, synthetic data studio, testing tools and custom agents', tabs: ['playground', 'vector-rag', 'synthetic-data', 'testing', 'marketplace', 'agents'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
+  { key: 'settings', icon: Settings, label: 'Settings', description: 'Documentation, ABAC access control, notifications, reports, users, and license', tabs: ['docs', 'access-control', 'management', 'alerts', 'reports', 'llm-config', 'ticket-integrations', 'developer', 'license', 'billing'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
 ];
 
 /* Short labels for the sub-tab bar inside a hub */
 const TAB_LABELS: Record<Tab, string> = {
   dashboard: 'Overview',
+  'copilot-studio': 'Copilot Studio ✨',
   pipelines: 'Pipelines',
+  'self-healing': 'Self-Healing',
+  'visual-canvas': 'Visual Canvas',
+  'data-diff': 'Data Diff',
+  'cicd-gate': 'CI/CD Gate',
   history: 'All Runs',
   gitops: 'Git Versioning',
   connections: 'Connections',
+  'query-federation': 'Query Federation',
   scratchpad: 'SQL Scratchpad',
   incidents: 'Incidents',
+  finops: 'FinOps Cost',
+  'data-sla': 'Data SLA',
+  'anomaly-rca': 'Anomaly RCA',
   health: 'System Health',
   trends: 'Trend Validation',
   'bi-validation': 'BI & Viz Validation',
   metrics: 'Observability Intelligence',
   catalog: 'Catalog',
-  lineage: 'Lineage',
+  'data-mesh': 'Data Mesh',
+  'pii-governance': 'PII Privacy',
+  lineage: 'Table Lineage',
+  'column-lineage': 'Column Lineage',
   playground: 'Chat',
+  'vector-rag': 'Vector & RAG',
+  'synthetic-data': 'Synthetic & Chaos',
   testing: 'Data Testing',
   agents: 'Custom Agents',
   alerts: 'Notifications',
   reports: 'Scheduled Reports',
+  'access-control': 'Access Control',
   management: 'Users',
   'llm-config': 'AI Providers',
   'ticket-integrations': 'Ticketing',
@@ -193,6 +239,8 @@ const TAB_LABELS: Record<Tab, string> = {
   marketplace: 'Marketplace',
   billing: 'Billing',
   developer: 'Developer Portal',
+  streaming: 'Streaming & DLQ',
+  lakehouse: 'Lakehouse Tables',
   cdc: 'CDC Connectors',
   'schema-registry': 'Schema Registry',
   'data-contracts': 'Data Contracts',
@@ -202,24 +250,39 @@ const TAB_LABELS: Record<Tab, string> = {
 
 const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   dashboard: { title: 'Reconciliation Dashboard', subtitle: 'Real-time insights and execution history' },
+  'copilot-studio': { title: 'Autonomous Copilot Studio', subtitle: 'Continuous Data Guard — AI-assisted reconciliation, smart column mapping, and live DAG simulation' },
   history: { title: 'Validation Runs', subtitle: 'Assertion logs and execution history' },
   gitops: { title: 'GitOps Pipeline Versioning', subtitle: 'Track and sync pipeline configurations via Git' },
   scratchpad: { title: 'SQL Scratchpad Playground', subtitle: 'Execute custom SQL queries and test assertions on database connections' },
   playground: { title: 'AI Studio', subtitle: 'Generate test scripts with AI assistance' },
   connections: { title: 'Connections', subtitle: 'Manage database connections and local datasets' },
+  'query-federation': { title: 'Multi-Engine Query Federation & Virtual Warehouse', subtitle: 'Execute zero-copy cross-source SQL queries joining PostgreSQL, Snowflake, Apache Iceberg, and Kafka streams' },
   pipelines: { title: 'Validation Pipelines', subtitle: 'Configure and schedule validation workflows' },
+  'self-healing': { title: 'Autonomous Self-Healing & Auto-Fix Engine', subtitle: 'AI synthesizes idempotent SQL patches to cleanse corrupted rows, backfill nulls, and fix quarantined records with 1-click rollback' },
+  'visual-canvas': { title: 'Interactive Visual Pipeline Canvas', subtitle: 'Drag-and-drop interactive DAG canvas connecting sources, transformations, validation quality gates, and target warehouses' },
+  'data-diff': { title: 'Interactive Tabular Data Diff Explorer', subtitle: 'Visual Git-like cell-level comparison between Source and Target datasets with mutation tracking' },
+  'cicd-gate': { title: 'CI/CD Quality Gate & GitHub PR Bot', subtitle: 'Automate pre-merge data quality verification, detect contract violations in dbt/SQL PRs, and post review comments' },
   management: { title: 'User Management', subtitle: 'Manage team members and access control' },
+  'access-control': { title: 'Enterprise ABAC & Dynamic Data Masking', subtitle: 'Attribute-Based Access Control, Row-Level Security (RLS), and Column-Level Masking (CLS)' },
   alerts: { title: 'Alerts & Webhooks', subtitle: 'Configure notifications and alert channels' },
   health: { title: 'System Health', subtitle: 'Infrastructure and service monitoring' },
   trends: { title: 'Trend Validation', subtitle: 'Monitor row count trends and configure alerts' },
   'bi-validation': { title: 'BI & Data Visualization Validation', subtitle: 'Reconcile BI dashboard metrics against data warehouse baselines & visualize series diffs' },
   metrics: { title: 'Observability Intelligence', subtitle: 'Global Data Quality Score, SRE metrics, business impact, and forecasts' },
-  lineage: { title: 'Data Lineage', subtitle: 'Visualize data provenance and transformations' },
+  'data-sla': { title: 'Data SLA & Freshness Scorecard', subtitle: 'Monitor Data Downtime, Mean Time to Resolution (MTTR), freshness lag thresholds, and contract breaches' },
+  'anomaly-rca': { title: 'Multi-Dimensional Anomaly RCA & Telemetry Graph', subtitle: 'Isolate contributing dimension combinations (App version, OS, Region) and correlate Git/Schema events with failure bursts' },
+  finops: { title: 'FinOps & Warehouse Cost Optimizer', subtitle: 'Real-time compute credits, TB scanned, query cost anomalies, and AI cost-reduction recommendations' },
+  lineage: { title: 'Table Lineage', subtitle: 'Visualize table provenance and transformations' },
+  'column-lineage': { title: 'Column Lineage & Blast Radius Simulator', subtitle: 'Trace column-to-column provenance and calculate downstream operational blast radius before modifying schemas' },
   reports: { title: 'Scheduled Reports', subtitle: 'Automate report delivery via email' },
   docs: { title: 'Documentation', subtitle: 'Guides, references, and help resources' },
   agents: { title: 'Custom AI Agents', subtitle: 'Define and manage custom AI agent personas' },
   incidents: { title: 'Incident Triage Board', subtitle: 'Manage, assign, and resolve pipeline anomalies' },
   catalog: { title: 'Global Data Catalog', subtitle: 'Search corporate glossary, mapped schemas, and compliance tags' },
+  'data-mesh': { title: 'Automated Data Mesh & Domain Governance', subtitle: 'Federated domain ownership, self-serve data product publishing, and consumer contracts' },
+  'pii-governance': { title: 'AI PII & Sensitive Data Governance Studio', subtitle: 'Automated discovery of GDPR/HIPAA sensitive fields, column-level masking policy enforcement, and audit reports' },
+  'vector-rag': { title: 'Vector DB & RAG Quality Inspector', subtitle: 'Audit vector embedding drift, orphan chunks, semantic retrieval relevance (MRR/NDCG), and LLM hallucination guardrails' },
+  'synthetic-data': { title: 'AI Synthetic Test Data & Chaos Studio', subtitle: 'Generate referentially integral mock datasets and inject controlled anomalies to stress-test pipelines' },
   testing: { title: 'AI Data Testing', subtitle: 'Profile tables, generate tests, detect drift, and triage mismatches with AI' },
   marketplace: { title: 'Validation Marketplace', subtitle: 'Apply industry-curated validation rule packs in one click' },
   'llm-config': { title: 'AI Provider Settings', subtitle: 'Configure LLM providers, API keys, and default models' },
@@ -227,6 +290,8 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   license: { title: 'License', subtitle: 'Activate and manage your Dequa software license' },
   billing: { title: 'SaaS Billing & Subscriptions', subtitle: 'Manage subscription plans, limits, and view past invoices' },
   developer: { title: 'Developer Portal & API Keys', subtitle: 'Access authentication tokens and view integration scripts' },
+  streaming: { title: 'Real-Time Stream Quality & Dead-Letter Queue (DLQ) Manager', subtitle: 'Real-time Kafka/Redpanda lag & SLA monitoring, stream validation, and 1-click poison-pill DLQ message triage' },
+  lakehouse: { title: 'Lakehouse Table & Metadata Inspector', subtitle: 'Monitor Apache Iceberg and Delta Lake tables, track snapshot commits, time-travel diffs, and small-file compaction' },
   cdc: { title: 'Change Data Capture', subtitle: 'Real-time data replication from databases via Debezium & Kafka Connect' },
   'schema-registry': { title: 'Schema Registry', subtitle: 'Register, version and enforce compatibility for Avro, JSON Schema and Protobuf' },
   'data-contracts': { title: 'Data Contracts', subtitle: 'Versioned schema agreements with SLA enforcement and breaking-change policies' },
@@ -283,7 +348,15 @@ const App: React.FC = () => {
   const [showManageEnvModal, setShowManageEnvModal] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('dequa_sidebar_collapsed') === 'true');
+
+  // Auto-collapse sidebar in full-screen studios like Copilot Studio for maximum canvas space
+  useEffect(() => {
+    if (activeTab === 'copilot-studio') {
+      setSidebarCollapsed(true);
+    }
+  }, [activeTab]);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [checkingConnection, setCheckingConnection] = useState(false);
   const [showEnvMenu, setShowEnvMenu] = useState(false);
@@ -404,6 +477,11 @@ const App: React.FC = () => {
   useEffect(() => {
     localStorage.setItem('dequa_theme', theme);
     document.documentElement.setAttribute('data-theme', theme);
+    if (theme === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
   }, [theme]);
 
   const fetchAlerts = useCallback(async () => {
@@ -434,12 +512,15 @@ const App: React.FC = () => {
     const handleNewAlert = () => {
       fetchAlerts();
     };
+    const handleShowTour = () => setTourOpen(true);
     window.addEventListener('dequa:new-alert', handleNewAlert);
+    window.addEventListener('dequa:show-tour', handleShowTour);
 
     return () => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('dequa:new-alert', handleNewAlert);
+      window.removeEventListener('dequa:show-tour', handleShowTour);
     };
   }, [currentUser, fetchAlerts]);
 
@@ -1159,6 +1240,17 @@ const App: React.FC = () => {
               )}
             </div>
 
+            {/* Guided Tour button */}
+            <button
+              onClick={() => setTourOpen(true)}
+              title="Interactive Guided Tour"
+              aria-label="Interactive Guided Tour"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-xs font-semibold border border-blue-200 dark:border-blue-800 transition-colors"
+            >
+              <span>🧭</span>
+              <span className="hidden sm:inline">Guided Tour</span>
+            </button>
+
             {/* Assistant toggle */}
             <button
               onClick={() => setChatWidgetVisible(v => {
@@ -1226,6 +1318,24 @@ const App: React.FC = () => {
 
         {/* ── Page title bar ── */}
         <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-4 shrink-0">
+          {/* Dynamic Breadcrumb */}
+          {(() => {
+            const hub = HUBS.find(h => h.tabs.includes(activeTab));
+            if (!hub) return null;
+            return (
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 mb-1 font-medium">
+                <span
+                  className="hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                  onClick={() => handleNav(hub.tabs[0])}
+                >
+                  {hub.label} Hub
+                </span>
+                <span>/</span>
+                <span className="text-slate-700 dark:text-slate-300 font-semibold">{TAB_LABELS[activeTab] || page.title}</span>
+              </div>
+            );
+          })()}
+
           {returnToTab && (
             <button
               onClick={() => { setActiveTab(returnToTab); setReturnToTab(null); }}
@@ -1241,13 +1351,13 @@ const App: React.FC = () => {
             const visibleTabs = hub ? getVisibleTabs(hub.tabs) : [];
             if (visibleTabs.length < 2) return null;
             return (
-              <div className="flex items-center gap-1.5 mt-3">
+              <div className="flex flex-wrap items-center gap-1.5 mt-3">
                 {visibleTabs.map(tb => (
                   <button
                     key={tb}
                     onClick={() => handleNav(tb)}
                     title={PAGE_TITLES[tb].subtitle}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                       activeTab === tb
                         ? 'bg-blue-600 text-white shadow-sm'
                         : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200'
@@ -1302,7 +1412,7 @@ const App: React.FC = () => {
           {visitedTabs.has('dashboard') && (
             <div style={{ display: activeTab === 'dashboard' ? 'block' : 'none' }} aria-hidden={activeTab !== 'dashboard'}>
               <TabErrorBoundary tabKey="dashboard"><Suspense fallback={<TabFallback />}>
-                <Dashboard onCreatePipelineClick={() => setActiveTab('pipelines')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} environment={environment} environmentLabel={envCfg.label} />
+                <Dashboard onCreatePipelineClick={() => setActiveTab('copilot-studio')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} environment={environment} environmentLabel={envCfg.label} />
               </Suspense></TabErrorBoundary>
             </div>
           )}
@@ -1320,10 +1430,30 @@ const App: React.FC = () => {
               </Suspense></TabErrorBoundary>
             </div>
           )}
+          {visitedTabs.has('copilot-studio') && (
+            <div style={{ display: activeTab === 'copilot-studio' ? 'block' : 'none' }} aria-hidden={activeTab !== 'copilot-studio'}>
+              <TabErrorBoundary tabKey="copilot-studio"><Suspense fallback={<TabFallback />}>
+                <CopilotPipelineStudio
+                  currentUser={currentUser}
+                  environment={environment}
+                  onClose={() => { setActiveTab(returnToTab || 'pipelines'); setReturnToTab(null); }}
+                  onSwitchToClassic={() => setActiveTab('pipelines')}
+                  onViewPipeline={(id) => { setInitialPipelineId(id); setActiveTab('pipelines'); }}
+                />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
           {visitedTabs.has('pipelines') && (
             <div style={{ display: activeTab === 'pipelines' ? 'block' : 'none' }} aria-hidden={activeTab !== 'pipelines'}>
               <TabErrorBoundary tabKey="pipelines"><Suspense fallback={<TabFallback />}>
-                <PipelineWizard currentUser={currentUser} onClose={() => { setActiveTab(returnToTab || 'dashboard'); setReturnToTab(null); }} initialPipelineId={initialPipelineId} onClearInitialPipeline={() => setInitialPipelineId(null)} environment={environment} />
+                <PipelineWizard
+                  currentUser={currentUser}
+                  onClose={() => { setActiveTab(returnToTab || 'dashboard'); setReturnToTab(null); }}
+                  initialPipelineId={initialPipelineId}
+                  onClearInitialPipeline={() => setInitialPipelineId(null)}
+                  environment={environment}
+                  onNavigateToCopilotStudio={() => setActiveTab('copilot-studio')}
+                />
               </Suspense></TabErrorBoundary>
             </div>
           )}
@@ -1362,6 +1492,22 @@ const App: React.FC = () => {
               </Suspense></TabErrorBoundary>
             </div>
           )}
+          {visitedTabs.has('pii-governance') && (
+            <div style={{ display: activeTab === 'pii-governance' ? 'block' : 'none' }} aria-hidden={activeTab !== 'pii-governance'}>
+              <TabErrorBoundary tabKey="pii-governance"><Suspense fallback={<TabFallback />}>
+                <PIIGovernanceStudio />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('column-lineage') && (
+            <div style={{ display: activeTab === 'column-lineage' ? 'block' : 'none' }} aria-hidden={activeTab !== 'column-lineage'}>
+              <TabErrorBoundary tabKey="column-lineage"><Suspense fallback={<TabFallback />}>
+                <ColumnLineageBlastRadius />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+
+
           {visitedTabs.has('docs') && (
             <div style={{ display: activeTab === 'docs' ? 'block' : 'none' }} aria-hidden={activeTab !== 'docs'}>
               <TabErrorBoundary tabKey="docs"><Suspense fallback={<TabFallback />}>
@@ -1432,6 +1578,14 @@ const App: React.FC = () => {
               </Suspense></TabErrorBoundary>
             </div>
           )}
+          {visitedTabs.has('synthetic-data') && !isViewer && (
+            <div style={{ display: activeTab === 'synthetic-data' ? 'block' : 'none' }} aria-hidden={activeTab !== 'synthetic-data'}>
+              <TabErrorBoundary tabKey="synthetic-data"><Suspense fallback={<TabFallback />}>
+                <SyntheticDataStudio />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+
           {visitedTabs.has('marketplace') && (
             <div style={{ display: activeTab === 'marketplace' ? 'block' : 'none' }} aria-hidden={activeTab !== 'marketplace'}>
               <TabErrorBoundary tabKey="marketplace"><Suspense fallback={<TabFallback />}>
@@ -1461,6 +1615,29 @@ const App: React.FC = () => {
               </Suspense></TabErrorBoundary>
             </div>
           )}
+          {visitedTabs.has('finops') && (
+            <div style={{ display: activeTab === 'finops' ? 'block' : 'none' }} aria-hidden={activeTab !== 'finops'}>
+              <TabErrorBoundary tabKey="finops"><Suspense fallback={<TabFallback />}>
+                <FinOpsCostManager />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+
+          {visitedTabs.has('data-diff') && (
+            <div style={{ display: activeTab === 'data-diff' ? 'block' : 'none' }} aria-hidden={activeTab !== 'data-diff'}>
+              <TabErrorBoundary tabKey="data-diff"><Suspense fallback={<TabFallback />}>
+                <TabularDataDiff />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('cicd-gate') && (
+            <div style={{ display: activeTab === 'cicd-gate' ? 'block' : 'none' }} aria-hidden={activeTab !== 'cicd-gate'}>
+              <TabErrorBoundary tabKey="cicd-gate"><Suspense fallback={<TabFallback />}>
+                <CICDQualityGate />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+
           {visitedTabs.has('gitops') && (
             <div style={{ display: activeTab === 'gitops' ? 'block' : 'none' }} aria-hidden={activeTab !== 'gitops'}>
               <TabErrorBoundary tabKey="gitops"><Suspense fallback={<TabFallback />}>
@@ -1469,7 +1646,21 @@ const App: React.FC = () => {
             </div>
           )}
 
-          {/* ── Data Platform hub: CDC, Schema Registry, Contracts, Reverse ETL, Orchestration ── */}
+          {/* ── Data Platform hub: Lakehouse, Streaming & DLQ, CDC, Schema Registry, Contracts, Reverse ETL, Orchestration ── */}
+          {visitedTabs.has('streaming') && (
+            <div style={{ display: activeTab === 'streaming' ? 'block' : 'none' }} aria-hidden={activeTab !== 'streaming'}>
+              <TabErrorBoundary tabKey="streaming"><Suspense fallback={<TabFallback />}>
+                <StreamingDLQManager />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('lakehouse') && (
+            <div style={{ display: activeTab === 'lakehouse' ? 'block' : 'none' }} aria-hidden={activeTab !== 'lakehouse'}>
+              <TabErrorBoundary tabKey="lakehouse"><Suspense fallback={<TabFallback />}>
+                <LakehouseInspector />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
           {visitedTabs.has('cdc') && (
             <div style={{ display: activeTab === 'cdc' ? 'block' : 'none' }} aria-hidden={activeTab !== 'cdc'}>
               <TabErrorBoundary tabKey="cdc"><Suspense fallback={<TabFallback />}>
@@ -1505,6 +1696,62 @@ const App: React.FC = () => {
               </Suspense></TabErrorBoundary>
             </div>
           )}
+          {visitedTabs.has('self-healing') && (
+            <div style={{ display: activeTab === 'self-healing' ? 'block' : 'none' }} aria-hidden={activeTab !== 'self-healing'}>
+              <TabErrorBoundary tabKey="self-healing"><Suspense fallback={<TabFallback />}>
+                <AutonomousSelfHealing />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('visual-canvas') && (
+            <div style={{ display: activeTab === 'visual-canvas' ? 'block' : 'none' }} aria-hidden={activeTab !== 'visual-canvas'}>
+              <TabErrorBoundary tabKey="visual-canvas"><Suspense fallback={<TabFallback />}>
+                <VisualPipelineCanvas />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('data-sla') && (
+            <div style={{ display: activeTab === 'data-sla' ? 'block' : 'none' }} aria-hidden={activeTab !== 'data-sla'}>
+              <TabErrorBoundary tabKey="data-sla"><Suspense fallback={<TabFallback />}>
+                <DataSLAScorecard />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('vector-rag') && (
+            <div style={{ display: activeTab === 'vector-rag' ? 'block' : 'none' }} aria-hidden={activeTab !== 'vector-rag'}>
+              <TabErrorBoundary tabKey="vector-rag"><Suspense fallback={<TabFallback />}>
+                <VectorRAGInspector />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('query-federation') && (
+            <div style={{ display: activeTab === 'query-federation' ? 'block' : 'none' }} aria-hidden={activeTab !== 'query-federation'}>
+              <TabErrorBoundary tabKey="query-federation"><Suspense fallback={<TabFallback />}>
+                <QueryFederationStudio />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('data-mesh') && (
+            <div style={{ display: activeTab === 'data-mesh' ? 'block' : 'none' }} aria-hidden={activeTab !== 'data-mesh'}>
+              <TabErrorBoundary tabKey="data-mesh"><Suspense fallback={<TabFallback />}>
+                <DataMeshStudio />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('anomaly-rca') && (
+            <div style={{ display: activeTab === 'anomaly-rca' ? 'block' : 'none' }} aria-hidden={activeTab !== 'anomaly-rca'}>
+              <TabErrorBoundary tabKey="anomaly-rca"><Suspense fallback={<TabFallback />}>
+                <AnomalyRCASuite />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('access-control') && (
+            <div style={{ display: activeTab === 'access-control' ? 'block' : 'none' }} aria-hidden={activeTab !== 'access-control'}>
+              <TabErrorBoundary tabKey="access-control"><Suspense fallback={<TabFallback />}>
+                <ABACSecurityStudio />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
           {visitedTabs.has('scratchpad') && (
             <div style={{ display: activeTab === 'scratchpad' ? 'block' : 'none' }} aria-hidden={activeTab !== 'scratchpad'}>
               <TabErrorBoundary tabKey="scratchpad"><Suspense fallback={<TabFallback />}>
@@ -1520,7 +1767,7 @@ const App: React.FC = () => {
               aria-hidden={activeTab !== 'playground'}
             >
               <Suspense fallback={<TabFallback />}>
-                <AIChatPlayground currentUser={currentUser} forceFullPage={chatFullPageRequest} />
+                <AIChatPlayground currentUser={currentUser} forceFullPage={chatFullPageRequest} isActive={activeTab === 'playground'} />
               </Suspense>
             </div>
           )}
@@ -1593,6 +1840,16 @@ const App: React.FC = () => {
           <GlobalSearch isOpen={searchOpen} onClose={() => setSearchOpen(false)} onNavigate={(tab: string) => { setActiveTab(tab as Tab); setSearchOpen(false); }} />
         </Suspense>
       )}
+
+      {/* Interactive Guided Tour Guide */}
+      <InteractiveTourGuide
+        isOpen={tourOpen}
+        onClose={() => setTourOpen(false)}
+        onNavigateTab={(tab: string) => {
+          handleNav(tab as Tab);
+          setTourOpen(false);
+        }}
+      />
 
       {/* Onboarding */}
       {showOnboarding && (

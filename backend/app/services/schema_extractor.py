@@ -6,7 +6,7 @@ import json
 import redis
 from typing import Dict, Tuple, Any
 from contextlib import contextmanager
-from app.core.config import settings
+from app.core.config import settings, resolve_file_connection_path
 
 logger = logging.getLogger(__name__)
 
@@ -376,9 +376,14 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
         schema = None
     
     if db_type_lower == "file":
-        folder = details.get("folder_path", "test_files")
+        raw_folder = details.get("folder_path") or details.get("database") or "test_files"
+        folder = resolve_file_connection_path(raw_folder)
         try:
-            os.makedirs(folder, exist_ok=True)
+            os.makedirs(folder, mode=0o777, exist_ok=True)
+            try:
+                os.chmod(folder, 0o777)
+            except Exception:
+                pass
             # Create sample files if empty so it works immediately
             if not os.listdir(folder):
                 import pandas as pd
@@ -579,19 +584,20 @@ def fetch_columns(db_type: str, details: dict, table_name: str):
     db_type_lower = db_type.lower()
     
     if db_type_lower == "file":
-        folder = details.get("folder_path", "test_files")
+        raw_folder = details.get("folder_path") or details.get("database") or "test_files"
+        folder = resolve_file_connection_path(raw_folder)
         filepath = os.path.join(folder, table_name)
         try:
             import pandas as pd
             if table_name.endswith(".csv"):
                 df = pd.read_csv(filepath, nrows=1)
-                return list(df.columns)
+                return [str(c).strip() for c in df.columns if str(c).strip()]
             elif table_name.endswith(".json"):
                 df = pd.read_json(filepath, nrows=1)
-                return list(df.columns)
+                return [str(c).strip() for c in df.columns if str(c).strip()]
             elif table_name.endswith((".xlsx", ".xls")):
                 df = pd.read_excel(filepath, nrows=1)
-                return list(df.columns)
+                return [str(c).strip() for c in df.columns if str(c).strip()]
         except Exception as e:
             print(f"Failed to read file headers for columns: {e}")
         return ["id", "name", "email", "role", "status"]
@@ -778,7 +784,8 @@ def fetch_columns_with_types(db_type: str, details: dict, table_name: str) -> li
     db_type_lower = db_type.lower()
 
     if db_type_lower == "file":
-        folder = details.get("folder_path", "test_files")
+        raw_folder = details.get("folder_path") or details.get("database") or "test_files"
+        folder = resolve_file_connection_path(raw_folder)
         filepath = os.path.join(folder, table_name)
         try:
             import pandas as pd
@@ -804,7 +811,7 @@ def fetch_columns_with_types(db_type: str, details: dict, table_name: str) -> li
                     if key in dtype_str:
                         mapped = val
                         break
-                result.append({"name": col, "data_type": mapped})
+                result.append({"name": str(col).strip(), "data_type": mapped})
             return result
         except Exception as e:
             print(f"Failed to read file headers with types: {e}")

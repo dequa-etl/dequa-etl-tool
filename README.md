@@ -144,17 +144,18 @@ flowchart TD
 
 ## 🧭 Workflow Hubs
 
-The sidebar organises all features into seven workflow hubs:
+The sidebar organises all platform capabilities into eight intuitive workflow hubs:
 
-| Hub | Pages |
+| Hub | Pages & Tools |
 |---|---|
-| **Home** | Dashboard |
-| **Pipelines** | Pipeline Wizard · Validation History · GitOps Console |
-| **Connections** | Data Connections · SQL Scratchpad |
-| **Monitor** | Incident Triage Board · System Health · Trend & Volume Validation · Performance Metrics |
-| **Data Explorer** | Data Catalog · Data Lineage |
-| **AI Assistant** | AI Chat Playground · AI Data Testing · Custom Agent Builder · Validation Marketplace |
-| **Settings** | Alert Settings · Scheduled Reports · User Management |
+| **Home** | Overview Dashboard · Real-time KPIs · Activity Feed |
+| **Connections** | Data Connections · SQL Scratchpad Playground |
+| **Pipelines** | Validation Pipelines · **Tabular Data Diff** · **CI/CD Quality Gate** · Validation Runs History · GitOps Pipeline Versioning |
+| **Monitor** | Observability Intelligence · **FinOps Warehouse Cost Optimizer** · Incident Triage Board · Trend & Volume Validation · System Health · BI Dashboard Validation |
+| **Data Explorer** | Global Data Catalog · **AI PII & Sensitive Data Governance** · Table Lineage · **Column Lineage & Blast Radius Simulator** |
+| **Data Platform** | Declarative Orchestration DAGs · **Real-Time Stream Quality & DLQ** · **Lakehouse Inspector (Iceberg / Delta)** · Change Data Capture (CDC) · Schema Registry · Data Contracts · Reverse ETL Syncs |
+| **AI Assistant** | AI Studio Chat · **AI Synthetic Test Data & Chaos Studio** · AI Data Profiler & Testing · Validation Rule Marketplace · Custom Agent Builder |
+| **Settings** | Data Contracts Documentation · User Management & RBAC · Alerts & Webhooks · Scheduled Reports · AI Provider Settings · Ticketing Integrations (Jira/ServiceNow) · Developer Portal & API Keys · License & SaaS Billing |
 
 ---
 
@@ -615,55 +616,219 @@ etl_agent_saas/
 │   │   ├── services/              # Business logic & AI services
 │   │   │   ├── scheduler_service.py       # APScheduler (pipelines + trend checks)
 │   │   │   ├── observability.py           # Row-count trend engine
+- **Batching & Rate Limiting**: Configurable batch sizes and requests-per-second limits
+- **Execution Logs**: Detailed per-run logging with error tracking
+
+### Workflow Orchestration — Declarative, Event-Driven Pipelines
+- **DAG-Based Execution**: YAML-defined workflows with dependency resolution and parallel execution
+- **Node Types**: Validation, CDC Sync, Reverse ETL, dbt Run, SQL Script, Python Script, HTTP Request, Condition, Wait
+- **Event Triggers**: CDC changes, webhook events, schedule-based triggers
+- **Retry & Timeout Policies**: Configurable exponential backoff, max retries, node-level timeouts
+- **Visual DAG**: Topological execution order with level-based parallelism
+- **Run History**: Full execution state tracking with DAG visualization
+
+---
+
+## Architecture & Stack
+
+| Layer | Technology |
+|---|---|
+| **Frontend** | React 18, TypeScript, Tailwind CSS, Vite, Lucide Icons, `@hello-pangea/dnd`, `react-window` |
+| **Backend** | FastAPI (Python 3.11+), SQLAlchemy ORM, Alembic migrations |
+| **Database** | SQLite (local dev) · PostgreSQL (production) |
+| **Scheduling** | APScheduler with cron triggers (pipeline runs + observability checks) |
+| **AI / Agents** | CrewAI agentic workflows · Ollama (Mistral) · OpenAI (GPT-4o) · Google Gemini |
+| **Observability** | OpenTelemetry tracing · custom observability service |
+| **Security** | JWT auth · HashiCorp Vault integration (`vault_service.py`) · PII masking |
+| **Real-time** | WebSockets for log streaming and multiplayer presence |
+| **DAG Orchestration** | Apache Airflow (optional — for DAG-based scheduling) |
+| **Containerisation** | Docker, Docker Compose, Kubernetes + Helm charts |
+
+---
+
+## Getting Started
+
+### 1. Environment Variables
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` for your environment. SQLite path for WSL:
+```env
+DATABASE_URL=sqlite:////home/user/dequa-etl/backend/etl_saas.db
+```
+
+---
+
+### 2. Run the FastAPI Backend
+
+```bash
+cd backend
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+- Swagger UI: `http://localhost:8000/docs`
+- ReDoc: `http://localhost:8000/redoc`
+
+Run Alembic migrations before first launch:
+```bash
+alembic upgrade head
+```
+
+---
+
+### 3. Run the React Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. Docker Compose serves the containerised frontend at `http://localhost:3000`.
+
+---
+
+### 4. Configure the LLM Provider
+
+Open `.env` and choose one provider:
+
+**Option A — Local Ollama (default, private):**
+```env
+LLM_PROVIDER=ollama
+OLLAMA_MODEL_NAME=mistral
+OLLAMA_BASE_URL=http://localhost:11434
+```
+
+**Option B — OpenAI:**
+```env
+LLM_PROVIDER=openai
+OPENAI_API_KEY=sk-proj-...
+OPENAI_MODEL_NAME=gpt-4o
+```
+
+**Option C — Google Gemini (recommended):**
+```env
+LLM_PROVIDER=gemini
+GEMINI_API_KEY=AIzaSy...
+GEMINI_MODEL_NAME=gemini-1.5-flash
+```
+
+The active engine is displayed on the System Health page once detected.
+
+---
+
+### 5. Optional: Apache Airflow (DAG scheduling)
+
+```bash
+docker compose up --build -d
+```
+
+Airflow UI: `http://localhost:8085` · username `admin` / password `admin`
+
+---
+
+### 6. Seed Test Data
+
+```bash
+# Via script
+cd backend
+python test_phase4.py
+
+# Or via browser
+http://localhost:8000/force-seed
+```
+
+---
+
+## Default Credentials
+
+| Role | Email | Password |
+|---|---|---|
+| Super Admin | `super@dequa.com` | `password` |
+| Tenant Admin | `admin@dequa.com` | `password` |
+| Data Engineer | `engineer@dequa.com` | `password` |
+| Viewer (read-only) | `viewer@dequa.com` | `password` |
+
+---
+
+## Docker Cheat Sheet
+
+```bash
+# Rebuild a single service
+docker compose up -d --build && docker compose up -d
+docker compose up -d --build fastapi-backend
+docker compose up -d --build react-frontend
+
+# Restart Airflow DAG scanner
+docker compose restart airflow-scheduler airflow-webserver
+
+# Remove conflicting containers
+docker rm -f dequa-postgres dequa-ollama dequa-redis dequa-backend dequa-frontend
+
+# Full reset (drops all volumes / data)
+docker compose down -v && docker compose up -d
+
+# Follow logs
+docker compose logs -f fastapi-backend
+docker compose logs -f react-frontend
+docker compose logs -f          # all services
+
+# Shell access
+docker compose exec fastapi-backend sh
+docker compose exec postgres psql -U postgres_user -d etl_saas_db
+
+# Disk usage / prune builder cache
+docker system df
+docker builder prune -f
+```
+
+---
+
+## Project Structure
+
+```
+etl_agent_saas/
+├── backend/
+│   ├── app/
+│   │   ├── api/v1/endpoints/      # REST + WebSocket route handlers
+│   │   │   ├── connections.py
+│   │   │   ├── pipelines.py
+│   │   │   ├── jobs.py
+│   │   │   ├── observability.py   # Trend & Volume Validation API
+│   │   │   ├── incidents.py
+│   │   │   ├── ai.py
+│   │   │   ├── cdc.py             # Change Data Capture endpoints
+│   │   │   ├── schema_registry.py # Schema Registry endpoints
+│   │   │   ├── data_contracts.py  # Data Contracts endpoints
+│   │   │   ├── reverse_etl.py     # Reverse ETL endpoints
+│   │   │   ├── orchestration.py   # Workflow Orchestration endpoints
+│   │   │   └── ...
+│   │   ├── services/              # Business logic & AI services
+│   │   │   ├── scheduler_service.py       # APScheduler (pipelines + trend checks)
+│   │   │   ├── observability.py           # Row-count trend engine
 │   │   │   ├── incident_triage.py         # AI auto-triage (P11-1)
 │   │   │   ├── rag_service.py             # Documentation RAG (P11-2)
 │   │   │   ├── alert_dedup_service.py     # Alert deduplication (P11-3)
 │   │   │   ├── summary_service.py         # AI executive summaries (P11-4)
 │   │   │   ├── coverage_scorer.py         # Validation coverage score (P11-5)
-│   │   │   ├── sql_advisor.py             # SQL optimisation advisor (P11-6)
-│   │   │   ├── marketplace_service.py     # Validation packs (P11-7)
-│   │   │   ├── data_profiler.py           # Column statistical profiler
-│   │   │   ├── mismatch_advisor.py        # Reconciliation root-cause advisor
-│   │   │   ├── vault_service.py           # HashiCorp Vault secrets
-│   │   │   ├── streaming_engine.py        # Real-time stream validation
-│   │   │   ├── hash_recon.py              # Checksum-based fast comparison
+│   │   │   ├── finops_service.py          # FinOps & Cloud Warehouse Cost Optimizer
+│   │   │   ├── data_diff_service.py       # Tabular Visual Diff & Mutation Engine
+│   │   │   ├── synthetic_data_service.py  # AI Synthetic Data & Chaos Generator
+│   │   │   ├── pii_discovery_service.py   # AI PII & Sensitive Data Governance
+│   │   │   ├── lakehouse_inspector.py     # Apache Iceberg & Delta Lake Inspector
+│   │   │   ├── cicd_gate_service.py       # CI/CD Pre-Merge Quality Gate & PR Bot
+│   │   │   ├── column_lineage_service.py  # Column Lineage & Blast Radius Simulator
+│   │   │   ├── streaming_monitor.py       # Real-Time Stream Quality & DLQ Manager
 │   │   │   ├── cdc_service.py             # Change Data Capture (Debezium/Kafka Connect)
 │   │   │   ├── schema_registry_service.py # Schema Registry (Avro/JSON/Protobuf)
 │   │   │   ├── data_contract_service.py   # Versioned Data Contracts
 │   │   │   ├── reverse_etl_service.py     # Reverse ETL (Data Activation)
 │   │   │   └── orchestration_service.py   # Declarative Workflow Orchestration
-│   │   ├── database/
-│   │   │   ├── models.py          # SQLAlchemy ORM models
-│   │   │   └── session.py
-│   │   ├── schemas/core.py        # Pydantic request/response schemas
-│   │   ├── agents/                # CrewAI specialist agents
-│   │   └── core/                  # Settings, security, JWT
-│   └── alembic/versions/          # Database migration scripts
-├── frontend/
-│   └── src/
-│       ├── components/            # All page components
-│       │   ├── Dashboard.tsx
-│       │   ├── PipelineWizard.tsx
-│       │   ├── ValidationHistory.tsx
-│       │   ├── DataConnections.tsx
-│       │   ├── IncidentBoard.tsx
-│       │   ├── SystemHealth.tsx
-│       │   ├── TrendValidation.tsx
-│       │   ├── DataCatalog.tsx
-│       │   ├── DataLineage.tsx
-│       │   ├── AIChatPlayground.tsx
-│       │   ├── AIDataTesting.tsx
-│       │   ├── CustomAgentBuilder.tsx
-│       │   ├── ValidationMarketplace.tsx
-│       │   ├── AlertSettings.tsx
-│       │   ├── ScheduledReports.tsx
-│       │   ├── UserManagement.tsx
-│       │   ├── Documentation.tsx
-│       │   ├── GlobalSearch.tsx        # Ctrl+K command palette
-│       │   ├── OnboardingWizard.tsx    # First-launch tour
-│       │   ├── AIDiagnosticsDrawer.tsx # Per-run AI diagnostics
-│       │   ├── FormatConverterStep.tsx # Pipeline format converter
-│       │   └── MultiplayerCursors.tsx  # Real-time presence
 │       ├── services/api.ts        # API client (live + simulated modes)
 │       ├── utils/
 │       │   ├── toast.ts           # Toast notification utility

@@ -59,7 +59,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
             "font-src 'self' https://fonts.gstatic.com; "
             "img-src 'self' data: blob:; "
-            "connect-src 'self' ws: wss: https:; "
+            "connect-src 'self' http: https: ws: wss:; "
             "frame-ancestors 'none';"
         )
         # Only add HSTS in production/staging (behind TLS termination)
@@ -78,7 +78,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     Exempt paths: /health, /docs, /openapi.json (avoid blocking monitoring probes).
     """
 
-    _EXEMPT = {"/health", "/docs", "/redoc", "/openapi.json"}
+    _EXEMPT = {"/health", "/docs", "/redoc", "/openapi.json", "/healthz", "/readyz", "/metrics"}
 
     def __init__(self, app, max_requests: int = 200, window_seconds: float = 60.0):
         super().__init__(app)

@@ -116,3 +116,28 @@ if settings.ENVIRONMENT in ("production", "staging"):
             "\n⚠️  WARNING: SEED_DEV_DATA=true in production/staging. "
             "Demo accounts will be created. Set SEED_DEV_DATA=false.\n"
         )
+
+
+def resolve_file_connection_path(raw_folder: str | None) -> str:
+    """Resolve folder path for local file connections.
+
+    If raw_folder is empty, 'test_files', or a relative subfolder (e.g. 'sales' or 'test_files/sales'),
+    it resolves to the appropriate directory inside UPLOAD_BASE_DIR (defaulting to /app/test_files
+    in Docker or <cwd>/test_files locally).
+    """
+    base = os.environ.get("UPLOAD_BASE_DIR", os.path.join(os.getcwd(), "test_files"))
+    if not raw_folder or not str(raw_folder).strip() or str(raw_folder).strip() in ("test_files", ""):
+        return os.path.abspath(base)
+
+    clean = str(raw_folder).strip().replace("\\", "/")
+    if os.path.isabs(clean):
+        return os.path.abspath(clean)
+
+    clean = clean.strip("/")
+    if clean == "test_files":
+        return os.path.abspath(base)
+    if clean.startswith("test_files/"):
+        clean = clean[len("test_files/"):].lstrip("/")
+        return os.path.abspath(os.path.join(base, clean))
+
+    return os.path.abspath(os.path.join(base, clean))

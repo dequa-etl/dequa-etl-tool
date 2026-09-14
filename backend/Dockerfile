@@ -76,10 +76,12 @@ COPY ./backend/alembic.ini /app/alembic.ini
 # Copy production frontend assets from the node builder stage
 COPY --from=frontend-builder /app/dist /app/frontend/dist
 
-# Create non-root user for security
-RUN addgroup --system dequa && \
+# Create test_files folder and non-root user for security
+RUN mkdir -p /app/test_files && \
+    addgroup --system dequa && \
     adduser --system --ingroup dequa --no-create-home dequa && \
-    chown -R dequa:dequa /app
+    chown -R dequa:dequa /app && \
+    chmod 777 /app/test_files
 
 USER dequa
 

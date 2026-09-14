@@ -15,6 +15,7 @@ from app.database import models
 from app.services.schema_extractor import get_sqlalchemy_url, ssh_tunnel_context
 # from app.agents.crew import ETLAgentCrew  # Optional - requires crewai
 from app.core.telemetry import trace_decorator
+from app.core.config import resolve_file_connection_path
 
 logger = logging.getLogger(__name__)
 
@@ -479,11 +480,12 @@ class _DuckDBFileEngine:
     """
 
     def __init__(self, connection_details: dict):
-        self._folder = (
+        raw_folder = (
             connection_details.get("folder_path")
             or connection_details.get("database")
             or "test_files"
         )
+        self._folder = resolve_file_connection_path(raw_folder)
         self._duckdb_conn = None
 
     # ------------------------------------------------------------------
@@ -1758,11 +1760,13 @@ def execute_validation_job(job_id: int, db: Session):
         #         "schema_only" | "full_row_diff"
         _fmt_cfg      = getattr(pipeline, "format_config", None) or {}
         validation_mode = str(_fmt_cfg.get("validation_mode", "full")).lower()
-        _skip_schema    = validation_mode not in ("full", "schema_only")
-        _skip_row_count = validation_mode == "full_row_diff"
+        _skip_schema    = validation_mode not in ("full", "schema_only", "single")
+        _skip_row_count = validation_mode in ("full_row_diff", "schema_only")
         _skip_agg       = validation_mode in ("row_count_only", "schema_only")
         _skip_row_diff  = validation_mode in ("row_count_only", "aggregate_only", "schema_only")
-        if validation_mode != "full":
+        if validation_mode == "single":
+            log("Validation mode: 'single' — executing single-table data quality audit.")
+        elif validation_mode != "full":
             log(f"Validation mode: '{validation_mode}' — some check phases will be skipped.")
 
         # Determine incremental validation parameters
@@ -1819,9 +1823,10 @@ def execute_validation_job(job_id: int, db: Session):
             db_type_lower = conn.db_type.lower()
             if db_type_lower == "file":
                 import os
-                folder   = conn.connection_details.get("folder_path", "test_files")
+                raw_folder = conn.connection_details.get("folder_path") or conn.connection_details.get("database") or "test_files"
+                folder   = resolve_file_connection_path(raw_folder)
                 filepath = os.path.join(folder, table_name)
-                os.makedirs(folder, exist_ok=True)
+                os.makedirs(folder, mode=0o777, exist_ok=True)
                 if not os.path.exists(filepath):
                     log(f"File '{filepath}' not found. Generating sample dataset...")
                     df_sample = pd.DataFrame([
@@ -2142,9 +2147,15 @@ def execute_validation_job(job_id: int, db: Session):
 
                 # --- Check B: Row count ---
                 if _skip_row_count:
-                    log("Skipping row count reconciliation (validation_mode=full_row_diff).")
-                    src_count = _scalar(src_eng, run_db_query_src(f"SELECT COUNT(1) FROM {qts(src_table)}"))
-                    tgt_count = _scalar(tgt_eng, run_db_query_tgt(f"SELECT COUNT(1) FROM {qtt(tgt_table)}"))
+                    log(f"Skipping row count reconciliation (validation_mode={validation_mode}).")
+                    src_count = 0
+                    tgt_count = 0
+                    add_result(
+                        metric_name="row_count",
+                        source_value="Skipped",
+                        target_value="Skipped",
+                        is_anomaly=False,
+                    )
                 else:
                     update_progress(30, "Executing row count reconciliation")
                     log("Executing Row Count Reconciliation...")
@@ -2154,25 +2165,27 @@ def execute_validation_job(job_id: int, db: Session):
                     log(f"  Counting rows in target '{tgt_table}'...")
                     tgt_count = _scalar(tgt_eng, run_db_query_tgt(f"SELECT COUNT(1) FROM {qtt(tgt_table)}"))
                     log(f"  Target data read: {tgt_count:,} rows")
-                diff      = abs(src_count - tgt_count)
-                is_anomaly = diff > 0
-                if is_anomaly:
-                    anomalies.append(f"Row count mismatch! Source: {src_count:,}, Target: {tgt_count:,} (Difference: {diff:,})")
-                    total_failed_rows += diff
-                add_result(
-                    metric_name="row_count",
-                    source_value=str(src_count),
-                    target_value=str(tgt_count),
-                    is_anomaly=is_anomaly,
-                )
-                log(f"Source={src_count:,} rows, Target={tgt_count:,} rows (push-down COUNT).")
+                    diff      = abs(src_count - tgt_count)
+                    is_anomaly = diff > 0
+                    if is_anomaly:
+                        anomalies.append(f"Row count mismatch! Source: {src_count:,}, Target: {tgt_count:,} (Difference: {diff:,})")
+                        total_failed_rows += diff
+                    add_result(
+                        metric_name="row_count",
+                        source_value=str(src_count),
+                        target_value=str(tgt_count),
+                        is_anomaly=is_anomaly,
+                    )
+                    log(f"Source={src_count:,} rows, Target={tgt_count:,} rows (push-down COUNT).")
 
                 _check_cancel(job_id)
 
                 # --- Check C: Null & Duplicate checks on key columns ---
-                update_progress(55, "Performing key column quality checks")
-                # Batched: one query per side covers all key columns at once.
-                if key_cols:
+                if validation_mode in ("schema_only", "row_count_only"):
+                    log(f"Skipping key column quality checks (validation_mode={validation_mode}).")
+                elif key_cols:
+                    update_progress(55, "Performing key column quality checks")
+                    # Batched: one query per side covers all key columns at once.
                     log("Executing Null & Duplicate Checks on Key Columns...")
                     for side, eng, tbl, cols, qfn, qtfn in [
                         ("source", src_eng, src_table, src_cols, qs, qts),
@@ -2243,12 +2256,15 @@ def execute_validation_job(job_id: int, db: Session):
                 log(f"  Key column quality checks complete for {len(key_cols)} key column(s).")
                 _check_cancel(job_id)
 
-                # --- Check D: Column Aggregate Reconciliation ---
-                update_progress(75, "Reconciling column aggregates")
-                # Batched: one query per side for all compare columns (COUNT/DISTINCT/MIN/MAX),
-                # plus one batched SUM query per side (skipped silently for non-numeric cols).
                 same_db = (source_conn.id == target_conn.id)
-                if compare_cols:
+
+                # --- Check D: Column Aggregate Reconciliation ---
+                if _skip_agg:
+                    log(f"Skipping column aggregate reconciliation (validation_mode={validation_mode}).")
+                elif compare_cols:
+                    update_progress(75, "Reconciling column aggregates")
+                    # Batched: one query per side for all compare columns (COUNT/DISTINCT/MIN/MAX),
+                    # plus one batched SUM query per side (skipped silently for non-numeric cols).
                     log("Executing Column Aggregate Reconciliation (batched push-down)...")
 
                     valid_pairs = []
@@ -2434,9 +2450,12 @@ def execute_validation_job(job_id: int, db: Session):
                             log(f"  Aggregation check {agg_sources}→{agg_target} failed: {_agg_err}")
 
                 # Same-DB: orphan detection via LEFT JOIN push-down
-                update_progress(90, "Running row-level comparison & diagnostics")
-                log(f"Running row-level comparison (key columns: {key_cols})...")
-                if same_db and key_cols and not getattr(pipeline, "checksum_mode", False):
+                if _skip_row_diff:
+                    log(f"Skipping row-level comparison & diagnostics (validation_mode={validation_mode}).")
+                else:
+                    update_progress(90, "Running row-level comparison & diagnostics")
+                    log(f"Running row-level comparison (key columns: {key_cols})...")
+                if not _skip_row_diff and same_db and key_cols and not getattr(pipeline, "checksum_mode", False):
                     log("Executing orphan row detection (same-DB LEFT JOIN push-down)...", level="engine")
                     join_cond = " AND ".join(f"s.{qs(sk)} = t.{qt(tk)}" for sk, tk in zip(key_src_cols, key_tgt_cols))
                     pk = key_src_cols[0]
@@ -2646,7 +2665,7 @@ def execute_validation_job(job_id: int, db: Session):
                             except Exception as val_err:
                                 log(f"Same-DB value reconciliation query failed: {val_err}")
 
-                elif (not same_db or getattr(pipeline, "checksum_mode", False)) and key_cols:
+                elif not _skip_row_diff and (not same_db or getattr(pipeline, "checksum_mode", False)) and key_cols:
                     # File+File cross-connection: use a shared DuckDB session for orphan detection
                     if src_type == "file" and tgt_type == "file":
                         log("Cross-file orphan detection via shared DuckDB LEFT JOIN (no row transfer)...")
@@ -2662,7 +2681,8 @@ def execute_validation_job(job_id: int, db: Session):
                                     logger.debug("DuckDB excel extension load skipped: %s", exc)
 
                             def _fpath(conn, tname):
-                                folder = conn.connection_details.get("folder_path") or conn.connection_details.get("database") or "test_files"
+                                raw_folder = conn.connection_details.get("folder_path") or conn.connection_details.get("database") or "test_files"
+                                folder = resolve_file_connection_path(raw_folder)
                                 return _os.path.abspath(_os.path.join(folder, tname)).replace("\\", "/")
 
                             def _reader(fpath, fname):
@@ -2932,7 +2952,7 @@ def execute_validation_job(job_id: int, db: Session):
                             _job_mismatch_exports.update(_hash_exports)
                         total_failed_rows += failed
 
-                elif validation_mode == "full_row_diff" and not key_cols:
+                elif not _skip_row_diff and validation_mode == "full_row_diff" and not key_cols:
                     # Full Row Diff without key columns — use EXCEPT set comparison.
                     # File sources: DuckDB reads files natively (fast, ~4 s for 10 M rows).
                     # DB sources: stream both tables into DuckDB then EXCEPT.
@@ -2951,7 +2971,8 @@ def execute_validation_job(job_id: int, db: Session):
                             if src_type == "file" and tgt_type == "file":
                                 # Fast native-file path — no row transfer at all
                                 def _fp(conn, tname):
-                                    folder = conn.connection_details.get("folder_path") or "test_files"
+                                    raw_folder = conn.connection_details.get("folder_path") or conn.connection_details.get("database") or "test_files"
+                                    folder = resolve_file_connection_path(raw_folder)
                                     return _os.path.abspath(_os.path.join(folder, tname)).replace("\\", "/")
 
                                 def _reader(fpath, fname):
@@ -3105,6 +3126,10 @@ def execute_validation_job(job_id: int, db: Session):
                     for rule in rules:
                         col        = rule.get("column")
                         rule_type  = rule.get("rule")
+                        if rule_type == "min":
+                            rule_type = "min_value"
+                        elif rule_type == "max":
+                            rule_type = "max_value"
                         constraint = rule.get("value")
                         target     = rule.get("target", "Source")
 

@@ -168,15 +168,15 @@ def get_current_environment_id(
 ) -> int:
     """Resolve the environment the request is scoped to: the caller-selected
     X-Environment-Id header if it belongs to their tenant, else the tenant default."""
-    if x_environment_id is not None:
+    if x_environment_id is not None and x_environment_id > 0:
         env = db.query(models.Environment).filter(
             models.Environment.id == x_environment_id,
             models.Environment.tenant_id == current_user.tenant_id,
         ).first()
-        if not env:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid environment selected.")
-        return env.id
+        if env:
+            return env.id
     return get_or_create_default_environment(db, current_user.tenant_id).id
+
 
 
 def get_environment_role(

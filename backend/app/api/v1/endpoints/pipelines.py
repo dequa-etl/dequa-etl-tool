@@ -4,7 +4,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from typing import Any, Dict, List, Optional
-import csv, io, json as _json
+import csv, io, json as _json, os, re
 
 from app.database.session import get_db, SessionLocal
 from app.database import models
@@ -53,8 +53,19 @@ def create_pipeline(
     deps.require_tenant_access(pipeline.tenant_id, current_user)
     deps.enforce_pipeline_quota(db, pipeline.tenant_id)
 
+    payload_data = pipeline.model_dump()
+    if payload_data.get("target_conn_id") is None:
+        payload_data["target_conn_id"] = payload_data.get("source_conn_id")
+    if payload_data.get("target_table") is None:
+        payload_data["target_table"] = payload_data.get("source_table")
+    if payload_data.get("source_conn_id") == payload_data.get("target_conn_id") and payload_data.get("source_table") == payload_data.get("target_table"):
+        fmt_cfg = payload_data.get("format_config") or {}
+        if "validation_mode" not in fmt_cfg:
+            fmt_cfg["validation_mode"] = "single"
+            payload_data["format_config"] = fmt_cfg
+
     db_pipeline = models.Pipeline(
-        **pipeline.model_dump(),
+        **payload_data,
         created_by=current_user.email,
         owner_user_id=current_user.id,
         environment_id=environment_id,
@@ -63,12 +74,30 @@ def create_pipeline(
     db.commit()
     db.refresh(db_pipeline)
 
+    # Persist the validation type in the audit record so single-table audits and
+    # cross-table comparisons are distinguishable in the audit trail.
+    fmt_cfg = db_pipeline.format_config or {}
+    validation_mode = fmt_cfg.get("validation_mode")
+    comparison_strategy = fmt_cfg.get("comparison_strategy")
+    if not validation_mode:
+        same_scope = (
+            db_pipeline.source_conn_id == db_pipeline.target_conn_id
+            and db_pipeline.source_table == db_pipeline.target_table
+        )
+        validation_mode = "single" if same_scope else "cross"
+
     db.add(models.PipelineAuditLog(
         pipeline_id=db_pipeline.id,
         tenant_id=db_pipeline.tenant_id,
         action="create",
         changed_by=current_user.email,
-        changes={"name": db_pipeline.name},
+        changes={
+            "name": db_pipeline.name,
+            "source_table": db_pipeline.source_table,
+            "target_table": db_pipeline.target_table,
+            "validation_mode": validation_mode,
+            "comparison_strategy": comparison_strategy,
+        },
     ))
     db.commit()
 
@@ -80,7 +109,7 @@ def create_pipeline(
 def get_pipelines(
     tenant_id: int,
     skip: int = 0,
-    limit: int = 50,
+    limit: int = 500,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user),
     environment_id: int = Depends(deps.get_current_environment_id),
@@ -102,7 +131,7 @@ def get_pipelines(
             )
         )
     total = base.count()
-    items = base.offset(skip).limit(limit).all()
+    items = base.order_by(models.Pipeline.created_at.desc().nullslast(), models.Pipeline.id.desc()).offset(skip).limit(limit).all()
     return {"total": total, "items": items}
 
 
@@ -508,7 +537,7 @@ def get_validation_job(
 def get_validation_jobs(
     tenant_id: int = 1,
     skip: int = 0,
-    limit: int = 50,
+    limit: int = 500,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user),
     environment_id: int = Depends(deps.get_current_environment_id),
@@ -517,7 +546,7 @@ def get_validation_jobs(
     base = db.query(models.ValidationJob).filter(
         models.ValidationJob.tenant_id == tenant_id,
         models.ValidationJob.environment_id == environment_id,
-    ).order_by(models.ValidationJob.started_at.desc())
+    ).order_by(models.ValidationJob.id.desc())
     
     total = base.count()
     jobs = base.offset(skip).limit(limit).all()
@@ -1233,7 +1262,16 @@ def profile_table_columns(
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_tenant_access(conn.tenant_id, current_user)
 
-    if not re.match(r'^[a-zA-Z0-9_\.]+$', table):
+    table = table.strip().strip('"\'`')
+
+    # Disallow directory traversal and dangerous control characters while allowing spaces, dots, hyphens, and parentheses
+    if (
+        ".." in table
+        or "/" in table
+        or "\\" in table
+        or ";" in table
+        or not re.match(r"^[a-zA-Z0-9_\.\-\s\(\)]+$", table)
+    ):
         raise HTTPException(status_code=400, detail="Invalid table name")
 
     col_list = [c.strip() for c in columns.split(",") if c.strip()] if columns.strip() else []
@@ -1242,38 +1280,105 @@ def profile_table_columns(
     # ── File connections: profile with DuckDB ─────────────────────────────
     if db_type == "file":
         try:
-            import duckdb, os as _os
+            import duckdb
+            from app.core.config import resolve_file_connection_path
             details = conn.connection_details or {}
-            folder = details.get("folder_path") or details.get("file_path") or "test_files"
-            if not _os.path.isabs(folder):
-                folder = _os.path.join("/app", folder)
-            file_path = _os.path.join(folder, table)
+            raw_folder = details.get("folder_path") or details.get("file_path") or details.get("database") or "test_files"
+            folder = resolve_file_connection_path(raw_folder)
+            sanitized_name = os.path.basename(table)
+            file_path = os.path.abspath(os.path.join(folder, sanitized_name)).replace("\\", "/")
+            if not os.path.exists(file_path):
+                raise HTTPException(status_code=404, detail=f"File '{table}' not found in folder '{folder}'")
+
+            ext = os.path.splitext(file_path)[1].lower()
             duck = duckdb.connect()
-            duck.execute(f"CREATE OR REPLACE VIEW _prof AS SELECT * FROM read_csv_auto('{file_path}', header=true)")
+            if ext == ".csv":
+                duck.execute(f"CREATE OR REPLACE VIEW _prof AS SELECT * FROM read_csv_auto('{file_path}', header=true)")
+            elif ext == ".parquet":
+                duck.execute(f"CREATE OR REPLACE VIEW _prof AS SELECT * FROM read_parquet('{file_path}')")
+            elif ext == ".json":
+                duck.execute(f"CREATE OR REPLACE VIEW _prof AS SELECT * FROM read_json_auto('{file_path}')")
+            elif ext in (".xlsx", ".xls"):
+                import pandas as pd
+                df = pd.read_excel(file_path)
+                duck.register("_prof", df)
+            else:
+                duck.execute(f"CREATE OR REPLACE VIEW _prof AS SELECT * FROM read_csv_auto('{file_path}', header=true)")
+
             all_cols = [r[0] for r in duck.execute("DESCRIBE _prof").fetchall()]
-            target_cols = [c for c in (col_list or all_cols) if c in all_cols][:20]
+            target_cols = [c for c in (col_list or all_cols) if c in all_cols]
+            if not col_list:
+                target_cols = target_cols[:50]
             total = duck.execute("SELECT COUNT(1) FROM _prof").fetchone()[0] or 0
             results = []
+
+            # Attempt single-pass aggregation query for maximum performance
+            stats_by_col = {}
+            if target_cols and total > 0:
+                try:
+                    select_parts = []
+                    for col in target_cols:
+                        safe_col = col.replace('"', '""')
+                        select_parts.append(
+                            f'COUNT(DISTINCT "{safe_col}"), '
+                            f'COUNT(*) FILTER (WHERE "{safe_col}" IS NULL), '
+                            f'MIN("{safe_col}"), '
+                            f'MAX("{safe_col}"), '
+                            f'AVG(TRY_CAST("{safe_col}" AS DOUBLE))'
+                        )
+                    combined_query = f"SELECT {', '.join(select_parts)} FROM _prof"
+                    batch_row = duck.execute(combined_query).fetchone()
+                    if batch_row and len(batch_row) == len(target_cols) * 5:
+                        for i, col in enumerate(target_cols):
+                            offset = i * 5
+                            c_dist = int(batch_row[offset]) if batch_row[offset] is not None else 0
+                            c_null = int(batch_row[offset + 1]) if batch_row[offset + 1] is not None else 0
+                            c_null_pct = round(c_null / total * 100, 1) if total else 0
+                            c_min = str(batch_row[offset + 2]) if batch_row[offset + 2] is not None else None
+                            c_max = str(batch_row[offset + 3]) if batch_row[offset + 3] is not None else None
+                            c_avg = str(round(float(batch_row[offset + 4]), 4)) if batch_row[offset + 4] is not None else None
+                            stats_by_col[col] = {
+                                "column": col,
+                                "distinct": c_dist,
+                                "null_pct": c_null_pct,
+                                "min": c_min,
+                                "max": c_max,
+                                "avg": c_avg,
+                                "total_rows": total,
+                            }
+                except Exception:
+                    pass
+
             for col in target_cols:
+                if col in stats_by_col:
+                    results.append(stats_by_col[col])
+                    continue
+                safe_col = col.replace('"', '""')
                 try:
                     row = duck.execute(
-                        f'SELECT COUNT(DISTINCT "{col}"), COUNT(*) FILTER (WHERE "{col}" IS NULL) FROM _prof'
+                        f'SELECT COUNT(DISTINCT "{safe_col}"), COUNT(*) FILTER (WHERE "{safe_col}" IS NULL) FROM _prof'
                     ).fetchone()
                     distinct = int(row[0]) if row else 0
                     null_pct = round(int(row[1]) / total * 100, 1) if total else 0
                     num_row = duck.execute(
-                        f'SELECT MIN("{col}"), MAX("{col}"), AVG(TRY_CAST("{col}" AS DOUBLE)) FROM _prof'
+                        f'SELECT MIN("{safe_col}"), MAX("{safe_col}"), AVG(TRY_CAST("{safe_col}" AS DOUBLE)) FROM _prof'
                     ).fetchone()
                     mn = str(num_row[0]) if num_row and num_row[0] is not None else None
                     mx = str(num_row[1]) if num_row and num_row[1] is not None else None
                     av = str(round(float(num_row[2]), 4)) if num_row and num_row[2] is not None else None
-                    results.append({"column": col, "distinct": distinct, "null_pct": null_pct,
-                                    "min": mn, "max": mx, "avg": av, "total_rows": total})
+                    results.append({
+                        "column": col, "distinct": distinct, "null_pct": null_pct,
+                        "min": mn, "max": mx, "avg": av, "total_rows": total
+                    })
                 except Exception:
-                    results.append({"column": col, "distinct": None, "null_pct": None,
-                                    "min": None, "max": None, "avg": None, "total_rows": total})
+                    results.append({
+                        "column": col, "distinct": None, "null_pct": None,
+                        "min": None, "max": None, "avg": None, "total_rows": total
+                    })
             duck.close()
             return {"table": table, "total_rows": total, "columns": results}
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e))
 
@@ -1292,29 +1397,30 @@ def profile_table_columns(
             eng = create_engine(url, connect_args=connect_args)
             with eng.connect() as c:
                 insp = sa_inspect(eng)
-                # SQLAlchemy's inspector takes schema as a separate kwarg -- it does
-                # NOT split a dotted "schema.table" string on its own, so a qualified
-                # name here would otherwise raise NoSuchTableError on the literal
-                # dotted string. Raw SQL below still uses the full "schema.table" form,
-                # which Postgres/MySQL resolve correctly on their own.
+                preparer = eng.dialect.identifier_preparer
                 if "." in table:
                     schema_name, table_name_only = table.split(".", 1)
+                    table_quoted = f"{preparer.quote(schema_name)}.{preparer.quote(table_name_only)}"
                 else:
                     schema_name, table_name_only = None, table
+                    table_quoted = preparer.quote(table_name_only)
                 all_cols = [col["name"] for col in insp.get_columns(table_name_only, schema=schema_name)]
-                target_cols = [col for col in (col_list or all_cols) if col in all_cols][:20]
-                total = c.execute(sa_text(f"SELECT COUNT(1) FROM {table}")).scalar() or 0
+                target_cols = [col for col in (col_list or all_cols) if col in all_cols]
+                if not col_list:
+                    target_cols = target_cols[:50]
+                total = c.execute(sa_text(f"SELECT COUNT(1) FROM {table_quoted}")).scalar() or 0
                 results = []
                 for col in target_cols:
+                    safe_col = preparer.quote(col)
                     try:
                         row = c.execute(sa_text(
-                            f"SELECT COUNT(DISTINCT {col}), COUNT(CASE WHEN {col} IS NULL THEN 1 END) FROM {table}"
+                            f"SELECT COUNT(DISTINCT {safe_col}), COUNT(CASE WHEN {safe_col} IS NULL THEN 1 END) FROM {table_quoted}"
                         )).fetchone()
                         distinct = int(row[0]) if row else 0
                         nulls = int(row[1]) if row else 0
                         null_pct = round(nulls / total * 100, 1) if total else 0
                         num_row = c.execute(sa_text(
-                            f"SELECT MIN({col}), MAX({col}), AVG(CAST({col} AS DECIMAL)) FROM {table}"
+                            f"SELECT MIN({safe_col}), MAX({safe_col}), AVG(CAST({safe_col} AS DECIMAL)) FROM {table_quoted}"
                         )).fetchone()
                         mn = str(num_row[0]) if num_row and num_row[0] is not None else None
                         mx = str(num_row[1]) if num_row and num_row[1] is not None else None
@@ -1329,6 +1435,7 @@ def profile_table_columns(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
 
 
 @router.post("/import-ge-suite")

@@ -9,6 +9,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     host: true, // Listen on all interfaces so WSL can access it easily
+    allowedHosts: true, // Allow tunnels (localhost.run, pinggy, etc.)
   },
   build: {
     rollupOptions: {

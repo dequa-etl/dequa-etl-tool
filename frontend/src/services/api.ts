@@ -117,6 +117,8 @@ export const DEFAULT_ENVIRONMENTS: EnvironmentConfig[] = [
 export const apiService = {
   isSimulatedMode: () => false,
   apiVersion: () => 2 as const,
+  getToken: () => localStorage.getItem("dequa_token") || "",
+  getAuthHeaders: (headers?: Record<string, string>) => getAuthHeaders(headers),
 
   get: async (path: string) => {
     if (path === '/support/tickets') {
@@ -587,10 +589,14 @@ export const apiService = {
       headers: getAuthHeaders()
     });
     if (!res.ok) {
-      const err = await res.json();
+      const err = await res.json().catch(() => ({}));
       throw new Error(err.detail || "Connection test failed");
     }
-    return res.json();
+    const data = await res.json();
+    if (data.status === "error") {
+      throw new Error(data.message || "Connection test failed");
+    }
+    return data;
   },
 
   uploadFileToConnection: async (connectionId: number, file: File) => {
@@ -884,8 +890,8 @@ export const apiService = {
 
 
 
-  getPipelines: async (tenantId: number = 1) => {
-    const res = await fetch(`${BASE_API_URL}/pipelines/?tenant_id=${tenantId}`, {
+  getPipelines: async (tenantId: number = 1, limit: number = 500) => {
+    const res = await fetch(`${BASE_API_URL}/pipelines/?tenant_id=${tenantId}&limit=${limit}`, {
       headers: getAuthHeaders()
     });
     if (!res.ok) { handleAuthError(res); throw new Error(`Failed to fetch pipelines: ${res.status}`); }
@@ -951,12 +957,24 @@ export const apiService = {
 
 
   createPipeline: async (payload: any) => {
-    const res = await fetch(`${BASE_API_URL}/pipelines/`, {
+    const tenantId = payload.tenant_id || 1;
+    const res = await fetch(`${BASE_API_URL}/pipelines/?tenant_id=${tenantId}`, {
       method: "POST",
       headers: getAuthHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ tenant_id: tenantId, ...payload })
     });
-    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || `Failed to create pipeline: ${res.status}`); }
+    if (!res.ok) {
+      let msg = `Failed to create pipeline: ${res.status}`;
+      try {
+        const err = await res.json();
+        if (err.detail) {
+          msg = Array.isArray(err.detail)
+            ? err.detail.map((e: any) => `${e.loc?.slice(-1)[0] || 'field'}: ${e.msg}`).join('; ')
+            : String(err.detail);
+        }
+      } catch (_) {}
+      throw new Error(msg);
+    }
     return res.json();
   },
 
@@ -1064,9 +1082,9 @@ export const apiService = {
     return res.json();
   },
 
-  getJobs: async (pipelineId?: number, tenantId: number = 1) => {
+  getJobs: async (pipelineId?: number, tenantId: number = 1, limit: number = 500) => {
     try {
-      const res = await fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=${tenantId}`, {
+      const res = await fetch(`${BASE_API_URL}/pipelines/jobs/?tenant_id=${tenantId}&limit=${limit}`, {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -1235,7 +1253,10 @@ export const apiService = {
     const res = await fetch(`${BASE_API_URL}/pipelines/connections/${connId}/profile?${params}`, {
       headers: getAuthHeaders(),
     });
-    if (!res.ok) throw new Error("Failed to profile table columns");
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "Failed to profile table columns");
+    }
     return res.json();
   },
 
@@ -2009,11 +2030,34 @@ export const apiService = {
   // matching the shape the backend actually returns for every connection type
   // (DB, file/DuckDB, cloud storage) -- NOT positional arrays.
   previewTableData: async (connectionId: number, tableOrQuery: string, isQuery = false, limit = 50): Promise<{ columns: string[]; rows: Record<string, any>[] }> => {
-    const sql = isQuery ? `${tableOrQuery.trim()}` : `SELECT * FROM ${tableOrQuery} LIMIT ${limit}`;
+    let sql: string;
+    const trimmed = (tableOrQuery || '').trim();
+    if (isQuery || /^\s*(SELECT|WITH)\b/i.test(trimmed)) {
+      sql = `${trimmed.replace(/;?\s*$/, '')} LIMIT ${limit}`;
+    } else {
+      // If already quoted or a subquery, use as-is
+      if (/^["'`].*["'`]$/.test(trimmed) || trimmed.startsWith('(')) {
+        sql = `SELECT * FROM ${trimmed} LIMIT ${limit}`;
+      } else if (/\.(csv|json|xlsx?|parquet)$/i.test(trimmed)) {
+        // File connection table (e.g. "Amazon Sale Report.csv" or accidental "public.Amazon Sale Report.csv")
+        let cleanFile = trimmed;
+        if (/^[a-zA-Z0-9_]+\.[^\s]+\.(csv|json|xlsx?|parquet)$/i.test(trimmed) || /^(public|default)\./i.test(trimmed)) {
+          cleanFile = trimmed.replace(/^[a-zA-Z0-9_]+\./, '');
+        }
+        sql = `SELECT * FROM "${cleanFile.replace(/"/g, '')}" LIMIT ${limit}`;
+      } else if (trimmed.includes('.')) {
+        // Schema-qualified table (e.g. "public.users" or "my schema.my table")
+        const parts = trimmed.split('.').map(p => `"${p.replace(/"/g, '')}"`).join('.');
+        sql = `SELECT * FROM ${parts} LIMIT ${limit}`;
+      } else {
+        // Standard table name
+        sql = `SELECT * FROM "${trimmed}" LIMIT ${limit}`;
+      }
+    }
     const res = await fetch(`${BASE_API_URL}/connections/test/${connectionId}/query`, {
       method: 'POST',
       headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ query: isQuery ? `${sql.replace(/;?\s*$/, '')} LIMIT ${limit}` : sql }),
+      body: JSON.stringify({ query: sql }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -2556,3 +2600,7 @@ export const platformService = {
     return res.json();
   },
 };
+
+export const api = apiService;
+export default apiService;
+

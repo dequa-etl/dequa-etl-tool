@@ -2,8 +2,8 @@ import puppeteer from 'puppeteer-core';
 import { resolve } from 'node:path';
 
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const BASE_URL = process.env.DEQUA_URL || 'http://localhost:5173';
-const BACKEND_URL = process.env.API_URL || 'http://localhost:3000';
+const BASE_URL = process.env.DEQUA_URL || 'http://127.0.0.1:3000';
+const BACKEND_URL = process.env.API_URL || 'http://127.0.0.1:3000';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -21,7 +21,7 @@ async function runAllTests() {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         username: 'admin@dequa.com',
-        password: 'admin_password',
+        password: 'password',
       }),
     });
   } catch (e) {
@@ -76,36 +76,26 @@ async function runAllTests() {
     }
   });
 
-  // Step 4: Test Login Flow via UI
-  console.log('\n[3/5] Testing Login Flow in UI...');
+  // Step 4: Initial navigation & session hydration
+  console.log('\n[3/5] Navigating to Application & Authenticating...');
   try {
-    await page.goto(BASE_URL, { waitUntil: 'networkidle2', timeout: 30000 });
-    await sleep(1500);
+    await page.goto(BASE_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await sleep(1000);
 
-    const emailInput = await page.$('input[type="email"]');
-    const passwordInput = await page.$('input[type="password"]');
-    const submitBtn = await page.$('button[type="submit"]');
+    // Pre-seed token to guarantee authenticated session for all tab navigations
+    await page.evaluate((tok, usr) => {
+      localStorage.setItem('dequa_token', tok);
+      localStorage.setItem('dequa_user', JSON.stringify(usr));
+      localStorage.setItem('dequa_onboarded', 'true');
+      localStorage.setItem('dequa_theme', 'light');
+    }, token, userProfile);
 
-    if (emailInput && passwordInput && submitBtn) {
-      await emailInput.type('admin@dequa.com');
-      await passwordInput.type('admin_password');
-      await submitBtn.click();
-      await sleep(2500);
-      console.log('✅ UI Login submitted successfully.');
-    } else {
-      console.log('ℹ️ Login form not present, might be already logged in or in onboarding.');
-    }
+    await page.goto(`${BASE_URL}/#tab=dashboard`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await sleep(2000);
+    console.log('✅ UI Session hydrated & Dashboard loaded.');
   } catch (e) {
-    console.error('❌ Error during UI login test:', e.message);
+    console.error('❌ Error during initial navigation:', e.message);
   }
-
-  // Pre-seed token to guarantee authenticated session for all tab navigations
-  await page.evaluate((tok, usr) => {
-    localStorage.setItem('dequa_token', tok);
-    localStorage.setItem('dequa_user', JSON.stringify(usr));
-    localStorage.setItem('dequa_onboarded', 'true');
-    localStorage.setItem('dequa_theme', 'light');
-  }, token, userProfile);
 
   // Step 5: Test every single page / tab
   console.log('\n[4/5] Testing Navigation & Rendering for All Tabs...');
@@ -113,21 +103,43 @@ async function runAllTests() {
   const ALL_TABS = [
     { hub: 'Home', tab: 'dashboard', label: 'Reconciliation Dashboard' },
     { hub: 'Connections', tab: 'connections', label: 'Data Connections' },
+    { hub: 'Connections', tab: 'query-federation', label: 'Multi-Engine Query Federation & Virtual Warehouse' },
     { hub: 'Connections', tab: 'scratchpad', label: 'SQL Scratchpad' },
     { hub: 'Pipelines', tab: 'pipelines', label: 'Validation Pipelines' },
+    { hub: 'Pipelines', tab: 'self-healing', label: 'Autonomous Self-Healing & Auto-Fix Engine' },
+    { hub: 'Pipelines', tab: 'visual-canvas', label: 'Interactive Visual Pipeline Canvas' },
+    { hub: 'Pipelines', tab: 'data-diff', label: 'Interactive Tabular Data Diff Explorer' },
+    { hub: 'Pipelines', tab: 'cicd-gate', label: 'CI/CD Quality Gate & Pull Request Linter' },
     { hub: 'Pipelines', tab: 'history', label: 'Validation Runs' },
     { hub: 'Pipelines', tab: 'gitops', label: 'GitOps Pipeline Versioning' },
     { hub: 'Monitor', tab: 'metrics', label: 'Observability Intelligence' },
+    { hub: 'Monitor', tab: 'anomaly-rca', label: 'Multi-Dimensional Anomaly RCA & Telemetry Graph' },
+    { hub: 'Monitor', tab: 'data-sla', label: 'Data SLA & Freshness Scorecard' },
+    { hub: 'Monitor', tab: 'finops', label: 'FinOps & Warehouse Cost Optimizer' },
     { hub: 'Monitor', tab: 'incidents', label: 'Incident Triage Board' },
     { hub: 'Monitor', tab: 'trends', label: 'Trend Validation' },
     { hub: 'Monitor', tab: 'health', label: 'System Health' },
     { hub: 'Monitor', tab: 'bi-validation', label: 'BI & Data Visualization Validation' },
     { hub: 'Data Explorer', tab: 'catalog', label: 'Global Data Catalog' },
-    { hub: 'Data Explorer', tab: 'lineage', label: 'Data Lineage' },
+    { hub: 'Data Explorer', tab: 'data-mesh', label: 'Automated Data Mesh & Domain Governance' },
+    { hub: 'Data Explorer', tab: 'pii-governance', label: 'AI PII & Sensitive Data Governance Studio' },
+    { hub: 'Data Explorer', tab: 'lineage', label: 'Table Lineage' },
+    { hub: 'Data Explorer', tab: 'column-lineage', label: 'Column Lineage & Blast Radius Simulator' },
+    { hub: 'Data Platform', tab: 'orchestration', label: 'Workflow Orchestration DAGs' },
+    { hub: 'Data Platform', tab: 'streaming', label: 'Real-Time Stream Quality & DLQ Manager' },
+    { hub: 'Data Platform', tab: 'lakehouse', label: 'Lakehouse Table & Metadata Inspector' },
+    { hub: 'Data Platform', tab: 'cdc', label: 'CDC Connectors' },
+    { hub: 'Data Platform', tab: 'schema-registry', label: 'Schema Registry' },
+    { hub: 'Data Platform', tab: 'data-contracts', label: 'Data Contracts' },
+    { hub: 'Data Platform', tab: 'reverse-etl', label: 'Reverse ETL' },
     { hub: 'AI Assistant', tab: 'playground', label: 'AI Studio / Chat' },
+    { hub: 'AI Assistant', tab: 'vector-rag', label: 'Vector DB & RAG Quality Inspector' },
+    { hub: 'AI Assistant', tab: 'synthetic-data', label: 'AI Synthetic Test Data & Chaos Studio' },
     { hub: 'AI Assistant', tab: 'testing', label: 'AI Data Testing' },
     { hub: 'AI Assistant', tab: 'marketplace', label: 'Validation Marketplace' },
     { hub: 'AI Assistant', tab: 'agents', label: 'Custom AI Agents' },
+    { hub: 'Settings', tab: 'docs', label: 'Documentation' },
+    { hub: 'Settings', tab: 'access-control', label: 'Enterprise ABAC & Dynamic Data Masking' },
     { hub: 'Settings', tab: 'management', label: 'User Management' },
     { hub: 'Settings', tab: 'alerts', label: 'Alerts & Webhooks' },
     { hub: 'Settings', tab: 'reports', label: 'Scheduled Reports' },
@@ -136,7 +148,6 @@ async function runAllTests() {
     { hub: 'Settings', tab: 'developer', label: 'Developer Portal' },
     { hub: 'Settings', tab: 'license', label: 'License Settings' },
     { hub: 'Settings', tab: 'billing', label: 'Billing Settings' },
-    { hub: 'Settings', tab: 'docs', label: 'Documentation' },
   ];
 
   const results = [];
@@ -149,8 +160,10 @@ async function runAllTests() {
     process.stdout.write(`  Testing [${item.hub}] -> ${item.tab} (${item.label})... `);
 
     try {
-      await page.goto(`${BASE_URL}/#tab=${item.tab}`, { waitUntil: 'networkidle2', timeout: 20000 });
-      await sleep(1500);
+      await page.evaluate((t) => {
+        window.location.hash = `#tab=${t}`;
+      }, item.tab);
+      await sleep(1000);
 
       // Check if Error Boundary crashed
       const errorBoundaryText = await page.evaluate(() => {

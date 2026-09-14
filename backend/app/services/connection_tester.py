@@ -123,9 +123,15 @@ def test_database_connection(db_type: str, details: dict) -> dict:
 
     # ── File ────────────────────────────────────────────────────────────────
     if db_type_lower == "file":
-        folder_path = details.get("folder_path", "test_files")
+        from app.core.config import resolve_file_connection_path
+        raw_folder = details.get("folder_path") or details.get("database") or "test_files"
+        folder_path = resolve_file_connection_path(raw_folder)
         try:
-            os.makedirs(folder_path, exist_ok=True)
+            os.makedirs(folder_path, mode=0o777, exist_ok=True)
+            try:
+                os.chmod(folder_path, 0o777)
+            except Exception:
+                pass
             return {"status": "success", "message": f"Verified local folder path: '{folder_path}'"}
         except Exception as e:
             return {"status": "error", "message": f"Cannot access folder '{folder_path}': {e}"}

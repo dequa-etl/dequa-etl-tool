@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, ChevronUp, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info, MoreHorizontal, Bell, FileText, GitCompare, SlidersHorizontal, Undo, Redo, ZoomIn, ZoomOut, Maximize, Sparkles, CheckCircle2, Save, BarChart3, ToggleLeft, ToggleRight, CalendarDays, Hash, Type, User, Lock, Globe, Filter } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, ChevronUp, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info, MoreHorizontal, Bell, FileText, GitCompare, SlidersHorizontal, Undo, Redo, ZoomIn, ZoomOut, Maximize, Sparkles, CheckCircle2, Save, BarChart3, ToggleLeft, ToggleRight, CalendarDays, Hash, Type, User, Lock, Globe, Filter, ShieldCheck } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { deepLink } from '../utils/deepLink';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
@@ -58,6 +58,7 @@ interface WizardProps {
   initialPipelineId?: number | null;
   onClearInitialPipeline?: () => void;
   environment: string;
+  onNavigateToCopilotStudio?: () => void;
 }
 
 export interface ColumnMapping {
@@ -93,22 +94,26 @@ const SearchableSelect: React.FC<{
     <div ref={containerRef} className="relative w-full">
       <div
         onClick={() => !disabled && setIsOpen(!isOpen)}
-        className={`w-full bg-slate-50 dark:bg-slate-805 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-700 dark:text-slate-300 flex justify-between items-center cursor-pointer ${disabled ? 'opacity-50 cursor-not-allowed' : ''
-          }`}
+        className={`w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs flex justify-between items-center cursor-pointer shadow-sm transition-colors ${
+          disabled ? 'opacity-50 cursor-not-allowed' : 'hover:border-slate-300 dark:hover:border-slate-600'
+        } ${isOpen ? 'ring-2 ring-blue-500/20 border-blue-500 dark:border-blue-500' : ''}`}
       >
-        <span className="font-mono truncate mr-2">{value || placeholder}</span>
+        <span className={`font-mono truncate mr-2 ${value ? 'text-slate-900 dark:text-slate-100 font-medium' : 'text-slate-400 dark:text-slate-500'}`}>
+          {value || placeholder}
+        </span>
         <ChevronDown size={14} className="text-slate-400 shrink-0" />
       </div>
       {isOpen && (
-        <div className="absolute z-50 w-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl max-h-60 overflow-y-auto p-1.5 space-y-1.5">
-          <div className="flex items-center gap-1.5 px-2 py-1 bg-slate-50 dark:bg-slate-850 rounded-md border border-slate-200 dark:border-slate-700">
-            <Search size={12} className="text-slate-400" />
+        <div className="absolute z-50 w-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl max-h-60 overflow-y-auto p-1.5 space-y-1.5 animate-in fade-in zoom-in-95 duration-100">
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 rounded-md border border-slate-200 dark:border-slate-700">
+            <Search size={12} className="text-slate-400 shrink-0" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search..."
-              className="w-full bg-transparent border-0 text-[11px] focus:outline-none focus:ring-0 text-slate-700 dark:text-slate-200"
+              className="w-full bg-transparent border-0 text-xs focus:outline-none focus:ring-0 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500"
+              autoFocus
             />
           </div>
           <div className="space-y-0.5">
@@ -123,13 +128,14 @@ const SearchableSelect: React.FC<{
                     setIsOpen(false);
                     setSearch('');
                   }}
-                  className={`px-3 py-1.5 text-xs rounded-md cursor-pointer font-mono flex items-center justify-between transition-colors ${value === opt
+                  className={`px-3 py-1.5 text-xs rounded-md cursor-pointer font-mono flex items-center justify-between transition-colors ${
+                    value === opt
                       ? 'bg-blue-600 text-white font-semibold'
-                      : 'text-slate-700 dark:text-slate-350 hover:bg-slate-105 dark:hover:bg-slate-800'
-                    }`}
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
                 >
-                  <span>{opt}</span>
-                  {opt.includes('_') && <span className="text-[9px] opacity-60">~50k rows</span>}
+                  <span className="truncate mr-2">{opt}</span>
+                  {opt.includes('_') && <span className={`text-[9px] ${value === opt ? 'text-blue-100' : 'opacity-60'}`}>~50k rows</span>}
                 </div>
               ))
             )}
@@ -390,11 +396,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   onClose,
   initialPipelineId,
   onClearInitialPipeline,
-  environment
+  environment,
+  onNavigateToCopilotStudio
 }) => {
   const [mode, setMode] = useState<'list' | 'create' | 'edit'>(() => {
     const savedMode = localStorage.getItem('dequa_wizard_mode');
-    return (savedMode === 'create' || savedMode === 'edit') ? savedMode : 'list';
+    return savedMode === 'edit' ? 'edit' : 'list';
   });
   const [stepReady, setStepReady] = useState(true);
   const stepReadyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -759,7 +766,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   });
 
   // Validation mode for this pipeline
-  const [validationMode, setValidationMode] = useState<'full' | 'row_count_only' | 'aggregate_only' | 'full_row_diff' | 'schema_only'>('full');
+  const [validationMode, setValidationMode] = useState<'full' | 'row_count_only' | 'aggregate_only' | 'full_row_diff' | 'schema_only' | 'single'>('full');
+  // Validation scope: 'single' (Single-Table Quality Audit) vs 'cross' (Cross-Database Reconciliation)
+  const [validationScope, setValidationScope] = useState<'single' | 'cross'>('single');
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -798,7 +807,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     setNodePreviewRows([]);
     setNodePreviewError(null);
   };
-  const closeNode = () => { setActiveNode(null); setStep(0); delete document.body.dataset.rightPanel; setWatermarkPickerOpen(false); };
+  const closeNode = () => {
+    setActiveNode(null);
+    setStep(0);
+    delete document.body.dataset.rightPanel;
+    setWatermarkPickerOpen(false);
+    setShowColumnProfile(false);
+    setShowDataPreview(false);
+  };
 
   const saveNodeAndValidate = () => {
     if (activeNode === 'source') {
@@ -821,7 +837,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({
           return;
         }
       }
+      if (validationScope === 'single') {
+        setFormData(prev => ({
+          ...prev,
+          target_conn_id: prev.source_conn_id,
+          target_table: prev.source_table
+        }));
+      }
     } else if (activeNode === 'target') {
+      if (validationScope === 'single') {
+        closeNode();
+        return;
+      }
       if (!formData.target_conn_id) {
         toast.error('Please select a Destination Connection.');
         return;
@@ -903,11 +930,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     let xOffset = 630;
     const basePositions: Record<string, { x: number; y: number }> = {
       schedule: { x: 50, y: 170 },
-      source: { x: 340, y: 70 },
+      source: validationScope === 'single' ? { x: 340, y: 170 } : { x: 340, y: 70 },
       target: { x: 340, y: 270 },
     };
 
-    if (validationMode === 'full' || validationMode === 'full_row_diff') {
+    if (validationMode === 'full' || validationMode === 'full_row_diff' || validationMode === 'single' || validationScope === 'single') {
       basePositions.mapping = { x: xOffset, y: 170 }; xOffset += 290;
       basePositions.column_rules = { x: xOffset, y: 170 }; xOffset += 290;
       basePositions.format = { x: xOffset, y: 170 }; xOffset += 290;
@@ -924,7 +951,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
   useEffect(() => {
     autoArrangeNodes();
-  }, [validationMode]);
+  }, [validationMode, validationScope]);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [srcUploadFile, setSrcUploadFile] = useState<File | null>(null);
   const [tgtUploadFile, setTgtUploadFile] = useState<File | null>(null);
@@ -1070,6 +1097,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
   const [columnTolerances, setColumnTolerances] = useState<Record<string, number>>({});
   const [columnConditions, setColumnConditions] = useState<Record<string, string>>({});
+  // Tracks which compare-column keys are shown in the Column Comparison Settings panel (opt-in)
+  const [activeCompareKeys, setActiveCompareKeys] = useState<string[]>([]);
+  const [colPickerOpen, setColPickerOpen] = useState(false);
   const [fuzzySuggestions, setFuzzySuggestions] = useState<Array<{ source: string; target: string; score: number }>>([]);
   const [showFuzzySuggestions, setShowFuzzySuggestions] = useState(false);
   const [showColumnProfile, setShowColumnProfile] = useState(false);
@@ -1093,6 +1123,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [nodePreviewLoading, setNodePreviewLoading] = useState(false);
   const [nodePreviewError, setNodePreviewError] = useState<string | null>(null);
 
+  // Add Mapping Modal states
+  const [showAddMappingModal, setShowAddMappingModal] = useState(false);
+  const [newMappingSource, setNewMappingSource] = useState('');
+  const [newMappingTarget, setNewMappingTarget] = useState('');
+  const [newMappingIsCustomSource, setNewMappingIsCustomSource] = useState(false);
+  const [newMappingIsCustomTarget, setNewMappingIsCustomTarget] = useState(false);
+  const [newMappingIsKey, setNewMappingIsKey] = useState(false);
+
   const [testRunProgress, setTestRunProgress] = useState<'idle' | 'running' | 'success' | 'failed'>('idle');
   const [testRunningNode, setTestRunningNode] = useState<string | null>(null);
   const [testRunCompletedAt, setTestRunCompletedAt] = useState<Date | null>(null);
@@ -1111,37 +1149,51 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     const rightRect = rightScrollRef.current.getBoundingClientRect();
 
     const newPositions: { [key: string]: { x: number, y: number, visible: boolean } } = {};
-    const srcCols = Array.isArray(sourceColumns) ? sourceColumns : [];
-    const tgtCols = Array.isArray(targetColumns) ? targetColumns : [];
+    const srcCols = Array.from(new Set([
+      ...(Array.isArray(sourceColumns) ? sourceColumns.map(c => typeof c === 'string' ? c.trim() : c) : []),
+      ...(mappings || []).map(m => m?.source?.trim()).filter(Boolean)
+    ]));
+    const tgtCols = Array.from(new Set([
+      ...(Array.isArray(targetColumns) && targetColumns.length > 0
+        ? targetColumns.map(c => typeof c === 'string' ? c.trim() : c)
+        : (validationScope === 'single' ? (Array.isArray(sourceColumns) ? sourceColumns.map(c => typeof c === 'string' ? c.trim() : c) : []) : [])),
+      ...(mappings || []).map(m => m?.target?.trim()).filter(Boolean)
+    ]));
 
     srcCols.forEach(col => {
-      const el = document.getElementById(`src-col-${col}`);
+      const clean = typeof col === 'string' ? col.trim() : col;
+      const el = document.getElementById(`src-col-${clean}`) || document.getElementById(`src-col-${col}`);
       if (el) {
         const rect = el.getBoundingClientRect();
         const centerY = rect.top + rect.height / 2;
-        newPositions[`src-${col}`] = {
+        const pos = {
           x: rect.right - containerRect.left,
           y: centerY - containerRect.top,
           visible: centerY >= leftRect.top && centerY <= leftRect.bottom
         };
+        newPositions[`src-${clean}`] = pos;
+        newPositions[`src-${col}`] = pos;
       }
     });
 
     tgtCols.forEach(col => {
-      const el = document.getElementById(`tgt-col-${col}`);
+      const clean = typeof col === 'string' ? col.trim() : col;
+      const el = document.getElementById(`tgt-col-${clean}`) || document.getElementById(`tgt-col-${col}`);
       if (el) {
         const rect = el.getBoundingClientRect();
         const centerY = rect.top + rect.height / 2;
-        newPositions[`tgt-${col}`] = {
+        const pos = {
           x: rect.left - containerRect.left,
           y: centerY - containerRect.top,
           visible: centerY >= rightRect.top && centerY <= rightRect.bottom
         };
+        newPositions[`tgt-${clean}`] = pos;
+        newPositions[`tgt-${col}`] = pos;
       }
     });
 
     setPositions(newPositions);
-  }, [sourceColumns, targetColumns]);
+  }, [sourceColumns, targetColumns, mappings, validationScope]);
 
   useEffect(() => {
     let frameId: number;
@@ -1175,6 +1227,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [advRuleType, setAdvRuleType] = useState<string>('min_value');
   const [advRuleVal, setAdvRuleVal] = useState<string>('');
   const [advRuleTarget, setAdvRuleTarget] = useState<'Both' | 'Source' | 'Target'>('Both');
+  const [matrixSearchQuery, setMatrixSearchQuery] = useState<string>('');
+  const [matrixTypeFilter, setMatrixTypeFilter] = useState<'all' | 'active' | 'numeric' | 'date' | 'text'>('all');
 
   const inferColumnType = (colName: string): 'numeric' | 'date' | 'text' => {
     if (!colName) return 'text';
@@ -1440,7 +1494,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   };
 
   const getAutoMapFields = (colsSrc: string[], colsTgt: string[]) => {
-    const safeCols = (arr: string[]) => (Array.isArray(arr) ? arr : []).filter((c): c is string => typeof c === 'string' && c.length > 0);
+    const safeCols = (arr: string[]) => (Array.isArray(arr) ? arr : []).filter((c): c is string => typeof c === 'string' && c.length > 0).map(c => c.trim());
     colsSrc = safeCols(colsSrc);
     colsTgt = safeCols(colsTgt);
     const joinKeyTerms = ['id', 'pk', 'key', 'uuid', 'uid', 'code'];
@@ -1504,13 +1558,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   };
 
   const handleSmartSuggest = () => {
-    const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
-    const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
+    const colsSrc = (Array.isArray(sourceColumns) ? sourceColumns : []).map(c => typeof c === 'string' ? c.trim() : c);
+    const colsTgt = (Array.isArray(targetColumns) ? targetColumns : []).map(c => typeof c === 'string' ? c.trim() : c);
     if (colsSrc.length === 0 || colsTgt.length === 0) {
       toast.error('Load source and target columns first');
       return;
     }
-    const alreadyMapped = new Set(mappings.map(m => m.source));
+    const alreadyMapped = new Set(mappings.map(m => m.source?.trim()));
     const suggestions: Array<{ source: string; target: string; score: number }> = [];
     colsSrc.forEach(src => {
       if (alreadyMapped.has(src)) return;
@@ -1529,10 +1583,23 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   };
 
   const handleLoadColumnProfile = async () => {
-    if (!formData.source_conn_id || !formData.target_conn_id || !formData.source_table || !formData.target_table) {
-      toast.error('Select connections and tables first');
+    // 1. Toggle off if already open
+    if (showColumnProfile) {
+      setShowColumnProfile(false);
       return;
     }
+
+    // 2. Prevent concurrent clicks while loading
+    if (loadingProfile) return;
+
+    const effTgtConnId = validationScope === 'single' ? formData.source_conn_id : formData.target_conn_id;
+    const effTgtTable = validationScope === 'single' ? formData.source_table : formData.target_table;
+
+    if (!formData.source_conn_id || !formData.source_table || (validationScope !== 'single' && (!effTgtConnId || !effTgtTable))) {
+      toast.error(validationScope === 'single' ? 'Select connection and audited table first' : 'Select connections and tables first');
+      return;
+    }
+
     setLoadingProfile(true);
     setShowColumnProfile(true);
     try {
@@ -1541,51 +1608,111 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       // default schema, e.g. "public" on Postgres, so an unqualified name
       // silently misses tables that live in another schema).
       const srcIsSqlite = isConnectionSqlite(formData.source_conn_id);
-      const tgtIsSqlite = isConnectionSqlite(formData.target_conn_id);
       const srcIsFile = isConnectionFile(formData.source_conn_id);
-      const tgtIsFile = isConnectionFile(formData.target_conn_id);
       const srcTableQualified = (manualTableInput || srcIsSqlite || srcIsFile || !selectedSourceSchema)
         ? formData.source_table : `${selectedSourceSchema}.${formData.source_table}`;
-      const tgtTableQualified = (manualTableInput || tgtIsSqlite || tgtIsFile || !selectedTargetSchema)
-        ? formData.target_table : `${selectedTargetSchema}.${formData.target_table}`;
-      const [srcProfile, tgtProfile] = await Promise.all([
-        apiService.profileTableColumns(parseInt(formData.source_conn_id), srcTableQualified),
-        apiService.profileTableColumns(parseInt(formData.target_conn_id), tgtTableQualified),
-      ]);
-      setColumnProfileData({ src: srcProfile.columns || [], tgt: tgtProfile.columns || [] });
-    } catch {
-      toast.error('Profile failed', 'Could not fetch column statistics.');
+
+      if (validationScope === 'single') {
+        try {
+          const srcRes = await apiService.profileTableColumns(parseInt(formData.source_conn_id), srcTableQualified);
+          setColumnProfileData({ src: srcRes?.columns || [], tgt: [] });
+        } catch (e: any) {
+          toast.error('Profile failed', e?.message || 'Could not fetch column statistics.');
+          setShowColumnProfile(false);
+          setColumnProfileData(null);
+        }
+      } else {
+        const tgtIsSqlite = isConnectionSqlite(formData.target_conn_id);
+        const tgtIsFile = isConnectionFile(formData.target_conn_id);
+        const tgtTableQualified = (manualTableInput || tgtIsSqlite || tgtIsFile || !selectedTargetSchema)
+          ? formData.target_table : `${selectedTargetSchema}.${formData.target_table}`;
+
+        const [srcRes, tgtRes] = await Promise.allSettled([
+          apiService.profileTableColumns(parseInt(formData.source_conn_id), srcTableQualified),
+          apiService.profileTableColumns(parseInt(formData.target_conn_id), tgtTableQualified),
+        ]);
+        const srcProfile = srcRes.status === 'fulfilled' ? srcRes.value : { columns: [] };
+        const tgtProfile = tgtRes.status === 'fulfilled' ? tgtRes.value : { columns: [] };
+        if (srcRes.status === 'rejected' && tgtRes.status === 'rejected') {
+          const err = (srcRes as any).reason?.message || (tgtRes as any).reason?.message || 'Could not fetch column statistics.';
+          toast.error('Profile failed', err);
+          setShowColumnProfile(false);
+          setColumnProfileData(null);
+        } else {
+          if (srcRes.status === 'rejected') {
+            toast.warning('Source profile failed', (srcRes as any).reason?.message || 'Could not fetch source column statistics.');
+          }
+          if (tgtRes.status === 'rejected') {
+            toast.warning('Target profile failed', (tgtRes as any).reason?.message || 'Could not fetch target column statistics.');
+          }
+          setColumnProfileData({ src: srcProfile.columns || [], tgt: tgtProfile.columns || [] });
+        }
+      }
+    } catch (e: any) {
+      toast.error('Profile failed', e?.message || 'Could not fetch column statistics.');
       setShowColumnProfile(false);
+      setColumnProfileData(null);
     } finally {
       setLoadingProfile(false);
     }
   };
 
   const acceptFuzzySuggestion = (suggestion: { source: string; target: string; score: number }) => {
-    const current = mappings.filter(m => m.source !== suggestion.source && m.target !== suggestion.target);
-    const isKey = ['id', 'pk', 'key', 'uuid', 'uid'].some(k => suggestion.source.toLowerCase() === k);
-    const updated = [...current, { source: suggestion.source, target: suggestion.target, isKey }];
+    const src = suggestion.source.trim();
+    const tgt = suggestion.target.trim();
+    const current = mappings.filter(m => m.source?.trim() !== src && m.target?.trim() !== tgt);
+    const isKey = ['id', 'pk', 'key', 'uuid', 'uid'].some(k => src.toLowerCase() === k);
+    const updated = [...current, { source: src, target: tgt, isKey }];
     syncInputsFromMappings(updated);
-    setFuzzySuggestions(prev => prev.filter(s => s.source !== suggestion.source));
+    setFuzzySuggestions(prev => prev.filter(s => s.source?.trim() !== src));
   };
 
   const loadColumns = async () => {
-    if (!formData.source_conn_id || !formData.target_conn_id || !formData.source_table || !formData.target_table) return;
+    const effTgtConnId = validationScope === 'single' ? formData.source_conn_id : formData.target_conn_id;
+    const effTgtTable = validationScope === 'single' ? formData.source_table : formData.target_table;
+    if (!formData.source_conn_id || !effTgtConnId || !formData.source_table || !effTgtTable) return;
     const token = ++columnLoadCancelRef.current;
     setLoadingColumns(true);
     try {
       const srcIsSqlite = isConnectionSqlite(formData.source_conn_id);
-      const tgtIsSqlite = isConnectionSqlite(formData.target_conn_id);
+      const tgtIsSqlite = isConnectionSqlite(effTgtConnId);
       const srcIsFile = isConnectionFile(formData.source_conn_id);
-      const tgtIsFile = isConnectionFile(formData.target_conn_id);
+      const tgtIsFile = isConnectionFile(effTgtConnId);
 
       const fullSrcTable = (manualTableInput || srcIsSqlite || srcIsFile)
         ? formData.source_table
         : `${selectedSourceSchema || 'public'}.${formData.source_table}`;
 
       const fullTgtTable = (manualTableInput || tgtIsSqlite || tgtIsFile)
-        ? formData.target_table
-        : `${selectedTargetSchema || 'public'}.${formData.target_table}`;
+        ? effTgtTable
+        : `${(validationScope === 'single' ? selectedSourceSchema : selectedTargetSchema) || 'public'}.${effTgtTable}`;
+
+      if (validationScope === 'single') {
+        const [srcCols, srcTyped] = await Promise.all([
+          apiService.getTableColumns(parseInt(formData.source_conn_id), fullSrcTable),
+          apiService.getTableColumnsWithTypes(parseInt(formData.source_conn_id), fullSrcTable).catch(() => []),
+        ]);
+
+        if (token !== columnLoadCancelRef.current) return;
+
+        const validCols = (Array.isArray(srcCols) ? srcCols : []).map(c => typeof c === 'string' ? c.trim() : c).filter(Boolean);
+        const validTyped = (Array.isArray(srcTyped) ? srcTyped : []).map(item => ({ ...item, name: typeof item.name === 'string' ? item.name.trim() : item.name }));
+
+        setSourceColumns(validCols);
+        setTargetColumns(validCols);
+        setSourceColumnsTyped(validTyped);
+        setTargetColumnsTyped(validTyped);
+
+        if (mode === 'create' && mappings.length === 0 && validCols.length > 0) {
+          const newMappings = validCols.map((col, idx) => ({
+            source: col,
+            target: col,
+            isKey: idx === 0 || ['id', 'pk', 'key', 'uuid', 'uid'].some(k => col.toLowerCase() === k || col.toLowerCase().endsWith('_id'))
+          }));
+          syncInputsFromMappings(newMappings);
+        }
+        return;
+      }
 
       const [srcCols, tgtCols, srcTyped, tgtTyped] = await Promise.all([
         apiService.getTableColumns(parseInt(formData.source_conn_id), fullSrcTable),
@@ -1596,13 +1723,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
       if (token !== columnLoadCancelRef.current) return;
 
-      const validSrcCols = Array.isArray(srcCols) ? srcCols : [];
-      const validTgtCols = Array.isArray(tgtCols) ? tgtCols : [];
+      const validSrcCols = (Array.isArray(srcCols) ? srcCols : []).map(c => typeof c === 'string' ? c.trim() : c).filter(Boolean);
+      const validTgtCols = (Array.isArray(tgtCols) ? tgtCols : []).map(c => typeof c === 'string' ? c.trim() : c).filter(Boolean);
 
       setSourceColumns(validSrcCols);
       setTargetColumns(validTgtCols);
-      setSourceColumnsTyped(Array.isArray(srcTyped) ? srcTyped : []);
-      setTargetColumnsTyped(Array.isArray(tgtTyped) ? tgtTyped : []);
+      setSourceColumnsTyped((Array.isArray(srcTyped) ? srcTyped : []).map(item => ({ ...item, name: typeof item.name === 'string' ? item.name.trim() : item.name })));
+      setTargetColumnsTyped((Array.isArray(tgtTyped) ? tgtTyped : []).map(item => ({ ...item, name: typeof item.name === 'string' ? item.name.trim() : item.name })));
 
       if (mode === 'create') {
         const mapping = getAutoMapFields(validSrcCols, validTgtCols);
@@ -1664,12 +1791,16 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   }, [formData.key_column_input, formData.compare_column_input]);
 
   const syncInputsFromMappings = (updatedMappings: ColumnMapping[]) => {
-    const keys = updatedMappings.filter(m => m.isKey).map(m =>
-      (m.target && m.target !== m.source) ? `${m.source} -> ${m.target}` : m.source
-    );
+    const keys = updatedMappings.filter(m => m.isKey).map(m => {
+      const s = m.source.trim();
+      const t = m.target ? m.target.trim() : s;
+      return (t && t !== s) ? `${s} -> ${t}` : s;
+    });
     const compares = updatedMappings.filter(m => !m.isKey).map(m => {
-      if (m.source === m.target || !m.target) return m.source;
-      return `${m.source} -> ${m.target}`;
+      const s = m.source.trim();
+      const t = m.target ? m.target.trim() : s;
+      if (s === t || !t) return s;
+      return `${s} -> ${t}`;
     });
     setFormData(prev => ({
       ...prev,
@@ -1689,54 +1820,121 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   };
 
   const handleSourceClick = (col: string) => {
+    const cleanCol = typeof col === 'string' ? col.trim() : col;
     if (selectedTargetCol) {
-      const filtered = (mappings || []).filter(m => m.source !== col && m.target !== selectedTargetCol);
-      const updated = [...filtered, { source: col, target: selectedTargetCol, isKey: false }];
+      const cleanTarget = selectedTargetCol.trim();
+      const filtered = (mappings || []).filter(m => m.source?.trim() !== cleanCol && m.target?.trim() !== cleanTarget);
+      const updated = [...filtered, { source: cleanCol, target: cleanTarget, isKey: false }];
       syncInputsFromMappings(updated);
       setSelectedTargetCol(null);
       setSelectedSourceCol(null);
-      toast.success(`Connected ${col} to ${selectedTargetCol}`);
+      toast.success(`Connected ${cleanCol} to ${cleanTarget}`);
     } else {
-      setSelectedSourceCol(prev => prev === col ? null : col);
+      setSelectedSourceCol(prev => prev?.trim() === cleanCol ? null : cleanCol);
     }
   };
 
   const handleTargetClick = (col: string) => {
+    const cleanCol = typeof col === 'string' ? col.trim() : col;
     if (selectedSourceCol) {
-      const filtered = (mappings || []).filter(m => m.source !== selectedSourceCol && m.target !== col);
-      const updated = [...filtered, { source: selectedSourceCol, target: col, isKey: false }];
+      const cleanSource = selectedSourceCol.trim();
+      const filtered = (mappings || []).filter(m => m.source?.trim() !== cleanSource && m.target?.trim() !== cleanCol);
+      const updated = [...filtered, { source: cleanSource, target: cleanCol, isKey: false }];
       syncInputsFromMappings(updated);
       setSelectedSourceCol(null);
       setSelectedTargetCol(null);
-      toast.success(`Connected ${selectedSourceCol} to ${col}`);
+      toast.success(`Connected ${cleanSource} to ${cleanCol}`);
     } else {
-      setSelectedTargetCol(prev => prev === col ? null : col);
+      setSelectedTargetCol(prev => prev?.trim() === cleanCol ? null : cleanCol);
     }
   };
 
-  const handleAddMapping = () => {
-    const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
-    const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
+  const handleOpenAddMapping = () => {
+    const colsSrc = Array.isArray(sourceColumns) ? sourceColumns.map(c => typeof c === 'string' ? c.trim() : c).filter(Boolean) : [];
+    const colsTgt = (Array.isArray(targetColumns) && targetColumns.length > 0)
+      ? targetColumns.map(c => typeof c === 'string' ? c.trim() : c).filter(Boolean)
+      : (validationScope === 'single' ? colsSrc : []);
+
+    if (colsSrc.length === 0) {
+      toast.error('Please configure and load table columns before adding mappings.');
+      return;
+    }
+
     const currentMappings = Array.isArray(mappings) ? mappings : [];
-    const unusedSource = colsSrc.find(c => !currentMappings.some(m => m.source === c)) || colsSrc[0] || 'id';
-    const matchingTarget = colsTgt.find(c => c.toLowerCase() === unusedSource.toLowerCase()) || colsTgt[0] || 'id';
-    const updatedMappings: ColumnMapping[] = [...currentMappings, { source: unusedSource, target: matchingTarget, isKey: false }];
-    syncInputsFromMappings(updatedMappings);
+    const unusedSource = colsSrc.find(c => !currentMappings.some(m => m.source?.trim() === c)) || colsSrc[0] || '';
+    const matchingTarget = colsTgt.find(c => c.toLowerCase() === unusedSource.toLowerCase())
+      || colsTgt.find(c => !currentMappings.some(m => m.target?.trim() === c))
+      || colsTgt[0]
+      || unusedSource;
+
+    setNewMappingSource(unusedSource);
+    setNewMappingTarget(matchingTarget);
+    setNewMappingIsCustomSource(false);
+    setNewMappingIsCustomTarget(false);
+    setNewMappingIsKey(false);
+    setShowAddMappingModal(true);
   };
 
+  const handleSaveNewMapping = () => {
+    const cleanSource = newMappingSource.trim();
+    const cleanTarget = newMappingTarget.trim();
+
+    if (!cleanSource) {
+      toast.error('Please enter or select a source column.');
+      return;
+    }
+    if (!cleanTarget) {
+      toast.error('Please enter or select a destination column.');
+      return;
+    }
+
+    const currentMappings = Array.isArray(mappings) ? mappings : [];
+    const existingIdx = currentMappings.findIndex(
+      m => m.source?.trim().toLowerCase() === cleanSource.toLowerCase() && m.target?.trim().toLowerCase() === cleanTarget.toLowerCase()
+    );
+
+    if (existingIdx >= 0) {
+      if (currentMappings[existingIdx].isKey === newMappingIsKey) {
+        toast.info(`Mapping for "${cleanSource} → ${cleanTarget}" already exists.`);
+        setShowAddMappingModal(false);
+        return;
+      }
+      const updated = currentMappings.map((m, i) => i === existingIdx ? { ...m, isKey: newMappingIsKey } : m);
+      syncInputsFromMappings(updated);
+      toast.success(`Updated "${cleanSource} → ${cleanTarget}" to ${newMappingIsKey ? 'KEY' : 'COMPARE'}.`);
+    } else {
+      const updated = [...currentMappings, { source: cleanSource, target: cleanTarget, isKey: newMappingIsKey }];
+      syncInputsFromMappings(updated);
+      toast.success(`Mapped "${cleanSource} → ${cleanTarget}" as ${newMappingIsKey ? 'KEY' : 'COMPARE'}.`);
+    }
+
+    setShowAddMappingModal(false);
+    setTimeout(() => {
+      updatePositions();
+      const el = document.getElementById(`src-col-${cleanSource}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 100);
+  };
+
+  // Backwards-compatible alias for handleAddMapping
+  const handleAddMapping = handleOpenAddMapping;
+
   const toggleKeyColumn = (col: string) => {
+    const cleanCol = typeof col === 'string' ? col.trim() : col;
     const current = formData.key_column_input.split(',').map(s => s.trim()).filter(Boolean);
-    const updated = current.includes(col) ? current.filter(c => c !== col) : [...current, col];
+    const updated = current.includes(cleanCol) ? current.filter(c => c !== cleanCol) : [...current, cleanCol];
     setFormData(prev => ({ ...prev, key_column_input: updated.join(', ') }));
   };
 
   const toggleCompareColumn = (col: string) => {
+    const cleanCol = typeof col === 'string' ? col.trim() : col;
     const current = formData.compare_column_input.split(',').map(s => s.trim()).filter(Boolean);
-    const updated = current.includes(col) ? current.filter(c => c !== col) : [...current, col];
+    const updated = current.includes(cleanCol) ? current.filter(c => c !== cleanCol) : [...current, cleanCol];
     setFormData(prev => ({ ...prev, compare_column_input: updated.join(', ') }));
   };
 
   const handleToggleDataPreview = async () => {
+    if (loadingPreview) return;
     if (!showDataPreview) {
       setLoadingPreview(true);
       setShowDataPreview(true);
@@ -1747,27 +1945,35 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         if (!connId || !rawTableOrQuery?.trim()) return [];
         const isSqliteConn = isConnectionSqlite(isSrc ? formData.source_conn_id : formData.target_conn_id);
         const isFileConn = isConnectionFile(isSrc ? formData.source_conn_id : formData.target_conn_id);
+        const isFile = isFileConn || /\.(csv|json|xlsx?|parquet)$/i.test(rawTableOrQuery);
         const schema = isSrc ? selectedSourceSchema : selectedTargetSchema;
-        const tableOrQuery = (useCustomQuery || manualTableInput || isSqliteConn || isFileConn || !schema)
+        const tableOrQuery = (useCustomQuery || manualTableInput || isSqliteConn || isFile || !schema)
           ? rawTableOrQuery
           : `${schema}.${rawTableOrQuery}`;
         try {
           const res = await apiService.previewTableData(connId, tableOrQuery, useCustomQuery, 10);
           const cols = res?.columns ?? [];
-          const rows = (res?.rows ?? []).map((r: Record<string, any>, i: number) => {
+          const rows = (res?.rows ?? []).map((r: Record<string, any>) => {
             const row: Record<string, any> = {};
             cols.forEach((c: string) => { row[c] = r[c] ?? ''; });
             return row;
           });
           return rows;
-        } catch {
+        } catch (e: any) {
+          console.warn(`Preview failed for ${isSrc ? 'Source' : 'Target'}:`, e);
           return [];
         }
       };
 
-      const [srcRows, tgtRows] = await Promise.all([loadPreview(true), loadPreview(false)]);
-      setPreviewDataSrc(srcRows);
-      setPreviewDataTgt(tgtRows);
+      if (validationScope === 'single') {
+        const srcRows = await loadPreview(true);
+        setPreviewDataSrc(srcRows);
+        setPreviewDataTgt([]);
+      } else {
+        const [srcRows, tgtRows] = await Promise.all([loadPreview(true), loadPreview(false)]);
+        setPreviewDataSrc(srcRows);
+        setPreviewDataTgt(tgtRows);
+      }
       setLoadingPreview(false);
     } else {
       setShowDataPreview(false);
@@ -1776,9 +1982,22 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
   const handleAutoMap = async () => {
     const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
-    const colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
+    let colsTgt = Array.isArray(targetColumns) ? targetColumns : [];
+    if (validationScope === 'single' && colsTgt.length === 0) {
+      colsTgt = colsSrc;
+    }
     if (colsSrc.length === 0 || colsTgt.length === 0) {
-      toast.error("Source and target columns must be loaded to auto-map.");
+      toast.error(validationScope === 'single' ? "Audited table columns must be loaded to auto-map." : "Source and target columns must be loaded to auto-map.");
+      return;
+    }
+    if (validationScope === 'single') {
+      const newMappings = colsSrc.map((col, idx) => ({
+        source: col,
+        target: col,
+        isKey: idx === 0 || ['id', 'pk', 'key', 'uuid', 'uid'].some(k => col.toLowerCase() === k || col.toLowerCase().endsWith('_id'))
+      }));
+      syncInputsFromMappings(newMappings);
+      toast.success(`Auto-mapped ${newMappings.length} columns for single-table quality audit!`);
       return;
     }
     setLoadingColumns(true);
@@ -1790,12 +2009,15 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       const confidenceMap: Record<string, { confidence: number, reason: string }> = {};
 
       suggested.forEach((m: any) => {
+        const src = String(m.source || '').trim();
+        const tgt = String(m.target || '').trim();
+        if (!src || !tgt) return;
         newMappings.push({
-          source: m.source,
-          target: m.target,
-          isKey: m.is_key
+          source: src,
+          target: tgt,
+          isKey: !!m.is_key
         });
-        confidenceMap[`${m.source}->${m.target}`] = {
+        confidenceMap[`${src}->${tgt}`] = {
           confidence: m.confidence,
           reason: m.reason || 'Calculated match'
         };
@@ -1818,22 +2040,21 @@ export const PipelineWizard: React.FC<WizardProps> = ({
           const kParts = k.split('->').map(p => p.trim());
           const kSrc = kParts[0];
           const kTgt = kParts.length === 2 ? kParts[1] : kParts[0];
+          if (!kSrc || !kTgt) return;
           newMappings.push({ source: kSrc, target: kTgt, isKey: true });
           confidenceMap[`${kSrc}->${kTgt}`] = { confidence: 1.0, reason: 'Exact Join Key Match (Local)' };
         });
 
         comparesStr.forEach(c => {
           const parts = c.split('->').map(p => p.trim());
-          if (parts.length === 2) {
-            newMappings.push({ source: parts[0], target: parts[1], isKey: false });
-            confidenceMap[`${parts[0]}->${parts[1]}`] = {
-              confidence: parts[0].toLowerCase() === parts[1].toLowerCase() ? 1.0 : 0.85,
-              reason: parts[0].toLowerCase() === parts[1].toLowerCase() ? 'Exact Column Match (Local)' : 'Fuzzy Column Match (Local)'
-            };
-          } else {
-            newMappings.push({ source: parts[0], target: parts[0], isKey: false });
-            confidenceMap[`${parts[0]}->${parts[0]}`] = { confidence: 1.0, reason: 'Exact Column Match (Local)' };
-          }
+          const pSrc = parts[0];
+          const pTgt = parts.length === 2 ? parts[1] : parts[0];
+          if (!pSrc || !pTgt) return;
+          newMappings.push({ source: pSrc, target: pTgt, isKey: false });
+          confidenceMap[`${pSrc}->${pTgt}`] = {
+            confidence: pSrc.toLowerCase() === pTgt.toLowerCase() ? 1.0 : 0.85,
+            reason: pSrc.toLowerCase() === pTgt.toLowerCase() ? 'Exact Column Match (Local)' : 'Fuzzy Column Match (Local)'
+          };
         });
 
         setMappingConfidence(confidenceMap);
@@ -2202,22 +2423,28 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         : 'Please select a Source connection.');
       return;
     }
-    if (!formData.target_conn_id || formData.target_conn_id === 'direct_upload') {
-      openNode('target');
-      setError(formData.target_conn_id === 'direct_upload'
-        ? 'Please finish uploading a file in the Target node before saving.'
-        : 'Please select a Destination connection.');
-      return;
-    }
     if (!formData.source_table) {
       openNode('source');
-      setError('Please pick a source table.');
+      setError('Please pick a table to validate.');
       return;
     }
-    if (!formData.target_table) {
-      openNode('target');
-      setError('Please pick a destination table.');
-      return;
+    if (validationScope === 'single') {
+      // Auto-mirror to target connection and table
+      formData.target_conn_id = formData.source_conn_id;
+      formData.target_table = formData.source_table;
+    } else {
+      if (!formData.target_conn_id || formData.target_conn_id === 'direct_upload') {
+        openNode('target');
+        setError(formData.target_conn_id === 'direct_upload'
+          ? 'Please finish uploading a file in the Target node before saving.'
+          : 'Please select a Destination connection.');
+        return;
+      }
+      if (!formData.target_table) {
+        openNode('target');
+        setError('Please pick a destination table.');
+        return;
+      }
     }
     if (!formData.name) {
       openNode('settings');
@@ -2251,40 +2478,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
   const handleAddNewClick = () => {
     if (isViewer) return;
-    const emptyForm = {
-      name: '', description: '', folder: '', source_conn_id: '', target_conn_id: '',
-      source_table: '', target_table: '', key_column_input: '',
-      compare_column_input: '', is_scheduled: false,
-      schedule_interval: '@daily', parent_pipeline_id: '', alert_threshold_percent: 0.0,
-      is_incremental: false, watermark_column: '', last_watermark_value: '',
-      tolerance: 0,
-      webhook_url: '', source_keys: '', source_watermark: '', target_keys: '', target_watermark: '',
-      is_private: false
-    };
-    setFormData(emptyForm);
-    savedFormDataRef.current = emptyForm;
-    setValidationRules([]);
-    setFormatConfig({ columns: {}, global: {} });
-    setAggregationRules([]);
-    setValidationMode('full');
-    setSelectedSourceSchema('public');
-    setSelectedTargetSchema('public');
-    setSourceSchemas([]); setTargetSchemas([]);
-    setSourceTables([]); setTargetTables([]);
-    setSrcUploadFile(null);
-    setTgtUploadFile(null);
-    setUploadingSrc(false);
-    setUploadingTgt(false);
-    setIsSourceDirectUpload(false);
-    setIsTargetDirectUpload(false);
-    setFormTagInput('');
-    setIsNewFolderMode(false);
-    setError('');
-    setManualTableInput(false);
-    setUseCustomQuery(false);
-    setShowTemplateModal(true);
-    // Land on the canvas overview — nodes open only when the user clicks them
-    setActiveNode(null); setStep(0);
+    if (onNavigateToCopilotStudio) {
+      onNavigateToCopilotStudio();
+      return;
+    }
   };
 
   const handleEditClick = (pipe: Pipeline) => {
@@ -2375,8 +2572,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     setFormatConfig(savedFmtCfg && typeof savedFmtCfg === 'object'
       ? savedFmtCfg
       : { columns: {}, global: {} });
-    // Restore validation mode from format_config
-    setValidationMode((savedFmtCfg?.validation_mode as any) || 'full');
+    // Restore validation scope and mode from format_config
+    const isSingle = (savedFmtCfg?.validation_mode === 'single') ||
+      (pipe.source_conn_id === pipe.target_conn_id && pipe.source_table === pipe.target_table);
+    setValidationScope(isSingle ? 'single' : 'cross');
+    setValidationMode((savedFmtCfg?.validation_mode as any) || (isSingle ? 'single' : 'full'));
     // Restore aggregation rules — Shape-3 items in compare_columns
     const savedAggRules = Array.isArray(pipe.compare_columns)
       ? pipe.compare_columns.filter((c: any) => c && typeof c === 'object' && 'sources' in c)
@@ -2535,10 +2735,16 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       if (cronError) { setError(cronError); return; }
     }
     setLoading(true); setError('');
-    const key_columns = formData.key_column_input.split(',').map(s => {
+    let key_columns = formData.key_column_input.split(',').map(s => {
       const parts = s.trim().split('->').map(p => p.trim());
       return parts.length === 2 ? { source: parts[0], target: parts[1] } : parts[0];
     }).filter(Boolean);
+    if (validationScope === 'single' && key_columns.length === 0 && sourceColumns.length > 0) {
+      const candidateKey = sourceColumns.find(c => ['id', 'pk', 'key', 'uuid', 'uid'].includes(c.toLowerCase()) || c.toLowerCase().endsWith('_id')) || sourceColumns[0];
+      if (candidateKey) {
+        key_columns = [candidateKey];
+      }
+    }
     // Build compare_columns: regular pairs + Shape-3 aggregation rules
     const baseCompareCols = formData.compare_column_input.split(',').map(s => {
       const parts = s.trim().split('->').map(p => p.trim());
@@ -2551,14 +2757,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       if (src !== tgt) return { source: src, target: tgt };
       return src;
     }).filter(Boolean);
-    const compare_columns = [
+    let compare_columns = [
       ...baseCompareCols,
       ...aggregationRules.filter(r => r.sources.length > 0 && r.target),
     ];
+    if (validationScope === 'single' && compare_columns.length === 0 && sourceColumns.length > 0) {
+      compare_columns = sourceColumns.map(c => ({ source: c, target: c }));
+    }
     // Build format_config: merge validation_mode and tolerance into existing format_config
+    const effectiveValidationMode = validationScope === 'single' ? 'single' : validationMode;
     const mergedFormatConfig = {
       ...formatConfig,
-      validation_mode: validationMode,
+      validation_mode: effectiveValidationMode,
       tolerance: formData.tolerance || 0,
     };
     const hasFormatConfig = Object.keys(mergedFormatConfig.columns || {}).length > 0
@@ -2570,13 +2780,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     const tgtIsFile = isConnectionFile(formData.target_conn_id);
     const sourceTableSaved = manualTableInput || srcIsSqlite || srcIsFile || !selectedSourceSchema
       ? formData.source_table : `${selectedSourceSchema}.${formData.source_table}`;
-    const targetTableSaved = manualTableInput || tgtIsSqlite || tgtIsFile || !selectedTargetSchema
-      ? formData.target_table : `${selectedTargetSchema}.${formData.target_table}`;
+    const targetTableSaved = validationScope === 'single'
+      ? sourceTableSaved
+      : (manualTableInput || tgtIsSqlite || tgtIsFile || !selectedTargetSchema
+          ? formData.target_table : `${selectedTargetSchema}.${formData.target_table}`);
+    const effectiveTargetConnId = validationScope === 'single'
+      ? parseInt(formData.source_conn_id)
+      : (parseInt(formData.target_conn_id) || parseInt(formData.source_conn_id));
     const payload = {
       name: formData.name, description: formData.description,
       folder: formData.folder || null,
       source_conn_id: parseInt(formData.source_conn_id),
-      target_conn_id: parseInt(formData.target_conn_id),
+      target_conn_id: effectiveTargetConnId,
       source_table: sourceTableSaved, target_table: targetTableSaved,
       key_columns, compare_columns,
       tenant_id: currentUser?.tenant_id ?? 1,
@@ -3044,7 +3259,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       if (filterPrivacy === 'public' && p.is_private) return false;
       if (filterValidationMode !== 'all') {
         const mode = (p.format_config as any)?.validation_mode || 'full';
-        if (mode !== filterValidationMode) return false;
+        const isSingle = mode === 'single' || (p.source_conn_id === p.target_conn_id && p.source_table === p.target_table);
+        if (filterValidationMode === 'single') {
+          if (!isSingle) return false;
+        } else if (filterValidationMode === 'cross') {
+          if (isSingle) return false;
+        } else if (mode !== filterValidationMode) {
+          return false;
+        }
       }
       return true;
     });
@@ -3076,7 +3298,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   // ── Input class helpers ──
   const inputCls = "w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-colors";
   const selectCls = "w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-colors";
-  const labelCls = "block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wide";
+  const labelCls = "block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5 uppercase tracking-wide";
   const cardCls = "bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-[0_1px_3px_rgba(0,0,0,0.06)]";
   const btnPrimary = "bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2";
   const btnSecondary = "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2";
@@ -3480,7 +3702,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                 >
-                  <option value="all">All Modes</option>
+                  <option value="all">All Scope & Modes</option>
+                  <option value="single">🟣 Single-Table Quality Audit</option>
+                  <option value="cross">🔵 Cross-DB Reconciliation</option>
                   <option value="full">Full Validation</option>
                   <option value="row_count_only">Row Count Only</option>
                   <option value="aggregate_only">Aggregate Only</option>
@@ -3834,16 +4058,40 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         <span className="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400 uppercase tracking-wider">{(pipe as any).folder}</span>
                       </div>
                     )}
-                    <div className="flex flex-col gap-2 pt-3 border-t border-slate-100 text-xs">
-                      <div>
-                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Source</span>
-                        <span className="text-slate-700 dark:text-slate-300 font-mono text-[11px] break-all block leading-tight" title={pipe.source_table}>{pipe.source_table}</span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Destination</span>
-                        <span className="text-slate-700 dark:text-slate-300 font-mono text-[11px] break-all block leading-tight" title={pipe.target_table}>{pipe.target_table}</span>
-                      </div>
-                    </div>
+                    {(() => {
+                      const mode = (pipe.format_config as any)?.validation_mode || 'full';
+                      const isSingle = mode === 'single' || (pipe.source_conn_id === pipe.target_conn_id && pipe.source_table === pipe.target_table);
+                      return (
+                        <div className="flex flex-col gap-2 pt-3 border-t border-slate-100 text-xs">
+                          {isSingle ? (
+                            <div>
+                              <div className="flex items-center justify-between mb-0.5">
+                                <span className="text-[10px] text-purple-600 dark:text-purple-400 uppercase tracking-wide font-bold flex items-center gap-1">
+                                  <Sparkles size={10} /> Audited Table
+                                </span>
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 border border-purple-200 dark:border-purple-800 font-semibold">
+                                  Single-Table Quality
+                                </span>
+                              </div>
+                              <span className="text-slate-800 dark:text-slate-200 font-mono text-[11px] font-semibold break-all block leading-tight" title={pipe.source_table}>
+                                {pipe.source_table}
+                              </span>
+                            </div>
+                          ) : (
+                            <>
+                              <div>
+                                <span className="block text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Source</span>
+                                <span className="text-slate-700 dark:text-slate-300 font-mono text-[11px] break-all block leading-tight" title={pipe.source_table}>{pipe.source_table}</span>
+                              </div>
+                              <div>
+                                <span className="block text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-0.5">Destination</span>
+                                <span className="text-slate-700 dark:text-slate-300 font-mono text-[11px] break-all block leading-tight" title={pipe.target_table}>{pipe.target_table}</span>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <div className="flex items-center gap-3 pt-3 mt-3 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-400 font-medium">
                       <div className="truncate" title={pipe.created_by || 'System'}>
                         By: <span className="text-slate-600 dark:text-slate-400">{pipe.created_by || 'System'}</span>
@@ -4129,10 +4377,24 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
                   {/* Target Table */}
                   <td className="px-4 py-3.5">
-                    <div className="flex items-center gap-1.5">
-                      <span className="h-1.5 w-1.5 rounded-full bg-green-500 shrink-0" />
-                      <span className="font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold">{pipe.target_table}</span>
-                    </div>
+                    {(() => {
+                      const mode = (pipe.format_config as any)?.validation_mode || 'full';
+                      const isSingle = mode === 'single' || (pipe.source_conn_id === pipe.target_conn_id && pipe.source_table === pipe.target_table);
+                      if (isSingle) {
+                        return (
+                          <div className="flex items-center gap-1.5 text-slate-400 dark:text-slate-500 italic text-[11px]">
+                            <span className="h-1.5 w-1.5 rounded-full bg-purple-400 shrink-0" />
+                            <span>— Self-Audit (Single Table)</span>
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="flex items-center gap-1.5">
+                          <span className="h-1.5 w-1.5 rounded-full bg-green-500 shrink-0" />
+                          <span className="font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold">{pipe.target_table}</span>
+                        </div>
+                      );
+                    })()}
                   </td>
 
                   {/* Privacy Type */}
@@ -4175,6 +4437,15 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                   <td className="px-4 py-3.5 whitespace-nowrap">
                     {(() => {
                       const mode = (pipe.format_config as any)?.validation_mode || 'full';
+                      const isSingle = mode === 'single' || (pipe.source_conn_id === pipe.target_conn_id && pipe.source_table === pipe.target_table);
+                      if (isSingle) {
+                        return (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 shadow-sm">
+                            <Sparkles size={10} className="text-purple-500" />
+                            Single-Table Quality
+                          </span>
+                        );
+                      }
                       let color = 'slate';
                       let label = 'Full Validation';
                       if (mode === 'row_count_only') { color = 'cyan'; label = 'Row Count Only'; }
@@ -4622,166 +4893,6 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       )}
 
 
-      {showTemplateModal && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm p-4 animate-in fade-in duration-300">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-5xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-300 border border-slate-100 dark:border-slate-800">
-            {/* Header */}
-            <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <div>
-                <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                  <Sparkles className="text-blue-500" size={24} />
-                  Start from a Template
-                </h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Choose a pre-configured pipeline template to get started instantly.</p>
-              </div>
-              <button
-                onClick={() => setShowTemplateModal(false)}
-                className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* Template Selection Cards Area */}
-            <div className="p-3 overflow-y-auto flex flex-wrap justify-center gap-6 bg-slate-50 dark:bg-slate-950/40">
-
-              {/* Template 1: Full Data Comparison */}
-              <div
-                onClick={() => {
-                  setValidationMode('full');
-                  setValidationRules([{ id: 'r1', type: 'not_null', column: '*', params: {}, active: true, target: 'Source', confidence: 1, reason: '', source: 'user' }]);
-                  setFormData(prev => ({ ...prev, alert_threshold_percent: 5 }));
-                  setShowTemplateModal(false);
-                  setMode('create');
-                  toast.success('Loaded Full Data Comparison template');
-                }}
-                className="w-full sm:w-[260px] md:w-[270px] lg:w-[280px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 hover:border-blue-500 dark:hover:border-blue-400 hover:shadow-blue-500/5 hover:-translate-y-1 rounded-2xl p-6 shadow-sm hover:shadow-lg transition-all duration-300 cursor-pointer group flex flex-col justify-between min-h-[250px]"
-              >
-                <div>
-                  <div className="w-12 h-12 bg-gradient-to-tr from-blue-500 to-indigo-500 text-white rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 shadow-md shadow-blue-500/20 transition-transform">
-                    <CheckCircle2 size={24} />
-                  </div>
-                  <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg mb-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">Full Data Comparison</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">Full row-level diff with strict NOT NULL constraints. Alerts on &gt;5% anomalies.</p>
-                </div>
-                <div className="mt-4">
-                  <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300">
-                    Full Audit
-                  </span>
-                </div>
-              </div>
-
-              {/* Template 2: Quick Row Count Audit */}
-              <div
-                onClick={() => {
-                  setValidationMode('row_count_only');
-                  setFormData(prev => ({ ...prev, alert_threshold_percent: 10 }));
-                  setShowTemplateModal(false);
-                  setMode('create');
-                  toast.success('Loaded Quick Row Count Audit template');
-                }}
-                className="w-full sm:w-[260px] md:w-[270px] lg:w-[280px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 hover:border-emerald-500 dark:hover:border-emerald-400 hover:shadow-emerald-500/5 hover:-translate-y-1 rounded-2xl p-6 shadow-sm hover:shadow-lg transition-all duration-300 cursor-pointer group flex flex-col justify-between min-h-[250px]"
-              >
-                <div>
-                  <div className="w-12 h-12 bg-gradient-to-tr from-emerald-500 to-teal-500 text-white rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 shadow-md shadow-emerald-500/20 transition-transform">
-                    <List size={24} />
-                  </div>
-                  <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg mb-2 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">Quick Row Count Audit</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">Fast, lightweight check to ensure source and target row counts match perfectly.</p>
-                </div>
-                <div className="mt-4">
-                  <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300">
-                    Instant Check
-                  </span>
-                </div>
-              </div>
-
-              {/* Template 3: Schema Drift Monitor */}
-              <div
-                onClick={() => {
-                  setValidationMode('schema_only');
-                  setShowTemplateModal(false);
-                  setMode('create');
-                  toast.success('Loaded Schema Drift Monitor template');
-                }}
-                className="w-full sm:w-[260px] md:w-[270px] lg:w-[280px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 hover:border-violet-500 dark:hover:border-violet-400 hover:shadow-violet-500/5 hover:-translate-y-1 rounded-2xl p-6 shadow-sm hover:shadow-lg transition-all duration-300 cursor-pointer group flex flex-col justify-between min-h-[250px]"
-              >
-                <div>
-                  <div className="w-12 h-12 bg-gradient-to-tr from-violet-500 to-fuchsia-500 text-white rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 shadow-md shadow-violet-500/20 transition-transform">
-                    <LayoutGrid size={24} />
-                  </div>
-                  <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg mb-2 group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">Schema Drift Monitor</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">Monitors schema changes, new columns, and data type mismatch without row-level diffs.</p>
-                </div>
-                <div className="mt-4">
-                  <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300">
-                    Metadata Only
-                  </span>
-                </div>
-              </div>
-
-              {/* Template 4: Data Aggregation Profiler */}
-              <div
-                onClick={() => {
-                  setValidationMode('aggregate_only');
-                  setShowTemplateModal(false);
-                  setMode('create');
-                  toast.success('Loaded Data Aggregation Profiler template');
-                }}
-                className="w-full sm:w-[260px] md:w-[270px] lg:w-[280px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 hover:border-amber-500 dark:hover:border-amber-400 hover:shadow-amber-500/5 hover:-translate-y-1 rounded-2xl p-6 shadow-sm hover:shadow-lg transition-all duration-300 cursor-pointer group flex flex-col justify-between min-h-[250px]"
-              >
-                <div>
-                  <div className="w-12 h-12 bg-gradient-to-tr from-amber-500 to-orange-500 text-white rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 shadow-md shadow-amber-500/20 transition-transform">
-                    <BarChart3 size={24} />
-                  </div>
-                  <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg mb-2 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">Data Aggregation Profiler</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">Aggregate metrics (Min, Max, Sum, Length) and validate by grouped timeframes.</p>
-                </div>
-                <div className="mt-4">
-                  <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300">
-                    Metrics & Aggs
-                  </span>
-                </div>
-              </div>
-
-              {/* Template 5: Full Row Diff */}
-              <div
-                onClick={() => {
-                  setValidationMode('full_row_diff');
-                  setShowTemplateModal(false);
-                  setMode('create');
-                  toast.success('Loaded Full Row Diff template');
-                }}
-                className="w-full sm:w-[260px] md:w-[270px] lg:w-[280px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 hover:border-rose-500 dark:hover:border-rose-400 hover:shadow-rose-500/5 hover:-translate-y-1 rounded-2xl p-6 shadow-sm hover:shadow-lg transition-all duration-300 cursor-pointer group flex flex-col justify-between min-h-[250px]"
-              >
-                <div>
-                  <div className="w-12 h-12 bg-gradient-to-tr from-rose-500 to-pink-500 text-white rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 shadow-md shadow-rose-500/20 transition-transform">
-                    <GitCompare size={24} />
-                  </div>
-                  <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg mb-2 group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors">Full Row Diff</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">Row-level value comparison only — no row count or schema checks.</p>
-                </div>
-                <div className="mt-4">
-                  <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300">
-                    Row Differences
-                  </span>
-                </div>
-              </div>
-
-            </div>
-
-            {/* Footer */}
-            <div className="p-6 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex justify-end">
-              <button
-                onClick={() => { setShowTemplateModal(false); setMode('create'); }}
-                className="px-5 py-2.5 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-sm font-semibold transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
-              >
-                Skip & Start from Scratch
-              </button>
-            </div>
-          </div>
-        </div>
-        , document.body)}
 
       {error && mode !== 'list' && createPortal(
         <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
@@ -4840,6 +4951,47 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
                   {/* Pipeline name & description inline editor wrapper */}
                   <div className="flex items-center gap-2.5 flex-wrap justify-end">
+                    {/* Scope Selector: Single-Table Quality vs Cross-DB Reconciliation */}
+                    <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-700/80 shadow-inner">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setValidationScope('single');
+                          setValidationMode('single');
+                          if (formData.source_conn_id) {
+                            setFormData(prev => ({ ...prev, target_conn_id: prev.source_conn_id, target_table: prev.source_table }));
+                          }
+                          toast.success('Switched to Single-Table Quality Audit');
+                        }}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                          validationScope === 'single'
+                            ? 'bg-purple-600 text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <ShieldCheck size={13} />
+                        <span>Single-Table Quality</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setValidationScope('cross');
+                          if (validationMode === 'single') {
+                            setValidationMode('full');
+                          }
+                          toast.info('Switched to Cross-DB Reconciliation');
+                        }}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                          validationScope === 'cross'
+                            ? 'bg-blue-600 text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <GitCompare size={13} />
+                        <span>Cross-DB Reconciliation</span>
+                      </button>
+                    </div>
+
                     {savedFormDataRef.current !== null && JSON.stringify(formData) !== JSON.stringify(savedFormDataRef.current) && (
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40 animate-pulse">
                         Unsaved changes
@@ -4853,12 +5005,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/60 dark:bg-indigo-950/20 hover:bg-indigo-100/60 dark:hover:bg-indigo-950/40 transition-all cursor-pointer shadow-sm group"
                     >
                       <span className="text-sm leading-none">
-                        {({ full: '🔍', row_count_only: '🔢', aggregate_only: '📊', full_row_diff: '⚖️', schema_only: '🏗️' } as Record<string, string>)[validationMode] ?? '🔍'}
+                        {({ full: '🔍', row_count_only: '🔢', aggregate_only: '📊', full_row_diff: '⚖️', schema_only: '🏗️', single: '🛡️' } as Record<string, string>)[validationMode] ?? '🔍'}
                       </span>
                       <div className="text-[10px] leading-tight">
                         <span className="font-normal text-slate-400 dark:text-slate-500">Mode: </span>
                         <span className="font-bold text-indigo-700 dark:text-indigo-300">
-                          {({ full: 'Full Validation', row_count_only: 'Row Count Only', aggregate_only: 'Aggregate Compare', full_row_diff: 'Full Row Diff', schema_only: 'Schema Only' } as Record<string, string>)[validationMode] ?? validationMode}
+                          {({ full: 'Full Validation', row_count_only: 'Row Count Only', aggregate_only: 'Aggregate Compare', full_row_diff: 'Full Row Diff', schema_only: 'Schema Only', single: 'Single-Table Audit' } as Record<string, string>)[validationMode] ?? validationMode}
                         </span>
                       </div>
                       <SlidersHorizontal size={11} className="text-indigo-400 dark:text-indigo-500 group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors ml-0.5" />
@@ -4880,11 +5032,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                 <div className="flex flex-wrap items-center gap-2.5 mt-4">
                   {([
                     { key: 'schedule', label: 'Schedule', done: formData.is_scheduled, required: false, tag: null },
-                    { key: 'source', label: 'Source DB', done: !!(formData.source_conn_id && formData.source_conn_id !== 'direct_upload' && formData.source_table), required: true, tag: null },
-                    { key: 'target', label: 'Destination DB', done: !!(formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && formData.target_table), required: true, tag: null },
-                    { key: 'mapping', label: 'Column Mapping', done: mappings.some(m => m.isKey), required: true, tag: null },
+                    { key: 'source', label: validationScope === 'single' ? 'Audited Table' : 'Source DB', done: !!(formData.source_conn_id && formData.source_conn_id !== 'direct_upload' && formData.source_table), required: true, tag: null },
+                    ...(validationScope !== 'single' ? [{ key: 'target', label: 'Destination DB', done: !!(formData.target_conn_id && formData.target_conn_id !== 'direct_upload' && formData.target_table), required: true, tag: null }] : []),
+                    { key: 'mapping', label: validationScope === 'single' ? 'Key Column' : 'Column Mapping', done: mappings.some(m => m.isKey), required: true, tag: null },
                     { key: 'format', label: 'Quality Rules', done: Object.keys(formatConfig.columns || {}).length > 0, required: false, tag: null },
-                    { key: 'schema', label: 'Validation Strategy', done: true, required: false, tag: ({ full: 'Full', row_count_only: 'Row Count', aggregate_only: 'Aggregates', full_row_diff: 'Row Diff', schema_only: 'Schema' } as Record<string, string>)[validationMode] ?? null },
+                    { key: 'schema', label: 'Validation Strategy', done: true, required: false, tag: ({ full: 'Full', row_count_only: 'Row Count', aggregate_only: 'Aggregates', full_row_diff: 'Row Diff', schema_only: 'Schema', single: 'Single' } as Record<string, string>)[validationMode] ?? null },
                     { key: 'ai_diagnostics', label: 'AI Diagnostics', done: aiDiagnosticsEnabled, required: false, tag: null },
                     { key: 'notify', label: 'Notifications', done: formData.alert_threshold_percent > 0, required: false, tag: null },
                   ] as const).filter(btn => {
@@ -5013,7 +5165,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            if (!formData.source_conn_id || !formData.target_conn_id || !formData.source_table || !formData.target_table || !formData.name) {
+                            const isTargetMissing = validationScope !== 'single' && (!formData.target_conn_id || !formData.target_table);
+                            if (!formData.source_conn_id || !formData.source_table || isTargetMissing || !formData.name) {
                               toast.error('Validation failed', 'Required fields are missing. Please complete dataset and configuration nodes.');
                             } else {
                               toast.success('Configuration Valid', 'All pipeline connections and rules validation pass.');
@@ -5036,8 +5189,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     </div>
                     {/* Mini-map */}
                     {(() => {
-                      const maxX = Math.max(...Object.values(nodePositions).map(p => p.x));
-                      const maxY = Math.max(...Object.values(nodePositions).map(p => p.y));
+                      const allPos = Object.values(nodePositions).filter(p => p && typeof p.x === 'number');
+                      const maxX = allPos.length > 0 ? Math.max(...allPos.map(p => p.x)) : 1000;
+                      const maxY = allPos.length > 0 ? Math.max(...allPos.map(p => p.y)) : 450;
                       const dynamicWidth = Math.max(1000, maxX + 350);
                       const dynamicHeight = Math.max(450, maxY + 200);
 
@@ -5045,7 +5199,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         <>
                           <div className="absolute bottom-6 left-6 w-48 h-20 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-xl border border-slate-200 dark:border-slate-800 shadow-lg z-20 p-2 overflow-hidden pointer-events-none transition-all duration-300">
                             <div className="relative w-full h-full">
-                              {Object.entries(nodePositions).map(([id, pos]) => (
+                              {Object.entries(nodePositions)
+                                .filter(([id, pos]) => pos && typeof pos.x === 'number' && (validationScope !== 'single' || id !== 'target'))
+                                .map(([id, pos]) => (
                                 <div key={id}
                                   className={`absolute w-1.5 h-1.5 rounded-full transition-all duration-300 ${activeNode === id || testRunningNode === id ? 'bg-blue-500 scale-150 ring-2 ring-blue-500/30' : 'bg-slate-300 dark:bg-slate-600'}`}
                                   style={{
@@ -5074,7 +5230,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                 const getBezierPath = (fromId: string, toId: string) => {
                                   const from = nodePositions[fromId];
                                   const to = nodePositions[toId];
-                                  if (!from || !to) return '';
+                                  if (!from || !to || typeof from.x !== 'number' || typeof to.x !== 'number') return '';
                                   const x_out = from.x + 221;
                                   const y_out = from.y + 52;
                                   const x_in = to.x - 1;
@@ -5129,22 +5285,30 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                     <svg className="absolute inset-0 h-full w-full pointer-events-none" viewBox={`0 0 ${dynamicWidth} ${Math.max(450, dynamicHeight)}`}>
                                       {/* Curved bezier curves connecting output ports to input ports */}
                                       <path d={getBezierPath('schedule', 'source')} className={getLineClass('schedule', 'source')} />
-                                      <path d={getBezierPath('schedule', 'target')} className={getLineClass('schedule', 'target')} />
+                                      {validationScope !== 'single' && (
+                                        <path d={getBezierPath('schedule', 'target')} className={getLineClass('schedule', 'target')} />
+                                      )}
                                       {validationMode === 'row_count_only' ? (
                                         <>
                                           <path d={getBezierPath('source', 'ai_diagnostics')} className={getLineClass('source', 'ai_diagnostics')} />
-                                          <path d={getBezierPath('target', 'ai_diagnostics')} className={getLineClass('target', 'ai_diagnostics')} />
+                                          {validationScope !== 'single' && (
+                                            <path d={getBezierPath('target', 'ai_diagnostics')} className={getLineClass('target', 'ai_diagnostics')} />
+                                          )}
                                         </>
                                       ) : validationMode === 'schema_only' || validationMode === 'aggregate_only' ? (
                                         <>
                                           <path d={getBezierPath('source', 'schema')} className={getLineClass('source', 'schema')} />
-                                          <path d={getBezierPath('target', 'schema')} className={getLineClass('target', 'schema')} />
+                                          {validationScope !== 'single' && (
+                                            <path d={getBezierPath('target', 'schema')} className={getLineClass('target', 'schema')} />
+                                          )}
                                           <path d={getBezierPath('schema', 'ai_diagnostics')} className={getLineClass('schema', 'ai_diagnostics')} />
                                         </>
                                       ) : (
                                         <>
                                           <path d={getBezierPath('source', 'mapping')} className={getLineClass('source', 'mapping')} />
-                                          <path d={getBezierPath('target', 'mapping')} className={getLineClass('target', 'mapping')} />
+                                          {validationScope !== 'single' && (
+                                            <path d={getBezierPath('target', 'mapping')} className={getLineClass('target', 'mapping')} />
+                                          )}
                                           <path d={getBezierPath('mapping', 'format')} className={getLineClass('mapping', 'format')} />
                                           <path d={getBezierPath('format', 'schema')} className={getLineClass('format', 'schema')} />
                                           <path d={getBezierPath('schema', 'ai_diagnostics')} className={getLineClass('schema', 'ai_diagnostics')} />
@@ -5163,8 +5327,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                       return (
                                         <>
                                           <PremiumCanvasNode
-                                            x={nodePositions.schedule.x}
-                                            y={nodePositions.schedule.y}
+                                            x={nodePositions.schedule?.x ?? 50}
+                                            y={nodePositions.schedule?.y ?? 170}
                                             icon={<Clock size={13} />}
                                             title="Trigger & Schedule"
                                             status={formData.is_scheduled ? `Scheduled: ${formData.schedule_interval}` : 'Manual Trigger'}
@@ -5178,11 +5342,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                           />
 
                                           <PremiumCanvasNode
-                                            x={nodePositions.source.x}
-                                            y={nodePositions.source.y}
+                                            x={nodePositions.source?.x ?? 340}
+                                            y={nodePositions.source?.y ?? 170}
                                             icon={<Database size={13} />}
-                                            title="Dataset 1"
-                                            status={srcConnNode ? `${srcConnNode.name} (${srcConnNode.db_type})` : 'Source not configured'}
+                                            title={validationScope === 'single' ? "Audited Table" : "Dataset 1"}
+                                            status={srcConnNode ? `${srcConnNode.name} (${srcConnNode.db_type})` : validationScope === 'single' ? 'Audited table not configured' : 'Source not configured'}
                                             details={formData.source_table ? `Table: ${formData.source_table}` : undefined}
                                             state={getNodeState('source')}
                                             active={activeNode === 'source'}
@@ -5193,8 +5357,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                             onReset={() => {
                                               setConfirmDialog({
                                                 isOpen: true,
-                                                title: 'Reset Dataset 1?',
-                                                message: 'Are you sure you want to reset Dataset 1? This will also clear the source table, column mappings, and formatting configurations.',
+                                                title: validationScope === 'single' ? 'Reset Audited Table?' : 'Reset Dataset 1?',
+                                                message: validationScope === 'single' ? 'Are you sure you want to reset the audited table configuration?' : 'Are you sure you want to reset Dataset 1? This will also clear the source table, column mappings, and formatting configurations.',
                                                 confirmText: 'Reset',
                                                 cancelText: 'Cancel',
                                                 variant: 'danger',
@@ -5203,66 +5367,72 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                                     ...prev,
                                                     source_conn_id: '',
                                                     source_table: '',
-                                                    key_column_input: '',
-                                                    compare_column_input: ''
-                                                  }));
-                                                  setSourceColumns([]);
-                                                  setSourceColumnsTyped([]);
-                                                  setMappings([]);
-                                                  setConfirmDialog(prev => ({ ...prev, isOpen: false }));
-                                                  toast.success('Dataset 1 configuration reset.');
-                                                }
-                                              });
-                                            }}
-                                          />
-
-                                          <PremiumCanvasNode
-                                            x={nodePositions.target.x}
-                                            y={nodePositions.target.y}
-                                            icon={<Database size={13} />}
-                                            title="Dataset 2"
-                                            status={tgtConnNode ? `${tgtConnNode.name} (${tgtConnNode.db_type})` : 'Target not configured'}
-                                            details={formData.target_table ? `Table: ${formData.target_table}` : undefined}
-                                            state={getNodeState('target')}
-                                            active={activeNode === 'target'}
-                                            onClick={() => handleNodeClick('target')}
-                                            onMouseDown={(e) => handleNodeMouseDown(e, 'target')}
-                                            hasInput={false}
-                                            hasOutput={true}
-                                            onReset={() => {
-                                              setConfirmDialog({
-                                                isOpen: true,
-                                                title: 'Reset Dataset 2?',
-                                                message: 'Are you sure you want to reset Dataset 2? This will also clear the target table, column mappings, and formatting configurations.',
-                                                confirmText: 'Reset',
-                                                cancelText: 'Cancel',
-                                                variant: 'danger',
-                                                onConfirm: () => {
-                                                  setFormData(prev => ({
-                                                    ...prev,
                                                     target_conn_id: '',
                                                     target_table: '',
                                                     key_column_input: '',
                                                     compare_column_input: ''
                                                   }));
+                                                  setSourceColumns([]);
+                                                  setSourceColumnsTyped([]);
                                                   setTargetColumns([]);
+                                                  setTargetColumnsTyped([]);
                                                   setMappings([]);
                                                   setConfirmDialog(prev => ({ ...prev, isOpen: false }));
-                                                  toast.success('Dataset 2 configuration reset.');
+                                                  toast.success('Audited table configuration reset.');
                                                 }
                                               });
                                             }}
                                           />
 
-                                          {(validationMode === 'full' || validationMode === 'full_row_diff') && (
+                                          {validationScope !== 'single' && (
                                             <PremiumCanvasNode
-                                              x={nodePositions.mapping.x}
-                                              y={nodePositions.mapping.y}
+                                              x={nodePositions.target?.x ?? 340}
+                                              y={nodePositions.target?.y ?? 270}
+                                              icon={<Database size={13} />}
+                                              title="Dataset 2"
+                                              status={tgtConnNode ? `${tgtConnNode.name} (${tgtConnNode.db_type})` : 'Target not configured'}
+                                              details={formData.target_table ? `Table: ${formData.target_table}` : undefined}
+                                              state={getNodeState('target')}
+                                              active={activeNode === 'target'}
+                                              onClick={() => handleNodeClick('target')}
+                                              onMouseDown={(e) => handleNodeMouseDown(e, 'target')}
+                                              hasInput={false}
+                                              hasOutput={true}
+                                              onReset={() => {
+                                                setConfirmDialog({
+                                                  isOpen: true,
+                                                  title: 'Reset Dataset 2?',
+                                                  message: 'Are you sure you want to reset Dataset 2? This will also clear the target table, column mappings, and formatting configurations.',
+                                                  confirmText: 'Reset',
+                                                  cancelText: 'Cancel',
+                                                  variant: 'danger',
+                                                  onConfirm: () => {
+                                                    setFormData(prev => ({
+                                                      ...prev,
+                                                      target_conn_id: '',
+                                                      target_table: '',
+                                                      key_column_input: '',
+                                                      compare_column_input: ''
+                                                    }));
+                                                    setTargetColumns([]);
+                                                    setMappings([]);
+                                                    setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+                                                    toast.success('Dataset 2 configuration reset.');
+                                                  }
+                                                });
+                                              }}
+                                            />
+                                          )}
+
+                                          {(validationMode === 'full' || validationMode === 'full_row_diff' || validationMode === 'single' || validationScope === 'single') && (
+                                            <PremiumCanvasNode
+                                              x={nodePositions.mapping?.x ?? 630}
+                                              y={nodePositions.mapping?.y ?? 170}
                                               icon={<Link size={13} />}
-                                              title="Column Mapping"
-                                              status={(!formData.source_conn_id || !formData.target_conn_id) ? 'Datasets not configured' : keyCount > 0 || cmpCount > 0 ? `${keyCount} key · ${cmpCount} compare column${cmpCount !== 1 ? 's' : ''}` : 'No columns mapped'}
+                                              title={validationScope === 'single' ? "Columns & Keys" : "Column Mapping"}
+                                              status={(!formData.source_conn_id || (!formData.target_conn_id && validationScope !== 'single')) ? 'Dataset not configured' : keyCount > 0 || cmpCount > 0 ? `${keyCount} key · ${cmpCount} compare column${cmpCount !== 1 ? 's' : ''}` : 'No columns mapped'}
                                               details={
-                                                (!formData.source_conn_id || !formData.target_conn_id) ? undefined :
+                                                (!formData.source_conn_id || (!formData.target_conn_id && validationScope !== 'single')) ? undefined :
                                                   keyCount > 0 || cmpCount > 0
                                                     ? [
                                                       keyCount > 0 ? `Keys: ${mappings.filter(m => m.isKey).map(m => m.source).slice(0, 2).join(', ')}${keyCount > 2 ? '…' : ''}` : '',
@@ -5299,14 +5469,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                             />
                                           )}
 
-                                          {(validationMode === 'full' || validationMode === 'full_row_diff') && nodePositions.column_rules && (
+                                          {(validationMode === 'full' || validationMode === 'full_row_diff' || validationMode === 'single' || validationScope === 'single') && nodePositions.column_rules && (
                                             <PremiumCanvasNode
-                                              x={nodePositions.column_rules.x}
-                                              y={nodePositions.column_rules.y}
+                                              x={nodePositions.column_rules?.x ?? 920}
+                                              y={nodePositions.column_rules?.y ?? 170}
                                               icon={<CheckCircle2 size={13} />}
                                               title="Column Rules"
                                               status={(() => {
-                                                if (!formData.source_conn_id || !formData.target_conn_id) return 'Datasets not configured';
+                                                if (!formData.source_conn_id || (!formData.target_conn_id && validationScope !== 'single')) return 'Dataset not configured';
                                                 const nonCustom = (validationRules || []).filter(r => r && r.rule !== 'custom_sql');
                                                 if (nonCustom.length === 0) return 'No rules configured';
                                                 return `${nonCustom.length} rule${nonCustom.length !== 1 ? 's' : ''} active`;
@@ -5341,15 +5511,15 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                             />
                                           )}
 
-                                          {(validationMode === 'full' || validationMode === 'full_row_diff') && (
+                                          {(validationMode === 'full' || validationMode === 'full_row_diff' || validationMode === 'single' || validationScope === 'single') && (
                                             <PremiumCanvasNode
-                                              x={nodePositions.format.x}
-                                              y={nodePositions.format.y}
+                                              x={nodePositions.format?.x ?? 1210}
+                                              y={nodePositions.format?.y ?? 170}
                                               icon={<Settings size={13} />}
                                               title="Format Rules"
-                                              status={(!formData.source_conn_id || !formData.target_conn_id) ? 'Datasets not configured' : fmtRuleCount > 0 ? `${fmtRuleCount} rule${fmtRuleCount !== 1 ? 's' : ''} configured` : 'No rules configured'}
+                                              status={(!formData.source_conn_id || (!formData.target_conn_id && validationScope !== 'single')) ? 'Dataset not configured' : fmtRuleCount > 0 ? `${fmtRuleCount} rule${fmtRuleCount !== 1 ? 's' : ''} configured` : 'No rules configured'}
                                               details={(() => {
-                                                if (!formData.source_conn_id || !formData.target_conn_id) return undefined;
+                                                if (!formData.source_conn_id || (!formData.target_conn_id && validationScope !== 'single')) return undefined;
                                                 const cols = formatConfig.columns || {};
                                                 const actions = new Set<string>();
                                                 Object.values(cols).forEach((rule: any) => {
@@ -5412,10 +5582,10 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                             />
                                           )}
 
-                                          {(validationMode === 'full' || validationMode === 'full_row_diff' || validationMode === 'schema_only' || validationMode === 'aggregate_only') && (
+                                          {(validationMode === 'full' || validationMode === 'full_row_diff' || validationMode === 'schema_only' || validationMode === 'aggregate_only' || validationMode === 'single' || validationScope === 'single') && (
                                             <PremiumCanvasNode
-                                              x={nodePositions.schema.x}
-                                              y={nodePositions.schema.y}
+                                              x={nodePositions.schema?.x ?? 1500}
+                                              y={nodePositions.schema?.y ?? 170}
                                               icon={<SlidersHorizontal size={13} />}
                                               title="Validation Strategy"
                                               status={
@@ -5424,7 +5594,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                                   row_count_only: 'Row Count Only',
                                                   aggregate_only: 'Aggregate Compare',
                                                   full_row_diff: 'Full Row Diff',
-                                                  schema_only: 'Schema Only'
+                                                  schema_only: 'Schema Only',
+                                                  single: 'Single-Table Audit'
                                                 }[validationMode] || validationMode
                                               }
                                               details={`Tolerance: ${formData.tolerance || 0}%`}
@@ -5438,18 +5609,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                                 setConfirmDialog({
                                                   isOpen: true,
                                                   title: 'Reset Validation Strategy?',
-                                                  message: 'Are you sure you want to reset validation strategy settings? This will revert the validation mode to full and tolerance to 0%.',
+                                                  message: 'Are you sure you want to reset validation strategy settings? This will revert the validation strategy and tolerance to defaults.',
                                                   confirmText: 'Reset',
                                                   cancelText: 'Cancel',
                                                   variant: 'danger',
                                                   onConfirm: () => {
-                                                    setValidationMode('full');
+                                                    setValidationMode(validationScope === 'single' ? 'single' : 'full');
                                                     setFormData(prev => ({
                                                       ...prev,
                                                       tolerance: 0
                                                     }));
                                                     setConfirmDialog(prev => ({ ...prev, isOpen: false }));
-                                                    toast.success('Schema validation settings reset.');
+                                                    toast.success('Validation strategy reset.');
                                                   }
                                                 });
                                               }}
@@ -5457,12 +5628,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                           )}
 
                                           <PremiumCanvasNode
-                                            x={nodePositions.ai_diagnostics.x}
-                                            y={nodePositions.ai_diagnostics.y}
+                                            x={nodePositions.ai_diagnostics?.x ?? 1790}
+                                            y={nodePositions.ai_diagnostics?.y ?? 170}
                                             icon={<Sparkles size={13} />}
                                             title="AI Diagnostics"
-                                            status={(!formData.source_conn_id || !formData.target_conn_id) ? 'Datasets not configured' : 'Auto-remediation active'}
-                                            details={(!formData.source_conn_id || !formData.target_conn_id) ? undefined : 'Deep-dive root cause analysis on failure'}
+                                            status={(!formData.source_conn_id || (!formData.target_conn_id && validationScope !== 'single')) ? 'Dataset not configured' : 'Auto-remediation active'}
+                                            details={(!formData.source_conn_id || (!formData.target_conn_id && validationScope !== 'single')) ? undefined : 'Deep-dive root cause analysis on failure'}
                                             state={getNodeState('ai_diagnostics')}
                                             active={activeNode === 'ai_diagnostics'}
                                             onClick={() => handleNodeClick('ai_diagnostics')}
@@ -5472,12 +5643,12 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                           />
 
                                           <PremiumCanvasNode
-                                            x={nodePositions.notify.x}
-                                            y={nodePositions.notify.y}
+                                            x={nodePositions.notify?.x ?? 2080}
+                                            y={nodePositions.notify?.y ?? 170}
                                             icon={<Bell size={13} />}
                                             title="Alerts & Webhooks"
-                                            status={(!formData.source_conn_id || !formData.target_conn_id) ? 'Datasets not configured' : formData.alert_threshold_percent > 0 ? `Alert when diff > ${formData.alert_threshold_percent}%` : 'No alerts configured'}
-                                            details={(!formData.source_conn_id || !formData.target_conn_id) ? undefined : formData.webhook_url ? `Webhook: ${formData.webhook_url.slice(0, 30)}…` : formData.alert_threshold_percent > 0 ? 'Email notifications enabled' : undefined}
+                                            status={(!formData.source_conn_id || (!formData.target_conn_id && validationScope !== 'single')) ? 'Dataset not configured' : formData.alert_threshold_percent > 0 ? `Alert when diff > ${formData.alert_threshold_percent}%` : 'No alerts configured'}
+                                            details={(!formData.source_conn_id || (!formData.target_conn_id && validationScope !== 'single')) ? undefined : formData.webhook_url ? `Webhook: ${formData.webhook_url.slice(0, 30)}…` : formData.alert_threshold_percent > 0 ? 'Email notifications enabled' : undefined}
                                             state={getNodeState('notify')}
                                             active={activeNode === 'notify'}
                                             onClick={() => handleNodeClick('notify')}
@@ -5818,8 +5989,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
                   return (
                     <NodeDrawer
-                      title={activeNode === 'source' ? 'Source' : 'Target'}
-                      subtitle={activeNode === 'source' ? 'Where the data comes from' : 'Where the data should match'}
+                      title={activeNode === 'source' ? (validationScope === 'single' ? 'Audited Table' : 'Source') : 'Target'}
+                      subtitle={activeNode === 'source' ? (validationScope === 'single' ? 'Select the connection and table to audit' : 'Where the data comes from') : 'Where the data should match'}
                       icon={<Database size={16} className="text-blue-600" />}
                       onClose={closeNode}
                       onDone={saveNodeAndValidate}
@@ -5828,7 +5999,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         {/* Connection selector (formerly wizard step 1) */}
                         {activeNode === 'source' ? (
                           <div className={cardCls + " p-5"}>
-                            <label className={labelCls}>Source Connection *</label>
+                            <label className={labelCls}>{validationScope === 'single' ? 'Database Connection *' : 'Source Connection *'}</label>
                             <div className="flex gap-2">
                               <select name="source_conn_id" value={formData.source_conn_id} onChange={handleChange}
                                 className={selectCls + " flex-1"} required>
@@ -5990,7 +6161,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           <div className={cardCls + " p-5 space-y-4"}>
                             <div className="flex items-center gap-2">
                               <span className="h-2 w-2 rounded-full bg-blue-500 shrink-0" />
-                              <h3 className="text-sm font-semibold text-slate-700">Source Data Endpoint</h3>
+                              <h3 className="text-sm font-semibold text-slate-700">{validationScope === 'single' ? 'Audited Data Endpoint' : 'Source Data Endpoint'}</h3>
                             </div>
                             {!manualTableInput && sourceSchemas.length > 0 && (
                               <div>
@@ -6006,7 +6177,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             )}
                             <div>
                               <div className="flex items-center justify-between mb-1.5">
-                                <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Source Table Name *</label>
+                                <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide">{validationScope === 'single' ? 'Audited Table Name *' : 'Source Table Name *'}</label>
                                 {!manualTableInput && (
                                   <button
                                     type="button"
@@ -6122,7 +6293,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             )}
                             <div>
                               <div className="flex items-center justify-between mb-1.5">
-                                <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Destination Table Name *</label>
+                                <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide">Destination Table Name *</label>
                                 {!manualTableInput && (
                                   <button
                                     type="button"
@@ -6755,11 +6926,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     icon={<Sparkles size={16} className="text-blue-600" />}
                     onClose={closeNode}
                   >
-                    {(!formData.source_conn_id || !formData.target_conn_id) ? (
+                    {(!formData.source_conn_id || (!formData.target_conn_id && validationScope !== 'single')) ? (
                       <div className="flex flex-col items-center justify-center h-48 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800 p-6 mt-2">
                         <Database className="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3 opacity-50" />
-                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Datasets Not Configured</h3>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">Please configure Dataset 1 and Dataset 2 before enabling AI Diagnostics.</p>
+                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Dataset Not Configured</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">{validationScope === 'single' ? 'Please configure the Audited Table before enabling AI Diagnostics.' : 'Please configure Dataset 1 and Dataset 2 before enabling AI Diagnostics.'}</p>
                       </div>
                     ) : (
                       <div className="space-y-5">
@@ -6801,11 +6972,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     icon={<Bell size={16} className="text-blue-600" />}
                     onClose={closeNode}
                   >
-                    {(!formData.source_conn_id || !formData.target_conn_id) ? (
+                    {(!formData.source_conn_id || (!formData.target_conn_id && validationScope !== 'single')) ? (
                       <div className="flex flex-col items-center justify-center h-48 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800 p-6 mt-2">
                         <Database className="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3 opacity-50" />
-                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Datasets Not Configured</h3>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">Please configure Dataset 1 and Dataset 2 before configuring alerts.</p>
+                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Dataset Not Configured</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">{validationScope === 'single' ? 'Please configure the Audited Table before configuring alerts.' : 'Please configure Dataset 1 and Dataset 2 before configuring alerts.'}</p>
                       </div>
                     ) : (
                       <div className="space-y-5">
@@ -6846,16 +7017,16 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     icon={<GitBranch size={16} className="text-blue-600" />}
                     onClose={closeNode}
                   >
-                    {(!formData.source_conn_id || !formData.target_conn_id) ? (
+                    {(!formData.source_conn_id || (!formData.target_conn_id && validationScope !== 'single')) ? (
                       <div className="flex flex-col items-center justify-center h-48 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800 p-6 mt-2">
                         <Database className="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3 opacity-50" />
-                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Datasets Not Configured</h3>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">Please configure Dataset 1 and Dataset 2 before configuring column mappings.</p>
+                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Dataset Not Configured</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">{validationScope === 'single' ? 'Please configure the Audited Table before configuring column keys.' : 'Please configure Dataset 1 and Dataset 2 before configuring column mappings.'}</p>
                       </div>
                     ) : (
                       <div className="space-y-5">
                         {loadingColumns && (
-                          <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-sm font-medium">
+                          <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 text-blue-700 dark:text-blue-300 text-sm font-medium">
                             <Loader2 size={14} className="animate-spin shrink-0" />
                             <span>Loading column metadata from <span className="font-mono">{isConnectionFile(formData.source_conn_id) ? formData.source_table : `${selectedSourceSchema || 'public'}.${formData.source_table}`}</span>...</span>
                           </div>
@@ -6863,64 +7034,68 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
                         {/* Column Mapping Grid */}
                         <div className={cardCls + " p-5 space-y-4"}>
-                          <div className="border-b border-slate-100 pb-4">
+                          <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
                             <div className="flex items-start justify-between">
                               <div>
                                 <div className="flex items-center gap-2">
-                                  <h3 className="text-sm font-semibold text-slate-700">Column Mapping Grid</h3>
+                                  <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Column Mapping Grid</h3>
                                   <button
                                     type="button"
                                     onClick={() => setShowMappingInfo(!showMappingInfo)}
-                                    className={`p-1 rounded-full transition-colors ${showMappingInfo ? 'bg-blue-100 text-blue-600' : 'text-slate-400 hover:text-blue-500 hover:bg-blue-50'}`}
+                                    className={`p-1 rounded-full transition-colors ${showMappingInfo ? 'bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-300' : 'text-slate-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-950/40'}`}
                                     title="How to use the Mapping Grid"
                                   >
                                     <Info size={14} />
                                   </button>
                                 </div>
-                                <p className="text-xs text-slate-400 mt-0.5">Align join keys and map comparison column assertions.</p>
+                                <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Align join keys and map comparison column assertions.</p>
                               </div>
                               <div className="flex items-center gap-2 ml-4 shrink-0">
                                 <button type="button" onClick={handleToggleDataPreview}
-                                  className={`border rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5 ${showDataPreview ? 'bg-violet-100 border-violet-200 text-violet-700' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'}`}>
+                                  className={`border rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5 ${showDataPreview ? 'bg-violet-100 dark:bg-violet-950/60 border-violet-300 dark:border-violet-700 text-violet-700 dark:text-violet-300 shadow-sm' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/90 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'}`}>
                                   {loadingPreview ? <Loader2 size={12} className="animate-spin" /> : <Eye size={12} />}
                                   Live Preview
                                 </button>
                                 <button type="button" onClick={handleAutoMap}
-                                  className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5">
+                                  className="bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/40 dark:hover:bg-blue-900/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5">
                                   <Sparkles size={12} /> Auto-Map
                                 </button>
                                 <button type="button" onClick={handleSmartSuggest}
-                                  className="bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5"
+                                  className="bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5"
                                   title="Fuzzy-match unmapped columns using name similarity">
                                   <Sparkles size={12} /> Smart Suggest
                                 </button>
                                 <button
                                   type="button"
                                   onClick={handleLoadColumnProfile}
-                                  className={`border rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5 ${showColumnProfile ? 'bg-teal-100 border-teal-200 text-teal-700' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'}`}
-                                  title="Show column statistics for both tables"
+                                  className={`border rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5 ${showColumnProfile ? 'bg-teal-100 dark:bg-teal-950/60 border-teal-300 dark:border-teal-700 text-teal-700 dark:text-teal-300 shadow-sm' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/90 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'}`}
+                                  title={validationScope === 'single' ? "Show column statistics for audited table" : "Show column statistics for both tables"}
                                 >
                                   {loadingProfile ? <Loader2 size={12} className="animate-spin" /> : <BarChart3 size={12} />}
                                   Column Profile
                                 </button>
-                                <button type="button" onClick={handleAddMapping}
-                                  className={btnSecondary + " !px-3 !py-1.5 !text-xs"}>
+                                <button
+                                  type="button"
+                                  onClick={handleOpenAddMapping}
+                                  className={btnSecondary + " !px-3 !py-1.5 !text-xs"}
+                                  title="Add a new column mapping or custom expression"
+                                >
                                   <Plus size={12} /> Add Row
                                 </button>
                               </div>
                             </div>
 
                             {validationMode === 'full' && !formData.key_column_input.trim() && (
-                              <div className="mt-3 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+                              <div className="mt-3 flex items-start gap-3 rounded-xl border border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-950/30 px-4 py-3">
                                 <AlertTriangle size={15} className="text-amber-500 mt-0.5 shrink-0" />
                                 <div className="flex-1 min-w-0">
-                                  <p className="text-xs font-semibold text-amber-800">No primary key configured</p>
-                                  <p className="text-xs text-amber-700 mt-0.5">
+                                  <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">No primary key configured</p>
+                                  <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">
                                     Row-level comparison (orphan detection &amp; value mismatches) requires at least one key column to join source and target rows.
                                     Mark a column as <span className="font-semibold">KEY</span> in the mapping grid, or switch to{' '}
                                     <button
                                       type="button"
-                                      className="underline font-semibold hover:text-amber-900"
+                                      className="underline font-semibold hover:text-amber-900 dark:hover:text-amber-200"
                                       onClick={() => setValidationMode('full_row_diff')}
                                     >
                                       Full Row Diff
@@ -6932,49 +7107,62 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             )}
 
                             {showDataPreview && (
-                              <div className="mt-4 border border-violet-200 rounded-xl overflow-hidden bg-white shadow-sm animate-in fade-in slide-in-from-top-2">
-                                <div className="bg-violet-50 px-4 py-2 border-b border-violet-100 flex items-center gap-2">
-                                  <Database size={14} className="text-violet-600" />
-                                  <span className="text-xs font-bold text-violet-800">Live Data Sample (Top 5 Rows)</span>
-                                </div>
-                                <div className="grid grid-cols-2 divide-x divide-slate-200">
-                                  <div className="overflow-x-auto">
-                                    <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 sticky left-0">Dataset 1 ({formData.source_table || 'Source'})</div>
-                                    <table className="w-full text-left border-collapse text-[11px]">
-                                      <thead>
-                                        <tr className="bg-slate-50/50">
-                                          {Object.keys(previewDataSrc[0] || {}).map(k => <th key={k} className="px-3 py-2 font-semibold text-slate-500 border-b border-slate-100 whitespace-nowrap">{k}</th>)}
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        {previewDataSrc.map((row, i) => (
-                                          <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                                            {Object.values(row).map((v: any, j) => <td key={j} className="px-3 py-2 border-b border-slate-50 text-slate-700 whitespace-nowrap">{v}</td>)}
-                                          </tr>
-                                        ))}
-                                      </tbody>
-                                    </table>
-                                    {previewDataSrc.length === 0 && <div className="p-4 text-center text-xs text-slate-400">No data available</div>}
+                              <div className="mt-4 border border-violet-200 dark:border-violet-800/50 rounded-xl overflow-hidden bg-white dark:bg-slate-900 shadow-sm animate-in fade-in slide-in-from-top-2">
+                                <div className="bg-violet-50 dark:bg-violet-950/40 px-4 py-2 border-b border-violet-100 dark:border-violet-800/40 flex items-center justify-between">
+                                  <div className="flex items-center gap-2">
+                                    <Database size={14} className="text-violet-600 dark:text-violet-400" />
+                                    <span className="text-xs font-bold text-violet-800 dark:text-violet-300">Live Data Sample (Top 5 Rows)</span>
                                   </div>
-                                  <div className="overflow-x-auto">
-                                    <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 sticky left-0">Dataset 2 ({formData.target_table || 'Target'})</div>
-                                    <table className="w-full text-left border-collapse text-[11px]">
-                                      <thead>
-                                        <tr className="bg-slate-50/50">
-                                          {Object.keys(previewDataTgt[0] || {}).map(k => <th key={k} className="px-3 py-2 font-semibold text-slate-500 border-b border-slate-100 whitespace-nowrap">{k}</th>)}
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        {previewDataTgt.map((row, i) => (
-                                          <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                                            {Object.values(row).map((v: any, j) => <td key={j} className="px-3 py-2 border-b border-slate-50 text-slate-700 whitespace-nowrap">{v}</td>)}
-                                          </tr>
-                                        ))}
-                                      </tbody>
-                                    </table>
-                                    {previewDataTgt.length === 0 && <div className="p-4 text-center text-xs text-slate-400">No data available</div>}
-                                  </div>
+                                  <button onClick={() => setShowDataPreview(false)} className="p-1 rounded text-violet-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors">
+                                    <X size={13} />
+                                  </button>
                                 </div>
+                                {loadingPreview ? (
+                                  <div className="flex items-center justify-center py-8 gap-2 text-sm text-slate-500 dark:text-slate-400">
+                                    <Loader2 size={16} className="animate-spin text-violet-500" /> Loading live sample data…
+                                  </div>
+                                ) : (
+                                  <div className={`grid ${validationScope === 'single' ? 'grid-cols-1' : 'grid-cols-2 divide-x divide-slate-200 dark:divide-slate-800'}`}>
+                                    <div className="overflow-x-auto">
+                                      <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 sticky left-0">{validationScope === 'single' ? 'Audited Table' : 'Dataset 1'} ({formData.source_table || 'Source'})</div>
+                                      <table className="w-full text-left border-collapse text-[11px]">
+                                        <thead>
+                                          <tr className="bg-slate-50/50 dark:bg-slate-800/40">
+                                            {Object.keys(previewDataSrc[0] || {}).map(k => <th key={k} className="px-3 py-2 font-semibold text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800 whitespace-nowrap">{k}</th>)}
+                                          </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
+                                          {previewDataSrc.map((row, i) => (
+                                            <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                                              {Object.values(row).map((v: any, j) => <td key={j} className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 text-slate-700 dark:text-slate-300 whitespace-nowrap font-mono text-[10px]">{v !== null && v !== undefined && String(v).trim() !== '' ? String(v) : '—'}</td>)}
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                      {previewDataSrc.length === 0 && <div className="p-4 text-center text-xs text-slate-400 dark:text-slate-500">No data available</div>}
+                                    </div>
+                                    {validationScope !== 'single' && (
+                                      <div className="overflow-x-auto">
+                                        <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 sticky left-0">Dataset 2 ({formData.target_table || 'Target'})</div>
+                                        <table className="w-full text-left border-collapse text-[11px]">
+                                          <thead>
+                                            <tr className="bg-slate-50/50 dark:bg-slate-800/40">
+                                              {Object.keys(previewDataTgt[0] || {}).map(k => <th key={k} className="px-3 py-2 font-semibold text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800 whitespace-nowrap">{k}</th>)}
+                                            </tr>
+                                          </thead>
+                                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
+                                            {previewDataTgt.map((row, i) => (
+                                              <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                                                {Object.values(row).map((v: any, j) => <td key={j} className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 text-slate-700 dark:text-slate-300 whitespace-nowrap font-mono text-[10px]">{v !== null && v !== undefined && String(v).trim() !== '' ? String(v) : '—'}</td>)}
+                                              </tr>
+                                            ))}
+                                          </tbody>
+                                        </table>
+                                        {previewDataTgt.length === 0 && <div className="p-4 text-center text-xs text-slate-400 dark:text-slate-500">No data available</div>}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             )}
 
@@ -7032,28 +7220,39 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             )}
 
                             {showColumnProfile && (
-                              <div className="mt-4 border border-teal-200 dark:border-teal-800/50 rounded-xl overflow-hidden">
+                              <div className="mt-4 border border-teal-200 dark:border-teal-800/50 rounded-xl overflow-hidden bg-white dark:bg-slate-900 shadow-sm animate-in fade-in slide-in-from-top-2">
                                 <div className="flex items-center justify-between px-4 py-2.5 bg-teal-50 dark:bg-teal-950/20 border-b border-teal-200 dark:border-teal-800/40">
                                   <div className="flex items-center gap-2">
-                                    <BarChart3 size={13} className="text-teal-600" />
+                                    <BarChart3 size={13} className="text-teal-600 dark:text-teal-400" />
                                     <span className="text-xs font-bold text-teal-800 dark:text-teal-300">Column Statistics</span>
+                                    <span className="text-[10px] bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300 px-2 py-0.5 rounded-full font-semibold">
+                                      {validationScope === 'single' ? (formData.source_table || 'Audited Table') : `${formData.source_table || 'Source'} vs ${formData.target_table || 'Target'}`}
+                                    </span>
                                   </div>
-                                  <button onClick={() => setShowColumnProfile(false)} className="p-1 rounded text-teal-400 hover:text-teal-600 transition-colors">
+                                  <button onClick={() => setShowColumnProfile(false)} className="p-1 rounded text-teal-400 hover:text-teal-600 dark:hover:text-teal-300 transition-colors">
                                     <X size={13} />
                                   </button>
                                 </div>
                                 {loadingProfile ? (
-                                  <div className="flex items-center justify-center py-8 gap-2 text-sm text-slate-500">
+                                  <div className="flex items-center justify-center py-8 gap-2 text-sm text-slate-500 dark:text-slate-400">
                                     <Loader2 size={16} className="animate-spin text-teal-500" /> Loading statistics…
                                   </div>
                                 ) : columnProfileData ? (
-                                  <div className="grid grid-cols-2 divide-x divide-teal-100 dark:divide-teal-900/50">
-                                    {[{ label: formData.source_table || 'Source', cols: columnProfileData.src }, { label: formData.target_table || 'Target', cols: columnProfileData.tgt }].map(({ label, cols }) => (
-                                      <div key={label} className="overflow-x-auto">
-                                        <div className="px-3 py-2 bg-teal-50/60 dark:bg-teal-950/10 border-b border-teal-100 dark:border-teal-900/40 text-[10px] font-bold text-teal-700 dark:text-teal-400 uppercase tracking-wider">{label}</div>
+                                  <div className={`grid ${validationScope === 'single' ? 'grid-cols-1' : 'grid-cols-2 divide-x divide-teal-100 dark:divide-teal-900/50'}`}>
+                                    {(validationScope === 'single' ? [
+                                      { key: 'source-profile-col', label: formData.source_table || 'Audited Table', role: 'Audited Table', cols: columnProfileData.src }
+                                    ] : [
+                                      { key: 'source-profile-col', label: formData.source_table || 'Source', role: 'Source (Dataset 1)', cols: columnProfileData.src },
+                                      { key: 'target-profile-col', label: formData.target_table || 'Target', role: 'Target (Dataset 2)', cols: columnProfileData.tgt }
+                                    ]).map(({ key, label, role, cols }) => (
+                                      <div key={key} className="overflow-x-auto">
+                                        <div className="px-3 py-2 bg-teal-50/60 dark:bg-teal-950/20 border-b border-teal-100 dark:border-teal-900/40 text-[10px] font-bold text-teal-700 dark:text-teal-400 uppercase tracking-wider flex items-center justify-between">
+                                          <span>{label}</span>
+                                          <span className="text-[9px] font-semibold text-teal-600/80 dark:text-teal-400/80 normal-case">{role}</span>
+                                        </div>
                                         <table className="w-full text-[10px]">
                                           <thead>
-                                            <tr className="bg-slate-50/50 dark:bg-slate-800/30 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                                            <tr className="bg-slate-50/50 dark:bg-slate-800/40 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
                                               <th className="px-3 py-1.5 text-left">Column</th>
                                               <th className="px-2 py-1.5 text-right">Distinct</th>
                                               <th className="px-2 py-1.5 text-right">Null%</th>
@@ -7061,20 +7260,26 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                               <th className="px-2 py-1.5 text-right">Max</th>
                                             </tr>
                                           </thead>
-                                          <tbody className="divide-y divide-slate-50 dark:divide-slate-800/40">
-                                            {cols.map((c: any) => (
-                                              <tr key={c.column} className="hover:bg-teal-50/30 transition-colors">
-                                                <td className="px-3 py-1.5 font-mono font-semibold text-slate-700 dark:text-slate-300">{c.column}</td>
-                                                <td className="px-2 py-1.5 text-right font-mono text-slate-500">{c.distinct ?? '—'}</td>
-                                                <td className="px-2 py-1.5 text-right">
-                                                  <span className={`font-mono font-semibold ${c.null_pct > 10 ? 'text-amber-600' : 'text-slate-500'}`}>
-                                                    {c.null_pct != null ? `${c.null_pct}%` : '—'}
-                                                  </span>
-                                                </td>
-                                                <td className="px-2 py-1.5 text-right font-mono text-slate-400 truncate max-w-[80px]">{c.min ?? '—'}</td>
-                                                <td className="px-2 py-1.5 text-right font-mono text-slate-400 truncate max-w-[80px]">{c.max ?? '—'}</td>
+                                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/40">
+                                            {cols.length === 0 ? (
+                                              <tr>
+                                                <td colSpan={5} className="px-3 py-4 text-center text-slate-400 dark:text-slate-500 italic">No column statistics available</td>
                                               </tr>
-                                            ))}
+                                            ) : (
+                                              cols.map((c: any) => (
+                                                <tr key={c.column} className="hover:bg-teal-50/30 dark:hover:bg-teal-950/30 transition-colors">
+                                                  <td className="px-3 py-1.5 font-mono font-semibold text-slate-700 dark:text-slate-200">{c.column}</td>
+                                                  <td className="px-2 py-1.5 text-right font-mono text-slate-500 dark:text-slate-400">{c.distinct ?? '—'}</td>
+                                                  <td className="px-2 py-1.5 text-right">
+                                                    <span className={`font-mono font-semibold ${c.null_pct > 10 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'}`}>
+                                                      {c.null_pct != null ? `${c.null_pct}%` : '—'}
+                                                    </span>
+                                                  </td>
+                                                  <td className="px-2 py-1.5 text-right font-mono text-slate-400 dark:text-slate-500 truncate max-w-[80px]">{c.min ?? '—'}</td>
+                                                  <td className="px-2 py-1.5 text-right font-mono text-slate-400 dark:text-slate-500 truncate max-w-[80px]">{c.max ?? '—'}</td>
+                                                </tr>
+                                              ))
+                                            )}
                                           </tbody>
                                         </table>
                                       </div>
@@ -7085,36 +7290,252 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             )}
 
                             {showMappingInfo && (
-                              <div className="mt-4 p-4 rounded-lg bg-blue-50/80 border border-blue-100 text-xs text-slate-600 leading-relaxed space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+                              <div className="mt-4 p-4 rounded-lg bg-blue-50/80 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40 text-xs text-slate-600 dark:text-slate-300 leading-relaxed space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
                                 <div>
-                                  <p className="font-semibold text-slate-700 text-[13px] mb-1">How it works:</p>
+                                  <p className="font-semibold text-slate-700 dark:text-slate-200 text-[13px] mb-1">How it works:</p>
                                   <p>The Column Mapping Grid connects columns from your Source to your Destination. It determines exactly how Dequa reconciles data during validation runs.</p>
                                 </div>
 
                                 <ul className="list-disc list-inside space-y-1.5 ml-1">
-                                  <li><strong className="text-blue-700">Join Keys:</strong> Essential for row-level matching. Mark columns as <code className="bg-white px-1 py-0.5 rounded text-blue-600 border border-blue-100 shadow-sm">KEY</code> if they uniquely identify a row (e.g., <code className="italic text-slate-500">user_id</code>, <code className="italic text-slate-500">transaction_uuid</code>).</li>
-                                  <li><strong className="text-green-700">Compare Columns:</strong> Data fields that should match between Source and Destination. Mark them as <code className="bg-white px-1 py-0.5 rounded text-green-600 border border-green-100 shadow-sm">COMPARE</code>.</li>
+                                  <li><strong className="text-blue-700 dark:text-blue-400">Join Keys:</strong> Essential for row-level matching. Mark columns as <code className="bg-white dark:bg-slate-800 px-1 py-0.5 rounded text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800/50 shadow-sm font-mono">KEY</code> if they uniquely identify a row (e.g., <code className="italic text-slate-500 dark:text-slate-400">user_id</code>, <code className="italic text-slate-500 dark:text-slate-400">transaction_uuid</code>).</li>
+                                  <li><strong className="text-green-700 dark:text-green-400">Compare Columns:</strong> Data fields that should match between Source and Destination. Mark them as <code className="bg-white dark:bg-slate-800 px-1 py-0.5 rounded text-green-600 dark:text-green-400 border border-green-100 dark:border-green-800/50 shadow-sm font-mono">COMPARE</code>.</li>
                                 </ul>
 
-                                <div className="pt-2 border-t border-blue-200/50">
-                                  <p className="font-semibold text-slate-700 mb-1">Examples:</p>
+                                <div className="pt-2 border-t border-blue-200/50 dark:border-blue-900/40">
+                                  <p className="font-semibold text-slate-700 dark:text-slate-200 mb-1">Examples:</p>
                                   <div className="grid grid-cols-2 gap-3">
-                                    <div className="bg-white/60 p-2 rounded border border-blue-100/50">
-                                      <p className="font-medium text-[11px] mb-1">1. Auto-Map</p>
-                                      <p className="text-[10px] text-slate-500">Click the <strong className="text-blue-600">Auto-Map</strong> button to let Dequa automatically connect columns with identical names.</p>
+                                    <div className="bg-white/60 dark:bg-slate-900/60 p-2 rounded border border-blue-100/50 dark:border-blue-900/40">
+                                      <p className="font-medium text-[11px] mb-1 text-slate-800 dark:text-slate-200">1. Auto-Map</p>
+                                      <p className="text-[10px] text-slate-500 dark:text-slate-400">Click the <strong className="text-blue-600 dark:text-blue-400">Auto-Map</strong> button to let Dequa automatically connect columns with identical names.</p>
                                     </div>
-                                    <div className="bg-white/60 p-2 rounded border border-blue-100/50">
-                                      <p className="font-medium text-[11px] mb-1">2. Click-to-Connect</p>
-                                      <p className="text-[10px] text-slate-500">Click a column in the Source panel, then click the matching column in the Destination panel to draw a line.</p>
+                                    <div className="bg-white/60 dark:bg-slate-900/60 p-2 rounded border border-blue-100/50 dark:border-blue-900/40">
+                                      <p className="font-medium text-[11px] mb-1 text-slate-800 dark:text-slate-200">2. Click-to-Connect</p>
+                                      <p className="text-[10px] text-slate-500 dark:text-slate-400">Click a column in the Source panel, then click the matching column in the Destination panel to draw a line.</p>
                                     </div>
                                   </div>
                                 </div>
                               </div>
                             )}
+
+                            {/* Add Column Mapping Modal */}
+                            {showAddMappingModal && createPortal(
+                              <div className="fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
+                                <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 max-w-lg w-full overflow-hidden animate-in zoom-in-95 duration-150">
+                                  {/* Modal Header */}
+                                  <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40">
+                                    <div className="flex items-center gap-2.5">
+                                      <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center text-blue-600 dark:text-blue-400">
+                                        <GitBranch size={16} />
+                                      </div>
+                                      <div>
+                                        <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">Add Column Mapping</h4>
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400">Map a source column to a destination column for validation</p>
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowAddMappingModal(false)}
+                                      className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                                    >
+                                      <X size={16} />
+                                    </button>
+                                  </div>
+
+                                  {/* Modal Body */}
+                                  <div className="p-5 space-y-4">
+                                    {/* Helper message if all schema columns are already mapped */}
+                                    {(() => {
+                                      const colsSrc = Array.isArray(sourceColumns) ? sourceColumns : [];
+                                      const currentMappings = Array.isArray(mappings) ? mappings : [];
+                                      const allMapped = colsSrc.length > 0 && colsSrc.every(c => currentMappings.some(m => m.source?.trim() === c?.trim()));
+                                      if (allMapped) {
+                                        return (
+                                          <div className="p-3 rounded-xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40 flex items-start gap-2.5 text-xs text-blue-800 dark:text-blue-300">
+                                            <Info size={15} className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                                            <span>
+                                              All <strong>{colsSrc.length} schema columns</strong> are currently mapped. You can add an alternate mapping or type a custom column expression below.
+                                            </span>
+                                          </div>
+                                        );
+                                      }
+                                      return null;
+                                    })()}
+
+                                    {/* Source Column */}
+                                    <div className="space-y-1.5">
+                                      <div className="flex items-center justify-between">
+                                        <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                          Source Column ({formData.source_table || 'Source'})
+                                        </label>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setNewMappingIsCustomSource(!newMappingIsCustomSource);
+                                            if (!newMappingIsCustomSource) setNewMappingSource('');
+                                            else setNewMappingSource(sourceColumns[0] || '');
+                                          }}
+                                          className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                                        >
+                                          {newMappingIsCustomSource ? '← Select from table columns' : '+ Custom expression'}
+                                        </button>
+                                      </div>
+
+                                      {newMappingIsCustomSource ? (
+                                        <input
+                                          type="text"
+                                          value={newMappingSource}
+                                          onChange={e => setNewMappingSource(e.target.value)}
+                                          placeholder="e.g. UPPER(status) or order_date"
+                                          className={inputCls + " font-mono text-xs"}
+                                          autoFocus
+                                        />
+                                      ) : (
+                                        <select
+                                          value={newMappingSource}
+                                          onChange={e => {
+                                            const val = e.target.value;
+                                            setNewMappingSource(val);
+                                            const colsTgt = (Array.isArray(targetColumns) && targetColumns.length > 0)
+                                              ? targetColumns
+                                              : (validationScope === 'single' ? sourceColumns : []);
+                                            const match = colsTgt.find(c => c.toLowerCase() === val.toLowerCase());
+                                            if (match) setNewMappingTarget(match);
+                                          }}
+                                          className={inputCls + " font-mono text-xs cursor-pointer"}
+                                        >
+                                          {sourceColumns.map(col => {
+                                            const isMapped = mappings.some(m => m.source?.trim() === col.trim());
+                                            return (
+                                              <option key={col} value={col}>
+                                                {col} {isMapped ? '(already mapped)' : '★ (unmapped)'}
+                                              </option>
+                                            );
+                                          })}
+                                        </select>
+                                      )}
+                                    </div>
+
+                                    {/* Destination Column */}
+                                    <div className="space-y-1.5">
+                                      <div className="flex items-center justify-between">
+                                        <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                          Destination Column ({validationScope === 'single' ? (formData.source_table || 'Audited Table') : (formData.target_table || 'Destination')})
+                                        </label>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setNewMappingIsCustomTarget(!newMappingIsCustomTarget);
+                                            if (!newMappingIsCustomTarget) setNewMappingTarget('');
+                                            else setNewMappingTarget(targetColumns[0] || sourceColumns[0] || '');
+                                          }}
+                                          className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                                        >
+                                          {newMappingIsCustomTarget ? '← Select from table columns' : '+ Custom expression'}
+                                        </button>
+                                      </div>
+
+                                      {newMappingIsCustomTarget ? (
+                                        <input
+                                          type="text"
+                                          value={newMappingTarget}
+                                          onChange={e => setNewMappingTarget(e.target.value)}
+                                          placeholder="e.g. status or order_timestamp"
+                                          className={inputCls + " font-mono text-xs"}
+                                        />
+                                      ) : (
+                                        <select
+                                          value={newMappingTarget}
+                                          onChange={e => setNewMappingTarget(e.target.value)}
+                                          className={inputCls + " font-mono text-xs cursor-pointer"}
+                                        >
+                                          {((Array.isArray(targetColumns) && targetColumns.length > 0) ? targetColumns : (validationScope === 'single' ? sourceColumns : [])).map(col => {
+                                            const isMapped = mappings.some(m => m.target?.trim() === col.trim());
+                                            return (
+                                              <option key={col} value={col}>
+                                                {col} {isMapped ? '(already mapped)' : '★ (unmapped)'}
+                                              </option>
+                                            );
+                                          })}
+                                        </select>
+                                      )}
+                                    </div>
+
+                                    {/* Role Selection */}
+                                    <div className="space-y-1.5">
+                                      <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Validation Role</label>
+                                      <div className="grid grid-cols-2 gap-2.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => setNewMappingIsKey(false)}
+                                          className={`flex flex-col items-start p-3 rounded-xl border text-left transition-all ${
+                                            !newMappingIsKey
+                                              ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/30 ring-2 ring-emerald-500/20'
+                                              : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-900'
+                                          }`}
+                                        >
+                                          <div className="flex items-center gap-1.5">
+                                            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                                            <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">COMPARE</span>
+                                          </div>
+                                          <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                                            Value assertion: verifies data matches across datasets
+                                          </span>
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          onClick={() => setNewMappingIsKey(true)}
+                                          className={`flex flex-col items-start p-3 rounded-xl border text-left transition-all ${
+                                            newMappingIsKey
+                                              ? 'border-blue-500 bg-blue-50/60 dark:bg-blue-950/30 ring-2 ring-blue-500/20'
+                                              : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-900'
+                                          }`}
+                                        >
+                                          <div className="flex items-center gap-1.5">
+                                            <span className="w-2 h-2 rounded-full bg-blue-500" />
+                                            <span className="text-xs font-bold text-blue-700 dark:text-blue-400">JOIN KEY</span>
+                                          </div>
+                                          <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                                            Primary identifier used to join rows
+                                          </span>
+                                        </button>
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {/* Modal Footer */}
+                                  <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40">
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowAddMappingModal(false)}
+                                      className={btnSecondary + " !px-4 !py-2 !text-xs"}
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={handleSaveNewMapping}
+                                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                                    >
+                                      <Plus size={14} /> Add Mapping
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>,
+                              document.body
+                            )}
                           </div>
                           {(() => {
-                            const srcCols = Array.isArray(sourceColumns) ? sourceColumns : [];
-                            const tgtCols = Array.isArray(targetColumns) ? targetColumns : [];
+                            const srcCols = Array.from(new Set([
+                              ...(Array.isArray(sourceColumns) ? sourceColumns.map(c => typeof c === 'string' ? c.trim() : c) : []),
+                              ...(mappings || []).map(m => m?.source?.trim()).filter(Boolean)
+                            ]));
+                            const tgtCols = Array.from(new Set([
+                              ...(Array.isArray(targetColumns) && targetColumns.length > 0
+                                ? targetColumns.map(c => typeof c === 'string' ? c.trim() : c)
+                                : (validationScope === 'single' ? (Array.isArray(sourceColumns) ? sourceColumns.map(c => typeof c === 'string' ? c.trim() : c) : []) : [])),
+                              ...(mappings || []).map(m => m?.target?.trim()).filter(Boolean)
+                            ]));
                             return (
                               <div className="relative flex justify-between items-stretch gap-0 pt-2 w-full select-none" ref={containerRef}>
 
@@ -7152,8 +7573,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                   )}
                                   {mappings.map((mapping, idx) => {
                                     if (!mapping) return null;
-                                    const srcPos = positions[`src-${mapping.source}`];
-                                    const tgtPos = positions[`tgt-${mapping.target}`];
+                                    const srcPos = positions[`src-${mapping.source?.trim()}`] || positions[`src-${mapping.source}`];
+                                    const tgtPos = positions[`tgt-${mapping.target?.trim()}`] || positions[`tgt-${mapping.target}`];
                                     if (!srcPos || !tgtPos) return null;
 
                                     const isHovered = hoveredMappingIdx === idx;
@@ -7188,9 +7609,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                 <div className="absolute inset-0 pointer-events-none z-20 overflow-hidden rounded-xl">
                                   {aggregationRules.map((rule, ruleIdx) => {
                                     const validSrcPositions = rule.sources
-                                      .map(s => positions[`src-${s}`])
+                                      .map(s => positions[`src-${s?.trim()}`] || positions[`src-${s}`])
                                       .filter(Boolean) as { x: number; y: number }[];
-                                    const tgtPos = positions[`tgt-${rule.target}`];
+                                    const tgtPos = positions[`tgt-${rule.target?.trim()}`] || positions[`tgt-${rule.target}`];
                                     if (!validSrcPositions.length || !tgtPos) return null;
                                     const avgSrcY = validSrcPositions.reduce((s, p) => s + p.y, 0) / validSrcPositions.length;
                                     const mx = (validSrcPositions[0].x + tgtPos.x) / 2;
@@ -7211,8 +7632,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                 <div className="absolute inset-0 pointer-events-none z-20 overflow-hidden rounded-xl">
                                   {mappings.map((mapping, idx) => {
                                     if (!mapping) return null;
-                                    const srcPos = positions[`src-${mapping.source}`];
-                                    const tgtPos = positions[`tgt-${mapping.target}`];
+                                    const srcPos = positions[`src-${mapping.source?.trim()}`] || positions[`src-${mapping.source}`];
+                                    const tgtPos = positions[`tgt-${mapping.target?.trim()}`] || positions[`tgt-${mapping.target}`];
                                     if (!srcPos || !tgtPos) return null;
 
                                     const isHovered = hoveredMappingIdx === idx;
@@ -7284,26 +7705,27 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                       <div className="text-center text-xs text-slate-400 py-8">No source columns loaded</div>
                                     ) : (
                                       srcCols.map(col => {
-                                        const mapped = (mappings || []).find(m => m && m.source === col);
+                                        const cleanCol = typeof col === 'string' ? col.trim() : col;
+                                        const mapped = (mappings || []).find(m => m && (m.source === cleanCol || m.source?.trim() === cleanCol));
                                         const isKey = mapped?.isKey;
-                                        const isSelected = selectedSourceCol === col;
-                                        const isHovered = hoveredMappingIdx !== null && mappings[hoveredMappingIdx]?.source === col;
-                                        const aggRule = aggregationRules.find(r => r.sources.includes(col));
+                                        const isSelected = selectedSourceCol === cleanCol || selectedSourceCol?.trim() === cleanCol;
+                                        const isHovered = hoveredMappingIdx !== null && (mappings[hoveredMappingIdx]?.source === cleanCol || mappings[hoveredMappingIdx]?.source?.trim() === cleanCol);
+                                        const aggRule = aggregationRules.find(r => r.sources.includes(cleanCol) || r.sources.includes(col));
                                         return (
                                           <div
                                             key={col}
-                                            id={`src-col-${col}`}
+                                            id={`src-col-${cleanCol}`}
                                             draggable={true}
                                             onDragStart={(e) => {
-                                              e.dataTransfer.setData("text/plain", JSON.stringify({ side: 'source', column: col }));
+                                              e.dataTransfer.setData("text/plain", JSON.stringify({ side: 'source', column: cleanCol }));
                                               e.dataTransfer.effectAllowed = "copy";
                                             }}
-                                            onClick={() => handleSourceClick(col)}
+                                            onClick={() => handleSourceClick(cleanCol)}
                                             onMouseEnter={() => {
-                                              const idx = (mappings || []).findIndex(m => m && m.source === col);
+                                              const idx = (mappings || []).findIndex(m => m && (m.source === cleanCol || m.source?.trim() === cleanCol));
                                               if (idx === -1) return;
                                               setHoveredMappingIdx(idx);
-                                              const tgtCol = mappings[idx]?.target;
+                                              const tgtCol = mappings[idx]?.target?.trim();
                                               if (tgtCol) {
                                                 document.getElementById(`tgt-col-${tgtCol}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                                               }
@@ -7365,18 +7787,19 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                       <div className="text-center text-xs text-slate-400 py-8">No destination columns loaded</div>
                                     ) : (
                                       tgtCols.map(col => {
-                                        const mapped = (mappings || []).find(m => m && m.target === col);
+                                        const cleanCol = typeof col === 'string' ? col.trim() : col;
+                                        const mapped = (mappings || []).find(m => m && (m.target === cleanCol || m.target?.trim() === cleanCol));
                                         const isKey = mapped?.isKey;
-                                        const isSelected = selectedTargetCol === col;
-                                        const isHovered = hoveredMappingIdx !== null && mappings[hoveredMappingIdx]?.target === col;
-                                        const aggTarget = aggregationRules.find(r => r.target === col);
+                                        const isSelected = selectedTargetCol === cleanCol || selectedTargetCol?.trim() === cleanCol;
+                                        const isHovered = hoveredMappingIdx !== null && (mappings[hoveredMappingIdx]?.target === cleanCol || mappings[hoveredMappingIdx]?.target?.trim() === cleanCol);
+                                        const aggTarget = aggregationRules.find(r => r.target === cleanCol || r.target === col);
                                         return (
                                           <div
                                             key={col}
-                                            id={`tgt-col-${col}`}
+                                            id={`tgt-col-${cleanCol}`}
                                             draggable={true}
                                             onDragStart={(e) => {
-                                              e.dataTransfer.setData("text/plain", JSON.stringify({ side: 'target', column: col }));
+                                              e.dataTransfer.setData("text/plain", JSON.stringify({ side: 'target', column: cleanCol }));
                                               e.dataTransfer.effectAllowed = "copy";
                                             }}
                                             onDragOver={(e) => e.preventDefault()}
@@ -7387,21 +7810,22 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                                 if (!raw) return;
                                                 const data = JSON.parse(raw);
                                                 if (data.side === 'source') {
-                                                  const filtered = (mappings || []).filter(m => m.source !== data.column && m.target !== col);
-                                                  const updated = [...filtered, { source: data.column, target: col, isKey: false }];
+                                                  const srcCol = String(data.column).trim();
+                                                  const filtered = (mappings || []).filter(m => m.source?.trim() !== srcCol && m.target?.trim() !== cleanCol);
+                                                  const updated = [...filtered, { source: srcCol, target: cleanCol, isKey: false }];
                                                   syncInputsFromMappings(updated);
-                                                  toast.success(`Mapped ${data.column} to ${col}`);
+                                                  toast.success(`Mapped ${srcCol} to ${cleanCol}`);
                                                 }
                                               } catch (err) {
                                                 console.warn("Failed to parse drop data:", err);
                                               }
                                             }}
-                                            onClick={() => handleTargetClick(col)}
+                                            onClick={() => handleTargetClick(cleanCol)}
                                             onMouseEnter={() => {
-                                              const idx = (mappings || []).findIndex(m => m && m.target === col);
+                                              const idx = (mappings || []).findIndex(m => m && (m.target === cleanCol || m.target?.trim() === cleanCol));
                                               if (idx === -1) return;
                                               setHoveredMappingIdx(idx);
-                                              const srcCol = mappings[idx]?.source;
+                                              const srcCol = mappings[idx]?.source?.trim();
                                               if (srcCol) {
                                                 document.getElementById(`src-col-${srcCol}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                                               }
@@ -7573,53 +7997,140 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         {(() => {
                           const compareOnlyMappings = mappings.filter(m => !m.isKey);
                           if (compareOnlyMappings.length === 0) return null;
+
+                          const makeKey = (m: ColumnMapping) =>
+                            m.source !== m.target ? `${m.source}->${m.target}` : m.source;
+
+                          // Columns that already have custom data are always visible
+                          const keysWithData = compareOnlyMappings
+                            .map(makeKey)
+                            .filter(k => (columnTolerances[k] ?? 0) > 0 || !!(columnConditions[k] ?? ''));
+
+                          // Merge persisted + user-pinned keys, deduplicated
+                          const visibleKeys = Array.from(new Set([...keysWithData, ...activeCompareKeys]));
+
+                          // Columns still available to add
+                          const addableKeys = compareOnlyMappings.map(makeKey).filter(k => !visibleKeys.includes(k));
+
                           return (
                             <div className={cardCls + " p-5 space-y-3"}>
-                              <div>
-                                <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                                  <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 text-[10px] font-black">⚙</span>
-                                  Column Comparison Settings
-                                </h3>
-                                <p className="text-xs text-slate-400 mt-0.5">Per-column tolerance (numeric rounding) and conditional comparison (only compare when SQL condition is true).</p>
-                              </div>
-                              <div className="space-y-2">
-                                {compareOnlyMappings.map((m) => {
-                                  const key = m.source !== m.target ? `${m.source}->${m.target}` : m.source;
-                                  const tol = columnTolerances[key] ?? 0;
-                                  const cond = columnConditions[key] ?? '';
-                                  const hasSettings = tol > 0 || !!cond;
-                                  return (
-                                    <div key={key} className={`p-3 rounded-lg border ${hasSettings ? 'bg-amber-50/30 dark:bg-amber-950/10 border-amber-200 dark:border-amber-800/40' : 'bg-slate-50 dark:bg-slate-900/50 border-slate-100 dark:border-slate-800'}`}>
-                                      <div className="flex items-center gap-3 mb-2">
-                                        <span className="text-xs font-mono text-slate-700 dark:text-slate-300 flex-1 font-semibold truncate">
-                                          {m.source}{m.source !== m.target ? ` → ${m.target}` : ''}
-                                        </span>
-                                        {hasSettings && <span className="text-[9px] bg-amber-100 border border-amber-200 text-amber-700 px-1.5 py-0.5 rounded-full font-bold shrink-0">custom</span>}
+                              <div className="flex items-start justify-between gap-3">
+                                <div>
+                                  <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 text-[10px] font-black">⚙</span>
+                                    Column Comparison Settings
+                                    {visibleKeys.length > 0 && (
+                                      <span className="text-[10px] bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40 px-1.5 py-0.5 rounded-full font-bold">{visibleKeys.length}</span>
+                                    )}
+                                  </h3>
+                                  <p className="text-xs text-slate-400 mt-0.5">Per-column tolerance (numeric rounding) and conditional comparison.</p>
+                                </div>
+
+                                {/* ── Add Column / Add All buttons ── */}
+                                <div className="flex items-center gap-2 shrink-0 relative">
+                                  {addableKeys.length > 0 && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        title="Add all columns"
+                                        onClick={() => setActiveCompareKeys(prev => Array.from(new Set([...prev, ...addableKeys])))}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors"
+                                      >
+                                        <Plus size={11} /> Add All
+                                      </button>
+                                      <div className="relative">
+                                        <button
+                                          type="button"
+                                          onClick={() => setColPickerOpen(p => !p)}
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-600 hover:bg-amber-700 text-white transition-colors shadow-sm"
+                                        >
+                                          <Plus size={11} /> Add Column
+                                        </button>
+                                        {colPickerOpen && (
+                                          <div className="absolute right-0 top-full mt-1 z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl min-w-[190px] max-h-56 overflow-y-auto py-1">
+                                            <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest border-b border-slate-100 dark:border-slate-800">
+                                              Select column
+                                            </div>
+                                            {addableKeys.map(k => (
+                                              <button
+                                                key={k}
+                                                type="button"
+                                                onClick={() => {
+                                                  setActiveCompareKeys(prev => [...prev, k]);
+                                                  setColPickerOpen(false);
+                                                }}
+                                                className="w-full text-left px-3 py-2 text-xs font-mono text-slate-700 dark:text-slate-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
+                                              >
+                                                {k}
+                                              </button>
+                                            ))}
+                                          </div>
+                                        )}
                                       </div>
-                                      <div className="flex flex-wrap items-center gap-3">
-                                        <div className="flex items-center gap-1.5">
-                                          <span className="text-[10px] text-slate-500 font-semibold">Tolerance ±</span>
-                                          <input
-                                            type="number" min="0" step="0.001"
-                                            value={tol === 0 ? '' : tol} placeholder="0"
-                                            onChange={(e) => setColumnTolerances(prev => ({ ...prev, [key]: parseFloat(e.target.value) || 0 }))}
-                                            className="w-20 h-6 px-2 text-[11px] rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 focus:outline-none"
-                                          />
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Empty state */}
+                              {visibleKeys.length === 0 ? (
+                                <div className="py-6 text-center text-xs text-slate-400 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-dashed border-slate-200 dark:border-slate-700">
+                                  No columns configured. Click <strong className="text-slate-500 dark:text-slate-400">Add Column</strong> to set a tolerance or condition for a specific column, or <strong className="text-slate-500 dark:text-slate-400">Add All</strong> to configure every column at once.
+                                </div>
+                              ) : (
+                                <div className="space-y-2">
+                                  {visibleKeys.map((key) => {
+                                    const m = compareOnlyMappings.find(m => makeKey(m) === key);
+                                    if (!m) return null;
+                                    const tol = columnTolerances[key] ?? 0;
+                                    const cond = columnConditions[key] ?? '';
+                                    const hasSettings = tol > 0 || !!cond;
+                                    return (
+                                      <div key={key} className={`p-3 rounded-lg border ${hasSettings ? 'bg-amber-50/30 dark:bg-amber-950/10 border-amber-200 dark:border-amber-800/40' : 'bg-slate-50 dark:bg-slate-900/50 border-slate-100 dark:border-slate-800'}`}>
+                                        <div className="flex items-center gap-3 mb-2">
+                                          <span className="text-xs font-mono text-slate-700 dark:text-slate-300 flex-1 font-semibold truncate">
+                                            {m.source}{m.source !== m.target ? ` → ${m.target}` : ''}
+                                          </span>
+                                          {hasSettings && <span className="text-[9px] bg-amber-100 border border-amber-200 text-amber-700 px-1.5 py-0.5 rounded-full font-bold shrink-0">custom</span>}
+                                          {/* Dismiss button */}
+                                          <button
+                                            type="button"
+                                            title="Remove from settings panel"
+                                            onClick={() => {
+                                              setColumnTolerances(prev => { const n = { ...prev }; delete n[key]; return n; });
+                                              setColumnConditions(prev => { const n = { ...prev }; delete n[key]; return n; });
+                                              setActiveCompareKeys(prev => prev.filter(k => k !== key));
+                                            }}
+                                            className="p-0.5 rounded text-slate-300 dark:text-slate-600 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors shrink-0"
+                                          >
+                                            <X size={12} />
+                                          </button>
                                         </div>
-                                        <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                                          <span className="text-[10px] text-slate-500 font-semibold shrink-0">Only when</span>
-                                          <input
-                                            type="text"
-                                            value={cond} placeholder="e.g. status = 'active'"
-                                            onChange={(e) => setColumnConditions(prev => ({ ...prev, [key]: e.target.value }))}
-                                            className="flex-1 h-6 px-2 text-[11px] rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 focus:outline-none"
-                                          />
+                                        <div className="flex flex-wrap items-center gap-3">
+                                          <div className="flex items-center gap-1.5">
+                                            <span className="text-[10px] text-slate-500 font-semibold">Tolerance ±</span>
+                                            <input
+                                              type="number" min="0" step="0.001"
+                                              value={tol === 0 ? '' : tol} placeholder="0"
+                                              onChange={(e) => setColumnTolerances(prev => ({ ...prev, [key]: parseFloat(e.target.value) || 0 }))}
+                                              className="w-20 h-6 px-2 text-[11px] rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 focus:outline-none"
+                                            />
+                                          </div>
+                                          <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                                            <span className="text-[10px] text-slate-500 font-semibold shrink-0">Only when</span>
+                                            <input
+                                              type="text"
+                                              value={cond} placeholder="e.g. status = 'active'"
+                                              onChange={(e) => setColumnConditions(prev => ({ ...prev, [key]: e.target.value }))}
+                                              className="flex-1 h-6 px-2 text-[11px] rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 focus:outline-none"
+                                            />
+                                          </div>
                                         </div>
                                       </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
                             </div>
                           );
                         })()}
@@ -7794,11 +8305,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     icon={<CheckCircle2 size={16} className="text-emerald-600" />}
                     onClose={closeNode}
                   >
-                    {(!formData.source_conn_id || !formData.target_conn_id) ? (
+                    {(!formData.source_conn_id || (!formData.target_conn_id && validationScope !== 'single')) ? (
                       <div className="flex flex-col items-center justify-center h-48 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800 p-6 mt-2">
                         <Database className="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3 opacity-50" />
-                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Datasets Not Configured</h3>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">Please configure Dataset 1 and Dataset 2 before setting up column quality rules.</p>
+                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Dataset Not Configured</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">{validationScope === 'single' ? 'Please configure the Audited Table before setting up quality rules.' : 'Please configure Dataset 1 and Dataset 2 before setting up column quality rules.'}</p>
                       </div>
                     ) : (
                       <div className="space-y-5">
@@ -7807,10 +8318,13 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         <div className={cardCls + " p-5 space-y-4"}>
 
                           <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
-                            <div className="flex items-start justify-between">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                               <div>
                                 <div className="flex items-center gap-2">
-                                  <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">Column Assertions Matrix</h3>
+                                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Column Assertions Matrix</h3>
+                                  <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full font-semibold border border-slate-200 dark:border-slate-700">
+                                    {validationScope === 'single' ? `Audited: ${formData.source_table || 'Table'}` : `${formData.source_table || 'Src'} vs ${formData.target_table || 'Tgt'}`}
+                                  </span>
                                   <button
                                     type="button"
                                     onClick={() => setShowAssertionsInfo(!showAssertionsInfo)}
@@ -7820,34 +8334,42 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                     <Info size={14} />
                                   </button>
                                 </div>
-                                <p className="text-xs text-slate-400 mt-0.5">Quickly toggle common quality rules or add advanced constraints per column.</p>
+                                <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Toggle nullability, uniqueness, and add statistical or pattern constraints per column.</p>
+                              </div>
+
+                              {/* Rule Count Badge */}
+                              <div className="flex items-center gap-2">
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                                  <ShieldCheck size={13} />
+                                  {(validationRules || []).filter(r => r && r.rule !== 'custom_sql').length} Active Constraints
+                                </span>
                               </div>
                             </div>
 
                             {showAssertionsInfo && (
-                              <div className="mt-4 p-4 rounded-lg bg-indigo-50/80 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 text-xs text-slate-600 dark:text-slate-300 leading-relaxed space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+                              <div className="mt-4 p-4 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40 text-xs text-slate-600 dark:text-slate-300 leading-relaxed space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
                                 <div>
-                                  <p className="font-semibold text-slate-700 dark:text-slate-200 text-[13px] mb-1">How it works:</p>
-                                  <p>The Assertions Matrix lets you define strict data quality rules that the data must follow. If records violate these rules during a validation run, they will be flagged as anomalies.</p>
+                                  <p className="font-semibold text-slate-800 dark:text-slate-100 text-[13px] mb-1">How it works:</p>
+                                  <p>The Assertions Matrix lets you define strict data quality rules that data must pass. If any records violate these rules during a run, they will be flagged as anomalies and tracked in the quality scorecard.</p>
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-3 pt-2">
-                                  <div className="bg-white/60 dark:bg-slate-900/60 p-2.5 rounded border border-indigo-100/50 dark:border-indigo-800/50">
-                                    <p className="font-medium text-slate-700 dark:text-slate-200 text-[11px] mb-1 flex items-center gap-1.5">
-                                      <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Not Null & Unique
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+                                  <div className="bg-white/80 dark:bg-slate-900/70 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900/40">
+                                    <p className="font-semibold text-slate-800 dark:text-slate-200 text-xs mb-1 flex items-center gap-1.5">
+                                      <span className="w-2 h-2 rounded-full bg-blue-500"></span> Not Null &amp; Unique
                                     </p>
-                                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                                      Click <strong className="text-slate-700 dark:text-slate-300">Src</strong> to enforce rules on the source table, <strong className="text-slate-700 dark:text-slate-300">Tgt</strong> for destination, or <strong className="text-blue-600 dark:text-blue-400">Both</strong>.
-                                      <br /><em>Example: Setting `user_email` to Unique (Both) ensures no duplicates exist in either database.</em>
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                      {validationScope === 'single'
+                                        ? 'Click Enforce to assert that no NULLs or duplicate values exist in the audited table.'
+                                        : 'Enforce rules on Source, Destination (Tgt), or Both datasets to catch missing values or duplicate keys.'}
                                     </p>
                                   </div>
-                                  <div className="bg-white/60 dark:bg-slate-900/60 p-2.5 rounded border border-indigo-100/50 dark:border-indigo-800/50">
-                                    <p className="font-medium text-slate-700 dark:text-slate-200 text-[11px] mb-1 flex items-center gap-1.5">
-                                      <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span> Advanced Assertions
+                                  <div className="bg-white/80 dark:bg-slate-900/70 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900/40">
+                                    <p className="font-semibold text-slate-800 dark:text-slate-200 text-xs mb-1 flex items-center gap-1.5">
+                                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Advanced Constraints
                                     </p>
-                                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                                      Click <strong className="text-indigo-600 dark:text-indigo-400">+ Add Rule</strong> to set specific conditions based on data type.
-                                      <br /><em>Example: Rule `Min Value = 0` on an `account_balance` column.</em>
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                      Click <strong className="text-emerald-600 dark:text-emerald-400">+ Add constraint</strong> to apply min/max ranges, regex matches, freshness thresholds (e.g. 24h), or Z-score outlier detection.
                                     </p>
                                   </div>
                                 </div>
@@ -7857,236 +8379,519 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
                           {(() => {
                             const uniqueColumns = Array.from(new Set([
-                              ...(Array.isArray(sourceColumns) ? sourceColumns : []),
-                              ...(Array.isArray(targetColumns) ? targetColumns : []),
-                              ...(validationRules || []).map(r => r?.column).filter(Boolean)
+                              ...(Array.isArray(sourceColumns) ? sourceColumns.map(c => typeof c === 'string' ? c.trim() : c) : []),
+                              ...(Array.isArray(targetColumns) ? targetColumns.map(c => typeof c === 'string' ? c.trim() : c) : []),
+                              ...(validationRules || []).map(r => r?.column?.trim()).filter(Boolean)
                             ])).filter((c): c is string => typeof c === 'string' && c.length > 0);
 
-                            const badgeColors = {
-                              numeric: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/30 dark:text-indigo-400 border-indigo-100 dark:border-indigo-900/50',
-                              date: 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 border-amber-100 dark:border-amber-900/50',
-                              text: 'bg-slate-50 text-slate-700 dark:bg-slate-800 dark:text-slate-355 border-slate-200 dark:border-slate-700'
+                            const badgeColors: Record<string, string> = {
+                              numeric: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60',
+                              date: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800/60',
+                              text: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                             };
 
-                            const typeLabels = {
+                            const typeLabels: Record<string, string> = {
                               numeric: 'Num',
                               date: 'Date',
-                              text: 'Txt'
+                              text: 'Text'
                             };
 
                             if (uniqueColumns.length === 0) {
                               return (
-                                <div className="py-8 text-center text-sm text-slate-400 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-100 dark:border-slate-800 border-dashed">
-                                  No columns loaded. Please configure connections and tables in Step 2.
+                                <div className="py-8 text-center text-sm text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800 border-dashed">
+                                  No columns loaded. Please select and load table columns first.
                                 </div>
                               );
                             }
 
+                            const filteredColumns = uniqueColumns.filter(col => {
+                              const clean = col.toLowerCase();
+                              const matchesSearch = !matrixSearchQuery.trim() || clean.includes(matrixSearchQuery.toLowerCase().trim());
+                              if (!matchesSearch) return false;
+
+                              const colType = inferColumnType(col);
+                              const hasRules = (validationRules || []).some(r => r && r.column === col);
+
+                              if (matrixTypeFilter === 'active') return hasRules;
+                              if (matrixTypeFilter === 'numeric') return colType === 'numeric';
+                              if (matrixTypeFilter === 'date') return colType === 'date';
+                              if (matrixTypeFilter === 'text') return colType === 'text';
+                              return true;
+                            });
+
                             return (
-                              <div className="overflow-x-auto">
-                                <table className="w-full text-left border-collapse">
-                                  <thead className="bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800">
-                                    <tr>
-                                      <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Column</th>
-                                      <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Not Null</th>
-                                      <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Unique</th>
-                                      <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Advanced Assertions</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                    {uniqueColumns.map(col => {
-                                      const colType = inferColumnType(col);
-                                      const otherRules = (validationRules || []).filter(r => r && r.column === col && r.rule !== 'not_null' && r.rule !== 'unique' && r.rule !== 'custom_sql');
+                              <div className="space-y-3">
+                                {/* Toolbar: Search, Filters & Quick Actions */}
+                                <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 pb-1">
+                                  {/* Search Input */}
+                                  <div className="relative flex-1 max-w-xs">
+                                    <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                    <input
+                                      type="text"
+                                      value={matrixSearchQuery}
+                                      onChange={e => setMatrixSearchQuery(e.target.value)}
+                                      placeholder="Filter columns..."
+                                      className="w-full pl-8 pr-8 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 transition-colors"
+                                    />
+                                    {matrixSearchQuery && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setMatrixSearchQuery('')}
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                                      >
+                                        <X size={12} />
+                                      </button>
+                                    )}
+                                  </div>
 
-                                      return (
-                                        <React.Fragment key={col}>
-                                          <tr className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                                            <td className="px-4 py-3.5">
-                                              <div className="flex items-center gap-2">
-                                                <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">{col}</span>
-                                                <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded border uppercase tracking-wider ${badgeColors[colType]}`}>
-                                                  {typeLabels[colType]}
-                                                </span>
-                                              </div>
-                                            </td>
-                                            <td className="px-4 py-3.5">
-                                              <div className="inline-flex rounded-lg p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                                                {(['None', 'Both', 'Source', 'Target'] as const).map(state => {
-                                                  const active = getToggleState(col, 'not_null') === state;
-                                                  const labelMap = { None: 'Off', Both: 'Both', Source: 'Src', Target: 'Tgt' };
-                                                  const colorMap = {
-                                                    None: 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-205 shadow-sm border border-slate-200 dark:border-slate-600',
-                                                    Both: 'bg-blue-600 text-white shadow-sm',
-                                                    Source: 'bg-indigo-600 text-white shadow-sm',
-                                                    Target: 'bg-emerald-600 text-white shadow-sm'
-                                                  };
-                                                  return (
+                                  {/* Category Filter Pills */}
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <div className="inline-flex rounded-lg p-0.5 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+                                      {(['all', 'active', 'numeric', 'date', 'text'] as const).map(f => {
+                                        const active = matrixTypeFilter === f;
+                                        const counts = {
+                                          all: uniqueColumns.length,
+                                          active: uniqueColumns.filter(c => (validationRules || []).some(r => r?.column === c)).length,
+                                          numeric: uniqueColumns.filter(c => inferColumnType(c) === 'numeric').length,
+                                          date: uniqueColumns.filter(c => inferColumnType(c) === 'date').length,
+                                          text: uniqueColumns.filter(c => inferColumnType(c) === 'text').length
+                                        };
+                                        const labels: Record<string, string> = {
+                                          all: `All (${counts.all})`,
+                                          active: `Active (${counts.active})`,
+                                          numeric: `Numeric (${counts.numeric})`,
+                                          date: `Dates (${counts.date})`,
+                                          text: `Text (${counts.text})`
+                                        };
+                                        return (
+                                          <button
+                                            key={f}
+                                            type="button"
+                                            onClick={() => setMatrixTypeFilter(f)}
+                                            className={`px-2 py-1 text-[10px] font-semibold rounded-md transition-all ${
+                                              active
+                                                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-sm font-bold'
+                                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                                            }`}
+                                          >
+                                            {labels[f]}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+
+                                    {/* Quick Action: Auto-Suggest */}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const newRules = [...(validationRules || [])];
+                                        let added = 0;
+                                        const side = validationScope === 'single' ? 'Source' : 'Both';
+                                        uniqueColumns.forEach(c => {
+                                          const t = inferColumnType(c);
+                                          const isKey = c.toLowerCase() === 'id' || c.toLowerCase().endsWith('_id') || c.toLowerCase().includes('key');
+                                          if (isKey && !newRules.some(r => r.column === c && r.rule === 'not_null')) {
+                                            newRules.push({ column: c, rule: 'not_null', value: '', target: side });
+                                            added++;
+                                          }
+                                          if ((c.toLowerCase() === 'id' || c.toLowerCase().endsWith('_id')) && !newRules.some(r => r.column === c && r.rule === 'unique')) {
+                                            newRules.push({ column: c, rule: 'unique', value: '', target: side });
+                                            added++;
+                                          }
+                                          if (t === 'numeric' && (c.toLowerCase().includes('price') || c.toLowerCase().includes('amount') || c.toLowerCase().includes('total')) && !newRules.some(r => r.column === c && r.rule === 'min_value')) {
+                                            newRules.push({ column: c, rule: 'min_value', value: '0', target: side });
+                                            added++;
+                                          }
+                                          if (t === 'date' && !newRules.some(r => r.column === c && r.rule === 'freshness')) {
+                                            newRules.push({ column: c, rule: 'freshness', value: '24h', target: side });
+                                            added++;
+                                          }
+                                        });
+                                        if (added > 0) {
+                                          setValidationRules(newRules);
+                                          toast.success(`Auto-suggested and configured ${added} quality rules!`);
+                                        } else {
+                                          toast.info('Smart rules already applied to recognized columns.');
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 transition-colors"
+                                      title="Auto-detect keys, amount fields, and timestamps to apply standard quality assertions"
+                                    >
+                                      <Sparkles size={12} /> Auto-Suggest
+                                    </button>
+
+                                    {/* Quick Action: All Not-Null */}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const side = validationScope === 'single' ? 'Source' : 'Both';
+                                        setValidationRules(prev => {
+                                          const nonNotNull = (prev || []).filter(r => r.rule !== 'not_null');
+                                          const added = uniqueColumns.map(c => ({ column: c, rule: 'not_null', value: '', target: side }));
+                                          return [...nonNotNull, ...added];
+                                        });
+                                        toast.success(`Enforced Not-Null across all ${uniqueColumns.length} columns!`);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 hover:bg-blue-100 transition-colors"
+                                      title="Ensure all columns reject NULL values"
+                                    >
+                                      <Check size={12} /> All Not-Null
+                                    </button>
+
+                                    {/* Clear non-SQL rules */}
+                                    {(validationRules || []).some(r => r && r.rule !== 'custom_sql') && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setValidationRules(prev => (prev || []).filter(r => r.rule === 'custom_sql'));
+                                          toast.info('Cleared column assertions.');
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
+                                        title="Clear all column assertions"
+                                      >
+                                        <Trash2 size={12} /> Clear
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* Table */}
+                                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                                  <table className="w-full text-left border-collapse">
+                                    <thead className="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800">
+                                      <tr>
+                                        <th className="px-4 py-3 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Column</th>
+                                        <th className="px-4 py-3 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Not Null</th>
+                                        <th className="px-4 py-3 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Unique</th>
+                                        <th className="px-4 py-3 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Advanced Assertions</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
+                                      {filteredColumns.length === 0 ? (
+                                        <tr>
+                                          <td colSpan={4} className="px-4 py-8 text-center text-xs text-slate-400 dark:text-slate-500">
+                                            No columns matching the filter.
+                                          </td>
+                                        </tr>
+                                      ) : (
+                                        filteredColumns.map(col => {
+                                          const colType = inferColumnType(col);
+                                          const otherRules = (validationRules || []).filter(r => r && r.column === col && r.rule !== 'not_null' && r.rule !== 'unique' && r.rule !== 'custom_sql');
+
+                                          return (
+                                            <React.Fragment key={col}>
+                                              <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                                                {/* Column Name & Type */}
+                                                <td className="px-4 py-3.5">
+                                                  <div className="flex items-center gap-2">
+                                                    <span className="font-mono text-xs font-bold text-slate-800 dark:text-slate-200">{col}</span>
+                                                    <span className={`px-1.5 py-0.5 text-[9px] font-extrabold rounded border uppercase tracking-wider ${badgeColors[colType]}`}>
+                                                      {typeLabels[colType]}
+                                                    </span>
+                                                  </div>
+                                                </td>
+
+                                                {/* Not Null Toggle */}
+                                                <td className="px-4 py-3.5">
+                                                  {validationScope === 'single' ? (
+                                                    (() => {
+                                                      const isEnforced = getToggleState(col, 'not_null') !== 'None';
+                                                      return (
+                                                        <button
+                                                          type="button"
+                                                          onClick={() => {
+                                                            setValidationRules(prev => {
+                                                              const filtered = prev.filter(r => !(r.column === col && r.rule === 'not_null'));
+                                                              if (isEnforced) return filtered;
+                                                              return [...filtered, { column: col, rule: 'not_null', value: '', target: 'Source' }];
+                                                            });
+                                                          }}
+                                                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                                                            isEnforced
+                                                              ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-500/20'
+                                                              : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+                                                          }`}
+                                                        >
+                                                          {isEnforced && <Check size={12} />}
+                                                          {isEnforced ? 'Enforced' : 'Off'}
+                                                        </button>
+                                                      );
+                                                    })()
+                                                  ) : (
+                                                    <div className="inline-flex rounded-lg p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                                                      {(['None', 'Both', 'Source', 'Target'] as const).map(state => {
+                                                        const active = getToggleState(col, 'not_null') === state;
+                                                        const labelMap = { None: 'Off', Both: 'Both', Source: 'Src', Target: 'Tgt' };
+                                                        const colorMap = {
+                                                          None: 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-600',
+                                                          Both: 'bg-blue-600 text-white shadow-sm',
+                                                          Source: 'bg-indigo-600 text-white shadow-sm',
+                                                          Target: 'bg-emerald-600 text-white shadow-sm'
+                                                        };
+                                                        return (
+                                                          <button
+                                                            key={state}
+                                                            type="button"
+                                                            onClick={() => {
+                                                              setValidationRules(prev => {
+                                                                const filtered = prev.filter(r => !(r.column === col && r.rule === 'not_null'));
+                                                                if (state === 'None') return filtered;
+                                                                return [...filtered, { column: col, rule: 'not_null', value: '', target: state }];
+                                                              });
+                                                            }}
+                                                            className={`px-2 py-1 text-[10px] font-bold rounded-md transition-all ${active ? colorMap[state] : 'text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-400'}`}
+                                                          >
+                                                            {labelMap[state]}
+                                                          </button>
+                                                        );
+                                                      })}
+                                                    </div>
+                                                  )}
+                                                </td>
+
+                                                {/* Unique Toggle */}
+                                                <td className="px-4 py-3.5">
+                                                  {validationScope === 'single' ? (
+                                                    (() => {
+                                                      const isEnforced = getToggleState(col, 'unique') !== 'None';
+                                                      return (
+                                                        <button
+                                                          type="button"
+                                                          onClick={() => {
+                                                            setValidationRules(prev => {
+                                                              const filtered = prev.filter(r => !(r.column === col && r.rule === 'unique'));
+                                                              if (isEnforced) return filtered;
+                                                              return [...filtered, { column: col, rule: 'unique', value: '', target: 'Source' }];
+                                                            });
+                                                          }}
+                                                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                                                            isEnforced
+                                                              ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-500/20'
+                                                              : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+                                                          }`}
+                                                        >
+                                                          {isEnforced && <Check size={12} />}
+                                                          {isEnforced ? 'Enforced' : 'Off'}
+                                                        </button>
+                                                      );
+                                                    })()
+                                                  ) : (
+                                                    <div className="inline-flex rounded-lg p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                                                      {(['None', 'Both', 'Source', 'Target'] as const).map(state => {
+                                                        const active = getToggleState(col, 'unique') === state;
+                                                        const labelMap = { None: 'Off', Both: 'Both', Source: 'Src', Target: 'Tgt' };
+                                                        const colorMap = {
+                                                          None: 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-600',
+                                                          Both: 'bg-blue-600 text-white shadow-sm',
+                                                          Source: 'bg-indigo-600 text-white shadow-sm',
+                                                          Target: 'bg-emerald-600 text-white shadow-sm'
+                                                        };
+                                                        return (
+                                                          <button
+                                                            key={state}
+                                                            type="button"
+                                                            onClick={() => {
+                                                              setValidationRules(prev => {
+                                                                const filtered = prev.filter(r => !(r.column === col && r.rule === 'unique'));
+                                                                if (state === 'None') return filtered;
+                                                                return [...filtered, { column: col, rule: 'unique', value: '', target: state }];
+                                                              });
+                                                            }}
+                                                            className={`px-2 py-1 text-[10px] font-bold rounded-md transition-all ${active ? colorMap[state] : 'text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-400'}`}
+                                                          >
+                                                            {labelMap[state]}
+                                                          </button>
+                                                        );
+                                                      })}
+                                                    </div>
+                                                  )}
+                                                </td>
+
+                                                {/* Advanced Assertions Column */}
+                                                <td className="px-4 py-3.5">
+                                                  <div className="flex flex-wrap items-center gap-1.5">
+                                                    {otherRules.map((r, idx) => (
+                                                      <span key={idx} className="inline-flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-0.5 text-[10px] font-mono text-slate-700 dark:text-slate-200 shadow-sm">
+                                                        <span className="font-bold uppercase text-blue-600 dark:text-blue-400">{(r.rule || '').replace('_value', '')}</span>
+                                                        {r.value && <span className="font-semibold text-slate-800 dark:text-slate-100">({r.value})</span>}
+                                                        {validationScope !== 'single' && (
+                                                          <span className="text-slate-400 dark:text-slate-500 text-[8px] bg-slate-200 dark:bg-slate-700 px-1 rounded uppercase">{(r.target || '').substring(0, 3)}</span>
+                                                        )}
+                                                        <button
+                                                          type="button"
+                                                          onClick={() => setValidationRules(prev => prev.filter(item => item !== r))}
+                                                          className="text-slate-400 hover:text-red-500 dark:hover:text-red-400 ml-0.5 transition-colors font-bold text-xs"
+                                                          title="Remove constraint"
+                                                        >
+                                                          &times;
+                                                        </button>
+                                                      </span>
+                                                    ))}
                                                     <button
-                                                      key={state}
                                                       type="button"
                                                       onClick={() => {
-                                                        setValidationRules(prev => {
-                                                          const filtered = prev.filter(r => !(r.column === col && r.rule === 'not_null'));
-                                                          if (state === 'None') return filtered;
-                                                          return [...filtered, { column: col, rule: 'not_null', value: '', target: state }];
-                                                        });
-                                                      }}
-                                                      className={`px-2 py-1 text-[10px] font-bold rounded-md transition-all ${active ? colorMap[state] : 'text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-400'
-                                                        }`}
-                                                    >
-                                                      {labelMap[state]}
-                                                    </button>
-                                                  );
-                                                })}
-                                              </div>
-                                            </td>
-                                            <td className="px-4 py-3.5">
-                                              <div className="inline-flex rounded-lg p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                                                {(['None', 'Both', 'Source', 'Target'] as const).map(state => {
-                                                  const active = getToggleState(col, 'unique') === state;
-                                                  const labelMap = { None: 'Off', Both: 'Both', Source: 'Src', Target: 'Tgt' };
-                                                  const colorMap = {
-                                                    None: 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-205 shadow-sm border border-slate-200 dark:border-slate-600',
-                                                    Both: 'bg-blue-600 text-white shadow-sm',
-                                                    Source: 'bg-indigo-600 text-white shadow-sm',
-                                                    Target: 'bg-emerald-600 text-white shadow-sm'
-                                                  };
-                                                  return (
-                                                    <button
-                                                      key={state}
-                                                      type="button"
-                                                      onClick={() => {
-                                                        setValidationRules(prev => {
-                                                          const filtered = prev.filter(r => !(r.column === col && r.rule === 'unique'));
-                                                          if (state === 'None') return filtered;
-                                                          return [...filtered, { column: col, rule: 'unique', value: '', target: state }];
-                                                        });
-                                                      }}
-                                                      className={`px-2 py-1 text-[10px] font-bold rounded-md transition-all ${active ? colorMap[state] : 'text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-400'
-                                                        }`}
-                                                    >
-                                                      {labelMap[state]}
-                                                    </button>
-                                                  );
-                                                })}
-                                              </div>
-                                            </td>
-                                            <td className="px-4 py-3.5">
-                                              <div className="flex flex-wrap items-center gap-1.5">
-                                                {otherRules.map((r, idx) => (
-                                                  <span key={idx} className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-1.5 py-0.5 text-[10px] font-mono text-slate-600 dark:text-slate-350">
-                                                    <span className="font-semibold uppercase text-blue-600 dark:text-blue-400">{(r.rule || '').replace('_value', '')}</span>
-                                                    {r.value && <span>({r.value})</span>}
-                                                    <span className="text-slate-400 dark:text-slate-500 text-[8px] bg-slate-200 dark:bg-slate-700 px-1 rounded uppercase">{(r.target || '').substring(0, 3)}</span>
-                                                    <button
-                                                      type="button"
-                                                      onClick={() => setValidationRules(prev => prev.filter(item => item !== r))}
-                                                      className="text-slate-400 hover:text-red-500 dark:hover:text-red-400 ml-0.5 transition-colors font-bold text-xs"
-                                                    >
-                                                      &times;
-                                                    </button>
-                                                  </span>
-                                                ))}
-                                                <button
-                                                  type="button"
-                                                  onClick={() => {
-                                                    setAdvRuleVal('');
-                                                    setAdvRuleTarget('Both');
-                                                    if (colType === 'date') setAdvRuleType('freshness');
-                                                    else if (colType === 'numeric') setAdvRuleType('min_value');
-                                                    else setAdvRuleType('regex');
-
-                                                    setActiveAdvanceCol(activeAdvanceCol === col ? null : col);
-                                                  }}
-                                                  className="text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-semibold flex items-center gap-1 hover:underline"
-                                                >
-                                                  <Plus size={11} /> Add constraint
-                                                </button>
-                                              </div>
-                                            </td>
-                                          </tr>
-
-                                          {activeAdvanceCol === col && (
-                                            <tr className="bg-slate-50/50 dark:bg-slate-900/30">
-                                              <td colSpan={4} className="px-4 py-3">
-                                                <div className="flex flex-wrap items-end gap-3 bg-white dark:bg-slate-950 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm max-w-2xl">
-                                                  <div className="flex-1 min-w-[150px]">
-                                                    <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Assertion Type</label>
-                                                    <select
-                                                      value={advRuleType}
-                                                      onChange={(e) => setAdvRuleType(e.target.value)}
-                                                      className={selectCls + " !py-1.5 !text-xs"}
-                                                    >
-                                                      <option value="min_value">Min Value</option>
-                                                      <option value="max_value">Max Value</option>
-                                                      <option value="regex">Regex Match</option>
-                                                      {colType === 'numeric' && <option value="z_score">Z-Score Outlier (σ threshold)</option>}
-                                                      {colType === 'numeric' && <option value="iqr">IQR Outlier (fence multiplier)</option>}
-                                                      {colType === 'date' && <option value="freshness">Freshness (e.g. 24h)</option>}
-                                                      {(colType === 'date' || colType === 'numeric') && (
-                                                        <option value="partition_completeness">Partition Completeness (row volume vs. history)</option>
-                                                      )}
-                                                      <option value="referential_integrity">Referential Integrity (ref_table.col)</option>
-                                                    </select>
-                                                  </div>
-                                                  <div className="flex-1 min-w-[120px]">
-                                                    <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Constraint Value</label>
-                                                    <input
-                                                      type="text"
-                                                      value={advRuleVal}
-                                                      onChange={(e) => setAdvRuleVal(e.target.value)}
-                                                      placeholder={advRuleType === 'regex' ? 'e.g. ^[A-Z]+$' : advRuleType === 'freshness' ? 'e.g. 24h' : advRuleType === 'partition_completeness' ? 'e.g. 20 (±% tolerance vs. history)' : advRuleType === 'referential_integrity' ? 'e.g. users.id' : 'e.g. 0'}
-                                                      className={inputCls + " !py-1.5 !text-xs"}
-                                                    />
-                                                  </div>
-                                                  <div>
-                                                    <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Target Layer</label>
-                                                    <select
-                                                      value={advRuleTarget}
-                                                      onChange={(e) => setAdvRuleTarget(e.target.value as any)}
-                                                      className={selectCls + " !py-1.5 !text-xs"}
-                                                    >
-                                                      <option value="Both">Both</option>
-                                                      <option value="Source">Source</option>
-                                                      <option value="Target">Target</option>
-                                                    </select>
-                                                  </div>
-                                                  <div className="flex gap-2">
-                                                    <button
-                                                      type="button"
-                                                      onClick={() => {
-                                                        if ((advRuleType === 'regex' || advRuleType === 'min_value' || advRuleType === 'max_value' || advRuleType === 'freshness' || advRuleType === 'partition_completeness' || advRuleType === 'referential_integrity') && !advRuleVal.trim()) {
-                                                          toast.error("Please enter a constraint value.");
-                                                          return;
-                                                        }
-                                                        setValidationRules(prev => [
-                                                          ...prev,
-                                                          { column: col, rule: advRuleType, value: advRuleVal.trim(), target: advRuleTarget }
-                                                        ]);
                                                         setAdvRuleVal('');
-                                                        setActiveAdvanceCol(null);
+                                                        setAdvRuleTarget(validationScope === 'single' ? 'Source' : 'Both');
+                                                        if (colType === 'date') setAdvRuleType('freshness');
+                                                        else if (colType === 'numeric') setAdvRuleType('min_value');
+                                                        else setAdvRuleType('regex');
+
+                                                        setActiveAdvanceCol(activeAdvanceCol === col ? null : col);
                                                       }}
-                                                      className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors shadow-sm"
+                                                      className="text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-semibold flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
                                                     >
-                                                      Add
-                                                    </button>
-                                                    <button
-                                                      type="button"
-                                                      onClick={() => setActiveAdvanceCol(null)}
-                                                      className="bg-slate-100 hover:bg-slate-200 text-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-350 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
-                                                    >
-                                                      Cancel
+                                                      <Plus size={12} /> Add constraint
                                                     </button>
                                                   </div>
-                                                </div>
-                                              </td>
-                                            </tr>
-                                          )}
-                                        </React.Fragment>
-                                      );
-                                    })}
-                                  </tbody>
-                                </table>
+                                                </td>
+                                              </tr>
+
+                                              {/* Inline Constraint Builder */}
+                                              {activeAdvanceCol === col && (
+                                                <tr className="bg-slate-50/70 dark:bg-slate-800/30">
+                                                  <td colSpan={4} className="px-4 py-3">
+                                                    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-md max-w-2xl space-y-3 animate-in fade-in slide-in-from-top-1">
+                                                      <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
+                                                        <span className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                                                          <ShieldCheck size={14} className="text-blue-500" />
+                                                          Configure Constraint for <code className="font-mono text-blue-600 dark:text-blue-400">{col}</code>
+                                                        </span>
+                                                        <button
+                                                          type="button"
+                                                          onClick={() => setActiveAdvanceCol(null)}
+                                                          className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                                                        >
+                                                          <X size={14} />
+                                                        </button>
+                                                      </div>
+
+                                                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                                        {/* Assertion Type */}
+                                                        <div>
+                                                          <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Constraint Type</label>
+                                                          <select
+                                                            value={advRuleType}
+                                                            onChange={(e) => setAdvRuleType(e.target.value)}
+                                                            className={selectCls + " !py-1.5 !text-xs font-medium"}
+                                                          >
+                                                            <option value="min_value">Min Value (&gt;=)</option>
+                                                            <option value="max_value">Max Value (&lt;=)</option>
+                                                            <option value="regex">Regex Match Pattern</option>
+                                                            {colType === 'numeric' && <option value="z_score">Z-Score Outlier (σ threshold)</option>}
+                                                            {colType === 'numeric' && <option value="iqr">IQR Outlier (fence multiplier)</option>}
+                                                            {colType === 'date' && <option value="freshness">Data Freshness (e.g. 24h)</option>}
+                                                            {(colType === 'date' || colType === 'numeric') && (
+                                                              <option value="partition_completeness">Volume Drift (±% tolerance)</option>
+                                                            )}
+                                                            <option value="referential_integrity">Foreign Key Integrity (ref_table.col)</option>
+                                                          </select>
+                                                        </div>
+
+                                                        {/* Constraint Value */}
+                                                        <div>
+                                                          <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Constraint Value</label>
+                                                          <input
+                                                            type="text"
+                                                            value={advRuleVal}
+                                                            onChange={(e) => setAdvRuleVal(e.target.value)}
+                                                            placeholder={
+                                                              advRuleType === 'regex' ? 'e.g. ^[A-Z0-9]+$' :
+                                                              advRuleType === 'freshness' ? 'e.g. 24h or 7d' :
+                                                              advRuleType === 'referential_integrity' ? 'e.g. customers.id' :
+                                                              advRuleType === 'z_score' ? 'e.g. 3.0' :
+                                                              advRuleType === 'iqr' ? 'e.g. 1.5' :
+                                                              'e.g. 0'
+                                                            }
+                                                            className={inputCls + " !py-1.5 !text-xs font-mono"}
+                                                            autoFocus
+                                                          />
+                                                        </div>
+
+                                                        {/* Target Layer */}
+                                                        <div>
+                                                          <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Target Table</label>
+                                                          {validationScope === 'single' ? (
+                                                            <div className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 truncate">
+                                                              {formData.source_table || 'Audited Table'}
+                                                            </div>
+                                                          ) : (
+                                                            <select
+                                                              value={advRuleTarget}
+                                                              onChange={(e) => setAdvRuleTarget(e.target.value as any)}
+                                                              className={selectCls + " !py-1.5 !text-xs"}
+                                                            >
+                                                              <option value="Both">Both Tables</option>
+                                                              <option value="Source">Source Table Only</option>
+                                                              <option value="Target">Destination Only</option>
+                                                            </select>
+                                                          )}
+                                                        </div>
+                                                      </div>
+
+                                                      {/* Quick Preset Helpers */}
+                                                      <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                                                        <span className="text-[10px] text-slate-400 font-semibold">Quick presets:</span>
+                                                        {colType === 'numeric' && (
+                                                          <>
+                                                            <button type="button" onClick={() => { setAdvRuleType('min_value'); setAdvRuleVal('0'); }} className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] hover:bg-slate-200 font-mono">≥ 0</button>
+                                                            <button type="button" onClick={() => { setAdvRuleType('max_value'); setAdvRuleVal('100'); }} className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] hover:bg-slate-200 font-mono">≤ 100</button>
+                                                            <button type="button" onClick={() => { setAdvRuleType('z_score'); setAdvRuleVal('3.0'); }} className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] hover:bg-slate-200 font-mono">3σ Outlier</button>
+                                                          </>
+                                                        )}
+                                                        {colType === 'date' && (
+                                                          <>
+                                                            <button type="button" onClick={() => { setAdvRuleType('freshness'); setAdvRuleVal('24h'); }} className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] hover:bg-slate-200 font-mono">24h</button>
+                                                            <button type="button" onClick={() => { setAdvRuleType('freshness'); setAdvRuleVal('7d'); }} className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] hover:bg-slate-200 font-mono">7d</button>
+                                                          </>
+                                                        )}
+                                                        {colType === 'text' && (
+                                                          <>
+                                                            <button type="button" onClick={() => { setAdvRuleType('regex'); setAdvRuleVal('^\\S+$'); }} className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] hover:bg-slate-200 font-mono">No whitespace</button>
+                                                            <button type="button" onClick={() => { setAdvRuleType('regex'); setAdvRuleVal('^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$'); }} className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] hover:bg-slate-200 font-mono">Email format</button>
+                                                          </>
+                                                        )}
+                                                      </div>
+
+                                                      {/* Actions */}
+                                                      <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                                        <button
+                                                          type="button"
+                                                          onClick={() => setActiveAdvanceCol(null)}
+                                                          className={btnSecondary + " !px-3 !py-1.5 !text-xs"}
+                                                        >
+                                                          Cancel
+                                                        </button>
+                                                        <button
+                                                          type="button"
+                                                          onClick={() => {
+                                                            if (!advRuleVal.trim()) {
+                                                              toast.error("Please enter a constraint value.");
+                                                              return;
+                                                            }
+                                                            setValidationRules(prev => [
+                                                              ...prev,
+                                                              { column: col, rule: advRuleType, value: advRuleVal.trim(), target: validationScope === 'single' ? 'Source' : advRuleTarget }
+                                                            ]);
+                                                            setAdvRuleVal('');
+                                                            setActiveAdvanceCol(null);
+                                                            toast.success(`Added ${advRuleType} constraint for ${col}`);
+                                                          }}
+                                                          className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-1.5 text-xs font-bold transition-all shadow-sm shadow-blue-500/20"
+                                                        >
+                                                          Add Constraint
+                                                        </button>
+                                                      </div>
+                                                    </div>
+                                                  </td>
+                                                </tr>
+                                              )}
+                                            </React.Fragment>
+                                          );
+                                        })
+                                      )}
+                                    </tbody>
+                                  </table>
+                                </div>
                               </div>
                             );
                           })()}
@@ -8094,18 +8899,18 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
                         {/* Custom SQL Assertions */}
                         <div className={cardCls + " p-5 space-y-4"}>
-                          <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+                          <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
                             <div>
-                              <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                                <span className="h-5 w-5 rounded-md bg-violet-100 text-violet-600 flex items-center justify-center text-[10px] font-bold">SQL</span>
+                              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                                <span className="h-5 w-5 rounded-md bg-violet-100 dark:bg-violet-900/40 text-violet-600 dark:text-violet-400 flex items-center justify-center text-[10px] font-bold">SQL</span>
                                 Custom SQL Assertions
                               </h3>
-                              <p className="text-xs text-slate-400 mt-0.5">Write any <code className="font-mono bg-slate-100 px-1 rounded text-xs">SELECT COUNT(*)</code> query — if count exceeds threshold, the check fails.</p>
+                              <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Write any <code className="font-mono bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-1 py-0.5 rounded text-xs">SELECT COUNT(*)</code> query — if count exceeds threshold, the check fails.</p>
                             </div>
                           </div>
 
                           <div className="grid grid-cols-1 gap-3">
-                            <div className="grid grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               <div>
                                 <label className={labelCls}>Assertion Name</label>
                                 <input type="text" id="csql_name" placeholder="e.g. no_negative_amounts" className={inputCls} />
@@ -8113,9 +8918,15 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                               <div>
                                 <label className={labelCls}>Run On</label>
                                 <select id="csql_target" className={selectCls}>
-                                  <option value="Source">Source</option>
-                                  <option value="Target">Target</option>
-                                  <option value="Both">Both</option>
+                                  {validationScope === 'single' ? (
+                                    <option value="Source">Audited Table ({formData.source_table || 'Table'})</option>
+                                  ) : (
+                                    <>
+                                      <option value="Source">Source Table ({formData.source_table || 'Source'})</option>
+                                      <option value="Target">Destination Table ({formData.target_table || 'Target'})</option>
+                                      <option value="Both">Both Tables</option>
+                                    </>
+                                  )}
                                 </select>
                               </div>
                             </div>
@@ -8140,21 +8951,21 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                   const queryEl = document.getElementById('csql_query') as HTMLTextAreaElement;
                                   const targetEl = document.getElementById('csql_target') as HTMLSelectElement;
                                   const thresholdEl = document.getElementById('csql_threshold') as HTMLInputElement;
-                                  if (!queryEl.value.trim()) { setError('Please enter a SQL query for the assertion.'); return; }
-                                  if (!nameEl.value.trim()) { setError('Please enter a name for the assertion.'); return; }
+                                  if (!nameEl?.value.trim()) { toast.error('Please enter a name for the assertion.'); return; }
+                                  if (!queryEl?.value.trim()) { toast.error('Please enter a SQL query for the assertion.'); return; }
                                   setValidationRules(prev => [...prev, {
                                     rule: 'custom_sql',
                                     name: nameEl.value.trim(),
                                     sql: queryEl.value.trim(),
-                                    target: targetEl.value,
-                                    threshold: parseInt(thresholdEl.value || '0', 10),
+                                    target: targetEl?.value || 'Source',
+                                    threshold: parseInt(thresholdEl?.value || '0', 10),
                                   }]);
+                                  toast.success(`Added SQL assertion: ${nameEl.value.trim()}`);
                                   nameEl.value = '';
                                   queryEl.value = '';
                                   thresholdEl.value = '0';
-                                  setError('');
                                 }}
-                                className="px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-sm font-semibold transition-colors shrink-0"
+                                className="px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-bold transition-colors shrink-0 shadow-sm shadow-violet-500/20"
                               >
                                 Add SQL Rule
                               </button>
@@ -8165,14 +8976,21 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           {validationRules.filter(r => r.rule === 'custom_sql').length > 0 && (
                             <div className="mt-2 space-y-2">
                               {validationRules.map((r, i) => r.rule !== 'custom_sql' ? null : (
-                                <div key={i} className="flex items-start gap-3 p-3 rounded-lg bg-violet-50 dark:bg-violet-950/20 border border-violet-200 dark:border-violet-900/50">
-                                  <span className="h-5 w-5 rounded bg-violet-200 text-violet-700 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">SQL</span>
+                                <div key={i} className="flex items-start gap-3 p-3 rounded-xl bg-violet-50/70 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-900/50 shadow-sm">
+                                  <span className="h-5 w-5 rounded bg-violet-200 dark:bg-violet-800 text-violet-700 dark:text-violet-200 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">SQL</span>
                                   <div className="flex-1 min-w-0">
-                                    <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">{r.name} <span className="font-normal text-slate-400">({r.target} — fail if &gt; {r.threshold})</span></p>
-                                    <code className="text-[11px] font-mono text-violet-700 dark:text-violet-400 block mt-0.5 truncate">{r.sql}</code>
+                                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">{r.name} <span className="font-normal text-slate-400">({r.target} — fail if count &gt; {r.threshold})</span></p>
+                                    <code className="text-[11px] font-mono text-violet-700 dark:text-violet-300 block mt-0.5 truncate">{r.sql}</code>
                                   </div>
-                                  <button type="button" onClick={() => setValidationRules(prev => prev.filter((_, idx) => idx !== i))}
-                                    className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setValidationRules(prev => prev.filter((_, idx) => idx !== i));
+                                      toast.info(`Removed SQL assertion "${r.name}"`);
+                                    }}
+                                    className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-slate-400 hover:text-red-500 transition-colors shrink-0"
+                                    title="Delete SQL Rule"
+                                  >
                                     <Trash2 size={13} />
                                   </button>
                                 </div>
@@ -8181,14 +8999,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           )}
                         </div>
 
-
+                        {/* Import Great Expectations Suite */}
                         <div className={cardCls + " p-5 space-y-4"}>
-                          <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+                          <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
                             <div>
-                              <h3 className="text-sm font-semibold text-slate-700">Import Great Expectations Suite</h3>
-                              <p className="text-xs text-slate-400 mt-0.5">Upload a GE JSON expectation suite to auto-generate validation rules.</p>
+                              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Import Great Expectations Suite</h3>
+                              <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Upload a GE JSON expectation suite to auto-generate validation rules.</p>
                             </div>
-                            <label className="flex items-center gap-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors shrink-0 ml-4">
+                            <label className="flex items-center gap-2 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors shrink-0 ml-4">
                               <Download size={13} className="rotate-180" />
                               Upload JSON
                               <input type="file" accept=".json" className="hidden"
@@ -8201,21 +9019,22 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                       const json = JSON.parse(evt.target?.result as string);
                                       const expectations = json.expectations || [];
                                       const geRules: any[] = [];
+                                      const side = validationScope === 'single' ? 'Source' : 'Both';
                                       expectations.forEach((exp: any) => {
                                         const col = exp.kwargs?.column || exp.expectation_type;
                                         const type = exp.expectation_type || '';
-                                        if (type === 'expect_column_to_not_be_null') geRules.push({ column: col, rule: 'not_null', value: '', target: 'Both' });
-                                        else if (type === 'expect_column_values_to_be_unique') geRules.push({ column: col, rule: 'unique', value: '', target: 'Both' });
+                                        if (type === 'expect_column_to_not_be_null') geRules.push({ column: col, rule: 'not_null', value: '', target: side });
+                                        else if (type === 'expect_column_values_to_be_unique') geRules.push({ column: col, rule: 'unique', value: '', target: side });
                                         else if (type === 'expect_column_values_to_be_between') {
-                                          if (exp.kwargs?.min_value != null) geRules.push({ column: col, rule: 'min_value', value: String(exp.kwargs.min_value), target: 'Both' });
-                                          if (exp.kwargs?.max_value != null) geRules.push({ column: col, rule: 'max_value', value: String(exp.kwargs.max_value), target: 'Both' });
-                                        } else if (type === 'expect_column_values_to_match_regex') geRules.push({ column: col, rule: 'regex', value: exp.kwargs?.regex || '', target: 'Both' });
+                                          if (exp.kwargs?.min_value != null) geRules.push({ column: col, rule: 'min_value', value: String(exp.kwargs.min_value), target: side });
+                                          if (exp.kwargs?.max_value != null) geRules.push({ column: col, rule: 'max_value', value: String(exp.kwargs.max_value), target: side });
+                                        } else if (type === 'expect_column_values_to_match_regex') geRules.push({ column: col, rule: 'regex', value: exp.kwargs?.regex || '', target: side });
                                       });
-                                      if (geRules.length === 0) { setError('No compatible expectations found in this GE suite file.'); return; }
+                                      if (geRules.length === 0) { toast.error('No compatible expectations found in this GE suite file.'); return; }
                                       setValidationRules(prev => [...prev, ...geRules]);
                                       setGeImportResult({ count: geRules.length, rules: geRules });
-                                      setError('');
-                                    } catch (err: any) { setError('Failed to parse GE suite: ' + err.message); }
+                                      toast.success(`Imported ${geRules.length} rules from GE suite!`);
+                                    } catch (err: any) { toast.error('Failed to parse GE suite: ' + err.message); }
                                   };
                                   reader.readAsText(file);
                                   e.target.value = '';
@@ -8224,25 +9043,25 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             </label>
                           </div>
                           {geImportResult && (
-                            <div className="p-3 rounded-lg bg-green-50 border border-green-200 space-y-2">
-                              <span className="text-green-700 text-sm font-semibold">Imported {geImportResult.count} rules from GE suite</span>
+                            <div className="p-3 rounded-xl bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-900/50 space-y-2">
+                              <span className="text-green-800 dark:text-green-300 text-xs font-bold">Imported {geImportResult.count} rules from GE suite</span>
                               <div className="flex flex-wrap gap-1.5 mt-1">
                                 {geImportResult.rules.slice(0, 6).map((r, i) => (
-                                  <span key={i} className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-green-200 dark:border-green-900/50 text-slate-600 dark:text-slate-400 text-xs font-mono">{r.column}: {r.rule}</span>
+                                  <span key={i} className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-green-200 dark:border-green-900/50 text-slate-700 dark:text-slate-300 text-xs font-mono">{r.column}: {r.rule}</span>
                                 ))}
                                 {geImportResult.count > 6 && <span className="text-slate-500 text-xs">+{geImportResult.count - 6} more</span>}
                               </div>
                             </div>
                           )}
-                          <p className="text-xs text-slate-400">Supports: <code className="bg-slate-100 px-1 rounded">expect_column_to_not_be_null</code>, <code className="bg-slate-100 px-1 rounded">values_to_be_unique</code>, <code className="bg-slate-100 px-1 rounded">values_to_be_between</code>, <code className="bg-slate-100 px-1 rounded">values_to_match_regex</code></p>
+                          <p className="text-xs text-slate-400 dark:text-slate-500">Supports: <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded">expect_column_to_not_be_null</code>, <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded">values_to_be_unique</code>, <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded">values_to_be_between</code>, <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded">values_to_match_regex</code></p>
                         </div>
 
                         {/* Column Profiling */}
                         {sourceColumns.length > 0 && (
                           <div className={cardCls + " p-5 space-y-4"}>
-                            <div className="border-b border-slate-100 pb-4">
-                              <h3 className="text-sm font-semibold text-slate-700">Column Profiling</h3>
-                              <p className="text-xs text-slate-400 mt-0.5">Inspect statistical properties — min, max, avg, null %, distinct count.</p>
+                            <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
+                              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Column Profiling</h3>
+                              <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Inspect statistical properties — min, max, avg, null %, distinct count.</p>
                             </div>
                             <div className="flex flex-wrap gap-2">
                               {sourceColumns.map(col => (
@@ -8251,10 +9070,6 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                     if (profilingColumn === col) { setProfilingColumn(null); setColumnProfile(null); return; }
                                     setProfilingColumn(col); setColumnProfile(null); setProfileLoading(true);
                                     try {
-                                      // Schema-qualify for DB connections -- SQLAlchemy's inspector
-                                      // defaults to the connection's default schema (e.g. "public" on
-                                      // Postgres), so an unqualified name silently misses tables that
-                                      // live in another schema.
                                       const srcIsSqlite = isConnectionSqlite(formData.source_conn_id);
                                       const srcIsFile = isConnectionFile(formData.source_conn_id);
                                       const srcTableQualified = (manualTableInput || srcIsSqlite || srcIsFile || !selectedSourceSchema)
@@ -8265,45 +9080,45 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                     finally { setProfileLoading(false); }
                                   }}
                                   className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-colors ${profilingColumn === col
-                                    ? 'bg-violet-50 text-violet-700 border-violet-300'
-                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-violet-300 hover:text-violet-600'
+                                    ? 'bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border-violet-300 dark:border-violet-700'
+                                    : 'bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-violet-300 hover:text-violet-600'
                                     }`}>
                                   {col}
                                 </button>
                               ))}
                             </div>
                             {profileLoading && (
-                              <div className="flex items-center gap-2 text-sm text-violet-600">
+                              <div className="flex items-center gap-2 text-sm text-violet-600 dark:text-violet-400">
                                 <Loader2 size={14} className="animate-spin" /> Profiling {profilingColumn}...
                               </div>
                             )}
                             {columnProfile && (
-                              <div className="p-4 rounded-lg bg-violet-50 border border-violet-200 space-y-3">
+                              <div className="p-4 rounded-xl bg-violet-50/60 dark:bg-violet-950/20 border border-violet-200 dark:border-violet-900/40 space-y-3">
                                 <div className="flex items-center justify-between">
-                                  <span className="text-sm font-bold text-violet-700 font-mono">{columnProfile.column}</span>
-                                  <span className="text-xs px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-violet-200 dark:border-violet-900/50 text-slate-500 dark:text-slate-400 font-mono uppercase">{columnProfile.data_type}</span>
+                                  <span className="text-sm font-bold text-violet-700 dark:text-violet-300 font-mono">{columnProfile.column}</span>
+                                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-violet-200 dark:border-violet-900/50 text-slate-600 dark:text-slate-300 font-mono uppercase font-semibold">{columnProfile.data_type}</span>
                                 </div>
-                                <div className="grid grid-cols-3 gap-3">
+                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
                                   {[
-                                    { label: 'Total Rows', val: columnProfile.row_count?.toLocaleString(), color: 'text-slate-700' },
-                                    { label: 'Null %', val: `${columnProfile.null_pct}%`, color: columnProfile.null_pct > 5 ? 'text-amber-600' : 'text-green-600' },
-                                    { label: 'Distinct', val: columnProfile.distinct_count?.toLocaleString(), color: 'text-blue-600' },
-                                    ...(columnProfile.min_value != null ? [{ label: 'Min', val: columnProfile.min_value, color: 'text-slate-600' }] : []),
-                                    ...(columnProfile.max_value != null ? [{ label: 'Max', val: columnProfile.max_value, color: 'text-slate-600' }] : []),
-                                    ...(columnProfile.avg_value != null ? [{ label: 'Avg', val: columnProfile.avg_value, color: 'text-slate-600' }] : []),
+                                    { label: 'Total Rows', val: columnProfile.row_count?.toLocaleString(), color: 'text-slate-700 dark:text-slate-200' },
+                                    { label: 'Null %', val: `${columnProfile.null_pct}%`, color: columnProfile.null_pct > 5 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400' },
+                                    { label: 'Distinct', val: columnProfile.distinct_count?.toLocaleString(), color: 'text-blue-600 dark:text-blue-400' },
+                                    ...(columnProfile.min_value != null ? [{ label: 'Min', val: columnProfile.min_value, color: 'text-slate-600 dark:text-slate-300' }] : []),
+                                    ...(columnProfile.max_value != null ? [{ label: 'Max', val: columnProfile.max_value, color: 'text-slate-600 dark:text-slate-300' }] : []),
+                                    ...(columnProfile.avg_value != null ? [{ label: 'Avg', val: columnProfile.avg_value, color: 'text-slate-600 dark:text-slate-300' }] : []),
                                   ].map((stat, i) => (
-                                    <div key={i} className="text-center p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-violet-100 dark:border-violet-900/50">
-                                      <div className={`text-sm font-bold ${stat.color}`}>{stat.val}</div>
-                                      <div className="text-xs text-slate-400 uppercase tracking-wide mt-0.5">{stat.label}</div>
+                                    <div key={i} className="text-center p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-violet-900/40 shadow-sm">
+                                      <div className={`text-sm font-bold truncate ${stat.color}`}>{stat.val}</div>
+                                      <div className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5">{stat.label}</div>
                                     </div>
                                   ))}
                                 </div>
                                 {columnProfile.top_values && (
                                   <div>
-                                    <span className="text-xs text-slate-500 font-semibold uppercase tracking-wide block mb-1.5">Top Values</span>
+                                    <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wide block mb-1.5">Top Values</span>
                                     <div className="flex flex-wrap gap-1.5">
                                       {columnProfile.top_values.map((v: any, i: number) => (
-                                        <span key={i} className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-violet-200 dark:border-violet-900/50 text-xs font-mono text-slate-600">
+                                        <span key={i} className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-violet-200 dark:border-violet-900/50 text-xs font-mono text-slate-700 dark:text-slate-300">
                                           {v.value} <span className="text-slate-400">({v.count})</span>
                                         </span>
                                       ))}
@@ -8328,11 +9143,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     icon={<Settings size={16} className="text-blue-600" />}
                     onClose={closeNode}
                   >
-                    {(!formData.source_conn_id || !formData.target_conn_id) ? (
+                    {(!formData.source_conn_id || (!formData.target_conn_id && validationScope !== 'single')) ? (
                       <div className="flex flex-col items-center justify-center h-48 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800 p-6 mt-2">
                         <Database className="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3 opacity-50" />
-                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Datasets Not Configured</h3>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">Please configure Dataset 1 and Dataset 2 before configuring quality rules.</p>
+                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Dataset Not Configured</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">{validationScope === 'single' ? 'Please configure the Audited Table before configuring quality rules.' : 'Please configure Dataset 1 and Dataset 2 before configuring quality rules.'}</p>
                       </div>
                     ) : (
                       <div>
@@ -8381,33 +9196,120 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     icon={<SlidersHorizontal size={16} className="text-blue-600" />}
                     onClose={closeValidationStrategyNode}
                   >
-                    {(!formData.source_conn_id || !formData.target_conn_id) ? (
+                    {(!formData.source_conn_id || (!formData.target_conn_id && validationScope !== 'single')) ? (
                       <div className="flex flex-col items-center justify-center h-48 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800 p-6 mt-2">
                         <Database className="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3 opacity-50" />
-                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Datasets Not Configured</h3>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">Please configure Dataset 1 and Dataset 2 before configuring validation strategy.</p>
+                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Dataset Not Configured</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">{validationScope === 'single' ? 'Please configure the Audited Table before configuring validation strategy.' : 'Please configure Dataset 1 and Dataset 2 before configuring validation strategy.'}</p>
                       </div>
                     ) : (
                       <div className="space-y-5">
                         {/* Validation Strategy */}
                         <div className={cardCls + " p-5 space-y-4"}>
-                          <div>
-                            <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                              <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 text-[10px]">⚡</span>
-                              Validation Strategy
-                            </h3>
-                            <p className="text-xs text-slate-400 mt-0.5">Choose which checks to run. Lighter modes are faster for large tables.</p>
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+                            <div>
+                              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 text-[10px]">⚡</span>
+                                Validation Strategy
+                              </h3>
+                              <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Choose which checks to run. Standalone table quality or cross-dataset comparison.</p>
+                            </div>
+
+                            {/* Scope Switcher Inside Drawer */}
+                            <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setValidationScope('single');
+                                  setValidationMode('single');
+                                  if (formData.source_conn_id) {
+                                    setFormData(prev => ({ ...prev, target_conn_id: prev.source_conn_id, target_table: prev.source_table }));
+                                  }
+                                  toast.success('Switched to Single-Table Quality Audit');
+                                }}
+                                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                                  validationScope === 'single'
+                                    ? 'bg-purple-600 text-white shadow-sm'
+                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                }`}
+                              >
+                                <ShieldCheck size={13} />
+                                <span>Single Table</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setValidationScope('cross');
+                                  if (validationMode === 'single') setValidationMode('full');
+                                  toast.info('Switched to Cross-DB Reconciliation');
+                                }}
+                                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                                  validationScope === 'cross'
+                                    ? 'bg-blue-600 text-white shadow-sm'
+                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                }`}
+                              >
+                                <GitCompare size={13} />
+                                <span>Cross-DB</span>
+                              </button>
+                            </div>
                           </div>
-                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+
+                          {/* Strategy Selection Grid */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                             {([
-                              { value: 'full', label: 'Full Data Comparison', desc: 'Schema + Row Count + Aggregates + Row-Level Diff', icon: '🔍', color: 'blue' },
-                              { value: 'row_count_only', label: 'Quick Row Count Audit', desc: 'Fast count comparison, no column checks', icon: '🔢', color: 'teal' },
-                              { value: 'aggregate_only', label: 'Data Aggregation Profiler', desc: 'SUM/COUNT/MIN/MAX per column, no row diff', icon: '📊', color: 'indigo' },
-                              { value: 'full_row_diff', label: 'Full Row Diff', desc: 'Row-level value comparison only (no count check)', icon: '⚖️', color: 'violet' },
-                              { value: 'schema_only', label: 'Schema Drift Monitor', desc: 'Column presence and type drift detection', icon: '🏗️', color: 'amber' },
+                              {
+                                value: 'single',
+                                label: 'Single-Table Quality Audit',
+                                desc: 'Null checks, uniqueness, assertions & profiling on a single table (no destination needed)',
+                                icon: '🛡️',
+                                color: 'purple',
+                                scope: 'Single Table'
+                              },
+                              {
+                                value: 'full',
+                                label: 'Full Data Comparison',
+                                desc: 'Schema + Row Count + Aggregates + Row-Level Diff between two tables',
+                                icon: '🔍',
+                                color: 'blue',
+                                scope: 'Cross-DB'
+                              },
+                              {
+                                value: 'row_count_only',
+                                label: 'Quick Row Count Audit',
+                                desc: 'Fast count comparison across source and destination, no column checks',
+                                icon: '🔢',
+                                color: 'teal',
+                                scope: 'Cross-DB'
+                              },
+                              {
+                                value: 'aggregate_only',
+                                label: 'Data Aggregation Profiler',
+                                desc: 'SUM/COUNT/MIN/MAX per column reconciliation, no row diff',
+                                icon: '📊',
+                                color: 'indigo',
+                                scope: 'Cross-DB'
+                              },
+                              {
+                                value: 'full_row_diff',
+                                label: 'Full Row Diff',
+                                desc: 'Row-level value comparison only across matched keys (no count check)',
+                                icon: '⚖️',
+                                color: 'violet',
+                                scope: 'Cross-DB'
+                              },
+                              {
+                                value: 'schema_only',
+                                label: 'Schema Drift Monitor',
+                                desc: 'Column presence and type drift detection across environments',
+                                icon: '🏗️',
+                                color: 'amber',
+                                scope: 'Cross-DB'
+                              },
                             ] as const).map(opt => {
                               const isActive = validationMode === opt.value;
                               const colorMap: Record<string, string> = {
+                                purple: isActive ? 'border-purple-500 bg-purple-50 dark:bg-purple-950/20 ring-2 ring-purple-500/20' : 'border-slate-200 dark:border-slate-700 hover:border-purple-300',
                                 blue: isActive ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/20 ring-2 ring-blue-500/20' : 'border-slate-200 dark:border-slate-700 hover:border-blue-300',
                                 teal: isActive ? 'border-teal-500 bg-teal-50 dark:bg-teal-950/20 ring-2 ring-teal-500/20' : 'border-slate-200 dark:border-slate-700 hover:border-teal-300',
                                 indigo: isActive ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/20 ring-2 ring-indigo-500/20' : 'border-slate-200 dark:border-slate-700 hover:border-indigo-300',
@@ -8418,19 +9320,60 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                 <button
                                   key={opt.value}
                                   type="button"
-                                  onClick={() => setValidationMode(opt.value)}
-                                  className={`text-left p-3 rounded-xl border-2 transition-all duration-150 ${colorMap[opt.color]}`}
+                                  onClick={() => {
+                                    setValidationMode(opt.value);
+                                    if (opt.value === 'single') {
+                                      setValidationScope('single');
+                                      if (formData.source_conn_id) {
+                                        setFormData(prev => ({ ...prev, target_conn_id: prev.source_conn_id, target_table: prev.source_table }));
+                                      }
+                                      toast.success('Switched to Single-Table Quality Audit');
+                                    } else {
+                                      if (validationScope === 'single') {
+                                        setValidationScope('cross');
+                                        toast.info(`Switched to Cross-DB: ${opt.label}`);
+                                      }
+                                    }
+                                  }}
+                                  className={`text-left p-3.5 rounded-xl border-2 transition-all duration-150 relative ${colorMap[opt.color]}`}
                                 >
-                                  <div className="flex items-center gap-1.5 mb-1">
+                                  <div className="flex items-center gap-1.5 mb-1.5">
                                     <span className="text-base">{opt.icon}</span>
-                                    <span className={`text-xs font-bold ${isActive ? 'text-slate-800 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400'}`}>{opt.label}</span>
+                                    <span className={`text-xs font-bold ${isActive ? 'text-slate-800 dark:text-slate-100' : 'text-slate-700 dark:text-slate-300'}`}>{opt.label}</span>
                                     {isActive && <span className="ml-auto h-2 w-2 rounded-full bg-green-500 animate-pulse shrink-0" />}
                                   </div>
-                                  <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight">{opt.desc}</p>
+                                  <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">{opt.desc}</p>
+                                  <div className="mt-2.5 flex items-center justify-between">
+                                    <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider ${
+                                      opt.value === 'single'
+                                        ? 'bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800/50'
+                                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+                                    }`}>
+                                      {opt.scope}
+                                    </span>
+                                    {isActive && (
+                                      <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                                        <Check size={11} /> Selected
+                                      </span>
+                                    )}
+                                  </div>
                                 </button>
                               );
                             })}
                           </div>
+
+                          {/* Mode-specific Callout */}
+                          {validationMode === 'single' && (
+                            <div className="p-3.5 rounded-xl bg-purple-50/80 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900/50 text-xs text-purple-900 dark:text-purple-200 flex items-start gap-2.5 animate-in fade-in duration-200">
+                              <ShieldCheck size={18} className="text-purple-600 dark:text-purple-400 shrink-0 mt-0.5" />
+                              <div className="space-y-1">
+                                <p className="font-bold text-[12px]">Single-Table Quality Audit Mode</p>
+                                <p className="text-[11px] text-purple-700/90 dark:text-purple-300/80 leading-relaxed">
+                                  All assertions, null checks, uniqueness constraints, and statistics evaluate directly against <strong>{formData.source_table || 'your audited table'}</strong>. No destination database or schema reconciliation mapping is required.
+                                </p>
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         {/* Mismatch Tolerance */}
@@ -8440,7 +9383,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                               <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 text-[10px]">⚙️</span>
                               Mismatch Tolerance
                             </h3>
-                            <p className="text-xs text-slate-400 mt-0.5">Define the acceptable percentage of row/schema mismatches before flagging the run as failed.</p>
+                            <p className="text-xs text-slate-400 mt-0.5">{validationScope === 'single' || validationMode === 'single' ? 'Define the acceptable percentage of anomalous/failing records before flagging the audit run as failed.' : 'Define the acceptable percentage of row/schema mismatches before flagging the run as failed.'}</p>
                           </div>
                           <div className="flex items-center gap-4 max-w-xs">
                             <input
@@ -9041,6 +9984,35 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           <div className="text-sm text-slate-700">
                             {log.action === 'create' && (
                               <p>Created pipeline: <span className="font-semibold">{log.changes?.name || histPipeline?.name}</span></p>
+                            )}
+                            {log.action === 'create' && (log.changes?.validation_mode || log.changes?.source_table) && (
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2">
+                                <div className="bg-white dark:bg-slate-800 p-2 rounded-lg border border-slate-200 dark:border-slate-700">
+                                  <span className="block text-[10px] text-slate-400 font-semibold uppercase">Validation</span>
+                                  <span className="inline-flex items-center gap-1 mt-0.5">
+                                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                                      log.changes?.validation_mode === 'single'
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/50'
+                                        : 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/20 dark:text-violet-400 dark:border-violet-900/50'
+                                    }`}>
+                                      {log.changes?.validation_mode || 'n/a'}
+                                    </span>
+                                    {log.changes?.comparison_strategy && (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-700 text-slate-500 border border-slate-200 dark:border-slate-600">
+                                        {log.changes.comparison_strategy}
+                                      </span>
+                                    )}
+                                  </span>
+                                </div>
+                                <div className="bg-white dark:bg-slate-800 p-2 rounded-lg border border-slate-200 dark:border-slate-700">
+                                  <span className="block text-[10px] text-slate-400 font-semibold uppercase">Source</span>
+                                  <span className="block text-xs font-mono text-slate-600 dark:text-slate-400 mt-0.5 truncate">{log.changes?.source_table || '—'}</span>
+                                </div>
+                                <div className="bg-white dark:bg-slate-800 p-2 rounded-lg border border-slate-200 dark:border-slate-700">
+                                  <span className="block text-[10px] text-slate-400 font-semibold uppercase">Target</span>
+                                  <span className="block text-xs font-mono text-slate-600 dark:text-slate-400 mt-0.5 truncate">{log.changes?.target_table || '—'}</span>
+                                </div>
+                              </div>
                             )}
                             {log.action === 'delete' && (
                               <p>Deleted pipeline: <span className="font-semibold">{log.changes?.name || histPipeline?.name}</span></p>

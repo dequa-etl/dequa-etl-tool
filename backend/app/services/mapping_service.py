@@ -41,6 +41,8 @@ def find_rule_based_matches(src_cols: List[str], tgt_cols: List[str]) -> List[Di
     """
     Executes Jaccard similarity and synonym/prefix checks to map source columns to target columns.
     """
+    src_cols = [str(s).strip() for s in src_cols if s and str(s).strip()]
+    tgt_cols = [str(t).strip() for t in tgt_cols if t and str(t).strip()]
     suggestions = []
     mapped_targets = set()
 
@@ -121,6 +123,8 @@ def suggest_column_mappings(
     Suggests column mapping pairs between source and target lists.
     Uses rule-based heuristics as the base and tries CrewAI LLM as an upgrade.
     """
+    source_columns = [str(s).strip() for s in (source_columns or []) if s and str(s).strip()]
+    target_columns = [str(t).strip() for t in (target_columns or []) if t and str(t).strip()]
     if not source_columns or not target_columns:
         return []
 

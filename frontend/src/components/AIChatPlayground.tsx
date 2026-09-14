@@ -402,6 +402,7 @@ interface AIChatPlaygroundProps {
   forceFullPage?: number;
   isPublicSharedView?: boolean;
   sharedSessionId?: number;
+  isActive?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -1195,7 +1196,7 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
 // Main Component
 // ---------------------------------------------------------------------------
 
-export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser, forceFullPage, isPublicSharedView = false, sharedSessionId }) => {
+export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser, forceFullPage, isPublicSharedView = false, sharedSessionId, isActive = true }) => {
   // --- Connection & table state ---
   const [connections, setConnections] = useState<any[]>([]);
   const [selectedSourceId, setSelectedSourceId] = useState('');
@@ -2120,8 +2121,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
   // --- Collapsed messages (Set of indices whose long text is collapsed) ---
   const [collapsedMessages, setCollapsedMessages] = useState<Set<number>>(new Set());
 
-  // --- Full-page mode (defaults to on; explicit exit is remembered) ---
-  const [fullPageMode, setFullPageMode] = useState(() => localStorage.getItem('dequa_full_page') !== 'false');
+  // --- Full-page mode (defaults to off/embedded; explicit toggle is remembered) ---
+  const [fullPageMode, setFullPageMode] = useState(() => localStorage.getItem('dequa_full_page') === 'true');
   const [fullPageLeftOpen, setFullPageLeftOpen] = useState(() => localStorage.getItem('dequa_fp_left') !== 'false');
   const [fullPageRightOpen, setFullPageRightOpen] = useState(() => localStorage.getItem('dequa_fp_right') !== 'false');
 
@@ -6028,7 +6029,7 @@ Here is a list of all available commands you can run inside this chat window:
       {!fullPageMode && normalLayout}
 
       {/* Full-page overlay — covers sidebar + header */}
-      {fullPageMode && createPortal(
+      {fullPageMode && isActive && createPortal(
         <div className="fixed inset-0 z-[9998] bg-slate-100 dark:bg-slate-950 flex flex-col overflow-hidden p-3">
           <div className="flex items-center gap-3 px-4 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0 shadow-sm rounded-t-xl">
             <div

@@ -108,7 +108,7 @@ class PipelineBase(BaseModel):
     name: str
     description: Optional[str] = None
     source_conn_id: int
-    target_conn_id: int
+    target_conn_id: Optional[int] = None
     source_table: Optional[str] = None
     target_table: Optional[str] = None
     key_columns: Optional[list] = None
@@ -548,10 +548,15 @@ class NlpPipelineSuggestionRequest(BaseModel):
 
 
 class NlpPipelineSuggestionResponse(BaseModel):
-    name: str
+    is_valid: Optional[bool] = True
+    error: Optional[str] = None
+    available_connections: Optional[List[str]] = None
+    available_tables: Optional[List[str]] = None
+    available_columns: Optional[List[str]] = None
+    name: Optional[str] = None
     description: Optional[str] = None
-    source_conn_id: int
-    target_conn_id: int
+    source_conn_id: Optional[int] = None
+    target_conn_id: Optional[int] = None
     source_table: Optional[str] = None
     target_table: Optional[str] = None
     key_columns: Optional[List[str]] = None
@@ -562,6 +567,8 @@ class NlpPipelineSuggestionResponse(BaseModel):
     is_incremental: Optional[bool] = False
     watermark_column: Optional[str] = None
     checksum_mode: Optional[bool] = False
+    validation_mode: Optional[str] = "single"
+    comparison_strategy: Optional[str] = None
 
 
 # --- Incident Schemas ---

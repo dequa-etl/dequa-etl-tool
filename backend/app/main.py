@@ -200,7 +200,7 @@ if settings.ALLOWED_ORIGINS:
 # ---------------------------------------------------------------------------
 app.add_middleware(RequestIDMiddleware)                                          # innermost
 app.add_middleware(IPAllowlistMiddleware)                                        # ↑
-app.add_middleware(RateLimitMiddleware, max_requests=200, window_seconds=60.0)  # ↑
+app.add_middleware(RateLimitMiddleware, max_requests=1000, window_seconds=60.0)  # ↑
 app.add_middleware(SecurityHeadersMiddleware, environment=settings.ENVIRONMENT) # ↑
 app.add_middleware(                                                              # outermost
     CORSMiddleware,
@@ -375,10 +375,14 @@ def on_startup():
     from datetime import datetime as _dt
     from app.services.scheduler_service import SchedulerService
 
-    # Ensure upload directory exists with safe permissions
+    # Ensure upload directory exists with open permissions
     _upload_dir = os.environ.get("UPLOAD_BASE_DIR", os.path.join(os.getcwd(), "test_files"))
     try:
-        os.makedirs(_upload_dir, mode=0o755, exist_ok=True)
+        os.makedirs(_upload_dir, mode=0o777, exist_ok=True)
+        try:
+            os.chmod(_upload_dir, 0o777)
+        except Exception:
+            pass
     except Exception as _e:
         print(f"[Startup] Could not ensure upload dir {_upload_dir}: {_e}")
 
