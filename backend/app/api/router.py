@@ -7,7 +7,7 @@ from app.api.v1.endpoints import (
     agent_ws, self_healing, bi_validation, integrations, cdc, schema_registry, data_contracts,
     reverse_etl, orchestration, sessions, finops, data_diff, synthetic_data, pii_governance, lakehouse,
     cicd_gate, column_lineage, streaming, vector_rag, visual_canvas, data_sla,
-    abac_security, data_mesh, query_federation, anomaly_rca
+    abac_security, data_mesh, query_federation, anomaly_rca, model_eval
 )
 from app.api.v1.graphql_router import graphql_app
 
@@ -70,6 +70,7 @@ api_router.include_router(abac_security.router, prefix="/abac", tags=["Enterpris
 api_router.include_router(data_mesh.router, prefix="/data-mesh", tags=["Data Mesh & Domain Governance"])
 api_router.include_router(query_federation.router, prefix="/query-federation", tags=["Multi-Engine Query Federation"])
 api_router.include_router(anomaly_rca.router, prefix="/anomaly-rca", tags=["Multi-Dimensional Anomaly RCA"])
+api_router.include_router(model_eval.router, prefix="/model-eval", tags=["Model Validation"])
 
 
 

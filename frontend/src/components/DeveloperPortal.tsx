@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Key, Copy, Check, ExternalLink, Code2,
-  Terminal, Shield, Database, Sparkles, BookOpen, Cpu
+  Terminal, Shield, Database, BookOpen, Cpu
 } from 'lucide-react';
 import { toast } from '../utils/toast';
 import { apiOrigin } from '../services/api';
@@ -10,7 +10,7 @@ interface DeveloperPortalProps {
   currentUser?: any;
 }
 
-export const DeveloperPortal: React.FC<DeveloperPortalProps> = ({ currentUser }) => {
+export const DeveloperPortal: React.FC<DeveloperPortalProps> = () => {
   const [token, setToken] = useState('');
   const [copiedToken, setCopiedToken] = useState(false);
   const [activeCodeTab, setActiveCodeTab] = useState<'databricks' | 'snowflake' | 'boomi'>('databricks');

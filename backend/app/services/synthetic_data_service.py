@@ -7,7 +7,7 @@ and applies chaos engineering recipes (null spikes, drift, outlier fuzzing) for 
 from typing import Any, Dict, List, Optional
 import random
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from app.services.db_helper import get_db_session, get_table_columns, execute_raw_sql
 
 class SyntheticDataService:
@@ -94,7 +94,7 @@ class SyntheticDataService:
 
         fields = schema or self.PRESETS.get(preset or "ecommerce", self.PRESETS["ecommerce"])
         rows = []
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
 
         for i in range(num_rows):
             row = {}
@@ -149,14 +149,21 @@ class SyntheticDataService:
         null_rate = recipe.get("null_spike_rate_pct", 15) / 100.0
         inject_outliers = recipe.get("inject_outliers", False)
         inject_malformed_dates = recipe.get("inject_malformed_dates", False)
+        inject_schema_drift = recipe.get("inject_schema_drift", False)
 
         null_count = 0
         outlier_count = 0
         date_corrupt_count = 0
+        drift_count = 0
 
-        for row in mutated:
+        for row_idx, row in enumerate(mutated):
+            # Schema drift: attach an unexpected rogue column to a deterministic subset of rows
+            if inject_schema_drift and row_idx % 5 == 0:
+                row["_unexpected_rogue_column"] = f"DRIFT_{random.randint(1000, 9999)}"
+                drift_count += 1
+
             for k, v in row.items():
-                if "id" in k.lower():
+                if "id" in k.lower() or k == "_unexpected_rogue_column":
                     continue
 
                 # Null injection
@@ -180,10 +187,15 @@ class SyntheticDataService:
             logs.append(f"Injected {outlier_count} numeric outliers/negative values.")
         if date_corrupt_count:
             logs.append(f"Corrupted {date_corrupt_count} timestamp strings to malformed format.")
+        if drift_count:
+            logs.append(f"Attached {drift_count} unexpected rogue columns (_unexpected_rogue_column).")
+
+        mutations_applied_count = null_count + outlier_count + date_corrupt_count + drift_count
 
         return {
             "mutated_dataset": mutated,
             "mutations_applied": len(logs),
+            "mutations_applied_count": mutations_applied_count,
             "mutation_logs": logs or ["No chaos mutations triggered with current configuration."]
         }
 

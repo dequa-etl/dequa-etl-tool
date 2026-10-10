@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Search, X, Layers, Database, Activity, Bell, ArrowRight, Zap,
   LayoutDashboard, MessageSquare, FileCheck, GitBranch, CalendarClock,
-  BookOpen, Sun, Settings, Play, Bot
+  BookOpen, Sun, Settings, Play, Bot, FlaskConical
 } from 'lucide-react';
 import { apiService } from '../services/api';
 
@@ -38,6 +38,7 @@ const COMMANDS = [
   { id: 'goto-streaming', name: 'Go to Streaming & DLQ Manager', subtitle: 'Real-time Kafka topic lag monitoring and poison-pill DLQ triage', category: 'Navigation', icon: 'Activity', tab: 'streaming', keywords: 'streaming kafka redpanda lag dlq dead letter queue poison pill' },
   { id: 'goto-lakehouse', name: 'Go to Lakehouse Inspector', subtitle: 'Monitor Apache Iceberg and Delta Lake tables and snapshot commits', category: 'Navigation', icon: 'Database', tab: 'lakehouse', keywords: 'lakehouse iceberg delta lake parquet snapshot compaction time travel' },
   { id: 'goto-synthetic-data', name: 'Go to AI Synthetic Data & Chaos', subtitle: 'Generate referentially integral mock datasets and inject anomalies', category: 'Navigation', icon: 'Bot', tab: 'synthetic-data', keywords: 'synthetic data mock faker test data chaos injection stress test' },
+  { id: 'goto-model-eval', name: 'Go to AI Model Validation', subtitle: 'Benchmark and compare LLM accuracy, latency and cost against golden test cases', category: 'Navigation', icon: 'FlaskConical', tab: 'model-eval', keywords: 'model evaluation eval benchmark compare llm accuracy latency test cases golden set' },
   { id: 'goto-pii-governance', name: 'Go to AI PII & Privacy Studio', subtitle: 'Automated discovery of GDPR/HIPAA sensitive fields and masking policies', category: 'Navigation', icon: 'Settings', tab: 'pii-governance', keywords: 'pii gdpr hipaa privacy sensitive data masking ssn email compliance' },
   { id: 'goto-column-lineage', name: 'Go to Column Lineage & Blast Radius', subtitle: 'Trace column-to-column provenance and calculate downstream blast radius', category: 'Navigation', icon: 'GitBranch', tab: 'column-lineage', keywords: 'column lineage blast radius impact analysis provenance downstream' },
   { id: 'goto-finops', name: 'Go to FinOps Cost Optimizer', subtitle: 'Real-time compute credits, TB scanned, and query cost anomalies', category: 'Navigation', icon: 'Activity', tab: 'finops', keywords: 'finops cost warehouse spend compute credits query optimization dollars' },
@@ -75,6 +76,7 @@ const renderIcon = (iconName: string) => {
     case 'CalendarClock': return <CalendarClock size={14} className="text-orange-400 shrink-0" />;
     case 'Activity': return <Activity size={14} className="text-rose-400 shrink-0" />;
     case 'Bot': return <Bot size={14} className="text-indigo-400 shrink-0" />;
+    case 'FlaskConical': return <FlaskConical size={14} className="text-fuchsia-400 shrink-0" />;
     case 'BookOpen': return <BookOpen size={14} className="text-teal-400 shrink-0" />;
     case 'Sun': return <Sun size={14} className="text-yellow-400 shrink-0 animate-spin" style={{ animationDuration: '8s' }} />;
     case 'Zap': return <Zap size={14} className="text-yellow-400 shrink-0" />;

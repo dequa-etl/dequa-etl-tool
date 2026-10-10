@@ -225,7 +225,7 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
             mappedConfigs[key] = {
               enabled: c.enabled,
               apiKey: c.has_api_key ? '••••••••' : '',
-              model: c.model || '',
+              model: c.model || mappedConfigs[key].model || PROVIDERS.find(p => p.key === key)?.defaultModel || '',
               customUrl: c.custom_url || ''
             };
             if (c.is_default) defaultKey = key;
@@ -273,35 +273,43 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
     setConfigs(prev => ({ ...prev, [key]: { ...prev[key], ...patch } }));
   };
 
-  const makeDefault = (key: ProviderKey) => {
+  const makeDefault = async (key: ProviderKey) => {
     if (isViewer) return;
     setDefaultProviderKey(key);
     updateConfig(key, { enabled: true });
-    showToast('Default provider updated', 'success');
+    try {
+      await apiService.setDefaultProvider(key);
+      localStorage.setItem(DEFAULT_PROVIDER_KEY, key);
+      showToast(`${PROVIDERS.find(p => p.key === key)?.label || key} set as default provider`, 'success');
+    } catch (err: any) {
+      console.error('Failed to update default provider on server', err);
+      showToast(err.message || 'Failed to update default provider on server', 'error');
+    }
   };
 
   const showToast = (msg: string, type: 'success' | 'error') => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 3000);
+    setTimeout(() => setToast(null), 3500);
   };
 
-  const testProvider = async (key: ProviderKey) => {
+  const testProvider = async (key: ProviderKey, customDraft?: ProviderConfig) => {
     setTesting(key);
     setTestResult(prev => ({ ...prev, [key]: undefined as any }));
     try {
-      const cfg = configs[key];
-      await apiService.saveProviderConfig(key, {
-        enabled: cfg.enabled, apiKey: cfg.apiKey,
-        model: cfg.model, customUrl: cfg.customUrl,
-        is_default: defaultProvider === key
+      const cfg = customDraft || configs[key];
+      await apiService.testProviderConfig(key, {
+        apiKey: cfg.apiKey,
+        model: cfg.model,
+        customUrl: cfg.customUrl
       });
-      const res = await apiService.chat('Reply with exactly: ok', {}, key, undefined);
-      const ok = res?.text?.toLowerCase().includes('ok') ? 'ok' : 'fail';
-      setTestResult(prev => ({ ...prev, [key]: ok }));
-      showToast(ok === 'ok' ? `${PROVIDERS.find(p => p.key === key)?.label} connected ✓` : 'Connection failed', ok === 'ok' ? 'success' : 'error');
-    } catch {
+      setTestResult(prev => ({ ...prev, [key]: 'ok' }));
+      showToast(`${PROVIDERS.find(p => p.key === key)?.label || key} connected ✓`, 'success');
+      return true;
+    } catch (err: any) {
       setTestResult(prev => ({ ...prev, [key]: 'fail' }));
-      showToast('Connection failed — check your API key', 'error');
+      const msg = err.message || 'Connection failed — check your API key';
+      showToast(msg, 'error');
+      return false;
     } finally {
       setTesting(null);
     }
@@ -322,11 +330,29 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
   const saveModal = async () => {
     if (!configModal.key || !modalDraft) return;
     setSaving(true);
-    updateConfig(configModal.key, modalDraft);
-    await new Promise(r => setTimeout(r, 400));
-    setSaving(false);
-    showToast('Provider settings saved', 'success');
-    closeModal();
+    try {
+      await apiService.saveProviderConfig(configModal.key, {
+        enabled: modalDraft.enabled,
+        apiKey: modalDraft.apiKey,
+        model: modalDraft.model,
+        customUrl: modalDraft.customUrl,
+        is_default: defaultProvider === configModal.key
+      });
+
+      if (defaultProvider === configModal.key) {
+        await apiService.setDefaultProvider(configModal.key).catch(() => {});
+      }
+
+      updateConfig(configModal.key, modalDraft);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...configs, [configModal.key]: modalDraft }));
+      showToast(`${modalMeta?.label || 'Provider'} settings saved`, 'success');
+      closeModal();
+    } catch (err: any) {
+      console.error('Failed to save provider settings', err);
+      showToast(err.message || 'Failed to save provider settings', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   // Filtering + pagination
@@ -810,15 +836,29 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
             </div>
 
             {/* Modal footer */}
-            <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-slate-100 dark:border-slate-800">
-              <button onClick={closeModal}
-                className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">
-                Cancel
-              </button>
-              <button onClick={saveModal} disabled={isViewer || saving}
-                className="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5">
-                {saving ? <><Loader2 size={12} className="animate-spin" /> Saving…</> : 'Save Changes'}
-              </button>
+            <div className="flex items-center justify-between gap-2 px-5 py-4 border-t border-slate-100 dark:border-slate-800">
+              <div>
+                <button
+                  type="button"
+                  onClick={() => testProvider(configModal.key!, modalDraft)}
+                  disabled={isViewer || testing === configModal.key}
+                  className="px-3 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-200 transition-all flex items-center gap-1.5 disabled:opacity-40"
+                  title="Test credentials against live AI provider endpoint"
+                >
+                  {testing === configModal.key ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />}
+                  {testing === configModal.key ? 'Testing…' : 'Test Connection'}
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <button onClick={closeModal}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">
+                  Cancel
+                </button>
+                <button onClick={saveModal} disabled={isViewer || saving}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5">
+                  {saving ? <><Loader2 size={12} className="animate-spin" /> Saving…</> : 'Save Changes'}
+                </button>
+              </div>
             </div>
           </div>
         </div>,

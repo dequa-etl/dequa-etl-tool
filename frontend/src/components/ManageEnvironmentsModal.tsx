@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Plus, Trash2, ShieldAlert, ChevronUp, ChevronDown, Box, MoreVertical } from 'lucide-react';
+import { X, ShieldAlert, Box, MoreVertical } from 'lucide-react';
 import { EnvironmentConfig, DEFAULT_ENVIRONMENTS, ENVIRONMENT_COLORS, EnvironmentColor, environmentColorClasses } from '../services/api';
 
 interface Props {
@@ -25,6 +25,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
 
   // Drag-and-drop state
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
 
   if (!isOpen) return null;
 
@@ -100,8 +101,6 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
   const handleReset = () => {
     setLocalEnvs(DEFAULT_ENVIRONMENTS.map(e => ({ ...e, id: `new-${Date.now()}-${Math.random().toString(36).slice(2)}` })));
   };
-
-  const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
     setSaving(true);

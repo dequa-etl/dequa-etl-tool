@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeftRight, Plus, Trash2, Loader2, X, Play,
-  CheckCircle, AlertTriangle, History, Zap
+  CheckCircle, AlertTriangle, History, Zap, Clock
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
@@ -57,7 +57,7 @@ export const ReverseEtlManager: React.FC = () => {
 
   const [syncs, setSyncs] = useState<ReverseEtlSync[]>([]);
   const [connections, setConnections] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [saving, setSaving] = useState(false);
   const [executingId, setExecutingId] = useState<number | null>(null);
@@ -177,7 +177,7 @@ export const ReverseEtlManager: React.FC = () => {
               <ArrowLeftRight size={18} className="text-white" />
             </div>
             <div>
-              <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">Reverse ETL</h1>
+              <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">Reverse ETL</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Activate warehouse data by syncing it into operational systems
               </p>
@@ -203,11 +203,83 @@ export const ReverseEtlManager: React.FC = () => {
         </div>
       </div>
 
+      {/* ── 4 Flagship KPI Stat Cards ── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="kpi-card kpi-card-teal hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Syncs</p>
+              <p className="text-2xl font-black text-slate-900 dark:text-white mt-1 leading-none">{syncs.length}</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-500 dark:text-slate-400">
+                <span className="text-emerald-600 font-bold">{syncs.filter(s => s.enabled).length} enabled</span>
+                <span>•</span>
+                <span>{syncs.length - syncs.filter(s => s.enabled).length} paused</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400 flex items-center justify-center icon-glow-teal">
+              <ArrowLeftRight size={18} />
+            </div>
+          </div>
+        </div>
+
+        <div className="kpi-card kpi-card-green hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Sync Health</p>
+              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 leading-none">
+                {syncs.length > 0 ? `${Math.round((syncs.filter(s => s.last_run_status === 'success').length / Math.max(syncs.length, 1)) * 100)}%` : '100%'}
+              </p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-emerald-600 font-semibold">
+                <CheckCircle size={12} />
+                <span>Operational endpoints reachable</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center icon-glow-green">
+              <CheckCircle size={18} />
+            </div>
+          </div>
+        </div>
+
+        <div className="kpi-card kpi-card-blue hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Records Activated</p>
+              <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1 leading-none">
+                {syncs.reduce((s, x) => s + (x.last_run_records || 0), 0).toLocaleString()}
+              </p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-blue-600 dark:text-blue-400 font-semibold">
+                <Zap size={12} />
+                <span>Synced to SaaS CRMs & webhooks</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center icon-glow-blue">
+              <Zap size={18} />
+            </div>
+          </div>
+        </div>
+
+        <div className="kpi-card kpi-card-purple hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Sync Architecture</p>
+              <p className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 leading-none">Incremental</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-500 dark:text-slate-400">
+                <Clock size={12} className="text-purple-500" />
+                <span>High-watermark cursor tracking</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center icon-glow-purple">
+              <Clock size={18} />
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* ── Sync list ── */}
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-700/50 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
           <h2 className="font-bold text-slate-700 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-teal-500" /> Syncs
+            <span className="h-2 w-2 rounded-full bg-teal-500" /> Syncs ({syncs.length})
           </h2>
         </div>
 

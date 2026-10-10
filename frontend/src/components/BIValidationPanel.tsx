@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  BarChart2, TrendingUp, TrendingDown, CheckCircle2, AlertTriangle, XCircle,
-  RefreshCw, Plus, Play, Database, Layers, Filter, Search, Eye, Sliders,
-  Check, ArrowUpRight, ArrowDownRight, FileSpreadsheet, Server, HelpCircle, X,
-  Key, Link2, Table, ShieldCheck, Cpu, ChevronLeft, ArrowLeft, Download,
-  Trash2, Edit3, Clock, Power, History, FileText, CheckSquare, Sparkles
+  BarChart2, CheckCircle2, AlertTriangle, XCircle,
+  RefreshCw, Plus, Play, Database, Layers, Search, Eye, Sliders,
+  Check, FileSpreadsheet, Server, X,
+  Key, Link2, ShieldCheck, Cpu, ArrowLeft, Download,
+  Trash2, Edit3, Clock, Power, History, FileText, Sparkles
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
@@ -170,22 +170,6 @@ export default function BIValidationPanel() {
   };
 
   // Fail-safe API wrappers
-  const safeCompareLive = async (payload: any) => {
-    if (typeof (apiService as any).compareLiveBIValidation === 'function') {
-      return await (apiService as any).compareLiveBIValidation(payload);
-    }
-    const token = localStorage.getItem('dequa_token');
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    const response = await fetch(`${BASE_URL}/bi-validation/compare-live`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(payload)
-    });
-    if (!response.ok) throw new Error('Live BI comparison failed');
-    return response.json();
-  };
-
   const safeRunConfig = async (configId: number) => {
     if (typeof (apiService as any).runBIValidationConfig === 'function') {
       return await (apiService as any).runBIValidationConfig(configId);
@@ -520,10 +504,10 @@ export default function BIValidationPanel() {
             </button>
             <div className="h-6 w-px bg-slate-200 dark:bg-slate-800" />
             <div>
-              <h1 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <BarChart2 className="text-blue-600 dark:text-blue-400" size={18} />
                 {editingConfigId ? 'Edit BI Report Validation Rule' : 'Configure Live BI Report & Data Visualization Rule'}
-              </h1>
+              </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Connect real database connections from your Connections page and automate BI report reconciliation.
               </p>
@@ -774,9 +758,9 @@ export default function BIValidationPanel() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">
-                  BI & Visualization Data Reconciliation
-                </h1>
+                <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">
+                  BI &amp; Visualization Data Reconciliation
+                </h2>
                 {validationData ? (
                   <span className="text-[10px] font-bold px-2 py-0.5 bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 rounded-full flex items-center gap-1">
                     <ShieldCheck size={12} /> Live Database Engine Active
@@ -1309,7 +1293,7 @@ export default function BIValidationPanel() {
 
       {/* Historical Validation Execution Log Modal */}
       {showHistoryModal && selectedConfigForHistory && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 max-w-2xl w-full shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>

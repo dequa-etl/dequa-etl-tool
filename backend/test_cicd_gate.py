@@ -18,7 +18,7 @@ def test_evaluate_clean_pr():
     assert res["pr_number"] == 201
     assert res["verdict"] == "PASSED"
     assert res["breaking_changes_count"] == 0
-    assert "QUALITY GATE PASSED" in res["github_markdown_comment"]
+    assert "🟢 **PASSED**" in res["github_markdown_comment"]
 
 
 def test_evaluate_breaking_pr():
@@ -34,7 +34,7 @@ def test_evaluate_breaking_pr():
     assert res["pr_number"] == 202
     assert res["verdict"] == "BLOCKED"
     assert res["breaking_changes_count"] == 1
-    assert "QUALITY GATE BLOCKED" in res["github_markdown_comment"]
+    assert "🔴 **BLOCKED**" in res["github_markdown_comment"]
 
 
 def test_sample_runs_and_action_yaml():
@@ -42,7 +42,7 @@ def test_sample_runs_and_action_yaml():
     assert len(runs) >= 3
 
     yaml_text = cicd_gate_service.get_github_action_yaml()
-    assert "name: Dequa ETL Quality Gate" in yaml_text
+    assert "name: Dequa Data Quality Gate" in yaml_text
     assert "pull_request:" in yaml_text
 
 

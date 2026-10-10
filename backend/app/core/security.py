@@ -6,8 +6,9 @@ from datetime import datetime, timedelta
 from typing import Any, Union, Optional
 
 from jose import jwt
-from passlib.context import CryptContext
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+import bcrypt
 
 from app.core.config import settings
 
@@ -46,16 +47,26 @@ def decrypt_credential(encrypted_text: str) -> str:
 # Password hashing (bcrypt)
 # ---------------------------------------------------------------------------
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 ALGORITHM = "HS256"
+
+_BCRYPT_MAX_BYTES = 72
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    return pwd_context.verify(plain, hashed)
+    try:
+        return bcrypt.checkpw(
+            plain.encode("utf-8")[:_BCRYPT_MAX_BYTES],
+            hashed.encode("utf-8"),
+        )
+    except ValueError:
+        return False
 
 
 def get_password_hash(password: str) -> str:
-    return pwd_context.hash(password)
+    return bcrypt.hashpw(
+        password.encode("utf-8")[:_BCRYPT_MAX_BYTES],
+        bcrypt.gensalt(rounds=12),
+    ).decode("utf-8")
 
 
 # ---------------------------------------------------------------------------

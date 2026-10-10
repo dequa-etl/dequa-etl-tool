@@ -6,8 +6,9 @@ from app.services.schema_extractor import fetch_tables, fetch_columns_with_types
 def clean_col(s: str) -> str:
     return s.strip().lstrip('#').lower()
 
-def test_nlp_parser(prompt: str, tenant_id: int = 1):
+def parse_nlp_prompt(prompt: str = "Run a single-table audit on @postgres.orders with primary key #order_id. Ensure #customer_id is not null, #total_amount has min 0, and freshness within 2h.", tenant_id: int = 1):
     db = SessionLocal()
+    models.Base.metadata.create_all(bind=db.get_bind())
     try:
         connections = db.query(models.DataConnection).filter(
             models.DataConnection.tenant_id == tenant_id,
@@ -16,8 +17,14 @@ def test_nlp_parser(prompt: str, tenant_id: int = 1):
         
         prompt_lower = prompt.lower()
         
-        # 1. Parse @db.table or @db
-        at_matches = re.findall(r"@([a-zA-Z0-9_\-]+)(?:\.([a-zA-Z0-9_\-]+))?", prompt)
+        # 1. Parse @db.table, @db.schema.table, or @db
+        at_pattern = r'@(?:\"([^\"]+)\"|([a-zA-Z0-9_\-]+))(?:\.((?:\"[^\"]+\"|[a-zA-Z0-9_\-]+)(?:\.(?:\"[^\"]+\"|[a-zA-Z0-9_\-]+))*))?'
+        at_raw_matches = re.findall(at_pattern, prompt)
+        at_matches = []
+        for m in at_raw_matches:
+            db_part = m[0] or m[1]
+            tbl_part = m[2].replace('"', '').strip() if m[2] else None
+            at_matches.append((db_part, tbl_part))
         
         specified_db = None
         specified_table = None
@@ -27,7 +34,7 @@ def test_nlp_parser(prompt: str, tenant_id: int = 1):
             
         # Also check explicit "on @db.table" or "table X"
         if not specified_table:
-            tbl_match = re.search(r"(?:table\s+|audit\s+on\s+)([a-zA-Z0-9_\-]+)", prompt, re.IGNORECASE)
+            tbl_match = re.search(r"(?:table\s+|audit\s+on\s+)([\w\-]+(?:\.[\w\-]+)*)", prompt, re.IGNORECASE)
             if tbl_match and tbl_match.group(1).lower() not in {"the", "a", "single", "audit"}:
                 specified_table = tbl_match.group(1)
 
@@ -63,18 +70,40 @@ def test_nlp_parser(prompt: str, tenant_id: int = 1):
             
         resolved_table = None
         if specified_table:
-            s_tbl = specified_table.lower()
-            # 1. Exact match
+            s_tbl = specified_table.strip(' "\'').lower()
+            s_parts = s_tbl.split('.')
+            clean_s_tbl = s_parts[-1]
+            req_schema = s_parts[0] if len(s_parts) > 1 else None
+
+            # 1. Exact match against full table name
             for t in conn_tables:
-                clean_t = t.split('.')[-1].lower()
-                if clean_t == s_tbl or t.lower() == s_tbl:
+                if t.lower() == s_tbl:
                     resolved_table = t
                     break
-            # 2. Suffix / Substring match (e.g. orders -> public.raw_orders)
+
+            # 2. Match table name with or without schema qualification
             if not resolved_table:
-                candidates = [t for t in conn_tables if s_tbl in t.split('.')[-1].lower()]
+                for t in conn_tables:
+                    t_lower = t.lower()
+                    t_parts = t_lower.split('.')
+                    clean_t = t_parts[-1]
+                    t_schema = t_parts[0] if len(t_parts) > 1 else None
+                    if clean_t == clean_s_tbl:
+                        if req_schema and t_schema:
+                            if t_schema == req_schema:
+                                resolved_table = t
+                                break
+                        else:
+                            resolved_table = t
+                            break
+
+            # 3. Suffix / Substring match (e.g. orders -> public.raw_orders)
+            if not resolved_table:
+                candidates = [
+                    t for t in conn_tables
+                    if clean_s_tbl in t.split('.')[-1].lower() or s_tbl in t.lower()
+                ]
                 if candidates:
-                    # Prefer raw_orders or main table
                     raw_cands = [c for c in candidates if 'raw_' in c]
                     resolved_table = raw_cands[0] if raw_cands else candidates[0]
                     
@@ -172,19 +201,24 @@ def test_nlp_parser(prompt: str, tenant_id: int = 1):
     finally:
         db.close()
 
+def test_nlp_parser_execution():
+    res = parse_nlp_prompt("Run a single-table audit on @fake_database.orders with primary key #order_id.")
+    assert res["is_valid"] is False
+    assert "@fake_database" in res["error"]
+
 if __name__ == "__main__":
     print("--- Test 1: User prompt with @postgres.orders ---")
     p1 = "Run a single-table audit on @postgres.orders with primary key #order_id. Ensure #customer_id is not null, #total_amount has min 0, and freshness within 2h. use this and test"
-    print(test_nlp_parser(p1))
+    print(parse_nlp_prompt(p1))
 
     print("\n--- Test 2: Invalid DB @fake_database ---")
     p2 = "Run a single-table audit on @fake_database.orders with primary key #order_id."
-    print(test_nlp_parser(p2))
+    print(parse_nlp_prompt(p2))
 
     print("\n--- Test 3: Invalid Table @postgres.fake_table_123 ---")
     p3 = "Run a single-table audit on @postgres.fake_table_123 with primary key #order_id."
-    print(test_nlp_parser(p3))
+    print(parse_nlp_prompt(p3))
 
     print("\n--- Test 4: Invalid Column @postgres.orders with primary key #fake_column ---")
     p4 = "Run a single-table audit on @postgres.orders with primary key #fake_column."
-    print(test_nlp_parser(p4))
+    print(parse_nlp_prompt(p4))

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, Database, Layers, Bell, Sparkles, ChevronRight, ChevronLeft, X, CheckCircle, Zap, ArrowRight } from 'lucide-react';
+import { ShieldCheck, Database, Layers, Bell, Sparkles, ChevronRight, ChevronLeft, X, CheckCircle, ArrowRight } from 'lucide-react';
 
 interface OnboardingWizardProps {
   onComplete: () => void;

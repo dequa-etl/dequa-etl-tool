@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  GitPullRequest, ShieldCheck, ShieldAlert, CheckCircle, XCircle,
-  Copy, Check, RefreshCw, Terminal, Play, FileCode, Layers, Code
+  GitPullRequest, ShieldAlert, CheckCircle, XCircle,
+  Copy, Check, RefreshCw, Terminal, Play, FileCode, Code
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
@@ -129,73 +129,99 @@ export const CICDQualityGate: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-500/20">
-              <GitPullRequest size={22} />
+      {/* ── Glassmorphism toolbar ── */}
+      <div className="bg-white/60 dark:bg-slate-900/60 backdrop-blur-lg rounded-2xl border border-slate-200/60 dark:border-slate-700/50 p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="p-2.5 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-500/20 shrink-0">
+              <GitPullRequest size={18} />
             </span>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              CI/CD Quality Gate & GitHub PR Bot
-            </h1>
+            <div>
+              <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">
+                CI/CD Quality Gate &amp; GitHub PR Bot
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Automate pre-merge data quality verification, detect contract violations in dbt/SQL PRs, and post review comments.
+              </p>
+            </div>
           </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Automate pre-merge data quality verification, detect contract violations in dbt/SQL PRs, and post review comments.
-          </p>
-        </div>
 
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            onClick={fetchRunsAndYaml}
-            disabled={loading}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 shadow-sm transition whitespace-nowrap shrink-0"
-          >
-            <RefreshCw size={15} className={loading ? 'animate-spin text-emerald-500' : ''} />
-            Refresh Gate Runs
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              onClick={fetchRunsAndYaml}
+              disabled={loading}
+              className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 shadow-sm transition whitespace-nowrap active:scale-95"
+            >
+              <RefreshCw size={14} className={loading ? 'animate-spin text-emerald-500' : ''} />
+              Refresh Gate Runs
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* KPI Cards */}
+      {/* ── 4 Flagship KPI Stat Cards ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Evaluated PRs</span>
-            <GitPullRequest size={18} className="text-blue-500" />
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            184 <span className="text-xs font-semibold text-slate-400">runs</span>
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Pre-Merge Pass Rate</span>
-            <CheckCircle size={18} className="text-emerald-500" />
-          </div>
-          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-            92.4%
+        <div className="kpi-card kpi-card-blue hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Evaluated PRs</p>
+              <p className="text-2xl font-black text-slate-900 dark:text-white mt-1 leading-none">184</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-blue-600 dark:text-blue-400 font-semibold">
+                <GitPullRequest size={12} />
+                <span>Pre-merge pull request runs</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center icon-glow-blue">
+              <GitPullRequest size={18} />
+            </div>
           </div>
         </div>
 
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Breaking Changes Caught</span>
-            <ShieldAlert size={18} className="text-rose-500" />
-          </div>
-          <div className="text-2xl font-black text-rose-600 dark:text-rose-400">
-            14 <span className="text-xs font-semibold text-slate-400">blocked pre-prod</span>
+        <div className="kpi-card kpi-card-green hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Pre-Merge Pass Rate</p>
+              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 leading-none">92.4%</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-emerald-600 font-semibold">
+                <CheckCircle size={12} />
+                <span>Passed strict CI quality gate</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center icon-glow-green">
+              <CheckCircle size={18} />
+            </div>
           </div>
         </div>
 
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Average Check Latency</span>
-            <Terminal size={18} className="text-purple-500" />
+        <div className="kpi-card kpi-card-red hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Breaking Catches</p>
+              <p className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1 leading-none">14</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-rose-600 dark:text-rose-400 font-semibold">
+                <ShieldAlert size={12} />
+                <span>Blocked pre-production</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center icon-glow-red">
+              <ShieldAlert size={18} />
+            </div>
           </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            4.2s
+        </div>
+
+        <div className="kpi-card kpi-card-purple hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Avg Check Latency</p>
+              <p className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 leading-none">4.2s</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-500 dark:text-slate-400">
+                <Terminal size={12} className="text-purple-500" />
+                <span>Zero CI runner bottleneck</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center icon-glow-purple">
+              <Terminal size={18} />
+            </div>
           </div>
         </div>
       </div>

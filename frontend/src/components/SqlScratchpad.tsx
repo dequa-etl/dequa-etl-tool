@@ -27,7 +27,7 @@ interface SqlScratchpadProps {
 export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => {
   const [connections, setConnections] = useState<any[]>([]);
   const [selectedConnectionId, setSelectedConnectionId] = useState<number | null>(null);
-  const [selectedConnection, setSelectedConnection] = useState<any>(null);
+  const [, setSelectedConnection] = useState<any>(null);
   
   // Schema tree state
   const [tables, setTables] = useState<string[]>([]);

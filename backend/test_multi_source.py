@@ -8,7 +8,7 @@ sys.path.append(os.path.abspath(os.path.dirname(__file__)))
 
 from app.database.session import SessionLocal
 from app.database import models
-from app.services.connection_tester import test_database_connection
+from app.services.connection_tester import test_database_connection as check_database_connection
 from app.services.schema_extractor import fetch_tables, fetch_columns
 from app.services.validation_engine import execute_validation_job
 
@@ -37,11 +37,11 @@ def run_multi_source_tests():
         file_conn_details = {"folder_path": "test_files"}
         api_conn_details = {"base_url": "https://jsonplaceholder.typicode.com"}
         
-        res_file = test_database_connection("file", file_conn_details)
+        res_file = check_database_connection("file", file_conn_details)
         print(f"   [File Storage Connection Test]: {res_file}")
         assert res_file["status"] == "success"
         
-        res_api = test_database_connection("api", api_conn_details)
+        res_api = check_database_connection("api", api_conn_details)
         print(f"   [API Endpoint Connection Test]: {res_api}")
         assert res_api["status"] == "success"
         

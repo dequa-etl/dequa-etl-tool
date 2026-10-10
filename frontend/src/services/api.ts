@@ -1,14 +1,12 @@
 export const apiOrigin = (
   import.meta.env.VITE_API_URL || 
   (['5173', '5174'].includes(window.location.port) 
-    ? 'http://localhost:8000' 
+    ? 'http://localhost:3000' 
     : `${window.location.protocol}//${window.location.host}`)
 ) as string;
 const _apiOrigin = apiOrigin;
 const BASE_API_URL = `${_apiOrigin}/api/v1`;
 const BASE_WS_URL = `${_apiOrigin.replace(/^http/, 'ws')}/api/v1`;
-
-const API_VERSION = 2;
 
 function getAuthHeaders(headers: Record<string, string> = {}) {
   const token = localStorage.getItem("dequa_token");
@@ -113,6 +111,116 @@ function toEnvironmentConfig(env: { id: number; name: string; label: string; col
 export const DEFAULT_ENVIRONMENTS: EnvironmentConfig[] = [
   { id: '0', name: 'production', label: 'Production', color: 'indigo', badge: environmentColorClasses('indigo').badge, dot: environmentColorClasses('indigo').dot, isProd: true, isDefault: true, description: 'Live environment for end users' },
 ];
+
+// ── AI Model Validation types ─────────────────────────────────────────────
+export interface ModelEvalCase {
+  id: string;
+  prompt: string;
+  expected: string;
+  rubric?: string | null;
+}
+
+export interface ModelEvalSpec {
+  provider_key: string;
+  model: string;
+  custom_url?: string | null;
+}
+
+export interface ModelEvaluateRequest {
+  provider_key: string;
+  model: string;
+  custom_url?: string | null;
+  cases?: ModelEvalCase[] | null;
+}
+
+export interface ModelCompareRequest {
+  models: ModelEvalSpec[];
+  cases?: ModelEvalCase[] | null;
+}
+
+export interface ModelEvalSummaryMetrics {
+  total_cases: number;
+  correct: number;
+  incorrect: number;
+  accuracy_percent: number;
+  avg_latency_ms: number;
+  cost_usd: number;
+}
+
+export interface ModelEvalPerCaseResult {
+  id: string;
+  prompt: string;
+  expected: string;
+  answer: string;
+  correct: boolean;
+  reason: string | null;
+  latency_ms: number;
+  tokens: number;
+}
+
+export interface ModelEvaluateResponse {
+  provider_key: string;
+  model: string;
+  custom_url?: string | null;
+  source: 'live' | 'mock' | 'mixed';
+  summary: ModelEvalSummaryMetrics;
+  per_case: ModelEvalPerCaseResult[];
+}
+
+export interface ModelCompareMetrics {
+  accuracy_percent: number;
+  avg_latency_ms: number;
+  cost_usd: number;
+}
+
+export interface ModelCompareResultEntry {
+  provider_key: string;
+  model: string;
+  metrics: ModelCompareMetrics;
+}
+
+export interface ModelComparePerCaseResultItem {
+  provider_key: string;
+  model: string;
+  answer: string;
+  correct: boolean;
+}
+
+export interface ModelCompareCaseResult {
+  id: string;
+  prompt: string;
+  expected: string;
+  results: ModelComparePerCaseResultItem[];
+}
+
+export interface ModelCompareRankingEntry {
+  rank: number;
+  provider_key: string;
+  model: string;
+  accuracy_percent: number;
+}
+
+export interface ModelCompareResponse {
+  source: 'live' | 'mock' | 'mixed';
+  models: ModelCompareResultEntry[];
+  per_case: ModelCompareCaseResult[];
+  ranking: ModelCompareRankingEntry[];
+}
+
+export interface ModelEvalConfiguredModel {
+  provider_key: string;
+  model: string;
+  enabled: boolean;
+  is_default: boolean;
+  has_api_key: boolean;
+}
+
+export interface ModelEvalSummaryResponse {
+  configured_models: ModelEvalConfiguredModel[];
+  configured_count: number;
+  last_run: Record<string, unknown> | null;
+  evaluation_history: Record<string, unknown>[];
+}
 
 export const apiService = {
   isSimulatedMode: () => false,
@@ -972,7 +1080,9 @@ export const apiService = {
             ? err.detail.map((e: any) => `${e.loc?.slice(-1)[0] || 'field'}: ${e.msg}`).join('; ')
             : String(err.detail);
         }
-      } catch (_) {}
+      } catch (parseErr) {
+        console.warn('Failed to parse pipeline error response; using status-based message', parseErr);
+      }
       throw new Error(msg);
     }
     return res.json();
@@ -1033,7 +1143,7 @@ export const apiService = {
     return res.json();
   },
 
-  rerunJob: async (jobId: number, tenantId: number = 1) => {
+  rerunJob: async (jobId: number) => {
     const res = await fetch(`${BASE_API_URL}/pipelines/jobs/${jobId}/rerun`, {
       method: "POST",
       headers: getAuthHeaders()
@@ -1161,7 +1271,6 @@ export const apiService = {
 
   // --- PIP-004: Export / Import pipeline config ---
   exportPipeline: (pipelineId: number) => {
-    const token = localStorage.getItem("token");
     const url = `${BASE_API_URL}/pipelines/${pipelineId}/export`;
     const a = document.createElement("a");
     a.href = url;
@@ -1261,7 +1370,7 @@ export const apiService = {
   },
 
   // --- WebSocket Streaming ---
-  getWSUrl: (_pipelineId: number) => {
+  getWSUrl: () => {
     return `${BASE_WS_URL}/ai/ws/generate-pyspark-test`;
   },
 
@@ -1707,6 +1816,60 @@ export const apiService = {
     return res.json();
   },
 
+  testProviderConfig: async (providerKey: string, payload?: { apiKey?: string; model?: string; customUrl?: string }) => {
+    const apiPayload = payload ? {
+      api_key: payload.apiKey,
+      model: payload.model,
+      custom_url: payload.customUrl
+    } : {};
+    const res = await fetch(`${BASE_API_URL}/ai/llm-providers/${providerKey}/test`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(apiPayload)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Connection test failed');
+    }
+    return res.json();
+  },
+
+  // ── AI Model Validation ──────────────────────────────────────────────────
+  getModelEvalSummary: async (): Promise<ModelEvalSummaryResponse> => {
+    const res = await fetch(`${BASE_API_URL}/model-eval/summary`, { headers: getAuthHeaders() });
+    if (!res.ok) {
+      const e = await res.json().catch(() => ({}));
+      throw new Error(e.detail || `Failed to load model validation summary: ${res.status}`);
+    }
+    return res.json();
+  },
+
+  evaluateModel: async (payload: ModelEvaluateRequest): Promise<ModelEvaluateResponse> => {
+    const res = await fetch(`${BASE_API_URL}/model-eval/evaluate`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      const e = await res.json().catch(() => ({}));
+      throw new Error(e.detail || `Model evaluation failed: ${res.status}`);
+    }
+    return res.json();
+  },
+
+  compareModels: async (payload: ModelCompareRequest): Promise<ModelCompareResponse> => {
+    const res = await fetch(`${BASE_API_URL}/model-eval/compare`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      const e = await res.json().catch(() => ({}));
+      throw new Error(e.detail || `Model comparison failed: ${res.status}`);
+    }
+    return res.json();
+  },
+
   // ── Custom Agents ─────────────────────────────────────────────────────────
   getCustomAgents: async () => {
     const res = await fetch(`${BASE_API_URL}/custom-agents/`, { headers: getAuthHeaders() });
@@ -1836,7 +1999,12 @@ export const apiService = {
     if (!res.ok) {
       handleAuthError(res);
       let detail = `Failed to send mention notifications: ${res.status}`;
-      try { const e = await res.json(); detail = e.detail || detail; } catch {}
+      try {
+        const e = await res.json();
+        detail = e.detail || detail;
+      } catch (parseErr) {
+        console.warn('Failed to parse mention-notification error response; using status-based message', parseErr);
+      }
       throw new Error(detail);
     }
     return res.json();
@@ -1851,7 +2019,12 @@ export const apiService = {
     if (!res.ok) {
       handleAuthError(res);
       let detail = `Failed to deduplicate alerts: ${res.status}`;
-      try { const e = await res.json(); detail = e.detail || detail; } catch {}
+      try {
+        const e = await res.json();
+        detail = e.detail || detail;
+      } catch (parseErr) {
+        console.warn('Failed to parse deduplicate-alerts error response; using status-based message', parseErr);
+      }
       throw new Error(detail);
     }
     return res.json();

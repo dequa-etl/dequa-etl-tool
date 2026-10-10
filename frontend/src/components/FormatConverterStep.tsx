@@ -9,8 +9,7 @@
 import React, { useState } from 'react';
 import {
   Calendar, Hash, Type, Regex, ChevronDown, ChevronUp,
-  Save, BookOpen, Trash2, Plus, Info, Zap,
-} from 'lucide-react';
+  Save, BookOpen, Trash2, Info, Zap} from 'lucide-react';
 
 // ---------------------------------------------------------------------------
 // Types

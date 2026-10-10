@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  ShieldCheck, ShieldAlert, AlertTriangle, AlertOctagon, 
-  Activity, Clock, RefreshCw, Layers, Database, Calendar
+  ShieldCheck, ShieldAlert, 
+  Activity, Clock, RefreshCw, Layers, Calendar
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import DequaLogo from './DequaLogo';

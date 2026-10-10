@@ -4,12 +4,21 @@ Executes live zero-copy queries across PostgreSQL tables and connections using D
 """
 
 from typing import Any, Dict, List, Optional
+import logging
 import time
 import re
 import duckdb
 import pandas as pd
-from app.services.db_helper import get_db_session, execute_raw_sql, get_public_tables, serialize_row
+from app.services.db_helper import (
+    get_db_session,
+    execute_raw_sql,
+    get_public_tables,
+    serialize_row,
+    assert_read_only_sql,
+)
 from app.database import models
+
+logger = logging.getLogger(__name__)
 
 class QueryFederationService:
     """
@@ -73,7 +82,7 @@ class QueryFederationService:
                     "avg_latency_ms": 14.8
                 })
         except Exception as e:
-            print(f"Error querying data_connections in list_engines: {e}")
+            logger.exception("Error querying data_connections in list_engines: %s", e)
         finally:
             db.close()
 
@@ -139,10 +148,18 @@ class QueryFederationService:
         Executes the query using DuckDB v1.5.5 in-memory engine registered with live PostgreSQL tables.
         """
         start = time.time()
+        # Reject anything that is not a read-only SELECT/WITH/EXPLAIN before it
+        # reaches any engine (covers both the DuckDB path and the PostgreSQL
+        # fallback path).
+        assert_read_only_sql(query_sql)
         db = get_db_session()
         con = duckdb.connect()
 
         try:
+            # Lock DuckDB down to in-memory data only: block reads of server
+            # files (read_csv/read_parquet), COPY TO, and other external access.
+            con.execute("SET enable_external_access=false")
+
             # Check what tables are needed from PostgreSQL
             public_tables = [t["table_name"] for t in get_public_tables()]
             sql_lower = query_sql.lower()
@@ -160,12 +177,18 @@ class QueryFederationService:
                         df = pd.read_sql(f"SELECT * FROM {tbl}", db.bind)
                         con.register(tbl, df)
                     except Exception as err:
-                        print(f"Failed to load {tbl} into DuckDB: {err}")
+                        logger.exception("Failed to load %s into DuckDB: %s", tbl, err)
 
             # Execute query in DuckDB
             duck_res = con.execute(exec_sql)
             columns = [desc[0] for desc in duck_res.description]
-            fetched_rows = duck_res.fetchall()
+
+            # Cap rows hauled back to the client so a careless join cannot
+            # balloon memory or response size.
+            _MAX_RESULT_ROWS = 10000
+            fetched_rows = duck_res.fetchmany(_MAX_RESULT_ROWS + 1)
+            truncated = len(fetched_rows) > _MAX_RESULT_ROWS
+            fetched_rows = fetched_rows[:_MAX_RESULT_ROWS]
 
             data = []
             for r in fetched_rows:
@@ -181,6 +204,7 @@ class QueryFederationService:
                 "execution_time_ms": elapsed_ms,
                 "columns": columns,
                 "data": data,
+                "truncated": truncated,
                 "cache_hit": False,
                 "engine_used": f"DuckDB v{duckdb.__version__} Vector Engine"
             }
@@ -199,11 +223,12 @@ class QueryFederationService:
                         "execution_time_ms": elapsed_ms,
                         "columns": columns,
                         "data": raw_res,
+                        "truncated": len(raw_res) >= 100,
                         "cache_hit": False,
                         "engine_used": "PostgreSQL Direct Query Engine"
                     }
             except Exception as e2:
-                print(f"Fallback PostgreSQL execution failed: {e2}")
+                logger.exception("Fallback PostgreSQL execution failed: %s", e2)
 
             elapsed_ms = round((time.time() - start) * 1000, 2)
             return {

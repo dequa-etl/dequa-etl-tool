@@ -1,9 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Mail, Lock, Loader2, KeyRound, RotateCcw, Smartphone, Eye, EyeOff, ArrowRight, Database, Cpu, TrendingUp } from 'lucide-react';
-import { apiService, apiOrigin } from '../services/api';
+import { apiService } from '../services/api';
 import DequaLogo from './DequaLogo';
-
-const _API_BASE = `${apiOrigin}/api/v1`;
 
 interface LoginProps {
   onLoginSuccess: (user: any) => void;
@@ -211,10 +209,6 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
     }, 6000);
     return () => clearInterval(timer);
   }, []);
-
-  const handleOAuth = (provider: 'google' | 'microsoft') => {
-    window.location.href = `${_API_BASE}/auth/${provider}/login`;
-  };
 
   const handleSignupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

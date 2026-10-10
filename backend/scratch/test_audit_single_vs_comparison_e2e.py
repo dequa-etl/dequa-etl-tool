@@ -205,4 +205,5 @@ def _audit_records_validation_type(log, expected_mode):
     return vb or tbl
 
 
-main()
+if __name__ == "__main__":
+    main()

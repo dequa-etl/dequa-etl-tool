@@ -52,7 +52,7 @@ export const DataContractManager: React.FC = () => {
   const tenantId = currentUser?.tenant_id || 1;
 
   const [contracts, setContracts] = useState<DataContract[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('all');
 
   // Create drawer
@@ -178,7 +178,7 @@ export const DataContractManager: React.FC = () => {
               <FileText size={18} className="text-white" />
             </div>
             <div>
-              <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">Data Contracts</h1>
+              <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">Data Contracts</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Versioned schema agreements with SLA enforcement and breaking-change policies
               </p>
@@ -202,6 +202,78 @@ export const DataContractManager: React.FC = () => {
             >
               <Plus size={15} /> New Contract
             </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ── 4 Flagship KPI Stat Cards ── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="kpi-card kpi-card-teal hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Contracts</p>
+              <p className="text-2xl font-black text-slate-900 dark:text-white mt-1 leading-none">{contracts.length}</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-500 dark:text-slate-400">
+                <span className="text-emerald-600 font-bold">{contracts.filter(c => c.status === 'active').length} active</span>
+                <span>•</span>
+                <span>{contracts.filter(c => c.status === 'draft').length} drafts</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400 flex items-center justify-center icon-glow-teal">
+              <FileText size={18} />
+            </div>
+          </div>
+        </div>
+
+        <div className="kpi-card kpi-card-green hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Active & Enforced</p>
+              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 leading-none">
+                {contracts.filter(c => c.status === 'active').length}
+              </p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-emerald-600 font-semibold">
+                <CheckCircle size={12} />
+                <span>Zero unmonitored tables</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center icon-glow-green">
+              <ShieldCheck size={18} />
+            </div>
+          </div>
+        </div>
+
+        <div className="kpi-card kpi-card-red hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Breaking Change Policy</p>
+              <p className="text-2xl font-black text-red-600 dark:text-red-400 mt-1 leading-none">
+                {contracts.filter(c => c.breaking_change_policy === 'BLOCK').length}
+              </p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-red-600 dark:text-red-400 font-semibold">
+                <ShieldAlert size={12} />
+                <span>Strict PR & schema merge gate</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center justify-center icon-glow-red">
+              <ShieldAlert size={18} />
+            </div>
+          </div>
+        </div>
+
+        <div className="kpi-card kpi-card-purple hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Freshness SLA Target</p>
+              <p className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 leading-none">&le; 24h</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-500 dark:text-slate-400">
+                <Clock size={12} className="text-purple-500" />
+                <span>Producer delivery commitment</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center icon-glow-purple">
+              <Clock size={18} />
+            </div>
           </div>
         </div>
       </div>

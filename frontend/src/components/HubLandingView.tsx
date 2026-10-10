@@ -96,7 +96,7 @@ const HUB_DEFINITIONS: Record<string, HubInfo> = {
         title: 'Validation Run Logs',
         description: 'Detailed execution logs, assertion metrics, and historical audit passes.',
         icon: '📜',
-        accent: 'from-gray-500/10 to-slate-500/10 border-gray-200 dark:border-gray-800'
+        accent: 'from-slate-500/10 to-slate-500/10 border-slate-200 dark:border-slate-800'
       },
       {
         tab: 'gitops',
@@ -303,6 +303,14 @@ const HUB_DEFINITIONS: Record<string, HubInfo> = {
         accent: 'from-blue-500/10 to-cyan-500/10 border-blue-200 dark:border-blue-800'
       },
       {
+        tab: 'model-eval',
+        title: 'AI Model Validation',
+        description: 'Benchmark and compare LLM accuracy, latency and cost against built-in golden test cases.',
+        icon: '⚗️',
+        badge: 'NEW',
+        accent: 'from-fuchsia-500/10 to-indigo-500/10 border-fuchsia-200 dark:border-fuchsia-800'
+      },
+      {
         tab: 'marketplace',
         title: 'Validation Marketplace',
         description: 'Apply industry-curated rule packs (Fintech, Healthcare, E-Commerce) in 1 click.',
@@ -337,7 +345,7 @@ const HUB_DEFINITIONS: Record<string, HubInfo> = {
         title: 'User & Team Management',
         description: 'Manage tenant users, invite teammates, and configure RBAC roles.',
         icon: '👥',
-        accent: 'from-gray-500/10 to-slate-500/10 border-gray-200 dark:border-gray-800'
+        accent: 'from-slate-500/10 to-slate-500/10 border-slate-200 dark:border-slate-800'
       },
       {
         tab: 'alerts',
@@ -413,16 +421,16 @@ export const HubLandingView: React.FC<HubLandingViewProps> = ({
   const hub = HUB_DEFINITIONS[hubKey] || HUB_DEFINITIONS.pipelines;
 
   return (
-    <div className="p-6 max-w-auto mx-auto space-y-6 animate-fadeIn">
+    <div className="space-y-6 animate-fadeIn">
       {/* Hub Hero Banner */}
-      <div className="rounded-2xl p-6 bg-gradient-to-r from-gray-900 to-slate-800 text-white shadow-xl relative overflow-hidden">
+      <div className="rounded-2xl p-6 bg-gradient-to-r from-slate-900 to-slate-800 text-white shadow-xl relative overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex items-center gap-2.5">
               <span className="text-3xl">{hub.icon}</span>
-              <h1 className="text-2xl font-bold tracking-tight">{hub.title}</h1>
+              <h2 className="text-2xl font-bold tracking-tight">{hub.title}</h2>
             </div>
-            <p className="text-sm text-gray-300 leading-relaxed">
+            <p className="text-sm text-slate-300 leading-relaxed">
               {hub.description}
             </p>
           </div>
@@ -444,19 +452,19 @@ export const HubLandingView: React.FC<HubLandingViewProps> = ({
 
       {/* Feature Navigation Cards Grid */}
       <div className="space-y-3">
-        <h2 className="text-xs font-bold text-gray-500 uppercase tracking-wider">
+        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
           Available Capabilities ({hub.cards.length})
-        </h2>
+        </h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {hub.cards.map(card => (
             <div
               key={card.tab}
               onClick={() => onNavigateTab(card.tab)}
-              className={`p-5 rounded-2xl border bg-gradient-to-br transition-all duration-200 cursor-pointer group hover:shadow-lg hover:-translate-y-0.5 bg-white dark:bg-gray-900 ${card.accent}`}
+              className={`p-5 rounded-2xl border bg-gradient-to-br transition-all duration-200 cursor-pointer group hover:shadow-lg hover:-translate-y-0.5 bg-white dark:bg-slate-900 ${card.accent}`}
             >
               <div className="flex items-start justify-between">
-                <span className="text-2xl p-2 rounded-xl bg-white dark:bg-gray-800 shadow-sm border border-gray-100 dark:border-gray-700 group-hover:scale-110 transition-transform">
+                <span className="text-2xl p-2 rounded-xl bg-white dark:bg-slate-800 shadow-sm border border-slate-100 dark:border-slate-700 group-hover:scale-110 transition-transform">
                   {card.icon}
                 </span>
                 {card.badge && (
@@ -467,16 +475,16 @@ export const HubLandingView: React.FC<HubLandingViewProps> = ({
               </div>
 
               <div className="mt-4 space-y-1">
-                <h3 className="font-bold text-gray-900 dark:text-white text-sm group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors flex items-center gap-1.5">
+                <h4 className="font-bold text-slate-900 dark:text-white text-sm group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors flex items-center gap-1.5">
                   <span>{card.title}</span>
-                  <span className="text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity">&rarr;</span>
-                </h3>
-                <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 leading-relaxed">
+                  <span className="text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity">&rarr;</span>
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
                   {card.description}
                 </p>
               </div>
 
-              <div className="mt-4 pt-3 border-t border-gray-100 dark:border-gray-800/80 flex items-center justify-between text-[11px] text-gray-400">
+              <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
                 <span className="font-mono">#tab={card.tab}</span>
                 <span className="font-semibold text-blue-600 dark:text-blue-400 group-hover:underline">Launch tool &rarr;</span>
               </div>

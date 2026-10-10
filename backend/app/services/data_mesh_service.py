@@ -86,8 +86,9 @@ class DataMeshService:
         finally:
             db.close()
 
-        # Add physical tables as data products if few contracts
-        if len(products) < 2:
+        # Add physical tables as data products alongside governed contracts
+        existing_ids = {p["id"] for p in products}
+        if "dp_raw_orders_prod" not in existing_ids:
             products.append({
                 "id": "dp_raw_orders_prod",
                 "domain_id": "dom_checkout",

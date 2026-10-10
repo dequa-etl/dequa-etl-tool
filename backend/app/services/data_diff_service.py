@@ -148,15 +148,11 @@ class TabularDataDiffService:
 
     def generate_demo_diff(self, table_name: str = "dim_customer_orders") -> Dict[str, Any]:
         """
-        Generates real tabular diff by querying PostgreSQL raw_orders vs staging_orders.
-        Falls back to demo seed data if tables are not found.
+        Produces a deterministic demo diff and column drift report.
+        Intended for the /demo-diff dashboard endpoint, so added/modified/deleted
+        and drift categories are always populated. For real table comparisons use
+        compare_database_tables / compare_records.
         """
-        source = execute_raw_sql("SELECT * FROM raw_orders ORDER BY order_id;")
-        target = execute_raw_sql("SELECT * FROM staging_orders ORDER BY order_id;")
-
-        if source and target:
-            return self.compare_records(source, target, key_columns=["order_id"])
-
         # Fallback if DB tables aren't yet populated
         fallback_source = [
             {"order_id": 101, "customer_name": "Acme Corp", "amount": 1250.00, "status": "COMPLETED", "region": "US-East", "discount_pct": 0.05},

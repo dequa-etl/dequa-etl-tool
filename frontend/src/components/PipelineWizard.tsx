@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, ChevronUp, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info, MoreHorizontal, Bell, FileText, GitCompare, SlidersHorizontal, Undo, Redo, ZoomIn, ZoomOut, Maximize, Sparkles, CheckCircle2, Save, BarChart3, ToggleLeft, ToggleRight, CalendarDays, Hash, Type, User, Lock, Globe, Filter, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Check, Plus, Network, Edit3, Trash2, Eye, Play, Loader2, Search, AlertTriangle, Clock, Copy, Download, RefreshCw, Tag, History, X, LayoutGrid, List, ArrowUpDown, ChevronDown, ChevronUp, Database, ChevronLeft, ChevronRight, Upload, Square, Settings, Link, GripVertical, Star, Folder, GitBranch, Info, MoreHorizontal, Bell, GitCompare, SlidersHorizontal, Undo, Redo, ZoomIn, ZoomOut, Maximize, Sparkles, CheckCircle2, Save, BarChart3, ToggleLeft, ToggleRight, CalendarDays, Hash, Type, User, Lock, Globe, Filter, ShieldCheck } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { deepLink } from '../utils/deepLink';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
@@ -66,6 +66,16 @@ export interface ColumnMapping {
   target: string;
   isKey: boolean;
 }
+
+/* Static class map — Tailwind cannot compile template-string class names
+   (bg-${color}-50 …). See DESIGN AUDIT REPORT 2026-09-21. */
+const VALIDATION_MODE_CHIP: Record<string, string> = {
+  slate:  'bg-slate-50 dark:bg-slate-950/30 border-slate-200 dark:border-slate-900/40 text-slate-700 dark:text-slate-400',
+  cyan:   'bg-cyan-50 dark:bg-cyan-950/30 border-cyan-200 dark:border-cyan-900/40 text-cyan-700 dark:text-cyan-400',
+  purple: 'bg-purple-50 dark:bg-purple-950/30 border-purple-200 dark:border-purple-900/40 text-purple-700 dark:text-purple-400',
+  indigo: 'bg-indigo-50 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-900/40 text-indigo-700 dark:text-indigo-400',
+  orange: 'bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-900/40 text-orange-700 dark:text-orange-400',
+};
 
 const SearchableSelect: React.FC<{
   value: string;
@@ -241,52 +251,6 @@ const NodeDrawer: React.FC<{
   );
 };
 
-/** Clickable card on the pipeline flow canvas. */
-const CanvasNode: React.FC<{
-  x: number;
-  y: number;
-  icon: React.ReactNode;
-  kind: string;
-  title: string;
-  status: string;
-  state: 'done' | 'todo' | 'optional' | 'auto';
-  active?: boolean;
-  onClick?: () => void;
-}> = ({ x, y, icon, kind, title, status, state, active, onClick }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    disabled={state === 'auto'}
-    style={{ left: x, top: y }}
-    className={`absolute w-[210px] text-left rounded-xl border-2 p-3.5 transition-all duration-150 ${state === 'auto'
-      ? 'border-dashed border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 shadow-none cursor-default'
-      : `bg-white dark:bg-slate-900 shadow-md hover:shadow-xl hover:-translate-y-0.5 ${active
-        ? 'border-blue-500 ring-4 ring-blue-500/15'
-        : state === 'done'
-          ? 'border-emerald-300 dark:border-emerald-800'
-          : state === 'todo'
-            ? 'border-dashed border-amber-300 dark:border-amber-700'
-            : 'border-slate-200 dark:border-slate-700'
-      }`
-      }`}
-  >
-    <div className="flex items-center justify-between gap-2">
-      <span className={`flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider ${state === 'auto' ? 'text-slate-300 dark:text-slate-600' : 'text-slate-400'}`}>{icon}{kind}</span>
-      {state === 'done' ? (
-        <span className="h-[18px] w-[18px] rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0"><Check size={11} /></span>
-      ) : state === 'todo' ? (
-        <span className="text-[9px] font-bold uppercase tracking-wide text-amber-600 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-full px-1.5 py-0.5 shrink-0">configure</span>
-      ) : state === 'auto' ? (
-        <span className="text-[9px] font-bold uppercase tracking-wide text-slate-400 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full px-1.5 py-0.5 shrink-0">auto</span>
-      ) : (
-        <span className="text-[9px] font-bold uppercase tracking-wide text-slate-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full px-1.5 py-0.5 shrink-0">optional</span>
-      )}
-    </div>
-    <div className={`mt-1.5 text-[13px] font-bold truncate ${state === 'auto' ? 'text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-100'}`}>{title}</div>
-    <div className={`mt-0.5 text-[11px] truncate ${state === 'auto' ? 'text-slate-300 dark:text-slate-600' : 'text-slate-500 dark:text-slate-400'}`}>{status}</div>
-  </button>
-);
-
 const PremiumCanvasNode: React.FC<{
   x: number;
   y: number;
@@ -393,7 +357,6 @@ const PremiumCanvasNode: React.FC<{
 
 export const PipelineWizard: React.FC<WizardProps> = ({
   currentUser,
-  onClose,
   initialPipelineId,
   onClearInitialPipeline,
   environment,
@@ -403,8 +366,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     const savedMode = localStorage.getItem('dequa_wizard_mode');
     return savedMode === 'edit' ? 'edit' : 'list';
   });
-  const [stepReady, setStepReady] = useState(true);
-  const stepReadyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [stepReady] = useState(true);
   const [editingPipelineId, setEditingPipelineId] = useState<number | null>(() => {
     const savedId = localStorage.getItem('dequa_wizard_pipeline_id');
     return savedId ? parseInt(savedId, 10) : null;
@@ -416,7 +378,6 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [historyStack, setHistoryStack] = useState<any[]>([]);
   const [redoStack, setRedoStack] = useState<any[]>([]);
   const [hasInitializedFromSavedMode, setHasInitializedFromSavedMode] = useState<boolean>(false);
-  const [showTemplateModal, setShowTemplateModal] = useState<boolean>(false);
 
   const [nodePositions, setNodePositions] = useState<Record<string, { x: number; y: number }>>({
     schedule: { x: 50, y: 170 },
@@ -1119,7 +1080,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   // Backend always returns each row as a column-name-keyed object (not a
   // positional array), across every connection type -- DB, file/DuckDB, and
   // cloud storage all build rows as {col: val, ...} dicts.
-  const [nodePreviewRows, setNodePreviewRows] = useState<Record<string, any>[]>([]);
+  const [nodePreviewRows, setNodePreviewRows] = useState<Record<string, unknown>[]>([]);
   const [nodePreviewLoading, setNodePreviewLoading] = useState(false);
   const [nodePreviewError, setNodePreviewError] = useState<string | null>(null);
 
@@ -1255,7 +1216,6 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const [testingTgtConn, setTestingTgtConn] = useState(false);
   const [mappingConfidence, setMappingConfidence] = useState<Record<string, { confidence: number, reason: string }>>({});
   const [hoveredMappingIdx, setHoveredMappingIdx] = useState<number | null>(null);
-  const [isDraggingOverCenter, setIsDraggingOverCenter] = useState(false);
 
   const getDialectIcon = (dbType: string): string => {
     const type = dbType?.toLowerCase();
@@ -1498,14 +1458,14 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     colsSrc = safeCols(colsSrc);
     colsTgt = safeCols(colsTgt);
     const joinKeyTerms = ['id', 'pk', 'key', 'uuid', 'uid', 'code'];
-    let selectedKeys: string[] = [];
+    const selectedKeys: string[] = [];
     for (const key of joinKeyTerms) {
       const srcKey = colsSrc.find(c => c.toLowerCase() === key);
       const tgtKey = colsTgt.find(c => c.toLowerCase() === key);
       if (srcKey && tgtKey) { selectedKeys.push(srcKey); break; }
     }
 
-    let compares: string[] = [];
+    const compares: string[] = [];
     colsSrc.forEach(srcCol => {
       if (selectedKeys.includes(srcCol)) return;
       const exactMatch = colsTgt.find(c => c.toLowerCase() === srcCol.toLowerCase());
@@ -1916,9 +1876,6 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     }, 100);
   };
 
-  // Backwards-compatible alias for handleAddMapping
-  const handleAddMapping = handleOpenAddMapping;
-
   const toggleKeyColumn = (col: string) => {
     const cleanCol = typeof col === 'string' ? col.trim() : col;
     const current = formData.key_column_input.split(',').map(s => s.trim()).filter(Boolean);
@@ -1953,8 +1910,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         try {
           const res = await apiService.previewTableData(connId, tableOrQuery, useCustomQuery, 10);
           const cols = res?.columns ?? [];
-          const rows = (res?.rows ?? []).map((r: Record<string, any>) => {
-            const row: Record<string, any> = {};
+          const rows = (res?.rows ?? []).map((r: Record<string, unknown>) => {
+            const row: Record<string, unknown> = {};
             cols.forEach((c: string) => { row[c] = r[c] ?? ''; });
             return row;
           });
@@ -2181,27 +2138,6 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       }
     }
   }, [formData.source_table, formData.target_table, step, mode, formData.source_conn_id, formData.target_conn_id]);
-
-  const handleAutogenerateField = (field: 'name' | 'description') => {
-    const srcConn = connections.find(c => c.id === parseInt(formData.source_conn_id));
-    const tgtConn = connections.find(c => c.id === parseInt(formData.target_conn_id));
-
-    if (!srcConn || !tgtConn) {
-      setError("Please select both Source and Target connections first to generate name or description.");
-      return;
-    }
-
-    setError("");
-    const srcTable = formData.source_table || srcConn.name;
-    const tgtTable = formData.target_table || tgtConn.name;
-    const { name, description } = buildBusinessName(srcTable, tgtTable, srcConn.name, tgtConn.name);
-
-    if (field === 'name') {
-      setFormData(prev => ({ ...prev, name }));
-    } else {
-      setFormData(prev => ({ ...prev, description }));
-    }
-  };
 
   const loadData = async (isInitialCall = false) => {
     if (isInitialCall) {
@@ -2587,68 +2523,6 @@ export const PipelineWizard: React.FC<WizardProps> = ({
     setMode('edit'); setError('');
     // Everything is already configured — land on the canvas overview
     setActiveNode(null); setStep(0);
-  };
-
-  const handleResetWizard = () => {
-    if (isViewer) return;
-    setConfirmDialog({
-      isOpen: true,
-      title: mode === 'edit' ? 'Revert to Saved State?' : 'Reset Wizard?',
-      message: mode === 'edit'
-        ? 'Are you sure you want to revert all configurations back to the saved pipeline settings? This will discard any unsaved changes.'
-        : 'Are you sure you want to clear the entire pipeline configuration? This will reset all datasets, column mappings, and rules.',
-      confirmText: mode === 'edit' ? 'Revert' : 'Reset All',
-      cancelText: 'Cancel',
-      variant: 'danger',
-      onConfirm: () => {
-        if (mode === 'edit' && editingPipelineId !== null) {
-          const original = pipelines.find(p => p.id === editingPipelineId);
-          if (original) {
-            handleEditClick(original);
-            toast.success('Reverted to saved pipeline configuration.');
-          } else {
-            toast.error('Failed to locate original pipeline data.');
-          }
-        } else {
-          // Reset to default empty create state
-          setFormData({
-            name: '',
-            description: '',
-            folder: '',
-            source_conn_id: '',
-            target_conn_id: '',
-            source_table: '',
-            target_table: '',
-            key_column_input: '',
-            compare_column_input: '',
-            is_scheduled: false,
-            schedule_interval: '@daily',
-            parent_pipeline_id: '',
-            alert_threshold_percent: 0.0,
-            is_incremental: false,
-            watermark_column: '',
-            last_watermark_value: '',
-            tolerance: 0,
-            webhook_url: '',
-            source_keys: '',
-            source_watermark: '',
-            target_keys: '',
-            target_watermark: '',
-            is_private: false
-          });
-          setMappings([]);
-          setSourceColumns([]);
-          setTargetColumns([]);
-          setSourceColumnsTyped([]);
-          setTargetColumnsTyped([]);
-          setFormatConfig({ columns: {}, global: {} });
-          setValidationMode('full');
-          setAggregationRules([]);
-          toast.success('Wizard configuration reset.');
-        }
-        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
-      }
-    });
   };
 
   const toggleSelect = (id: number) => {
@@ -3300,9 +3174,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
   const selectCls = "w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-colors";
   const labelCls = "block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5 uppercase tracking-wide";
   const cardCls = "bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-[0_1px_3px_rgba(0,0,0,0.06)]";
-  const btnPrimary = "bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2";
   const btnSecondary = "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2";
-  const btnDanger = "bg-red-500 hover:bg-red-600 text-white rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2";
 
   return (
     <div className="space-y-6">
@@ -4454,7 +4326,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       else if (mode === 'schema_only') { color = 'orange'; label = 'Schema Only'; }
 
                       return (
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-${color}-50 dark:bg-${color}-950/30 border border-${color}-200 dark:border-${color}-900/40 text-${color}-700 dark:text-${color}-400`}>
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${VALIDATION_MODE_CHIP[color]}`}>
                           {label}
                         </span>
                       );
@@ -4585,7 +4457,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
                             {!inScheduler && !isViewer && (
                               <button type="button" title="Sync with scheduler"
-                                onClick={async () => { try { await apiService.syncSchedules(); loadData(); } catch { } }}
+                                onClick={async () => { try { await apiService.syncSchedules(); loadData(); } catch (e) { console.error('Failed to sync with scheduler', e); } }}
                                 className="h-5 w-5 rounded-full border border-slate-200 bg-white text-slate-400 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 flex items-center justify-center transition-colors shrink-0 text-[10px]">
                                 ↻
                               </button>
@@ -5051,7 +4923,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     <button
                       key={key}
                       type="button"
-                      onClick={() => openNode(key)}
+                      onClick={() => openNode(key as keyof typeof NODE_STEP)}
                       title={`Configure ${label}`}
                       className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition-all hover:-translate-y-px ${activeNode === key
                           ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-950/25 text-blue-600 dark:text-blue-400 shadow-sm shadow-blue-500/5'
@@ -10065,34 +9937,34 @@ jobs:
           DEQUA_API_KEY: \${{ secrets.DEQUA_API_KEY }}
         run: |
           echo "Triggering validation..."
-          TRIGGER_RESP=\$(curl -s -X POST "${triggerUrl}" \\
-            -H "X-API-Key: \$DEQUA_API_KEY" \\
+          TRIGGER_RESP=$(curl -s -X POST "${triggerUrl}" \\
+            -H "X-API-Key: $DEQUA_API_KEY" \\
             -H "Content-Type: application/json")
           
-          JOB_ID=\$(echo \$TRIGGER_RESP | grep -oP '"id":\\s*\\K\\d+' || echo \$TRIGGER_RESP | sed -E 's/.*"id":\\s*([0-9]+).*/\\1/')
-          echo "Job ID: \$JOB_ID"
+          JOB_ID=$(echo $TRIGGER_RESP | grep -oP '"id":\\s*\\K\\d+' || echo $TRIGGER_RESP | sed -E 's/.*"id":\\s*([0-9]+).*/\\1/')
+          echo "Job ID: $JOB_ID"
           
-          if [ -z "\$JOB_ID" ]; then
+          if [ -z "$JOB_ID" ]; then
             echo "Error: Failed to trigger Dequa validation"
-            echo "Response: \$TRIGGER_RESP"
+            echo "Response: $TRIGGER_RESP"
             exit 1
           fi
           
           while true; do
-            JOB_RESP=\$(curl -s -X GET "${window.location.origin}/api/v1/pipelines/jobs/\$JOB_ID" \\
-              -H "X-API-Key: \$DEQUA_API_KEY" \\
+            JOB_RESP=$(curl -s -X GET "${window.location.origin}/api/v1/pipelines/jobs/$JOB_ID" \\
+              -H "X-API-Key: $DEQUA_API_KEY" \\
               -H "Content-Type: application/json")
             
-            STATUS=\$(echo \$JOB_RESP | grep -oP '"status":\\s*"\\K[^"]+' || echo \$JOB_RESP | sed -E 's/.*"status":\\s*"([^"]+)".*/\\1/')
-            echo "Current Status: \$STATUS"
+            STATUS=$(echo $JOB_RESP | grep -oP '"status":\\s*"\\K[^"]+' || echo $JOB_RESP | sed -E 's/.*"status":\\s*"([^"]+)".*/\\1/')
+            echo "Current Status: $STATUS"
             
-            if [ "\$STATUS" = "passed" ]; then
+            if [ "$STATUS" = "passed" ]; then
               echo "✅ Data validation passed successfully!"
               exit 0
-            elif [ "\$STATUS" = "failed" ]; then
+            elif [ "$STATUS" = "failed" ]; then
               echo "❌ Data validation failed! Anomaly detected."
               exit 1
-            elif [ "\$STATUS" = "cancelled" ]; then
+            elif [ "$STATUS" = "cancelled" ]; then
               echo "❌ Validation job cancelled."
               exit 1
             fi
@@ -10106,25 +9978,25 @@ API_KEY="${selectedApiKey}"
 URL="${triggerUrl}"
 
 echo "Triggering Dequa ETL Validation..."
-RESP=\$(curl -s -X POST "\$URL" -H "X-API-Key: \$API_KEY" -H "Content-Type: application/json")
-JOB_ID=\$(echo \$RESP | grep -oP '"id":\\s*\\K\\d+' || echo \$RESP | sed -E 's/.*"id":\\s*([0-9]+).*/\\1/')
+RESP=$(curl -s -X POST "$URL" -H "X-API-Key: $API_KEY" -H "Content-Type: application/json")
+JOB_ID=$(echo $RESP | grep -oP '"id":\\s*\\K\\d+' || echo $RESP | sed -E 's/.*"id":\\s*([0-9]+).*/\\1/')
 
-if [ -z "\$JOB_ID" ]; then
+if [ -z "$JOB_ID" ]; then
   echo "Error triggering pipeline!"
-  echo \$RESP
+  echo $RESP
   exit 1
 fi
 
-echo "Job triggered successfully! Job ID: \$JOB_ID"
+echo "Job triggered successfully! Job ID: $JOB_ID"
 while true; do
-  POLL_RESP=\$(curl -s "${window.location.origin}/api/v1/pipelines/jobs/\$JOB_ID" -H "X-API-Key: \$API_KEY" -H "Content-Type: application/json")
-  STATUS=\$(echo \$POLL_RESP | grep -oP '"status":\\s*"\\K[^"]+' || echo \$POLL_RESP | sed -E 's/.*"status":\\s*"([^"]+)".*/\\1/')
-  echo "Job status: \$STATUS"
-  if [ "\$STATUS" = "passed" ]; then
+  POLL_RESP=$(curl -s "${window.location.origin}/api/v1/pipelines/jobs/$JOB_ID" -H "X-API-Key: $API_KEY" -H "Content-Type: application/json")
+  STATUS=$(echo $POLL_RESP | grep -oP '"status":\\s*"\\K[^"]+' || echo $POLL_RESP | sed -E 's/.*"status":\\s*"([^"]+)".*/\\1/')
+  echo "Job status: $STATUS"
+  if [ "$STATUS" = "passed" ]; then
     echo "✅ Validation Passed!"
     exit 0
-  elif [ "\$STATUS" = "failed" ] || [ "\$STATUS" = "cancelled" ]; then
-    echo "❌ Validation Failed (\$STATUS)!"
+  elif [ "$STATUS" = "failed" ] || [ "$STATUS" = "cancelled" ]; then
+    echo "❌ Validation Failed ($STATUS)!"
     exit 1
   fi
   sleep 5

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, model_validator, field_validator
+from pydantic import BaseModel, Field, model_validator, field_validator
 from typing import Generic, Optional, Dict, Any, List, TypeVar
 from datetime import datetime
 
@@ -869,3 +869,123 @@ class UserSessionResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+# --- AI Model Validation Schemas ---
+class ModelEvalCase(BaseModel):
+    id: str = Field(..., min_length=1, max_length=128)
+    prompt: str = Field(..., min_length=1, max_length=8000)
+    expected: str = Field(..., min_length=1, max_length=8000)
+    rubric: Optional[str] = Field(default=None, min_length=1, max_length=4000)
+
+
+class ModelEvalSpec(BaseModel):
+    provider_key: str = Field(..., min_length=1, max_length=64)
+    model: str = Field(..., min_length=1, max_length=256)
+    custom_url: Optional[str] = Field(default=None, max_length=2048)
+
+
+class ModelEvaluateRequest(BaseModel):
+    provider_key: str = Field(..., min_length=1, max_length=64)
+    model: str = Field(..., min_length=1, max_length=256)
+    custom_url: Optional[str] = Field(default=None, max_length=2048)
+    cases: Optional[List[ModelEvalCase]] = Field(default=None, max_length=100)
+
+
+class ModelCompareRequest(BaseModel):
+    models: List[ModelEvalSpec] = Field(..., min_length=2, max_length=10)
+    cases: Optional[List[ModelEvalCase]] = Field(default=None, max_length=100)
+
+    @model_validator(mode="after")
+    def _ensure_distinct_models(self) -> "ModelCompareRequest":
+        seen = set()
+        for m in self.models:
+            key = (m.provider_key.strip().lower(), m.model.strip())
+            if key in seen:
+                raise ValueError("Duplicate model in comparison set — each model must be unique")
+            seen.add(key)
+        return self
+
+
+class ModelEvalSummaryMetrics(BaseModel):
+    total_cases: int
+    correct: int
+    incorrect: int
+    accuracy_percent: float
+    avg_latency_ms: float
+    cost_usd: float
+
+
+class ModelEvalPerCaseResult(BaseModel):
+    id: str
+    prompt: str
+    expected: str
+    answer: str
+    correct: bool
+    reason: Optional[str] = None
+    latency_ms: float
+    tokens: int
+
+
+class ModelEvaluateResponse(BaseModel):
+    provider_key: str
+    model: str
+    custom_url: Optional[str] = None
+    source: str = "mock"  # "live" | "mock" | "mixed"
+    summary: ModelEvalSummaryMetrics
+    per_case: List[ModelEvalPerCaseResult]
+
+
+class ModelCompareMetrics(BaseModel):
+    accuracy_percent: float
+    avg_latency_ms: float
+    cost_usd: float
+
+
+class ModelCompareResultEntry(BaseModel):
+    provider_key: str
+    model: str
+    metrics: ModelCompareMetrics
+
+
+class ModelComparePerCaseResultItem(BaseModel):
+    provider_key: str
+    model: str
+    answer: str
+    correct: bool
+
+
+class ModelCompareCaseResult(BaseModel):
+    id: str
+    prompt: str
+    expected: str
+    results: List[ModelComparePerCaseResultItem]
+
+
+class ModelCompareRankingEntry(BaseModel):
+    rank: int
+    provider_key: str
+    model: str
+    accuracy_percent: float
+
+
+class ModelCompareResponse(BaseModel):
+    source: str = "mock"  # "live" | "mock" | "mixed"
+    models: List[ModelCompareResultEntry]
+    per_case: List[ModelCompareCaseResult]
+    ranking: List[ModelCompareRankingEntry]
+
+
+class ModelEvalConfiguredModel(BaseModel):
+    provider_key: str
+    model: str
+    enabled: bool
+    is_default: bool
+    has_api_key: bool
+
+
+class ModelEvalSummaryResponse(BaseModel):
+    configured_models: List[ModelEvalConfiguredModel]
+    configured_count: int
+    last_run: Optional[Dict[str, Any]] = None
+    evaluation_history: List[Dict[str, Any]] = []

@@ -378,28 +378,21 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
     if db_type_lower == "file":
         raw_folder = details.get("folder_path") or details.get("database") or "test_files"
         folder = resolve_file_connection_path(raw_folder)
+        if not os.path.isdir(folder):
+            raise FileNotFoundError(
+                f"File connection folder '{folder}' does not exist. "
+                "Create the folder and add CSV/JSON/Excel files, or set UPLOAD_BASE_DIR to a valid directory."
+            )
         try:
-            os.makedirs(folder, mode=0o777, exist_ok=True)
-            try:
-                os.chmod(folder, 0o777)
-            except Exception:
-                pass
-            # Create sample files if empty so it works immediately
-            if not os.listdir(folder):
-                import pandas as pd
-                df_sample = pd.DataFrame([
-                    {"id": 1, "name": "Admin User", "email": "admin@dequa.com", "role": "tenant_admin", "status": "ACTIVE"},
-                    {"id": 2, "name": "Data Engineer", "email": "engineer@dequa.com", "role": "data_engineer", "status": "ACTIVE"},
-                    {"id": 3, "name": "Super Admin", "email": "super@dequa.com", "role": "superadmin", "status": "ACTIVE"},
-                    {"id": 4, "name": "Test User", "email": "test@dequa.com", "role": "viewer", "status": "ACTIVE"},
-                ])
-                df_sample.to_csv(os.path.join(folder, "customers.csv"), index=False)
-                df_sample.to_json(os.path.join(folder, "orders.json"), orient="records", indent=2)
-
-            return [f for f in os.listdir(folder) if f.endswith(('.csv', '.json', '.xlsx', '.xls'))]
-        except Exception as e:
-            print(f"Failed to fetch tables for file connection: {e}")
-            return ["customers.csv", "orders.json"]
+            entries = os.listdir(folder)
+        except OSError as e:
+            raise PermissionError(
+                f"Cannot read file connection folder '{folder}': {e}"
+            ) from e
+        tables = [f for f in entries if f.endswith(('.csv', '.json', '.xlsx', '.xls'))]
+        if not tables:
+            print(f"No supported files found in '{folder}'")
+        return tables
 
     if db_type_lower == "sftp":
         try:
@@ -586,6 +579,11 @@ def fetch_columns(db_type: str, details: dict, table_name: str):
     if db_type_lower == "file":
         raw_folder = details.get("folder_path") or details.get("database") or "test_files"
         folder = resolve_file_connection_path(raw_folder)
+        table_name = os.path.basename(str(table_name))
+        if not table_name.endswith((".csv", ".json", ".xlsx", ".xls")):
+            raise ValueError(
+                f"Unsupported file type for '{table_name}'. Supported: .csv, .json, .xlsx, .xls"
+            )
         filepath = os.path.join(folder, table_name)
         try:
             import pandas as pd
@@ -786,6 +784,11 @@ def fetch_columns_with_types(db_type: str, details: dict, table_name: str) -> li
     if db_type_lower == "file":
         raw_folder = details.get("folder_path") or details.get("database") or "test_files"
         folder = resolve_file_connection_path(raw_folder)
+        table_name = os.path.basename(str(table_name))
+        if not table_name.endswith((".csv", ".json", ".xlsx", ".xls")):
+            raise ValueError(
+                f"Unsupported file type for '{table_name}'. Supported: .csv, .json, .xlsx, .xls"
+            )
         filepath = os.path.join(folder, table_name)
         try:
             import pandas as pd

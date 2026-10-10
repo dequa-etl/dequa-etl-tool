@@ -55,9 +55,25 @@ class TestNextGenScaleSecurity(unittest.TestCase):
         self.db.refresh(self.pipeline)
 
     def tearDown(self):
-        self.db.query(models.PipelineAuditLog).filter(models.PipelineAuditLog.pipeline_id == self.pipeline.id).delete()
-        self.db.delete(self.pipeline)
-        self.db.delete(self.tenant)
+        # Use bulk deletes (synchronize_session=False) instead of ORM deletes:
+        # ORM tenant delete triggers SQLAlchemy's relationship-nullify, which
+        # emits `UPDATE pipelines SET tenant_id=NULL` on the same rows being
+        # deleted in this flush and violates pipelines.tenant_id NOT NULL.
+        self.db.query(models.PipelineAuditLog).filter(
+            models.PipelineAuditLog.pipeline_id == self.pipeline.id
+        ).delete(synchronize_session=False)
+        self.db.query(models.ValidationJob).filter(
+            models.ValidationJob.pipeline_id == self.pipeline.id
+        ).delete(synchronize_session=False)
+        self.db.query(models.ValidationResult).filter(
+            models.ValidationResult.tenant_id == self.tenant.id
+        ).delete(synchronize_session=False)
+        self.db.query(models.Pipeline).filter(
+            models.Pipeline.id == self.pipeline.id
+        ).delete(synchronize_session=False)
+        self.db.query(models.Tenant).filter(
+            models.Tenant.id == self.tenant.id
+        ).delete(synchronize_session=False)
         self.db.commit()
         self.db.close()
 

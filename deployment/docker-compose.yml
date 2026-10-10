@@ -47,7 +47,7 @@ services:
     networks:
       - dequa-net
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-16379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -72,6 +72,8 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql://postgres_user:postgres_pass@postgres:5432/etl_saas_db}
       RUNNING_IN_DOCKER: "true"
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      SEED_DEV_DATA: ${SEED_DEV_DATA:-false}
       PROJECT_NAME: ${PROJECT_NAME:-Dequa ETL AI Platform}
       API_V1_STR: ${API_V1_STR:-/api/v1}
       SECRET_KEY: ${SECRET_KEY}
@@ -112,8 +114,10 @@ services:
       SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-4g}
       HOME: /app
       
-      # License configuration secret
-      LICENSE_SECRET: ${LICENSE_SECRET:-change-this-to-a-secure-random-license-secret}
+      # License configuration secret — no default fallback: leaving it unset
+      # would let the backend boot with a forgeable key, and the production
+      # guard refuses known-insecure LICENSE_SECRET values at startup.
+      LICENSE_SECRET: ${LICENSE_SECRET}
       LICENSE_CONTACT_EMAIL: ${LICENSE_CONTACT_EMAIL:-support@dequa-etl.io}
     depends_on:
       postgres:

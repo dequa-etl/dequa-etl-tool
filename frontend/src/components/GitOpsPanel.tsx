@@ -148,7 +148,7 @@ export const GitOpsPanel: React.FC = () => {
             <GitBranch size={20} />
           </div>
           <div>
-            <h1 className="text-lg font-black text-slate-900 dark:text-slate-100">GitOps Pipeline Versioning</h1>
+            <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">GitOps Pipeline Versioning</h2>
             <p className="text-xs text-slate-400 dark:text-slate-500">Version control data quality contracts and sync with remote repositories</p>
           </div>
         </div>

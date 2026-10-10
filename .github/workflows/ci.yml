@@ -30,7 +30,8 @@ jobs:
       - name: Run Backend Pytest Suite
         run: |
           cd backend
-          python -m pytest test_*.py -v --tb=short
+          # pytest.ini testpaths=. collects top-level test_*.py AND tests/ modules
+          python -m pytest --tb=short
 
   frontend-build:
     name: Frontend Build & Type Check
@@ -56,6 +57,16 @@ jobs:
         run: |
           cd frontend
           npm run build
+
+      - name: Lint React App
+        run: |
+          cd frontend
+          npm run lint
+
+      - name: Type Check React App
+        run: |
+          cd frontend
+          npx tsc --noEmit
 
   sdk-build:
     name: Python SDK Build & Validation

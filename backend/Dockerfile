@@ -51,12 +51,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # Install runtime system deps (libpq for PostgreSQL, curl for healthcheck,
-# git for the GitOps pipeline-versioning feature, librdkafka for Kafka)
+# git for the GitOps pipeline-versioning feature, librdkafka for Kafka,
+# gosu to drop privileges in the entrypoint)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     curl \
     git \
     librdkafka1 \
+    gosu \
     && rm -rf /var/lib/apt/lists/*
 
 # Install pre-compiled wheels from builder (no internet needed)
@@ -76,14 +78,19 @@ COPY ./backend/alembic.ini /app/alembic.ini
 # Copy production frontend assets from the node builder stage
 COPY --from=frontend-builder /app/dist /app/frontend/dist
 
-# Create test_files folder and non-root user for security
+# Create test_files folder and non-root user for security.
+# The runtime user is applied by docker-entrypoint.sh so it can fix the
+# ownership of the bind-mounted /app/test_files volume before dropping privileges.
 RUN mkdir -p /app/test_files && \
     addgroup --system dequa && \
     adduser --system --ingroup dequa --no-create-home dequa && \
     chown -R dequa:dequa /app && \
     chmod 777 /app/test_files
 
-USER dequa
+# Entrypoint fixes bind-mount permissions, then runs as the dequa user
+COPY ./backend/docker-entrypoint.sh /app/docker-entrypoint.sh
+RUN chmod 0770 /app/docker-entrypoint.sh
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
 
 EXPOSE 8000
 

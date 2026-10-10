@@ -14,6 +14,10 @@ module.exports = {
       "warn",
       { allowConstantExport: true },
     ],
+    // P1-3 backlog (see package.json "//lintBacklog"): 760 pre-existing
+    // no-explicit-any warnings are tracked by --max-warnings 760 in the lint
+    // script. Fix the underlying `any` types (not this rule) and lower the
+    // ceiling back toward 0 as warnings are cleared.
     "@typescript-eslint/no-explicit-any": "warn",
   },
 };

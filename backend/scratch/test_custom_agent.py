@@ -1,9 +1,22 @@
 import requests
 import sys
+import pytest
 
 BASE_URL = "http://localhost:8000"
 
 def test_custom_agent_lifecycle():
+    # Live E2E test: requires a running Dequa API with seeded admin credentials
+    try:
+        login_check = requests.post(
+            f"{BASE_URL}/api/v1/auth/login",
+            data={"username": "admin@dequa.com", "password": "admin_password"},
+            timeout=3
+        )
+        if login_check.status_code != 200:
+            pytest.skip("Live E2E test skipped: Dequa API not reachable or admin credentials differ.")
+    except requests.exceptions.RequestException:
+        pytest.skip("Live E2E test skipped: Dequa API not reachable on localhost:8000.")
+
     print("=====================================================")
     print("🧪 Dynamic Custom Agent Builder - E2E Verification 🧪")
     print("=====================================================")

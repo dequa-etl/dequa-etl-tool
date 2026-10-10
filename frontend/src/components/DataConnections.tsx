@@ -1126,7 +1126,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
     setSuccess('');
 
     // Construct connection details dynamically
-    const connection_details: Record<string, any> = {};
+    const connection_details: Record<string, unknown> = {};
     if (formType === 'sqlite' || formType === 'dbt' || formType === 'file') {
       connection_details.host = 'localhost';
       connection_details.database = formDatabase || (formType === 'sqlite' ? 'etl_saas.db' : formType === 'dbt' ? 'dbt_project.db' : '');

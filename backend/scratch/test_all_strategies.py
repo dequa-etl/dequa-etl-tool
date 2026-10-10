@@ -3,7 +3,7 @@ from app.database.session import SessionLocal
 from app.database import models
 from app.services.validation_engine import execute_validation_job
 
-def test_strategy(name, strategy, src_table, tgt_table=None, rules=None):
+def run_strategy(name, strategy, src_table, tgt_table=None, rules=None):
     print(f"\n==========================================")
     print(f"TESTING STRATEGY: {strategy} ({name})")
     print(f"==========================================")
@@ -101,7 +101,7 @@ def test_strategy(name, strategy, src_table, tgt_table=None, rules=None):
 
 if __name__ == "__main__":
     # 1. Single Table Audit
-    test_strategy(
+    run_strategy(
         name="Single Table Audit",
         strategy="single",
         src_table="public.raw_orders",
@@ -113,7 +113,7 @@ if __name__ == "__main__":
     )
 
     # 2. Row Count Only
-    test_strategy(
+    run_strategy(
         name="Row Count Only",
         strategy="row_count_only",
         src_table="public.raw_orders",
@@ -121,7 +121,7 @@ if __name__ == "__main__":
     )
 
     # 3. Schema Only
-    test_strategy(
+    run_strategy(
         name="Schema Only",
         strategy="schema_only",
         src_table="public.raw_orders",
@@ -129,7 +129,7 @@ if __name__ == "__main__":
     )
 
     # 4. Full Comparison
-    test_strategy(
+    run_strategy(
         name="Full Comparison",
         strategy="full",
         src_table="public.raw_orders",

@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Ticket, Plus, Pencil, Trash2, Loader2, AlertTriangle, CheckCircle,
-  Copy, Zap, RefreshCw, ExternalLink, X, PlugZap,
-} from 'lucide-react';
+  Copy, Zap, RefreshCw, X, PlugZap} from 'lucide-react';
 import { apiOrigin } from '../services/api';
 
 const BASE_API_URL = `${apiOrigin}/api/v1`;
@@ -27,7 +26,7 @@ interface TicketIntegration {
   is_active: boolean;
   auto_create: boolean;
   has_token: boolean;
-  status_mapping: Record<string, any> | null;
+  status_mapping: Record<string, unknown> | null;
   sync_status: boolean;
   sync_comments: boolean;
   sync_assignee: boolean;
@@ -142,7 +141,7 @@ export function TicketIntegrationSettings({ currentUser }: { currentUser: any })
     setFormError(null);
     setFormSuccess(null);
     try {
-      const payload: Record<string, any> = {
+      const payload: Record<string, unknown> = {
         name: form.name.trim(),
         provider: form.provider,
         base_url: form.base_url.trim(),
@@ -380,7 +379,7 @@ export function TicketIntegrationSettings({ currentUser }: { currentUser: any })
 
       {/* Create / Edit modal */}
       {showForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setShowForm(false)}>
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4" onClick={() => setShowForm(false)}>
           <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4"
                onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between">

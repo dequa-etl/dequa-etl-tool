@@ -1,13 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import {
-  Sparkles, Play, CheckCircle2, AlertTriangle, Database, Shield,
-  ArrowRight, X, Search, SlidersHorizontal, Layers, Lock, RefreshCw,
-  Edit3, Send, Terminal, Activity, Cloud, ArrowLeftRight, HelpCircle,
-  Bell, Check, Info, CheckCheck, FileText, ChevronDown, CheckSquare,
-  Wand2, ExternalLink, ArrowUpRight, Copy, Hash, Zap, AtSign,
-  ShoppingCart, CreditCard, UserCheck, Flame, Server, Table, ChevronRight,
-  Filter, Eye, Loader2, Code2, PlusCircle, ShieldCheck, Clock
+  Sparkles, Play, CheckCircle2, AlertTriangle, Database, Shield, X, Search, SlidersHorizontal, Layers, Lock, RefreshCw,
+  Edit3, Send, Activity, Cloud, ArrowLeftRight, Check, FileText, ChevronDown,
+  Wand2, ExternalLink, Copy, Hash, Zap, AtSign, CreditCard, Table, Eye, Loader2, Code2, ShieldCheck, Clock,
+  Maximize2, Minimize2
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
@@ -417,7 +414,7 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
   // Live Columns
   const [sourceColumns, setSourceColumns] = useState<ColumnMeta[]>([]);
   const [targetColumns, setTargetColumns] = useState<ColumnMeta[]>([]);
-  const [loadingColumns, setLoadingColumns] = useState(false);
+  const [, setLoadingColumns] = useState(false);
 
   // --- Pipeline Identity State ---
   const [pipelineTitle, setPipelineTitle] = usePersistedState<string>('copilot_pipelineTitle', 'New Continuous Validation Pipeline');
@@ -437,10 +434,7 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
   const [isSynthesizing, setIsSynthesizing] = useState(false);
   const WELCOME_MSG = { role: 'assistant' as const, text: 'Welcome to Copilot Studio. I am connected to your live database instances. Type @ to mention a database or table, or # to reference a column attribute.', time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
   const [synthesisThread, setSynthesisThread] = usePersistedState<Array<{ role: 'user' | 'assistant'; text: string; time: string }>>('copilot_chat_thread', [WELCOME_MSG]);
-
-  const handleClearChat = () => {
-    setSynthesisThread([WELCOME_MSG]);
-  };
+  const [chatExpanded, setChatExpanded] = usePersistedState<boolean>('copilot_chat_expanded', false);
 
   // Autocomplete states & Table Cache per Connection
   type AutocompleteMode = '@conn' | '@table' | '#col';
@@ -459,7 +453,6 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
   // --- Rules & Assertions State ---
   const [rowParityEnabled, setRowParityEnabled] = useState(true);
   const [toleranceVal, setToleranceVal] = useState(0.01);
-  const [toleranceMode, setToleranceMode] = useState<'abs' | 'pct'>('abs');
   const [piiColumn, setPiiColumn] = useState<string>('');
   const [piiMode, setPiiMode] = useState<'sha256' | 'hmac' | 'redact' | 'nullify'>('sha256');
   const [nullCheckedColumns, setNullCheckedColumns] = useState<string[]>(['status']);
@@ -473,12 +466,6 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
   useEffect(() => {
     keyColumnsRef.current = keyColumns;
   }, [keyColumns]);
-
-  const setKeyColumn = (col: string) => {
-    const next = col ? [col] : [];
-    keyColumnsRef.current = next;
-    setKeyColumns(next);
-  };
 
   const addKeyColumn = (colName: string) => {
     if (!colName) return;
@@ -522,10 +509,10 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
 
   // --- Live Dry-Run Simulation Results ---
   const [isSimulating, setIsSimulating] = useState(false);
-  const [simulatedDone, setSimulatedDone] = useState(false);
+  const [, setSimulatedDone] = useState(false);
   const [simExecutionTime, setSimExecutionTime] = useState<number | null>(null);
   const [sourceRowCount, setSourceRowCount] = useState<number | null>(null);
-  const [targetRowCount, setTargetRowCount] = useState<number | null>(null);
+  const [, setTargetRowCount] = useState<number | null>(null);
   const [parityRate, setParityRate] = useState<number>(100);
   const [anomalies, setAnomalies] = useState<DiffRow[]>([]);
   const [diffRows, setDiffRows] = useState<DiffRow[]>([]);
@@ -534,7 +521,6 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
 
   // --- Anomaly Drawer & Raw Record Modal State ---
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [isRemediating, setIsRemediating] = useState(false);
   const [inspectRecord, setInspectRecord] = useState<{ id: string; record: any } | null>(null);
 
   // 1. Load Live Connections on Mount
@@ -1285,7 +1271,7 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
       }
     }
 
-    const hashRegex = /#([a-zA-Z0-9_\-]+)/g;
+    const hashRegex = /#([a-zA-Z0-9_-]+)/g;
     let hm: RegExpExecArray | null;
     while ((hm = hashRegex.exec(promptInput)) !== null) {
       const colName = hm[1];
@@ -1586,13 +1572,13 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
         }
       }
 
-      let resolvedSourceTable = explicitSourceTable
+      const resolvedSourceTable = explicitSourceTable
         || (detectedTables.length > 0 ? detectedTables[0] : '')
         || backendSuggestion?.source_table
         || sourceTable
         || '';
 
-      let resolvedTargetTable = explicitTargetTable
+      const resolvedTargetTable = explicitTargetTable
         || (detectedTables.length > 1 ? detectedTables[1] : '')
         || '';
 
@@ -1644,7 +1630,7 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
       const keyClauseMatch = userPrompt.match(/(?:primary\s+key(?:s)?|composite\s+key(?:s)?|join\s+key(?:s)?|keys?|join\s+on|joining\s+on|\bon)\s*(?:as|is|are|:)?\s*([^,.;\n]+)/i);
       if (keyClauseMatch) {
         const keyClauseText = keyClauseMatch[1];
-        const hashMatches = keyClauseText.match(/#([\w\-]+)/g);
+        const hashMatches = keyClauseText.match(/#([\w-]+)/g);
         if (hashMatches && hashMatches.length > 0) {
           hashMatches.forEach(hm => {
             const k = hm.replace('#', '').trim();
@@ -1662,7 +1648,7 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
       }
 
       // Fallback: extract all #columns mentioned in the prompt
-      const allHashCols = Array.from(userPrompt.matchAll(/#([\w\-]+)/g)).map(m => m[1]);
+      const allHashCols = Array.from(userPrompt.matchAll(/#([\w-]+)/g)).map(m => m[1]);
       if (detectedKeys.length === 0) {
         if (allHashCols.length > 0) {
           if (promptLower.includes('key')) {
@@ -1707,7 +1693,7 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
 
       // 8. PII Cryptographic Masking Directive (e.g. "mask #email" or "pii #email")
       let detectedPiiCol = '';
-      const maskMatch = userPrompt.match(/(?:mask|pii|privacy|hash)\s+(?:#)?([a-zA-Z0-9_\-]+)/i);
+      const maskMatch = userPrompt.match(/(?:mask|pii|privacy|hash)\s+(?:#)?([a-zA-Z0-9_-]+)/i);
       if (maskMatch && maskMatch[1] && !['and', 'the', 'with', 'on', 'all'].includes(maskMatch[1].toLowerCase())) {
         detectedPiiCol = maskMatch[1].trim();
       } else if (promptLower.includes('pii') || promptLower.includes('privacy') || promptLower.includes('mask')) {
@@ -2428,7 +2414,7 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
                   className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white bg-white dark:bg-[#151d30] border border-cyan-500 rounded px-2 py-1 outline-none font-sans shadow-sm"
                 />
               ) : (
-                <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5 min-w-0">
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5 min-w-0">
                   <span className="truncate">{pipelineTitle}</span>
                   <button
                     onClick={() => setIsEditingTitle(true)}
@@ -2437,7 +2423,7 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
                   >
                     <Edit3 className="w-4 h-4" />
                   </button>
-                </h1>
+                </h2>
               )}
             </div>
 
@@ -2982,6 +2968,15 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
                   <span className="text-[10px] font-mono text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800/50 px-2 py-0.5 rounded-full flex items-center gap-1">
                     <span className="w-1 h-1 rounded-full bg-cyan-500 dark:bg-cyan-400"></span> Ready
                   </span>
+                  <button
+                    type="button"
+                    title={chatExpanded ? "Collapse chat view" : "Expand chat view"}
+                    onClick={() => setChatExpanded(!chatExpanded)}
+                    className="h-5 px-2 rounded text-[10px] font-medium flex items-center gap-1 text-slate-500 hover:text-cyan-600 dark:text-slate-400 dark:hover:text-cyan-400 border border-slate-200 dark:border-slate-700 hover:border-cyan-300 dark:hover:border-cyan-700 bg-white dark:bg-[#0f1423] transition-colors"
+                  >
+                    {chatExpanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+                    <span>{chatExpanded ? 'Collapse' : 'Expand'}</span>
+                  </button>
                   {synthesisThread.length > 1 && (
                     <button
                       type="button"
@@ -3223,7 +3218,7 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
               </div>
 
               {/* Chat Thread Messages */}
-              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+              <div className={`space-y-2 overflow-y-auto pr-1 transition-all duration-300 ${chatExpanded ? 'max-h-[520px]' : 'max-h-48'}`}>
                 {synthesisThread.map((msg, idx) => (
                   <div
                     key={idx}
@@ -3302,11 +3297,11 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
                 </div>
 
                 {/* Comparison Strategy / Validation Mode Configuration Card */}
-                <div className="bg-slate-50 dark:bg-[#0a0e17] px-3.5 py-3 rounded-lg border border-slate-200 dark:border-[#1e293b] text-xs space-y-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
+                <div className="bg-slate-50 dark:bg-[#0a0e17] px-3.5 py-3 rounded-lg border border-slate-200 dark:border-[#1e293b] text-xs space-y-2 overflow-hidden">
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-1.5 shrink-0 min-w-0">
                       <SlidersHorizontal className="w-4 h-4 text-cyan-500 shrink-0" />
-                      <div className="flex items-center gap-1.5 whitespace-nowrap">
+                      <div className="flex items-center gap-1 whitespace-nowrap">
                         <span className="text-slate-900 dark:text-slate-100 font-semibold text-xs">
                           Comparison Type
                         </span>
@@ -3316,19 +3311,21 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
                       </div>
                     </div>
 
-                    <select
-                      value={comparisonStrategy}
-                      onChange={(e) => handleSelectStrategy(e.target.value as ComparisonStrategy)}
-                      className="bg-white dark:bg-[#151d30] text-slate-800 dark:text-slate-200 border border-cyan-300 dark:border-cyan-800/60 rounded-md px-2 py-1 font-mono text-[11px] font-semibold outline-none cursor-pointer shadow-sm hover:border-cyan-500 transition-colors"
-                      title="Select comparison type / validation strategy"
-                    >
-                      <option value="full" className="bg-white dark:bg-[#0f1423] text-slate-800 dark:text-slate-200">⚡ Full Data Comparison (All Checks)</option>
-                      <option value="row_count_only" className="bg-white dark:bg-[#0f1423] text-slate-800 dark:text-slate-200">🔢 Quick Row Count Audit (Counts Only)</option>
-                      <option value="schema_only" className="bg-white dark:bg-[#0f1423] text-slate-800 dark:text-slate-200">📐 Schema Validation Only (Drift &amp; Types)</option>
-                      <option value="aggregate_only" className="bg-white dark:bg-[#0f1423] text-slate-800 dark:text-slate-200">📊 Data Aggregation Profiler (Aggregates)</option>
-                      <option value="full_row_diff" className="bg-white dark:bg-[#0f1423] text-slate-800 dark:text-slate-200">🔍 Full Row Diff (Cell Differences)</option>
-                      <option value="single" className="bg-white dark:bg-[#0f1423] text-slate-800 dark:text-slate-200">🛡️ Single-Table Quality Guard (In-Table)</option>
-                    </select>
+                    <div className="min-w-0 flex-1 flex justify-end">
+                      <select
+                        value={comparisonStrategy}
+                        onChange={(e) => handleSelectStrategy(e.target.value as ComparisonStrategy)}
+                        className="w-full max-w-[210px] sm:max-w-[235px] truncate bg-white dark:bg-[#151d30] text-slate-800 dark:text-slate-200 border border-cyan-300 dark:border-cyan-800/60 rounded-md px-2 py-1 font-mono text-[10.5px] sm:text-[11px] font-semibold outline-none cursor-pointer shadow-sm hover:border-cyan-500 transition-colors"
+                        title="Select comparison type / validation strategy"
+                      >
+                        <option value="single" className="bg-white dark:bg-[#0f1423] text-slate-800 dark:text-slate-200">🛡️ Single-Table Quality Guard</option>
+                        <option value="full" className="bg-white dark:bg-[#0f1423] text-slate-800 dark:text-slate-200">⚡ Full Data Comparison</option>
+                        <option value="row_count_only" className="bg-white dark:bg-[#0f1423] text-slate-800 dark:text-slate-200">🔢 Quick Row Count Audit</option>
+                        <option value="schema_only" className="bg-white dark:bg-[#0f1423] text-slate-800 dark:text-slate-200">📐 Schema Validation Only</option>
+                        <option value="aggregate_only" className="bg-white dark:bg-[#0f1423] text-slate-800 dark:text-slate-200">📊 Data Aggregation Profiler</option>
+                        <option value="full_row_diff" className="bg-white dark:bg-[#0f1423] text-slate-800 dark:text-slate-200">🔍 Full Row Diff</option>
+                      </select>
+                    </div>
                   </div>
 
                   {/* Strategy Description & Phases Breakdown */}

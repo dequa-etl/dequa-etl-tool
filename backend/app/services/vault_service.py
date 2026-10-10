@@ -10,7 +10,8 @@ VAULT_TOKEN = os.getenv("VAULT_TOKEN")
 VAULT_MOUNT_POINT = os.getenv("VAULT_MOUNT_POINT", "secret")
 
 _local_vault_cache = {}
-_local_vault_file = "backend/scratch/vault_simulator.json"
+_base_backend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+_local_vault_file = os.path.join(_base_backend_dir, "scratch", "vault_simulator.json")
 
 class VaultService:
     @classmethod

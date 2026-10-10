@@ -384,7 +384,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
   const [copied, setCopied] = React.useState(false);
   const [showMetrics, setShowMetrics] = React.useState(true);
   const [isExpanded, setIsExpanded] = React.useState(false);
-  const [secondsTick, setSecondsTick] = React.useState(0);
+  const [, setSecondsTick] = React.useState(0);
   const [showLog, setShowLog] = React.useState(true);
   const logEndRef = React.useRef<HTMLDivElement>(null);
   const logPanelRef = React.useRef<HTMLDivElement>(null);
@@ -578,7 +578,6 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
         : null,
       renderedFallback: renderMarkdown(aiRca),
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aiRca]);
 
   const availableTabs = useMemo(() => {
@@ -602,7 +601,6 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
       }
     }
     return tabs;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job?.results]);
 
   if (!job) return null;

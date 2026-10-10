@@ -20,7 +20,7 @@ def test_dlq_lifecycle():
 
     # Test Replay
     replay_res = streaming_monitor.replay_dlq_messages([msg_id])
-    assert replay_res["status"] == "SUCCESS"
+    assert replay_res["status"] == "REPLAYED"
     assert replay_res["replayed_count"] == 1
 
     # Remaining messages should exclude replayed
@@ -31,7 +31,7 @@ def test_dlq_lifecycle():
     if remaining:
         purge_id = remaining[0]["id"]
         purge_res = streaming_monitor.purge_dlq_messages([purge_id])
-        assert purge_res["status"] == "SUCCESS"
+        assert purge_res["status"] == "PURGED"
         assert purge_res["purged_count"] == 1
 
 

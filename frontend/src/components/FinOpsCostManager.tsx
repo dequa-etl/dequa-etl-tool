@@ -55,7 +55,7 @@ export const FinOpsCostManager: React.FC = () => {
   const [selectedEngine, setSelectedEngine] = useState<string>('postgresql');
   const [queryLogs, setQueryLogs] = useState<QueryLog[]>([]);
   const [recommendations, setRecommendations] = useState<FinOpsRecommendation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -170,32 +170,32 @@ export const FinOpsCostManager: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Top Header & Refresh */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-600 text-white shadow-lg shadow-amber-500/20">
-              <DollarSign size={22} />
-            </span>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              FinOps & Cloud Warehouse Cost Optimizer
-            </h1>
+      {/* Studio Action Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-600 text-white shadow-md shadow-amber-500/20 shrink-0">
+            <DollarSign size={20} />
           </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Real-time compute credits, TB scanned, query cost anomalies, and AI cost-reduction recommendations.
-          </p>
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              FinOps & Cloud Warehouse Cost Optimizer
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Real-time compute credits, TB scanned, query cost anomalies, and AI cost-reduction recommendations.
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             onClick={() => {
               fetchFleetSpend();
               fetchConnectionAnalysis(selectedConnection, selectedEngine);
             }}
             disabled={refreshing}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 shadow-sm transition whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shadow-xs transition whitespace-nowrap shrink-0"
           >
-            <RefreshCw size={15} className={refreshing ? 'animate-spin text-blue-500' : ''} />
+            <RefreshCw size={14} className={refreshing ? 'animate-spin text-blue-500' : ''} />
             Refresh Analytics
           </button>
           <button
@@ -203,9 +203,9 @@ export const FinOpsCostManager: React.FC = () => {
               setEditBudgetVal(budgetLimit);
               setShowBudgetModal(true);
             }}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-md shadow-blue-500/20 transition whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-md shadow-blue-500/20 transition whitespace-nowrap shrink-0"
           >
-            <Sliders size={15} />
+            <Sliders size={14} />
             Set Budget Quotas
           </button>
         </div>
@@ -529,7 +529,7 @@ export const FinOpsCostManager: React.FC = () => {
 
       {/* Budget Modal */}
       {showBudgetModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
           <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
             <h3 className="text-lg font-bold text-slate-900 dark:text-white">
               Set FinOps Monthly Budget Quota

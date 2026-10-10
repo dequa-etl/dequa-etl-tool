@@ -7,9 +7,13 @@ and JSON-safe serialization of PostgreSQL records.
 from typing import Any, Dict, List, Optional
 from datetime import datetime, date
 from decimal import Decimal
+import logging
+import re
 import uuid
 from sqlalchemy import text
 from app.database.session import SessionLocal
+
+logger = logging.getLogger(__name__)
 
 def get_db_session():
     """Returns a standalone database session. Remember to close it."""
@@ -31,18 +35,91 @@ def serialize_row(row_dict: Dict[str, Any]) -> Dict[str, Any]:
             clean[k] = v
     return clean
 
+# Only read-only statement keywords may reach the shared application database.
+_READ_ONLY_KEYWORDS = {"SELECT", "WITH", "EXPLAIN"}
+
+
+def _strip_sql_comments(sql_query: str) -> str:
+    """Remove /* */ and -- comments so the first-keyword gate cannot be bypassed."""
+    s = re.sub(r"/\*.*?\*/", " ", sql_query or "", flags=re.DOTALL)
+    s = re.sub(r"--[^\n]*", " ", s)
+    return s
+
+
+def _split_statements(sql_query: str) -> List[str]:
+    """Split on top-level semicolons, ignoring those inside quotes."""
+    clean = _strip_sql_comments(sql_query or "")
+    parts: List[str] = []
+    buf: List[str] = []
+    quote = None
+    for ch in clean:
+        if quote is not None:
+            buf.append(ch)
+            if ch == quote:
+                quote = None
+        elif ch in ("'", '"', "`"):
+            quote = ch
+            buf.append(ch)
+        elif ch == ";":
+            parts.append("".join(buf))
+            buf = []
+        else:
+            buf.append(ch)
+    parts.append("".join(buf))
+    return [p.strip() for p in parts if p.strip()]
+
+
+def assert_read_only_sql(sql_query: str) -> None:
+    """Reject statements whose first keyword is not SELECT/WITH/EXPLAIN.
+
+    Raised before any query engine runs user-supplied SQL so a caller can
+    never DELETE/UPDATE/DROP/COPY against the shared app database. Every
+    statement in a multi-statement string is checked.
+    """
+    statements = _split_statements(sql_query or "")
+    if not statements:
+        raise ValueError("Query is empty.")
+    for stmt in statements:
+        m = re.match(r"[A-Za-z]+", stmt)
+        first_keyword = m.group(0).upper() if m else ""
+        if first_keyword not in _READ_ONLY_KEYWORDS:
+            raise ValueError(
+                "Only read-only queries are allowed (each statement's first "
+                "keyword must be SELECT, WITH, or EXPLAIN)."
+            )
+
+
 def execute_raw_sql(sql_query: str, params: Optional[Dict[str, Any]] = None, max_rows: int = 500) -> List[Dict[str, Any]]:
-    """Executes a SELECT query on PostgreSQL and returns a list of serialized row dicts."""
+    """Executes a read-only SELECT/WITH/EXPLAIN query on PostgreSQL and returns a
+    list of serialized row dicts.
+
+    The statement is keyword-gated and the connection is forced read-only for
+    the duration of the call, so arbitrary (mutating) SQL can never run against
+    the shared app database.
+    """
+    assert_read_only_sql(sql_query)
     db = get_db_session()
+    dialect = db.bind.dialect.name if db.bind is not None else ""
+    sqlite_query_only = False
     try:
+        if dialect == "sqlite":
+            db.execute(text("PRAGMA query_only = ON"))
+            sqlite_query_only = True
+        elif dialect == "postgresql":
+            db.execute(text("SET TRANSACTION READ ONLY"))
         result = db.execute(text(sql_query), params or {})
         columns = list(result.keys())
         rows = result.fetchmany(max_rows)
         return [serialize_row(dict(zip(columns, row))) for row in rows]
     except Exception as e:
-        print(f"execute_raw_sql error on query [{sql_query}]: {e}")
+        logger.exception("execute_raw_sql error on query [%s]: %s", str(sql_query)[:200], e)
         return []
     finally:
+        if sqlite_query_only:
+            try:
+                db.execute(text("PRAGMA query_only = OFF"))
+            except Exception:
+                pass
         db.close()
 
 def get_table_columns(table_name: str) -> List[Dict[str, Any]]:

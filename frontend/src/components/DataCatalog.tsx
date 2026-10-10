@@ -2,12 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Search, Database, User, Shield, CheckCircle, XCircle, AlertTriangle,
-  Layers, ArrowRight, HelpCircle, BookOpen, Activity, Eye, RefreshCw,
+  Layers, ArrowRight, BookOpen, Activity, Eye, RefreshCw,
   Plus, Pencil, Trash2, X, DollarSign, Users, Box, GitBranch, ChevronDown, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { apiService, observabilityIntelligenceService, platformService } from '../services/api';
 import { toast } from '../utils/toast';
-import { TableObservabilityPanel } from './TableObservabilityPanel';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -81,7 +80,9 @@ function loadGlossary(): GlossaryTerm[] {
   try {
     const raw = localStorage.getItem(LS_GLOSSARY_KEY);
     if (raw) return JSON.parse(raw);
-  } catch {}
+  } catch (parseErr) {
+    console.warn('Failed to parse saved glossary; starting empty', parseErr);
+  }
   return [];
 }
 function saveGlossary(terms: GlossaryTerm[]) {
@@ -91,7 +92,9 @@ function loadPiiOverrides(connId: number, table: string): Record<string, string>
   try {
     const raw = localStorage.getItem(`${LS_PII_PREFIX}_${connId}_${table}`);
     if (raw) return JSON.parse(raw);
-  } catch {}
+  } catch (parseErr) {
+    console.warn('Failed to parse saved PII overrides; starting empty', parseErr);
+  }
   return {};
 }
 function savePiiOverrides(connId: number, table: string, overrides: Record<string, string>) {
@@ -1174,9 +1177,91 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
                   </div>
                 </>
               ) : (
-                <div className="py-12 text-center text-slate-400 dark:text-slate-550 space-y-2">
-                  <HelpCircle size={24} className="mx-auto text-slate-300 dark:text-slate-700" />
-                  <p className="text-xs leading-relaxed">Select a term to view metadata mappings, lineage flow, and operational owners.</p>
+                <div className="space-y-4 animate-fade-in">
+                  <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100 dark:border-slate-800">
+                    <div className="h-8 w-8 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold">
+                      <BookOpen size={16} />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">Glossary & Governance Hub</h4>
+                      <p className="text-[10px] text-slate-400">Enterprise Data Dictionary & Semantic Lineage</p>
+                    </div>
+                  </div>
+
+                  {/* Discovery Summary Stats */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                      <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider block">Defined Terms</span>
+                      <span className="text-base font-black text-slate-800 dark:text-slate-100 mt-0.5 block">{glossaryTerms.length}</span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200/60 dark:border-purple-900/40">
+                      <span className="text-[9px] font-semibold text-purple-600 dark:text-purple-400 uppercase tracking-wider block">PII Tagged</span>
+                      <span className="text-base font-black text-purple-700 dark:text-purple-300 mt-0.5 block">
+                        {glossaryTerms.reduce((sum, t) => sum + t.mappedColumns.filter(c => c.piiTag).length, 0)}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/40">
+                      <span className="text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">Sources Mapped</span>
+                      <span className="text-base font-black text-emerald-700 dark:text-emerald-300 mt-0.5 block">
+                        {new Set(glossaryTerms.flatMap(t => t.mappedColumns.map(c => c.connectionName))).size || 1}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-900/40">
+                      <span className="text-[9px] font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider block">Column Endpoints</span>
+                      <span className="text-base font-black text-blue-700 dark:text-blue-300 mt-0.5 block">
+                        {glossaryTerms.reduce((sum, t) => sum + t.mappedColumns.length, 0)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Category Breakdown */}
+                  <div className="pt-2">
+                    <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block mb-2">Category Distribution</span>
+                    <div className="space-y-1.5">
+                      {(['Financial', 'PII', 'Customer', 'Core'] as const).map(cat => {
+                        const count = getCatCount(cat);
+                        const cfg = CATEGORY_CONFIG[cat];
+                        return (
+                          <div
+                            key={cat}
+                            onClick={() => { setSelectedCategory(cat); setGlossaryPage(1); }}
+                            className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer transition-all text-xs group"
+                          >
+                            <span className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 group-hover:text-blue-600">
+                              <span className={`h-2 w-2 rounded-full ${cfg.activeBg}`} />
+                              {cat}
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-400 font-mono">{count} terms</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Quick Select Suggestion */}
+                  {glossaryTerms.length > 0 && (
+                    <div className="pt-2">
+                      <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block mb-2">Quick Inspect Term</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {glossaryTerms.slice(0, 3).map(term => (
+                          <button
+                            key={term.id}
+                            type="button"
+                            onClick={() => setSelectedTerm(term)}
+                            className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-blue-950/30 hover:text-blue-600 transition-colors border border-slate-200 dark:border-slate-700 flex items-center gap-1"
+                          >
+                            <span>{term.term}</span>
+                            <ArrowRight size={10} className="text-slate-400" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="p-3 rounded-xl bg-blue-50/40 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/40 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    <p className="font-semibold text-blue-700 dark:text-blue-300 mb-0.5">💡 Governance Tip</p>
+                    Select any term from the list on the left to review its end-to-end lineage graph, connected database schemas, and assigned data owners.
+                  </div>
                 </div>
               )}
             </div>

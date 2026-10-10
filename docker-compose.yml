@@ -59,10 +59,12 @@ services:
     networks:
       - dequa-net
     ports:
-      - "3000:8000"
+      - "${APP_PORT:-3000}:8000"
     environment:
       DATABASE_URL: ${DATABASE_URL}
       RUNNING_IN_DOCKER: "true"
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      SEED_DEV_DATA: ${SEED_DEV_DATA:-false}
       OLLAMA_API_URL: ${OLLAMA_API_URL}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
       PROJECT_NAME: ${PROJECT_NAME}
@@ -72,6 +74,10 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       REDIS_URL: ${REDIS_URL:-redis://dequa-redis:6379/0}
       FRONTEND_URL: ${FRONTEND_URL}
+
+      # License key signing secret — MUST be set to a strong random value
+      LICENSE_SECRET: ${LICENSE_SECRET}
+      LICENSE_CONTACT_EMAIL: ${LICENSE_CONTACT_EMAIL:-license@dequa-etl.io}
 
       # LLM Provider settings
       LLM_PROVIDER: ${LLM_PROVIDER}
@@ -119,12 +125,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
-      kafka:
-        condition: service_healthy
-      schema-registry:
-        condition: service_healthy
-      kafka-connect:
-        condition: service_healthy
+      # CDC stack (kafka/zookeeper/schema-registry/kafka-connect) is no longer a
+      # startup gate — it sits behind the "cdc" profile. Start it later with:
+      #   docker compose --profile cdc up -d
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8000/health || exit 1"]
       interval: 10s
@@ -141,6 +144,7 @@ services:
   kafka:
     image: confluentinc/cp-kafka:7.5.0
     container_name: dequa-kafka
+    profiles: ["cdc"]
     restart: unless-stopped
     networks:
       - dequa-net
@@ -179,6 +183,7 @@ services:
   zookeeper:
     image: confluentinc/cp-zookeeper:7.5.0
     container_name: dequa-zookeeper
+    profiles: ["cdc"]
     restart: unless-stopped
     networks:
       - dequa-net
@@ -205,6 +210,7 @@ services:
   schema-registry:
     image: confluentinc/cp-schema-registry:7.5.0
     container_name: dequa-schema-registry
+    profiles: ["cdc"]
     restart: unless-stopped
     networks:
       - dequa-net
@@ -233,6 +239,7 @@ services:
   kafka-connect:
     image: confluentinc/cp-kafka-connect:7.5.0
     container_name: dequa-kafka-connect
+    profiles: ["cdc"]
     restart: unless-stopped
     networks:
       - dequa-net
@@ -283,7 +290,7 @@ services:
     networks:
       - dequa-net
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-16379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

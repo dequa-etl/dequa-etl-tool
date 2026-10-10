@@ -116,6 +116,7 @@ class FinOpsAnalyticsService:
         calculated_costs = []
         expensive_queries = []
         unpartitioned_scans = []
+        cost_threshold_usd = 1.0
 
         for q in logs:
             dur = q.get("duration_sec", 1.0)
@@ -124,10 +125,13 @@ class FinOpsAnalyticsService:
             q_enriched = {**q, "cost_usd": cost}
             calculated_costs.append(cost)
 
-            if q.get("is_unpartitioned_scan", False) or bytes_sc > (5 * 1024 * 1024):
+            if q.get("is_unpartitioned_scan", False):
                 q_enriched["anomaly_reason"] = "Unindexed Sequential Scan on Table"
-                expensive_queries.append(q_enriched)
                 unpartitioned_scans.append(q_enriched)
+
+            # "Expensive" = high compute cost per query OR unpartitioned scan
+            if q_enriched["cost_usd"] > cost_threshold_usd or q.get("is_unpartitioned_scan", False):
+                expensive_queries.append(q_enriched)
 
         total_cost_usd = round(sum(calculated_costs), 2)
         projected_monthly = round(total_cost_usd * 30.0 + 48.0, 2)
@@ -163,6 +167,7 @@ class FinOpsAnalyticsService:
             "total_bytes_scanned_gb": round(total_disk_bytes / (1024 ** 3), 4),
             "total_cost_usd": total_cost_usd,
             "projected_monthly_spend_usd": projected_monthly,
+            "expensive_queries_count": len(expensive_queries),
             "potential_monthly_savings_usd": sum(r["estimated_monthly_saving_usd"] for r in recommendations),
             "expensive_queries": expensive_queries or logs,
             "unpartitioned_scans": unpartitioned_scans,
@@ -178,7 +183,18 @@ class FinOpsAnalyticsService:
         connections = [
             {"name": "Primary PostgreSQL Warehouse", "engine": "postgresql", "spend": 42.50, "scanned_tb": 0.12, "queries": 1420},
             {"name": "ShopFast PostgreSQL", "engine": "postgresql", "spend": 28.00, "scanned_tb": 0.08, "queries": 890},
-            {"name": "Snowflake Marketing Lake", "engine": "snowflake", "spend": 72.00, "scanned_tb": 0.45, "queries": 450}
+            {"name": "Snowflake Marketing Lake", "engine": "snowflake", "spend": 72.00, "scanned_tb": 0.45, "queries": 450},
+            {"name": "Databricks Product Analytics", "engine": "databricks", "spend": 34.50, "scanned_tb": 0.22, "queries": 610}
+        ]
+
+        # 30-day spend trend (consistent with /fleet-spend API contract)
+        base_date = datetime.utcnow().date() - timedelta(days=29)
+        daily_trend = [
+            {
+                "date": (base_date + timedelta(days=i)).isoformat(),
+                "spend_usd": round(4.2 + (i % 7) * 0.35 + (i / 30.0) * 1.8, 2)
+            }
+            for i in range(30)
         ]
 
         return {
@@ -189,15 +205,7 @@ class FinOpsAnalyticsService:
             "potential_monthly_savings_usd": 103.00,
             "cost_efficiency_score": 92,
             "connections_breakdown": connections,
-            "daily_trend": [
-                {"date": "2026-08-31", "spend_usd": 4.50},
-                {"date": "2026-09-01", "spend_usd": 5.20},
-                {"date": "2026-09-02", "spend_usd": 4.80},
-                {"date": "2026-09-03", "spend_usd": 4.10},
-                {"date": "2026-09-04", "spend_usd": 5.80},
-                {"date": "2026-09-05", "spend_usd": 4.90},
-                {"date": "2026-09-06", "spend_usd": 4.65}
-            ]
+            "daily_trend": daily_trend
         }
 
     _budgets = {
@@ -219,18 +227,24 @@ class FinOpsAnalyticsService:
         }
     }
 
+    def _normalize_budget(self, key: str, data: Dict[str, Any]) -> Dict[str, Any]:
+        limit = float(data.get("monthly_limit_usd") or data.get("monthly_budget_usd") or 200.0)
+        return {
+            "budget_key": key,
+            "monthly_limit_usd": limit,
+            "monthly_budget_usd": limit,
+            "alert_threshold_pct": int(data.get("alert_threshold_pct", 80)),
+            "current_spend_usd": float(data.get("current_spend_usd", 0.0)),
+            "auto_stop_on_breach": bool(data.get("auto_stop_on_breach", False)),
+            "status": "HEALTHY",
+            "notify_email": data.get("notify_email", "finops@dequa.io")
+        }
+
     def get_budgets(self) -> Dict[str, Any]:
-        return {"budgets": list(self._budgets.values())}
+        return {"budgets": {k: self._normalize_budget(k, v) for k, v in self._budgets.items()}}
 
     def set_budget(self, budget_key: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-        self._budgets[budget_key] = {
-            "budget_key": budget_key,
-            "monthly_limit_usd": float(payload.get("monthly_limit_usd", 200.0)),
-            "alert_threshold_pct": int(payload.get("alert_threshold_pct", 80)),
-            "current_spend_usd": float(payload.get("current_spend_usd", 0.0)),
-            "status": "HEALTHY",
-            "notify_email": payload.get("notify_email", "finops@dequa.io")
-        }
+        self._budgets[budget_key] = self._normalize_budget(budget_key, payload)
         return {"status": "SUCCESS", "budget": self._budgets[budget_key]}
 
 finops_service = FinOpsAnalyticsService()

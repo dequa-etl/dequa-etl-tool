@@ -4,8 +4,7 @@ import {
   Activity, CheckCircle, AlertTriangle, XCircle, RefreshCw,
   Cpu, HardDrive, MemoryStick, Zap, Server, Database, Bot,
   Settings, X, Table2, Workflow, ExternalLink, Clock, CalendarClock,
-  Download, Mail, Wrench, Copy, ScrollText,
-} from 'lucide-react';
+  Download, Mail} from 'lucide-react';
 import { apiService, platformService } from '../services/api';
 import { toast } from '../utils/toast';
 

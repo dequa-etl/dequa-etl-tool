@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Database, Play, Pause, Trash2, Plus, X,
-  CheckCircle, XCircle, Loader2, Search, Settings, Zap, AlertTriangle, Radio
+  CheckCircle, Loader2, Search, Settings, Zap, AlertTriangle, Radio
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
@@ -55,7 +55,7 @@ export const CDCConnectorManager: React.FC = () => {
 
   const [connectors, setConnectors] = useState<CdcConnector[]>([]);
   const [connections, setConnections] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [showDrawer, setShowDrawer] = useState(false);
   const [editing, setEditing] = useState<CdcConnector | null>(null);
   const [saving, setSaving] = useState(false);
@@ -176,7 +176,7 @@ export const CDCConnectorManager: React.FC = () => {
               <Radio size={18} className="text-white" />
             </div>
             <div>
-              <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">CDC Connectors</h1>
+              <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">CDC Connectors</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Real-time change data capture from databases via Debezium &amp; Kafka Connect
               </p>
@@ -209,21 +209,89 @@ export const CDCConnectorManager: React.FC = () => {
         </div>
       </div>
 
+      {/* ── 4 Flagship KPI Stat Cards ── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="kpi-card kpi-card-teal hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Connectors</p>
+              <p className="text-2xl font-black text-slate-900 dark:text-white mt-1 leading-none">{connectors.length}</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-500 dark:text-slate-400">
+                <span className="text-emerald-600 font-bold">{runningCount} active</span>
+                <span>•</span>
+                <span>{connectors.length - runningCount} idle</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400 flex items-center justify-center icon-glow-teal">
+              <Database size={18} />
+            </div>
+          </div>
+        </div>
+
+        <div className="kpi-card kpi-card-green hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Live Streaming</p>
+              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 leading-none">{runningCount}</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-emerald-600 font-semibold">
+                <CheckCircle size={12} />
+                <span>Zero lag drift · healthy</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center icon-glow-green">
+              <Play size={18} />
+            </div>
+          </div>
+        </div>
+
+        <div className="kpi-card kpi-card-blue hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Captured Events</p>
+              <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1 leading-none">{totalEvents.toLocaleString()}</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-blue-600 dark:text-blue-400 font-semibold">
+                <Zap size={12} />
+                <span>Live WAL & binlog ingestion</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center icon-glow-blue">
+              <Zap size={18} />
+            </div>
+          </div>
+        </div>
+
+        <div className="kpi-card kpi-card-purple hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Engine Protocol</p>
+              <p className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 leading-none">Debezium</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-500 dark:text-slate-400">
+                <Radio size={12} className="text-purple-500" />
+                <span>Kafka Connect distributed</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center icon-glow-purple">
+              <Radio size={18} />
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* ── Connector list ── */}
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-700/50 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
-        {/* Search bar */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+        {/* Search bar & Filter */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800 gap-2">
           <h2 className="font-bold text-slate-700 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-teal-500" /> Connectors
+            <span className="h-2 w-2 rounded-full bg-teal-500" /> Connectors ({filtered.length})
           </h2>
           <div className="relative">
             <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Search…"
+              placeholder="Search connectors…"
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
-              className="w-40 pl-7 pr-3 py-1.5 text-[11px] bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg focus:ring-1 focus:ring-blue-500 outline-none placeholder-slate-400"
+              className="w-48 pl-7 pr-3 py-1.5 text-[11px] bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg focus:ring-1 focus:ring-blue-500 outline-none placeholder-slate-400"
             />
           </div>
         </div>

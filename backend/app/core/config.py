@@ -5,13 +5,25 @@ from pydantic_settings import BaseSettings
 
 # ---------------------------------------------------------------------------
 # Known insecure default keys — the app will refuse to start in production
-# if SECRET_KEY matches any of these.
+# if SECRET_KEY or LICENSE_SECRET matches any of these.
 # ---------------------------------------------------------------------------
 _INSECURE_DEFAULT_KEYS = {
     "super-secret-key-for-jwt",
     "dev-secret-key-change-in-prod-abc123xyz",
     "changeme",
     "secret",
+    # SECRET_KEY / JWT_SECRET_KEY placeholders shipped in the repo's own
+    # .env.example / deployment/.env.example — a copy-paste deployment with
+    # ENVIRONMENT=production would boot with a publicly documented JWT signing
+    # secret (forgery / account takeover).
+    "change-this-to-a-secure-random-secret-key-in-production",
+    "generate-a-strong-jwt-secret-key-for-auth",
+    # LICENSE_SECRET placeholders — license keys are HMAC-signed with
+    # LICENSE_SECRET, so a public default lets anyone forge valid licenses.
+    "dequa-license-secret-change-in-production",
+    "change-this-to-a-secure-random-license-secret",
+    "change-me-to-a-strong-random-secret",
+    "",
 }
 
 
@@ -27,6 +39,14 @@ class Settings(BaseSettings):
     # When True, seed demo users (admin@dequa.com, etc.) on startup.
     # MUST be False in production.
     SEED_DEV_DATA: bool = os.getenv("SEED_DEV_DATA", "true").lower() in ("true", "1", "yes")
+
+    # Explicit, opt-in escape hatch for license enforcement. When True, expired
+    # tenant licenses do not block write operations. This is deliberately NOT
+    # tied to ENVIRONMENT so a default/undeclared environment can never disable
+    # enforcement implicitly. MUST be False in production.
+    LICENSE_ENFORCEMENT_DISABLED: bool = (
+        os.getenv("LICENSE_ENFORCEMENT_DISABLED", "false").lower() in ("true", "1", "yes")
+    )
 
     # Comma-separated list of allowed CORS origins. If empty, defaults to localhost only.
     ALLOWED_ORIGINS: str = os.getenv("ALLOWED_ORIGINS", "")
@@ -111,6 +131,17 @@ if settings.ENVIRONMENT in ("production", "staging"):
             + "=" * 72 + "\n"
         )
         sys.exit(1)
+    if settings.LICENSE_SECRET in _INSECURE_DEFAULT_KEYS:
+        print(
+            "\n" + "=" * 72 + "\n"
+            "  FATAL: LICENSE_SECRET is set to a known insecure default value.\n"
+            "  License keys are HMAC-signed with LICENSE_SECRET, so a public\n"
+            "  default lets anyone forge valid licenses.\n"
+            "  You MUST set a strong, unique LICENSE_SECRET in production.\n"
+            "  Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(48))\"\n"
+            + "=" * 72 + "\n"
+        )
+        sys.exit(1)
     if settings.SEED_DEV_DATA:
         print(
             "\n⚠️  WARNING: SEED_DEV_DATA=true in production/staging. "
@@ -124,20 +155,32 @@ def resolve_file_connection_path(raw_folder: str | None) -> str:
     If raw_folder is empty, 'test_files', or a relative subfolder (e.g. 'sales' or 'test_files/sales'),
     it resolves to the appropriate directory inside UPLOAD_BASE_DIR (defaulting to /app/test_files
     in Docker or <cwd>/test_files locally).
+
+    Absolute paths and relative paths that escape UPLOAD_BASE_DIR are rejected
+    with ``ValueError`` so a caller-supplied folder_path can never read outside
+    the upload directory.
     """
-    base = os.environ.get("UPLOAD_BASE_DIR", os.path.join(os.getcwd(), "test_files"))
+    base = os.path.abspath(os.environ.get("UPLOAD_BASE_DIR", os.path.join(os.getcwd(), "test_files")))
     if not raw_folder or not str(raw_folder).strip() or str(raw_folder).strip() in ("test_files", ""):
-        return os.path.abspath(base)
+        return base
 
     clean = str(raw_folder).strip().replace("\\", "/")
-    if os.path.isabs(clean):
-        return os.path.abspath(clean)
+    if os.path.isabs(clean) or clean.startswith("/"):
+        raise ValueError(
+            "folder_path must be a relative path inside the upload directory; "
+            f"absolute paths are not allowed: {raw_folder!r}"
+        )
 
     clean = clean.strip("/")
-    if clean == "test_files":
-        return os.path.abspath(base)
+    if clean in ("", "test_files"):
+        return base
     if clean.startswith("test_files/"):
         clean = clean[len("test_files/"):].lstrip("/")
-        return os.path.abspath(os.path.join(base, clean))
 
-    return os.path.abspath(os.path.join(base, clean))
+    base_real = os.path.realpath(base)
+    resolved = os.path.realpath(os.path.join(base_real, clean))
+    if resolved != base_real and not resolved.startswith(base_real + os.sep):
+        raise ValueError(
+            f"folder_path escapes the upload directory: {raw_folder!r}"
+        )
+    return resolved

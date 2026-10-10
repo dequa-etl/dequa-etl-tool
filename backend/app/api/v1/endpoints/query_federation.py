@@ -38,5 +38,14 @@ def execute_federated_query(
     req: QueryRequest,
     current_user: models.User = Depends(deps.get_current_active_user)
 ):
-    """Execute cross-database federated SQL query via DuckDB vectorized engine."""
+    """Execute cross-database federated SQL query via DuckDB vectorized engine.
+
+    Only read-only SELECT/WITH/EXPLAIN statements are accepted; anything else
+    is rejected with a 400 before it reaches any query engine.
+    """
+    from app.services.db_helper import assert_read_only_sql
+    try:
+        assert_read_only_sql(req.query_sql)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return query_federation_service.execute_query(req.query_sql)

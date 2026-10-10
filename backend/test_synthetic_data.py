@@ -12,11 +12,10 @@ def test_generate_preset_dataset():
     assert len(records) == 25
     first = records[0]
     assert "order_id" in first
-    assert "customer_email" in first
-    assert "@" in first["customer_email"]
-    assert "amount" in first
-    assert isinstance(first["amount"], float)
-    assert first["status"] in ["PENDING", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"]
+    assert "customer_id" in first
+    assert "total_amount" in first
+    assert isinstance(first["total_amount"], float)
+    assert first["order_status"] in ["COMPLETED", "PROCESSING", "PENDING", "CANCELLED"]
 
 
 def test_chaos_mutations_injection():

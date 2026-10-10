@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  GitFork, AlertOctagon, ArrowRight, ShieldAlert, CheckCircle,
-  Database, Layers, BarChart3, RefreshCw, Send, Sparkles, Copy, Check
+  GitFork, AlertOctagon,
+  Database, Layers, BarChart3, RefreshCw, Send, Copy, Check
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
@@ -107,30 +107,32 @@ export const ColumnLineageBlastRadius: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-gradient-to-tr from-amber-600 to-rose-600 text-white shadow-lg shadow-amber-500/20">
-              <GitFork size={22} />
+      {/* ── Glassmorphism toolbar ── */}
+      <div className="bg-white/60 dark:bg-slate-900/60 backdrop-blur-lg rounded-2xl border border-slate-200/60 dark:border-slate-700/50 p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="p-2.5 rounded-xl bg-gradient-to-tr from-amber-600 to-rose-600 text-white shadow-lg shadow-amber-500/20 shrink-0">
+              <GitFork size={18} />
             </span>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              Column Lineage & Blast Radius Simulator
-            </h1>
+            <div>
+              <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">
+                Column Lineage & Blast Radius Simulator
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Trace column-to-column provenance and calculate downstream operational blast radius before modifying schemas.
+              </p>
+            </div>
           </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Trace column-to-column provenance and calculate downstream operational blast radius before modifying schemas.
-          </p>
-        </div>
 
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            onClick={handleBroadcastAlert}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 shadow-sm transition whitespace-nowrap shrink-0"
-          >
-            {copiedAlert ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}
-            Broadcast Consumer Alert
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              onClick={handleBroadcastAlert}
+              className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 shadow-sm transition whitespace-nowrap active:scale-95"
+            >
+              {copiedAlert ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}
+              Broadcast Consumer Alert
+            </button>
+          </div>
         </div>
       </div>
 
@@ -198,55 +200,68 @@ export const ColumnLineageBlastRadius: React.FC = () => {
 
       {/* Impact Score KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Criticality Risk</span>
-            <AlertOctagon size={18} className={blastResult?.risk_level === 'CRITICAL' ? 'text-rose-500' : 'text-amber-500'} />
-          </div>
-          <div className="text-2xl font-black text-rose-600 dark:text-rose-400">
-            {blastResult?.risk_level || 'HIGH'}
-          </div>
-          <div className="text-xs text-slate-500 mt-1 font-semibold">
-            Risk Score: {blastResult?.risk_score || 75} / 100
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Downstream Models</span>
-            <Layers size={18} className="text-blue-500" />
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {blastResult?.total_impacted_downstream_nodes || 4} <span className="text-xs font-semibold text-slate-400">nodes</span>
-          </div>
-          <div className="text-xs text-slate-500 mt-1">
-            Across {blastResult?.impacted_marts_count || 2} production marts
+        <div className="kpi-card kpi-card-red hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Criticality Risk</p>
+              <p className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1 leading-none">{blastResult?.risk_level || 'HIGH'}</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-500 dark:text-slate-400">
+                <span className="text-rose-600 font-bold">Score: {blastResult?.risk_score || 75}/100</span>
+                <span>•</span>
+                <span>Breaking SLA</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center icon-glow-red">
+              <AlertOctagon size={18} />
+            </div>
           </div>
         </div>
 
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Impacted BI Dashboards</span>
-            <BarChart3 size={18} className="text-purple-500" />
-          </div>
-          <div className="text-2xl font-black text-purple-600 dark:text-purple-400">
-            {blastResult?.impacted_bi_dashboards_count || 1} <span className="text-xs font-semibold text-slate-400">dashboards</span>
-          </div>
-          <div className="text-xs text-slate-500 mt-1">
-            Tableau ARR Executive Board
+        <div className="kpi-card kpi-card-blue hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Downstream Models</p>
+              <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1 leading-none">{blastResult?.total_impacted_downstream_nodes || 4} nodes</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-blue-600 dark:text-blue-400 font-semibold">
+                <Layers size={12} />
+                <span>{blastResult?.impacted_marts_count || 2} production marts</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center icon-glow-blue">
+              <Layers size={18} />
+            </div>
           </div>
         </div>
 
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Operational Syncs</span>
-            <Send size={18} className="text-teal-500" />
+        <div className="kpi-card kpi-card-purple hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Impacted Dashboards</p>
+              <p className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 leading-none">{blastResult?.impacted_bi_dashboards_count || 1} boards</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-purple-600 dark:text-purple-400 font-semibold">
+                <BarChart3 size={12} />
+                <span>Executive ARR Analytics</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center icon-glow-purple">
+              <BarChart3 size={18} />
+            </div>
           </div>
-          <div className="text-2xl font-black text-teal-600 dark:text-teal-400">
-            {blastResult?.impacted_reverse_etl_syncs_count || 1} <span className="text-xs font-semibold text-slate-400">syncs</span>
-          </div>
-          <div className="text-xs text-slate-500 mt-1">
-            Salesforce CRM sync active
+        </div>
+
+        <div className="kpi-card kpi-card-teal hover:shadow-md transition-all">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Operational Syncs</p>
+              <p className="text-2xl font-black text-teal-600 dark:text-teal-400 mt-1 leading-none">{blastResult?.impacted_reverse_etl_syncs_count || 1} syncs</p>
+              <div className="flex items-center gap-1.5 mt-2 text-xs text-teal-600 dark:text-teal-400 font-semibold">
+                <Send size={12} />
+                <span>Salesforce CRM active</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400 flex items-center justify-center icon-glow-teal">
+              <Send size={18} />
+            </div>
           </div>
         </div>
       </div>

@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Bot, X, Send, Loader2, Zap, ChevronDown, Minimize2,
-  Maximize2, Cpu, Sparkles, RotateCcw, ExternalLink, MessageSquare
-} from 'lucide-react';
+  Maximize2, Cpu, RotateCcw, ExternalLink} from 'lucide-react';
 import { apiService } from '../services/api';
 
 interface Message {
@@ -289,7 +288,10 @@ export const FloatingChatWidget: React.FC<{
   onHide?: () => void;
 }> = ({ onNavigateToStudio, onHide }) => {
   const [open, setOpen] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(() => localStorage.getItem('dequa_floating_chat_expanded') === 'true');
+  useEffect(() => {
+    localStorage.setItem('dequa_floating_chat_expanded', String(expanded));
+  }, [expanded]);
   const [messages, setMessages] = useState<Message[]>([WELCOME]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);

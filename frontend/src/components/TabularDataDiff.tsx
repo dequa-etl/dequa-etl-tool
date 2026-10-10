@@ -1,9 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  GitCompare, ArrowRight, Download, Search, RefreshCw, CheckCircle,
-  AlertTriangle, PlusCircle, MinusCircle, FileSpreadsheet, Eye, Filter,
-  Columns, Sparkles, Layers, Info
-} from 'lucide-react';
+  GitCompare, ArrowRight, Download, Search, RefreshCw, CheckCircle, PlusCircle, MinusCircle,
+  Columns} from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
 
@@ -22,13 +20,13 @@ interface DiffSummary {
 
 interface ModifiedRow {
   row_key: string;
-  key_values: Record<string, any>;
+  key_values: Record<string, unknown>;
   diff_type: 'MODIFIED';
-  source_record: Record<string, any>;
-  target_record: Record<string, any>;
+  source_record: Record<string, unknown>;
+  target_record: Record<string, unknown>;
   changed_cells: Record<string, {
-    source_value: any;
-    target_value: any;
+    source_value: unknown;
+    target_value: unknown;
     delta_pct?: number | null;
     type_mismatch?: boolean;
   }>;
@@ -37,11 +35,11 @@ interface ModifiedRow {
 
 interface SimpleDiffRow {
   row_key: string;
-  key_values: Record<string, any>;
+  key_values: Record<string, unknown>;
   diff_type: 'ADDED' | 'DELETED';
-  source_record?: Record<string, any> | null;
-  target_record?: Record<string, any> | null;
-  changed_cells: Record<string, any>;
+  source_record?: Record<string, unknown> | null;
+  target_record?: Record<string, unknown> | null;
+  changed_cells: Record<string, unknown>;
   changes_count: number;
 }
 
@@ -51,7 +49,9 @@ interface ColumnDriftStat {
   is_drifting: boolean;
 }
 
-export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = ({ initialJobId }) => {
+const cellText = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
+
+export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = () => {
   const [summary, setSummary] = useState<DiffSummary | null>(null);
   const [columnDrift, setColumnDrift] = useState<Record<string, ColumnDriftStat>>({});
   const [modifiedRows, setModifiedRows] = useState<ModifiedRow[]>([]);
@@ -72,7 +72,7 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = ({ in
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data) && data.length > 0) {
-          setTablesList(data.map((t: any) => t.table_name || t));
+          setTablesList(data.map((t: { table_name: string; [k: string]: unknown }) => t.table_name || String(t)));
         }
       }
     } catch (e) {
@@ -147,7 +147,10 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = ({ in
   const cmpCols = summary?.compared_columns || [];
 
   // Combine rows according to active filter
-  let displayRows: Array<{ type: 'MODIFIED' | 'ADDED' | 'DELETED'; row: any }> = [];
+  type DiffDisplayRow =
+    | { type: 'MODIFIED'; row: ModifiedRow }
+    | { type: 'ADDED' | 'DELETED'; row: SimpleDiffRow };
+  let displayRows: DiffDisplayRow[] = [];
   if (filterMode === 'all' || filterMode === 'modified') {
     displayRows.push(...modifiedRows.map(r => ({ type: 'MODIFIED' as const, row: r })));
   }
@@ -169,29 +172,29 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = ({ in
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-gradient-to-tr from-violet-600 to-indigo-600 text-white shadow-lg shadow-indigo-500/20">
-              <GitCompare size={22} />
-            </span>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              Interactive Tabular Data Diff Explorer
-            </h1>
+      {/* Studio Action Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-xl bg-gradient-to-tr from-violet-600 to-indigo-600 text-white shadow-md shadow-indigo-500/20 shrink-0">
+            <GitCompare size={20} />
           </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Visual Git-like cell-level comparison between Source and Target datasets with mutation tracking.
-          </p>
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              Interactive Tabular Data Diff Explorer
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Visual Git-like cell-level comparison between Source and Target datasets with mutation tracking.
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
           <button
             onClick={() => fetchDiffData(selectedTable)}
             disabled={loading}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 shadow-sm transition whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shadow-xs transition whitespace-nowrap shrink-0"
           >
-            <RefreshCw size={15} className={loading ? 'animate-spin text-blue-500' : ''} />
+            <RefreshCw size={14} className={loading ? 'animate-spin text-blue-500' : ''} />
             Re-run Diff
           </button>
           <button
@@ -398,7 +401,7 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = ({ in
               {displayRows.length > 0 ? (
                 displayRows.map(({ type, row }) => {
                   if (type === 'MODIFIED') {
-                    const mod = row as ModifiedRow;
+                    const mod = row;
                     return (
                       <tr key={mod.row_key} className="bg-amber-50/30 dark:bg-amber-950/10 hover:bg-amber-50/60 dark:hover:bg-amber-950/20 transition">
                         <td className="py-3 px-4">
@@ -408,7 +411,7 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = ({ in
                         </td>
                         {keyCols.map(kc => (
                           <td key={kc} className="py-3 px-4 font-bold text-slate-900 dark:text-white bg-slate-50/50 dark:bg-slate-800/40 border-r border-slate-200 dark:border-slate-700">
-                            {mod.key_values[kc]}
+                            {cellText(mod.key_values[kc])}
                           </td>
                         ))}
                         {cmpCols.map(col => {
@@ -444,7 +447,7 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = ({ in
                   }
 
                   if (type === 'ADDED') {
-                    const add = row as SimpleDiffRow;
+                    const add = row;
                     return (
                       <tr key={add.row_key} className="bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/30 transition">
                         <td className="py-3 px-4">
@@ -454,7 +457,7 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = ({ in
                         </td>
                         {keyCols.map(kc => (
                           <td key={kc} className="py-3 px-4 font-bold text-emerald-700 dark:text-emerald-300 bg-slate-50/50 dark:bg-slate-800/40 border-r border-slate-200 dark:border-slate-700">
-                            {add.key_values[kc]}
+                            {cellText(add.key_values[kc])}
                           </td>
                         ))}
                         {cmpCols.map(col => (
@@ -467,7 +470,7 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = ({ in
                   }
 
                   // DELETED
-                  const del = row as SimpleDiffRow;
+                  const del = row;
                   return (
                     <tr key={del.row_key} className="bg-rose-50/40 dark:bg-rose-950/20 hover:bg-rose-50/70 dark:hover:bg-rose-950/30 transition">
                       <td className="py-3 px-4">
@@ -477,7 +480,7 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = ({ in
                       </td>
                       {keyCols.map(kc => (
                         <td key={kc} className="py-3 px-4 font-bold text-rose-700 dark:text-rose-300 line-through bg-slate-50/50 dark:bg-slate-800/40 border-r border-slate-200 dark:border-slate-700">
-                          {del.key_values[kc]}
+                          {cellText(del.key_values[kc])}
                         </td>
                       ))}
                       {cmpCols.map(col => (

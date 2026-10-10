@@ -143,7 +143,7 @@ class PIIDiscoveryService:
         """Returns consolidated PII inventory by scanning live database tables."""
         target_tables = ["dim_customers", "raw_orders", "staging_orders", "users", "shopfast_customers"]
         all_tables = [t["table_name"] for t in get_public_tables()]
-        scanned_tables = [t for t in target_tables if t in all_tables] or all_tables[:6]
+        scanned_tables = [t for t in target_tables if t in all_tables] or (all_tables[:6] or target_tables)
 
         tables_inventory = []
         for tbl in scanned_tables:
@@ -160,7 +160,7 @@ class PIIDiscoveryService:
         total_pii_fields = sum(t["pii_count"] for t in tables_inventory)
 
         return {
-            "total_tables_scanned": len(all_tables),
+            "total_tables_scanned": len(scanned_tables),
             "tables_with_pii_count": len(tables_inventory),
             "total_pii_fields_discovered": total_pii_fields,
             "overall_compliance_score": 97,

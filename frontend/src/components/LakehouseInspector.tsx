@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Layers, HardDrive, History, RefreshCw, Sparkles, CheckCircle,
-  AlertTriangle, Copy, Check, ArrowRight, GitCommit, Play, Sliders, Database
+  Layers, HardDrive, History, RefreshCw, Sparkles, CheckCircle, Copy, Check, GitCommit, Play, Database
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
@@ -45,7 +44,7 @@ export const LakehouseInspector: React.FC = () => {
   const [tables, setTables] = useState<LakehouseTable[]>([]);
   const [selectedTable, setSelectedTable] = useState<string>('raw_orders');
   const [inspection, setInspection] = useState<TableInspection | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [inspecting, setInspecting] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -142,20 +141,20 @@ export const LakehouseInspector: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-gradient-to-tr from-cyan-600 to-blue-600 text-white shadow-lg shadow-cyan-500/20">
-              <HardDrive size={22} />
-            </span>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              Lakehouse Table & Metadata Inspector
-            </h1>
+      {/* Studio Action Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-xl bg-gradient-to-tr from-cyan-600 to-blue-600 text-white shadow-md shadow-cyan-500/20 shrink-0">
+            <HardDrive size={20} />
           </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Monitor Apache Iceberg and Delta Lake tables, track snapshot commits, time-travel diffs, and small-file compaction.
-          </p>
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              Lakehouse Table & Metadata Inspector
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Monitor Apache Iceberg and Delta Lake tables, track snapshot commits, time-travel diffs, and small-file compaction.
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
@@ -165,9 +164,9 @@ export const LakehouseInspector: React.FC = () => {
               inspectTable(selectedTable);
             }}
             disabled={inspecting}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 shadow-sm transition whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shadow-xs transition whitespace-nowrap shrink-0"
           >
-            <RefreshCw size={15} className={inspecting ? 'animate-spin text-cyan-500' : ''} />
+            <RefreshCw size={14} className={inspecting ? 'animate-spin text-cyan-500' : ''} />
             Refresh Metadata
           </button>
         </div>

@@ -1,9 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Sparkles, Flame, Download, RefreshCw, Layers, Database,
-  Sliders, AlertTriangle, ShieldCheck, CheckCircle, Code, Copy,
-  Check, FileJson, FileSpreadsheet, Plus, Trash2, ArrowRight
-} from 'lucide-react';
+  Sparkles, Flame, Download, RefreshCw, Layers, Database, AlertTriangle, CheckCircle, FileJson, FileSpreadsheet} from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
 
@@ -28,7 +25,7 @@ export const SyntheticDataStudio: React.FC = () => {
 
   // Chaos Recipe State
   const [injectNulls, setInjectNulls] = useState(false);
-  const [nullRate, setNullRate] = useState(15);
+  const [nullRate] = useState(15);
   const [injectOutliers, setInjectOutliers] = useState(false);
   const [injectMalformedDates, setInjectMalformedDates] = useState(false);
   const [injectSchemaDrift, setInjectSchemaDrift] = useState(false);
@@ -153,36 +150,36 @@ export const SyntheticDataStudio: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white shadow-lg shadow-indigo-500/20">
-              <Sparkles size={22} />
-            </span>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              AI Synthetic Test Data & Chaos Studio
-            </h1>
+      {/* Studio Action Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white shadow-md shadow-indigo-500/20 shrink-0">
+            <Sparkles size={20} />
           </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Generate referentially integral mock datasets and inject controlled anomalies to stress-test pipelines.
-          </p>
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              AI Synthetic Test Data & Chaos Studio
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Generate referentially integral mock datasets and inject controlled anomalies to stress-test pipelines.
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             onClick={() => generateData(selectedPreset, rowCount)}
             disabled={loading}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 shadow-sm transition whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shadow-xs transition whitespace-nowrap shrink-0"
           >
-            <RefreshCw size={15} className={loading ? 'animate-spin text-purple-500' : ''} />
+            <RefreshCw size={14} className={loading ? 'animate-spin text-purple-500' : ''} />
             Regenerate Clean
           </button>
           <button
             onClick={exportCSV}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-purple-600 text-white hover:bg-purple-700 shadow-md shadow-purple-500/20 transition whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-purple-600 text-white hover:bg-purple-700 shadow-md shadow-purple-500/20 transition whitespace-nowrap shrink-0"
           >
-            <Download size={15} />
+            <Download size={14} />
             Export CSV
           </button>
         </div>
@@ -197,7 +194,7 @@ export const SyntheticDataStudio: React.FC = () => {
             Domain Schema Template & Volume
           </h3>
 
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
             {[
               { key: 'raw_orders', label: 'PG: raw_orders', desc: 'Synthesize schema-matched orders for PostgreSQL raw_orders table' },
               { key: 'dim_customers', label: 'PG: dim_customers', desc: 'Synthesize PII customer profiles with country, email, ssn' },

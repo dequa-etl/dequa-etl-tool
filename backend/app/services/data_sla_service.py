@@ -4,7 +4,7 @@ Measures live data freshness lag, validation accuracy, and contract compliance a
 """
 
 from typing import Any, Dict, List, Optional
-from datetime import datetime
+from datetime import datetime, timezone, timezone
 from app.services.db_helper import get_db_session, execute_raw_sql
 from app.database import models
 
@@ -149,7 +149,7 @@ class DataSLAService:
 
     def create_contract(self, data: Dict[str, Any]) -> Dict[str, Any]:
         return {
-            "id": f"sla_custom_{datetime.utcnow().strftime('%H%M%S')}",
+            "id": f"sla_custom_{datetime.now(timezone.utc).strftime('%H%M%S')}",
             "table_name": data.get("table_name", "raw_orders"),
             "tier": data.get("tier", "Tier-1 (Mission Critical)"),
             "freshness_threshold_minutes": data.get("freshness_threshold_minutes", 30),

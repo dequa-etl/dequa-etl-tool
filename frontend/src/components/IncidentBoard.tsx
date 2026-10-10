@@ -11,7 +11,7 @@ import {
   ChevronDown, ChevronUp, User,
 } from 'lucide-react';
 import { apiService, phase11Service, observabilityIntelligenceService, platformService } from '../services/api';
-import { deepLink } from '../utils/deepLink';
+import {} from '../utils/deepLink';
 import { toast } from '../utils/toast';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -760,7 +760,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">Incident Triage Board</h1>
+                <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">Incident Triage Board</h2>
                 {triageAccuracy !== null && (
                   <span className="bg-purple-50 dark:bg-purple-950/20 text-purple-700 dark:text-purple-400 border border-purple-200 dark:border-purple-800 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider">
                     AI {triageAccuracy.toFixed(1)}%
@@ -1703,7 +1703,6 @@ const IncidentCard: React.FC<IncidentCardProps> = ({
   isDragging, selectedIncidentIds, onToggleSelect, onArchive, SLABadge,
 }) => {
   const isSelected = selectedIncidentIds?.has(incident.id) ?? false;
-  const anySelected = (selectedIncidentIds?.size ?? 0) > 0;
   const sla = getSLAInfo(incident);
 
   return (

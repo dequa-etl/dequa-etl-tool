@@ -5,7 +5,7 @@ import yaml
 import os
 import threading
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, timezone
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from sqlalchemy.orm import Session
@@ -1825,29 +1825,27 @@ def execute_validation_job(job_id: int, db: Session):
                 import os
                 raw_folder = conn.connection_details.get("folder_path") or conn.connection_details.get("database") or "test_files"
                 folder   = resolve_file_connection_path(raw_folder)
+                if not os.path.isdir(folder):
+                    raise FileNotFoundError(
+                        f"File connection folder '{folder}' does not exist. "
+                        "Create the folder and add CSV/JSON/Excel files, or set UPLOAD_BASE_DIR to a valid directory."
+                    )
+                table_name = os.path.basename(table_name)
                 filepath = os.path.join(folder, table_name)
-                os.makedirs(folder, mode=0o777, exist_ok=True)
-                if not os.path.exists(filepath):
-                    log(f"File '{filepath}' not found. Generating sample dataset...")
-                    df_sample = pd.DataFrame([
-                        {"id": 1, "name": "Admin User",    "email": "admin@dequa.com",    "role": "tenant_admin",   "status": "ACTIVE"},
-                        {"id": 2, "name": "Data Engineer", "email": "engineer@dequa.com", "role": "data_engineer",  "status": "ACTIVE"},
-                        {"id": 3, "name": "Super Admin",   "email": "super@dequa.com",    "role": "superadmin",     "status": "ACTIVE"},
-                        {"id": 4, "name": "Test User",     "email": "test@dequa.com",     "role": "viewer",         "status": "ACTIVE"},
-                    ])
-                    if table_name.endswith(".csv"):
-                        df_sample.to_csv(filepath, index=False)
-                    elif table_name.endswith(".json"):
-                        df_sample.to_json(filepath, orient="records", indent=2)
-                    else:
-                        df_sample.to_csv(filepath, index=False)
+                if not os.path.isfile(filepath):
+                    raise FileNotFoundError(
+                        f"File connection source '{table_name}' not found in '{folder}'. "
+                        "Upload the file or create it first."
+                    )
                 if table_name.endswith(".csv"):
                     return pd.read_csv(filepath)
                 elif table_name.endswith(".json"):
                     return pd.read_json(filepath)
                 elif table_name.endswith((".xlsx", ".xls")):
                     return pd.read_excel(filepath)
-                return pd.read_csv(filepath)
+                raise ValueError(
+                    f"Unsupported file type for '{table_name}'. Supported: .csv, .json, .xlsx, .xls"
+                )
 
             if db_type_lower == "api":
                 import requests

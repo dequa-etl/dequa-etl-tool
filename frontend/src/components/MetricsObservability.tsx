@@ -129,7 +129,7 @@ const DQSForecastChart: React.FC<{ preds: DQSPreds; obsLoading: boolean }> = ({ 
     ...forecast.map((val, i) => ({ val, x: getX(history.length + i), y: getY(val), isHistory: false, globalIdx: history.length + i })),
   ];
 
-  let histPath = history.map((v, i) => `${i === 0 ? 'M' : 'L'} ${getX(i).toFixed(1)} ${getY(v).toFixed(1)}`).join(' ');
+  const histPath = history.map((v, i) => `${i === 0 ? 'M' : 'L'} ${getX(i).toFixed(1)} ${getY(v).toFixed(1)}`).join(' ');
 
   const lastHistX = history.length > 0 ? getX(history.length - 1) : pad.left;
   const lastHistY = history.length > 0 ? getY(history[history.length - 1]) : pad.top;
@@ -396,7 +396,7 @@ const PerformanceChart: React.FC<{ history: any[] }> = ({ history }) => {
   );
 };
 
-export const MetricsObservability: React.FC<MetricsObservabilityProps> = ({ currentUser }) => {
+export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
 
   const [loading, setLoading] = useState(true);
   const [archivingId, setArchivingId] = useState<string | null>(null);
@@ -599,7 +599,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = ({ curr
             <BrainCircuit size={20} className="text-white" />
           </div>
           <div>
-            <h1 className="text-lg font-black text-slate-900 dark:text-slate-100 leading-tight">Observability Intelligence</h1>
+            <h2 className="text-lg font-black text-slate-900 dark:text-slate-100 leading-tight">Observability Intelligence</h2>
             <div className="flex items-center gap-2.5 mt-0.5 text-xs flex-wrap">
               <span className={`font-semibold ${pct >= 95 ? 'text-emerald-600 dark:text-emerald-400' : pct >= 80 ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400'}`}>
                 {pct.toFixed(1)}% composite DQS

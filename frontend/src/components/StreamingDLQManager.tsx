@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Activity, Radio, AlertTriangle, RefreshCw, Play, Trash2,
-  CheckCircle, Database, Layers, ArrowRight, Check, Zap, Server
+  CheckCircle, Zap, Server
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
@@ -115,29 +115,29 @@ export const StreamingDLQManager: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-gradient-to-tr from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-500/20">
-              <Radio size={22} />
-            </span>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              Real-Time Stream Quality & Dead-Letter Queue (DLQ) Manager
-            </h1>
+      {/* Studio Action Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-xl bg-gradient-to-tr from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-500/20 shrink-0">
+            <Radio size={20} />
           </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Real-time Kafka/Redpanda lag & SLA monitoring, stream validation, and 1-click poison-pill DLQ message triage.
-          </p>
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              Real-Time Stream Quality & Dead-Letter Queue (DLQ) Manager
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Real-time Kafka/Redpanda lag & SLA monitoring, stream validation, and 1-click poison-pill DLQ message triage.
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
           <button
             onClick={fetchData}
             disabled={loading}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 shadow-sm transition whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shadow-xs transition whitespace-nowrap shrink-0"
           >
-            <RefreshCw size={15} className={loading ? 'animate-spin text-violet-500' : ''} />
+            <RefreshCw size={14} className={loading ? 'animate-spin text-violet-500' : ''} />
             Refresh Stream Pulse
           </button>
         </div>

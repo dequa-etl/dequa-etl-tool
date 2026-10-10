@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Cpu, Sparkles, Plus, Trash2, Edit3, Loader2, X, Check, AlertTriangle, Save, Search, Key, Eye, EyeOff, ShieldCheck, LayoutGrid, List, BookOpen, Lightbulb, Copy, CheckCircle2, Link, ChevronDown as ChevronDownIcon, Rocket, Zap, Database, BarChart2, Shield, GitBranch, Brain, FlaskConical } from 'lucide-react';
-import { apiService, platformService, apiOrigin } from '../services/api';
+import { apiService, platformService} from '../services/api';
 import { toast } from '../utils/toast';
 
 export const CustomAgentBuilder: React.FC = () => {

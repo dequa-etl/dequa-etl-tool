@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, Settings, Play, Save, CheckCircle2, XCircle, AlertTriangle, Activity, Bell, Mail, Webhook, Loader2 } from 'lucide-react';
+import { Play, Save, CheckCircle2, AlertTriangle, Activity, Bell, Loader2 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
 

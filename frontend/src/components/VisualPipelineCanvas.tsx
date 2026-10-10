@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef} from 'react';
 import {
-  Play, RotateCcw, Plus, Trash2, ZoomIn, ZoomOut, Maximize2,
-  Hand, MousePointer, Sparkles, Layers, Database, ShieldCheck,
-  ArrowRight, Sliders, Check, Copy, X, Activity, HardDrive, Bell,
-  Link as LinkIcon, Unlink, AlertCircle
+  Play, Plus, Trash2, ZoomIn, ZoomOut, Maximize2,
+  Hand, MousePointer, Layers,
+  ArrowRight, Sliders, Check, X, Activity,
+  Link as LinkIcon, AlertCircle
 } from 'lucide-react';
 import { toast } from '../utils/toast';
+import { apiService } from '../services/api';
 
 export const NODE_WIDTH = 216;
 export const NODE_HEIGHT = 88;
@@ -16,7 +17,7 @@ interface CanvasNode {
   label: string;
   x: number;
   y: number;
-  config: Record<string, any>;
+  config: Record<string, unknown>;
 }
 
 interface CanvasEdge {
@@ -38,7 +39,7 @@ const PALETTE_TEMPLATES: Array<{
   label: string;
   icon: string;
   color: string;
-  defaultConfig: Record<string, any>;
+  defaultConfig: Record<string, unknown>;
 }> = [
   {
     type: 'source',
@@ -185,18 +186,13 @@ export const VisualPipelineCanvas: React.FC = () => {
 
   const loadTemplates = async () => {
     try {
-      const res = await fetch('/api/v1/visual-canvas/templates', {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('dequa_token') || ''}` }
-      });
-      if (res.ok) {
-        const data: DAGTemplate[] = await res.json();
+      const data: DAGTemplate[] = await apiService.get('/visual-canvas/templates');
         setTemplates(data);
         if (data.length > 0) {
           setSelectedDagId(data[0].id);
           setNodes(data[0].nodes);
           setEdges(data[0].edges);
         }
-      }
     } catch (e) {
       console.error(e);
     }
@@ -466,19 +462,9 @@ export const VisualPipelineCanvas: React.FC = () => {
     }
 
     try {
-      const res = await fetch('/api/v1/visual-canvas/run', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('dequa_token') || ''}`
-        },
-        body: JSON.stringify({ dag_id: selectedDagId, nodes, edges })
-      });
-      if (res.ok) {
-        const data = await res.json();
+      const data = await apiService.post('/visual-canvas/run', { dag_id: selectedDagId, nodes, edges });
         setExecutionLogs(data.execution_steps || []);
         toast.success(`Pipeline finished in ${data.total_duration_seconds}s! All nodes verified.`);
-      }
     } catch (e) {
       console.error(e);
       toast.error('Pipeline execution encountered an error');
@@ -500,7 +486,7 @@ export const VisualPipelineCanvas: React.FC = () => {
       case 'gate': return 'border-emerald-500 bg-emerald-50/90 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300';
       case 'target': return 'border-purple-500 bg-purple-50/90 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300';
       case 'alert': return 'border-rose-500 bg-rose-50/90 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300';
-      default: return 'border-gray-500 bg-gray-50 dark:bg-gray-900';
+      default: return 'border-slate-500 bg-slate-50 dark:bg-slate-900';
     }
   };
 
@@ -528,26 +514,26 @@ export const VisualPipelineCanvas: React.FC = () => {
   };
 
   return (
-    <div className="p-6 max-w-auto mx-auto space-y-6 select-none">
-      {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
-        <div>
-          <div className="flex items-center gap-3">
-            <span className="p-2.5 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/20 text-2xl">
-              🎨
-            </span>
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2.5">
+    <div className="space-y-6 select-none">
+      {/* Studio Action Toolbar */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="flex items-center gap-3">
+          <span className="p-2 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/20 text-xl">
+            🎨
+          </span>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
                 Interactive Visual Pipeline Canvas
-                <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                  Drag & Drop DAG Builder
-                </span>
-              </h1>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                Drag from output ports to input ports to connect nodes, drag canvas background to pan, and drop components from the palette.
-              </p>
+              </h2>
+              <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                Drag & Drop DAG Builder
+              </span>
             </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Drag from output ports to input ports to connect nodes, drag canvas background to pan, and drop components from the palette.
+            </p>
           </div>
         </div>
 
@@ -555,7 +541,7 @@ export const VisualPipelineCanvas: React.FC = () => {
           <select
             value={selectedDagId}
             onChange={(e) => handleTemplateChange(e.target.value)}
-            className="text-xs px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white font-medium max-w-[220px] sm:max-w-[280px] truncate"
+            className="text-xs px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-medium max-w-[220px] sm:max-w-[280px] truncate"
           >
             {templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
@@ -572,13 +558,13 @@ export const VisualPipelineCanvas: React.FC = () => {
       </div>
 
       {/* Draggable Component Palette Strip */}
-      <div className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl border border-gray-200 dark:border-gray-800 rounded-xl p-4 shadow-sm">
+      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
         <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gray-500">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
             <Layers size={15} className="text-blue-500" />
             <span>Node Palette — Drag into Canvas or Click to Add</span>
           </div>
-          <span className="text-[11px] text-gray-400 hidden sm:inline">
+          <span className="text-[11px] text-slate-400 hidden sm:inline">
             Drag port handles directly to connect wires
           </span>
         </div>
@@ -591,14 +577,14 @@ export const VisualPipelineCanvas: React.FC = () => {
               onDragStart={(e) => handlePaletteDragStart(e, tmpl)}
               onClick={() => handleAddNode(tmpl)}
               title="Drag onto canvas or click to add"
-              className="p-2.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 hover:border-blue-400 dark:hover:border-blue-500 transition-all cursor-grab active:cursor-grabbing shadow-2xs group flex items-center gap-2 min-w-0"
+              className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 hover:bg-white dark:hover:bg-slate-800 hover:border-blue-400 dark:hover:border-blue-500 transition-all cursor-grab active:cursor-grabbing shadow-2xs group flex items-center gap-2 min-w-0"
             >
               <span className="text-lg shrink-0">{tmpl.icon}</span>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-gray-800 dark:text-gray-200 truncate">{tmpl.label}</p>
-                <span className="text-[10px] text-gray-400 uppercase font-mono">{tmpl.type}</span>
+                <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">{tmpl.label}</p>
+                <span className="text-[10px] text-slate-400 uppercase font-mono">{tmpl.type}</span>
               </div>
-              <Plus size={13} className="text-gray-400 group-hover:text-blue-500 shrink-0" />
+              <Plus size={13} className="text-slate-400 group-hover:text-blue-500 shrink-0" />
             </div>
           ))}
         </div>
@@ -615,7 +601,7 @@ export const VisualPipelineCanvas: React.FC = () => {
             onWheel={handleCanvasWheel}
             onDragOver={handleCanvasDragOver}
             onDrop={handleCanvasDrop}
-            className={`relative w-full h-[580px] rounded-2xl bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 shadow-inner overflow-hidden select-none ${
+            className={`relative w-full h-[580px] rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 shadow-inner overflow-hidden select-none ${
               connectingSourceId ? 'cursor-crosshair' : isPanning ? 'cursor-grabbing' : 'cursor-grab'
             }`}
             style={{
@@ -828,7 +814,7 @@ export const VisualPipelineCanvas: React.FC = () => {
                       className={`absolute w-4 h-4 rounded-full border-2 transition-all cursor-pointer z-10 flex items-center justify-center ${
                         isConnectingTarget
                           ? 'border-emerald-400 bg-emerald-500 ring-4 ring-emerald-400/50 scale-125'
-                          : 'border-indigo-500 bg-white dark:bg-gray-900 hover:scale-125 hover:border-indigo-400 shadow-sm'
+                          : 'border-indigo-500 bg-white dark:bg-slate-900 hover:scale-125 hover:border-indigo-400 shadow-sm'
                       }`}
                     >
                       <div className={`w-1.5 h-1.5 rounded-full ${isConnectingTarget ? 'bg-white' : 'bg-indigo-500'}`} />
@@ -842,16 +828,16 @@ export const VisualPipelineCanvas: React.FC = () => {
                           {node.type}
                         </span>
                       </div>
-                      <span className="text-[10px] text-gray-400 font-mono">id: {node.id}</span>
+                      <span className="text-[10px] text-slate-400 font-mono">id: {node.id}</span>
                     </div>
 
                     {/* Card Middle: Label (2 lines max, fits 88px height neatly) */}
-                    <p className="font-bold text-xs leading-snug line-clamp-2 text-gray-900 dark:text-gray-100 my-auto">
+                    <p className="font-bold text-xs leading-snug line-clamp-2 text-slate-900 dark:text-slate-100 my-auto">
                       {node.label}
                     </p>
                     
                     {/* Card Bottom: Coordinates & Hint */}
-                    <div className="flex items-center justify-between text-[9px] text-gray-400 dark:text-gray-500 font-mono leading-none pt-1 border-t border-gray-200/50 dark:border-gray-800/50">
+                    <div className="flex items-center justify-between text-[9px] text-slate-400 dark:text-slate-500 font-mono leading-none pt-1 border-t border-slate-200/50 dark:border-slate-800/50">
                       <span>pos: ({node.x}, {node.y})</span>
                       <span className="text-[8px] opacity-75">Click to inspect</span>
                     </div>
@@ -870,7 +856,7 @@ export const VisualPipelineCanvas: React.FC = () => {
                       className={`absolute w-4 h-4 rounded-full border-2 transition-all cursor-crosshair z-10 flex items-center justify-center ${
                         isConnectingSource
                           ? 'border-emerald-400 bg-emerald-500 ring-4 ring-emerald-400/50 scale-125'
-                          : 'border-indigo-500 bg-white dark:bg-gray-900 hover:scale-125 hover:border-indigo-400 hover:bg-indigo-50 shadow-sm'
+                          : 'border-indigo-500 bg-white dark:bg-slate-900 hover:scale-125 hover:border-indigo-400 hover:bg-indigo-50 shadow-sm'
                       }`}
                     >
                       <div className={`w-1.5 h-1.5 rounded-full ${isConnectingSource ? 'bg-white' : 'bg-indigo-500'}`} />
@@ -900,48 +886,48 @@ export const VisualPipelineCanvas: React.FC = () => {
             )}
 
             {/* Floating Canvas Viewport & Panning Controls (Bottom-Left) */}
-            <div className="absolute bottom-4 left-4 z-20 flex items-center gap-1.5 p-1.5 rounded-xl bg-white/90 dark:bg-gray-900/90 backdrop-blur-md border border-gray-200 dark:border-gray-800 shadow-lg text-xs font-semibold">
+            <div className="absolute bottom-4 left-4 z-20 flex items-center gap-1.5 p-1.5 rounded-xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-lg text-xs font-semibold">
               <button
                 onClick={() => setZoom(prev => Math.max(0.5, parseFloat((prev - 0.1).toFixed(2))))}
                 title="Zoom Out (or Ctrl + Scroll)"
-                className="canvas-control-btn p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300"
+                className="canvas-control-btn p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
               >
                 <ZoomOut size={15} />
               </button>
 
-              <span className="px-2 py-0.5 text-[11px] font-mono text-gray-600 dark:text-gray-400 min-w-[44px] text-center">
+              <span className="px-2 py-0.5 text-[11px] font-mono text-slate-600 dark:text-slate-400 min-w-[44px] text-center">
                 {Math.round(zoom * 100)}%
               </span>
 
               <button
                 onClick={() => setZoom(prev => Math.min(2.0, parseFloat((prev + 0.1).toFixed(2))))}
                 title="Zoom In (or Ctrl + Scroll)"
-                className="canvas-control-btn p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300"
+                className="canvas-control-btn p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
               >
                 <ZoomIn size={15} />
               </button>
 
-              <div className="h-4 w-px bg-gray-200 dark:bg-gray-800 mx-0.5" />
+              <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 mx-0.5" />
 
               <button
                 onClick={resetView}
                 title="Reset Pan & Zoom"
-                className="canvas-control-btn flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 text-[11px]"
+                className="canvas-control-btn flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px]"
               >
                 <Maximize2 size={13} />
                 <span>Reset View</span>
               </button>
 
-              <div className="h-4 w-px bg-gray-200 dark:bg-gray-800 mx-0.5" />
+              <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 mx-0.5" />
 
-              <div className="flex items-center gap-1 text-[10px] text-gray-400 px-1 font-mono">
+              <div className="flex items-center gap-1 text-[10px] text-slate-400 px-1 font-mono">
                 <Hand size={12} className="text-blue-500" />
                 <span>Drag to Pan</span>
               </div>
             </div>
 
             {/* Quick Coordinates Badge (Top-Right) */}
-            <div className="absolute top-4 right-4 z-20 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-gray-900/80 backdrop-blur-md border border-gray-200 dark:border-gray-800 shadow-sm text-[11px] text-gray-500 flex items-center gap-2">
+            <div className="absolute top-4 right-4 z-20 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-sm text-[11px] text-slate-500 flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />
               <span>Canvas Pan: X: {pan.x}px · Y: {pan.y}px</span>
             </div>
@@ -951,9 +937,9 @@ export const VisualPipelineCanvas: React.FC = () => {
         {/* Right Column: Node Inspector, Connectors & Live Telemetry */}
         <div className="lg:col-span-3 space-y-4">
           {/* Node Inspector */}
-          <div className="bg-white dark:bg-gray-900 rounded-xl p-5 border border-gray-200 dark:border-gray-800 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-2.5">
-              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
+          <div className="bg-white dark:bg-slate-900 rounded-xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+              <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                 <Sliders size={14} className="text-blue-500" />
                 <span>Node Inspector</span>
               </h3>
@@ -972,17 +958,17 @@ export const VisualPipelineCanvas: React.FC = () => {
             {selectedNode ? (
               <div className="space-y-3 text-xs">
                 <div>
-                  <span className="text-gray-400 text-[11px]">Node ID & Type:</span>
+                  <span className="text-slate-400 text-[11px]">Node ID & Type:</span>
                   <div className="flex items-center gap-2 mt-0.5">
                     <span className="font-mono text-purple-600 dark:text-purple-400 font-bold">{selectedNode.id}</span>
-                    <span className="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300">
+                    <span className="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                       {selectedNode.type}
                     </span>
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-gray-400 text-[11px] block">Label:</label>
+                  <label className="text-slate-400 text-[11px] block">Label:</label>
                   <input
                     type="text"
                     value={selectedNode.label}
@@ -991,17 +977,17 @@ export const VisualPipelineCanvas: React.FC = () => {
                       setSelectedNode(prev => prev ? { ...prev, label: newLbl } : null);
                       setNodes(prev => prev.map(n => n.id === selectedNode.id ? { ...n, label: newLbl } : n));
                     }}
-                    className="w-full mt-1 px-2.5 py-1.5 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white font-semibold text-xs"
+                    className="w-full mt-1 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-semibold text-xs"
                   />
                 </div>
 
                 {/* Connect to Target Node Dropdown */}
                 <div className="space-y-2">
-                  <label className="text-gray-400 text-[11px] block font-medium">Connect to Downstream Node:</label>
+                  <label className="text-slate-400 text-[11px] block font-medium">Connect to Downstream Node:</label>
                   <select
                     value={edgeTargetSelect}
                     onChange={(e) => setEdgeTargetSelect(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-xs truncate focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-xs truncate focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                   >
                     <option value="">Select target node...</option>
                     {nodes
@@ -1024,7 +1010,7 @@ export const VisualPipelineCanvas: React.FC = () => {
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-gray-400 text-[11px] font-medium block">
+                    <label className="text-slate-400 text-[11px] font-medium block">
                       Configuration (JSON):
                     </label>
                     <div className="flex items-center gap-2">
@@ -1058,7 +1044,7 @@ export const VisualPipelineCanvas: React.FC = () => {
                     className={`w-full p-2.5 rounded-lg font-mono text-[11px] leading-relaxed transition-all resize-y ${
                       configJsonError
                         ? 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-400 dark:border-rose-600 text-rose-800 dark:text-rose-200 focus:ring-2 focus:ring-rose-500'
-                        : 'bg-gray-50 dark:bg-gray-800/80 border-gray-300 dark:border-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-indigo-500'
+                        : 'bg-slate-50 dark:bg-slate-800/80 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500'
                     } border focus:outline-none`}
                     placeholder='{\n  "key": "value"\n}'
                   />
@@ -1070,8 +1056,8 @@ export const VisualPipelineCanvas: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div className="p-6 text-center text-xs text-gray-400 space-y-1">
-                <MousePointer size={20} className="mx-auto text-gray-300 dark:text-gray-600" />
+              <div className="p-6 text-center text-xs text-slate-400 space-y-1">
+                <MousePointer size={20} className="mx-auto text-slate-300 dark:text-slate-600" />
                 <p>Click any node to edit label, configuration, or connect downstream wires.</p>
                 <p className="text-[10px] text-indigo-500 font-medium">Tip: You can also drag directly from the right port of any node!</p>
               </div>
@@ -1079,8 +1065,8 @@ export const VisualPipelineCanvas: React.FC = () => {
           </div>
 
           {/* Active DAG Connections list */}
-          <div className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-800 shadow-sm space-y-2.5">
-            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center justify-between">
+          <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2.5">
+            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
               <span>DAG Connections ({edges.length})</span>
               {selectedEdgeIdx !== null && (
                 <button
@@ -1106,10 +1092,10 @@ export const VisualPipelineCanvas: React.FC = () => {
                       className={`p-2 rounded-lg border transition-all cursor-pointer flex items-center justify-between text-[11px] ${
                         isSel
                           ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-400 dark:border-blue-600'
-                          : 'bg-gray-50 dark:bg-gray-800/50 border-gray-200 dark:border-gray-700 hover:border-indigo-400'
+                          : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
                       }`}
                     >
-                      <div className="truncate flex items-center gap-1 text-gray-700 dark:text-gray-300">
+                      <div className="truncate flex items-center gap-1 text-slate-700 dark:text-slate-300">
                         <span className="font-semibold truncate max-w-[80px]">{src?.label || e.from}</span>
                         <ArrowRight size={11} className="text-indigo-500 shrink-0" />
                         <span className="font-semibold truncate max-w-[80px]">{tgt?.label || e.to}</span>
@@ -1120,7 +1106,7 @@ export const VisualPipelineCanvas: React.FC = () => {
                           handleDeleteEdge(idx);
                         }}
                         title="Delete connection"
-                        className="text-gray-400 hover:text-rose-500 ml-1.5 shrink-0"
+                        className="text-slate-400 hover:text-rose-500 ml-1.5 shrink-0"
                       >
                         <X size={13} />
                       </button>
@@ -1129,13 +1115,13 @@ export const VisualPipelineCanvas: React.FC = () => {
                 })}
               </div>
             ) : (
-              <p className="text-xs text-gray-400">No connections between nodes yet. Drag from output ports to connect.</p>
+              <p className="text-xs text-slate-400">No connections between nodes yet. Drag from output ports to connect.</p>
             )}
           </div>
 
           {/* Execution Steps Log */}
-          <div className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-800 shadow-sm space-y-2">
-            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
+          <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
+            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
               <Activity size={14} className="text-emerald-500" />
               <span>Execution Telemetry</span>
             </h3>
@@ -1143,19 +1129,19 @@ export const VisualPipelineCanvas: React.FC = () => {
             {executionLogs.length > 0 ? (
               <div className="space-y-1.5 max-h-52 overflow-y-auto">
                 {executionLogs.map((log, i) => (
-                  <div key={i} className="p-2 bg-gray-50 dark:bg-gray-800/70 rounded-lg text-[11px] space-y-0.5 border border-gray-100 dark:border-gray-700/50">
+                  <div key={i} className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded-lg text-[11px] space-y-0.5 border border-slate-100 dark:border-slate-700/50">
                     <div className="flex items-center justify-between font-semibold">
-                      <span className="text-gray-800 dark:text-gray-200 truncate">{log.node_label}</span>
+                      <span className="text-slate-800 dark:text-slate-200 truncate">{log.node_label}</span>
                       <span className="text-emerald-600 dark:text-emerald-400 text-[10px] shrink-0 font-mono">
                         ✓ {log.duration_seconds}s
                       </span>
                     </div>
-                    <p className="text-[10px] text-gray-500">{log.log_message}</p>
+                    <p className="text-[10px] text-slate-500">{log.log_message}</p>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-gray-400">Run the visual pipeline to see live step execution logs.</p>
+              <p className="text-xs text-slate-400">Run the visual pipeline to see live step execution logs.</p>
             )}
           </div>
         </div>

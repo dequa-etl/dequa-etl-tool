@@ -1,9 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  ShieldCheck, Lock, Eye, EyeOff, FileText, CheckCircle,
-  AlertTriangle, Copy, Check, Download, RefreshCw, Search,
-  Fingerprint, Database, Sparkles, Sliders
-} from 'lucide-react';
+  ShieldCheck, Lock, EyeOff, CheckCircle, Download, RefreshCw, Search,
+  Fingerprint, Database} from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
 
@@ -27,11 +25,10 @@ interface FleetInventory {
 export const PIIGovernanceStudio: React.FC = () => {
   const [inventory, setInventory] = useState<FleetInventory | null>(null);
   const [loading, setLoading] = useState(true);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
   // Interactive Live Masking Sandbox
-  const [testRecords, setTestRecords] = useState<any[]>([
+  const [testRecords] = useState<any[]>([
     {
       customer_id: 1042,
       full_name: 'Sarah Connor',
@@ -98,13 +95,6 @@ export const PIIGovernanceStudio: React.FC = () => {
     }
   };
 
-  const handleCopy = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    toast.success('Masking DDL copied to clipboard');
-    setTimeout(() => setCopiedId(null), 2000);
-  };
-
   const exportAuditReport = async () => {
     try {
       const token = apiService.getToken();
@@ -135,30 +125,30 @@ export const PIIGovernanceStudio: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-gradient-to-tr from-teal-600 to-emerald-600 text-white shadow-lg shadow-teal-500/20">
-              <ShieldCheck size={22} />
-            </span>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              AI PII & Sensitive Data Governance Studio
-            </h1>
+      {/* Studio Action Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-xl bg-gradient-to-tr from-teal-600 to-emerald-600 text-white shadow-md shadow-teal-500/20 shrink-0">
+            <ShieldCheck size={20} />
           </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Automated discovery of GDPR/HIPAA sensitive fields, column-level masking policy enforcement, and audit reports.
-          </p>
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              AI PII & Sensitive Data Governance Studio
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Automated discovery of GDPR/HIPAA sensitive fields, column-level masking policy enforcement, and audit reports.
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
           <button
             onClick={fetchInventory}
             disabled={loading}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 shadow-sm transition whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shadow-xs transition whitespace-nowrap shrink-0"
           >
-            <RefreshCw size={15} className={loading ? 'animate-spin text-teal-500' : ''} />
-            Scan Fleet
+            <RefreshCw size={14} className={loading ? 'animate-spin text-teal-500' : ''} />
+            Re-scan Database
           </button>
           <button
             onClick={exportAuditReport}

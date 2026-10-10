@@ -4,7 +4,7 @@ import {
   LogOut, Layers, Activity, Search, Menu, X,
   ChevronDown, HelpCircle, BookOpen,
   ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info,
-  Keyboard, Bell, KeyRound, Boxes
+  Bell, Boxes
 } from 'lucide-react';
 import { Login } from './components/Login';
 import { FirstBootWizard } from './components/FirstBootWizard';
@@ -13,7 +13,6 @@ import { apiService, EnvironmentConfig, DEFAULT_ENVIRONMENTS, apiOrigin } from '
 import { ConfirmModal } from './components/ConfirmModal';
 import { ToastContainer } from './components/ToastContainer';
 import { toast } from './utils/toast';
-import { useTranslation } from 'react-i18next';
 
 // Helper to retry dynamic imports (chunk loading) if they fail (e.g. during deployments/rebuilds)
 function retryImport(fn: () => Promise<any>, retriesLeft = 3, interval = 1000): Promise<any> {
@@ -62,6 +61,7 @@ const IncidentBoard = lazyWithRetry(() => import('./components/IncidentBoard').t
 const StatusPage = lazyWithRetry(() => import('./components/StatusPage').then(m => ({ default: m.StatusPage })));
 const DataCatalog = lazyWithRetry(() => import('./components/DataCatalog').then(m => ({ default: m.DataCatalog })));
 const AIDataTesting = lazyWithRetry(() => import('./components/AIDataTesting').then(m => ({ default: m.AIDataTesting })));
+const ModelEvaluation = lazyWithRetry(() => import('./components/ModelEvaluation').then(m => ({ default: m.ModelEvaluation })));
 const ValidationMarketplace = lazyWithRetry(() => import('./components/ValidationMarketplace'));
 const TrendValidation = lazyWithRetry(() => import('./components/TrendValidation'));
 const MetricsObservability = lazyWithRetry(() => import('./components/MetricsObservability').then(m => ({ default: m.MetricsObservability })));
@@ -92,7 +92,6 @@ const DataMeshStudio = lazyWithRetry(() => import('./components/DataMeshStudio')
 const QueryFederationStudio = lazyWithRetry(() => import('./components/QueryFederationStudio').then(m => ({ default: m.QueryFederationStudio })));
 const AnomalyRCASuite = lazyWithRetry(() => import('./components/AnomalyRCASuite').then(m => ({ default: m.AnomalyRCASuite })));
 import { InteractiveTourGuide } from './components/InteractiveTourGuide';
-import { HubLandingView } from './components/HubLandingView';
 
 
 
@@ -169,6 +168,7 @@ type Tab =
   | 'llm-config' | 'license' | 'billing' | 'metrics' | 'developer' | 'gitops' | 'scratchpad' | 'bi-validation' | 'ticket-integrations'
   | 'cdc' | 'schema-registry' | 'data-contracts' | 'reverse-etl' | 'orchestration' | 'finops' | 'data-diff' | 'synthetic-data' | 'pii-governance' | 'lakehouse' | 'cicd-gate' | 'column-lineage' | 'streaming'
   | 'vector-rag' | 'self-healing' | 'visual-canvas' | 'data-sla'
+  | 'model-eval'
   | 'access-control' | 'data-mesh' | 'query-federation' | 'anomaly-rca';
 
 /* ─── Workflow Hubs ───────────────────────────────────────────────────────────
@@ -192,7 +192,7 @@ const HUBS: Hub[] = [
   { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Anomaly RCA, Data SLAs, Incidents, FinOps spend and system health', tabs: ['metrics', 'anomaly-rca', 'data-sla', 'finops', 'incidents', 'trends', 'health', 'bi-validation'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
   { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'Data mesh domains, catalog, privacy classification, and column lineage', tabs: ['catalog', 'data-mesh', 'pii-governance', 'lineage', 'column-lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
   { key: 'platform', icon: Boxes, label: 'Data Platform', description: 'Lakehouse, streaming & DLQ, CDC, schema registry, contracts, reverse ETL and orchestration', tabs: ['orchestration', 'streaming', 'lakehouse', 'cdc', 'schema-registry', 'data-contracts', 'reverse-etl'], tint: 'bg-teal-50 text-teal-600 dark:bg-teal-950/50 dark:text-teal-400' },
-  { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, Vector & RAG quality, synthetic data studio, testing tools and custom agents', tabs: ['playground', 'vector-rag', 'synthetic-data', 'testing', 'marketplace', 'agents'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
+  { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, Vector & RAG quality, synthetic data studio, testing tools and custom agents', tabs: ['playground', 'vector-rag', 'synthetic-data', 'testing', 'model-eval', 'marketplace', 'agents'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
   { key: 'settings', icon: Settings, label: 'Settings', description: 'Documentation, ABAC access control, notifications, reports, users, and license', tabs: ['docs', 'access-control', 'management', 'alerts', 'reports', 'llm-config', 'ticket-integrations', 'developer', 'license', 'billing'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
 ];
 
@@ -227,6 +227,7 @@ const TAB_LABELS: Record<Tab, string> = {
   'vector-rag': 'Vector & RAG',
   'synthetic-data': 'Synthetic & Chaos',
   testing: 'Data Testing',
+  'model-eval': 'Model Validation',
   agents: 'Custom Agents',
   alerts: 'Notifications',
   reports: 'Scheduled Reports',
@@ -284,6 +285,7 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   'vector-rag': { title: 'Vector DB & RAG Quality Inspector', subtitle: 'Audit vector embedding drift, orphan chunks, semantic retrieval relevance (MRR/NDCG), and LLM hallucination guardrails' },
   'synthetic-data': { title: 'AI Synthetic Test Data & Chaos Studio', subtitle: 'Generate referentially integral mock datasets and inject controlled anomalies to stress-test pipelines' },
   testing: { title: 'AI Data Testing', subtitle: 'Profile tables, generate tests, detect drift, and triage mismatches with AI' },
+  'model-eval': { title: 'AI Model Validation', subtitle: 'Evaluate and compare LLM model accuracy, latency, and cost against built-in golden test cases' },
   marketplace: { title: 'Validation Marketplace', subtitle: 'Apply industry-curated validation rule packs in one click' },
   'llm-config': { title: 'AI Provider Settings', subtitle: 'Configure LLM providers, API keys, and default models' },
   'ticket-integrations': { title: 'Ticketing Integrations', subtitle: 'Connect Jira, Azure DevOps, or ServiceNow for real incident tickets and two-way sync' },
@@ -302,7 +304,6 @@ const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
 const App: React.FC = () => {
-  const { i18n } = useTranslation();
   const [setupChecked, setSetupChecked] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>(() => (localStorage.getItem('dequa_active_tab') as Tab) || 'dashboard');
@@ -349,20 +350,23 @@ const App: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('dequa_sidebar_collapsed') === 'true');
 
-  // Auto-collapse sidebar in full-screen studios like Copilot Studio for maximum canvas space
+  // Auto-collapse sidebar in full-screen studios like Copilot Studio only if user hasn't explicitly set a preference
   useEffect(() => {
-    if (activeTab === 'copilot-studio') {
+    if (activeTab === 'copilot-studio' && localStorage.getItem('dequa_sidebar_collapsed') === null) {
       setSidebarCollapsed(true);
     }
   }, [activeTab]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
-  const [checkingConnection, setCheckingConnection] = useState(false);
   const [showEnvMenu, setShowEnvMenu] = useState(false);
   const [deploymentMode, setDeploymentMode] = useState<'on-premise' | 'saas'>('on-premise');
   const [globalError, setGlobalError] = useState<string | null>(null);
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('dequa_theme') as 'light' | 'dark') || 'light');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const q = new URLSearchParams(window.location.search).get('theme');
+    if (q === 'dark' || q === 'light') return q;
+    return (localStorage.getItem('dequa_theme') as 'light' | 'dark') || 'light';
+  });
   const [chatWidgetVisible, setChatWidgetVisible] = useState(() => {
     return localStorage.getItem('dequa_chat_widget_visible') !== 'false';
   });
@@ -409,7 +413,7 @@ const App: React.FC = () => {
       if (tb === 'billing' && deploymentMode === 'on-premise') return false;
       if (tb === 'license' && deploymentMode === 'saas') return false;
       if (['management', 'health', 'agents', 'trends', 'license', 'llm-config', 'ticket-integrations', 'billing'].includes(tb)) return isAdmin;
-      if (['alerts', 'playground', 'testing', 'developer'].includes(tb)) return !isViewer;
+      if (['alerts', 'playground', 'testing', 'developer', 'model-eval', 'synthetic-data'].includes(tb)) return !isViewer;
       return true;
     });
   }, [isAdmin, isViewer, deploymentMode]);
@@ -512,7 +516,12 @@ const App: React.FC = () => {
     const handleNewAlert = () => {
       fetchAlerts();
     };
-    const handleShowTour = () => setTourOpen(true);
+    const handleShowTour = () => {
+      setShowNotificationMenu(false);
+      setShowHelpMenu(false);
+      setShowEnvMenu(false);
+      setTourOpen(true);
+    };
     window.addEventListener('dequa:new-alert', handleNewAlert);
     window.addEventListener('dequa:show-tour', handleShowTour);
 
@@ -528,8 +537,8 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!currentUser) return;
     const tenantId = currentUser.tenant_id || 1;
-    apiService.getPipelines(tenantId).catch(() => {});
-    apiService.getConnections(tenantId).catch(() => {});
+    apiService.getPipelines(tenantId).catch(err => console.warn('Background pipeline prefetch failed:', err));
+    apiService.getConnections(tenantId).catch(err => console.warn('Background connection prefetch failed:', err));
   }, [currentUser]);
 
   // License expiry banner — shown when the license is expired or expiring within 14 days
@@ -547,7 +556,7 @@ const App: React.FC = () => {
         if (!data.is_valid || days <= 0) setLicenseWarning({ expired: true, days: 0 });
         else if (days <= 14) setLicenseWarning({ expired: false, days });
       })
-      .catch(() => {});
+      .catch(err => console.warn('Failed to load license status:', err));
   }, [currentUser]);
 
   // Keyboard shortcuts: "g" then d/p/c/h/m navigates; Ctrl+K (search) already exists
@@ -594,9 +603,7 @@ const App: React.FC = () => {
   // Init API
   useEffect(() => {
     const init = async () => {
-      setCheckingConnection(true);
       await apiService.initialize();
-      setCheckingConnection(false);
       const saved = apiService.getCurrentUser();
       if (saved) {
         const token = localStorage.getItem('dequa_token');
@@ -701,7 +708,6 @@ const App: React.FC = () => {
         }
       })
       .catch(() => { localStorage.removeItem('dequa_token'); });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Ctrl+K and Global Command Event Listeners
@@ -746,12 +752,6 @@ const App: React.FC = () => {
     };
   }, [currentUser]);
 
-  const handleRetry = async () => {
-    setCheckingConnection(true);
-    await apiService.initialize();
-    setCheckingConnection(false);
-  };
-
   const handleLogout = async () => {
     setConfirmDialog({
       isOpen: true,
@@ -775,6 +775,7 @@ const App: React.FC = () => {
       history.replaceState(null, '', window.location.pathname + window.location.search);
     }
     setActiveTab(tab);
+    localStorage.setItem('dequa_active_tab', tab);
     setSidebarOpen(false);
   };
 
@@ -875,6 +876,7 @@ const App: React.FC = () => {
           </div>
           <button
             onClick={() => setSidebarOpen(false)}
+            aria-label="Close sidebar"
             className={`md:hidden ml-auto p-1 text-slate-400 hover:text-slate-600 transition-[opacity,max-width] duration-300 overflow-hidden ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[32px] opacity-100'}`}
           >
             <X size={16} />
@@ -957,11 +959,12 @@ const App: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
 
         {/* ── Top Navbar ── */}
-        <header className="h-14 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-6 flex items-center justify-between shrink-0 z-[60]">
+        <header className={`h-14 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-6 flex items-center justify-between shrink-0 ${tourOpen ? 'z-10' : 'z-[60]'}`}>
           <div className="flex items-center gap-3">
             {/* Mobile hamburger */}
             <button
               onClick={() => setSidebarOpen(true)}
+              aria-label="Open sidebar"
               className="md:hidden p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors"
             >
               <Menu size={18} />
@@ -1149,7 +1152,16 @@ const App: React.FC = () => {
                             <div
                               key={alert.id}
                               onClick={handleAlertClick}
-                              className={`p-3.5 text-left text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors relative flex items-start gap-2.5 ${isUnread ? 'bg-blue-50/20 dark:bg-blue-950/10' : ''}`}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  handleAlertClick();
+                                }
+                              }}
+                              role="button"
+                              tabIndex={0}
+                              aria-label={`Alert: ${alert.message}`}
+                              className={`p-3.5 text-left text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors relative flex items-start gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 ${isUnread ? 'bg-blue-50/20 dark:bg-blue-950/10' : ''}`}
                             >
                               {isUnread && (
                                 <span className="h-2 w-2 rounded-full bg-blue-500 mt-1.5 shrink-0 animate-pulse" />
@@ -1242,7 +1254,12 @@ const App: React.FC = () => {
 
             {/* Guided Tour button */}
             <button
-              onClick={() => setTourOpen(true)}
+              onClick={() => {
+                setShowNotificationMenu(false);
+                setShowHelpMenu(false);
+                setShowEnvMenu(false);
+                setTourOpen(true);
+              }}
               title="Interactive Guided Tour"
               aria-label="Interactive Guided Tour"
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-xs font-semibold border border-blue-200 dark:border-blue-800 transition-colors"
@@ -1438,7 +1455,7 @@ const App: React.FC = () => {
                   environment={environment}
                   onClose={() => { setActiveTab(returnToTab || 'pipelines'); setReturnToTab(null); }}
                   onSwitchToClassic={() => setActiveTab('pipelines')}
-                  onViewPipeline={(id) => { setInitialPipelineId(id); setActiveTab('pipelines'); }}
+                  onViewPipeline={(id: any) => { setInitialPipelineId(id); setActiveTab('pipelines'); }}
                 />
               </Suspense></TabErrorBoundary>
             </div>
@@ -1575,6 +1592,13 @@ const App: React.FC = () => {
             <div style={{ display: activeTab === 'testing' ? 'block' : 'none' }} aria-hidden={activeTab !== 'testing'}>
               <TabErrorBoundary tabKey="testing"><Suspense fallback={<TabFallback />}>
                 <AIDataTesting currentUser={currentUser} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('model-eval') && !isViewer && (
+            <div style={{ display: activeTab === 'model-eval' ? 'block' : 'none' }} aria-hidden={activeTab !== 'model-eval'}>
+              <TabErrorBoundary tabKey="model-eval"><Suspense fallback={<TabFallback />}>
+                <ModelEvaluation />
               </Suspense></TabErrorBoundary>
             </div>
           )}

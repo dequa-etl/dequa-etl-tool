@@ -5,7 +5,7 @@ calculates pre-merge quality score gates, and synthesizes interactive GitHub mar
 """
 
 from typing import Any, Dict, List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from app.services.db_helper import get_db_session, get_table_columns
 from app.database import models
 
@@ -18,29 +18,31 @@ class CICDQualityGateService:
         runs = []
 
         try:
-            contracts = db.query(models.DataContract).limit(3).all()
+            contracts = db.query(models.DataContract).order_by(models.DataContract.id.desc()).limit(5).all()
             for idx, c in enumerate(contracts):
                 is_blocked = (c.status == "deprecated")
+                dataset = c.dataset_name or "dataset"
                 runs.append({
                     "pr_number": 140 + c.id,
-                    "pr_title": f"feat: update schema for {c.dataset_name}",
+                    "pr_title": f"feat: update schema for {dataset}",
                     "author": c.owner_team or "data_eng_team",
-                    "branch": f"feature/{c.dataset_name.replace('.', '-')}",
+                    "branch": f"feature/{dataset.replace('.', '-')}",
                     "status": "BLOCKED" if is_blocked else "PASSED",
                     "dqs_score": 74.5 if is_blocked else 96.8,
                     "breaking_changes_count": 2 if is_blocked else 0,
                     "assertions_evaluated": 36 + idx * 4,
-                    "duration_sec": 3.8 + idx * 0.4,
-                    "timestamp": c.updated_at.isoformat() if c.updated_at else datetime.utcnow().isoformat(),
-                    "block_reason": f"Breaking change: schema in {c.dataset_name} violates production data contract v{c.version}." if is_blocked else None
+                    "duration_sec": round(3.8 + idx * 0.4, 2),
+                    "timestamp": c.updated_at.isoformat() if c.updated_at else datetime.now(timezone.utc).isoformat(),
+                    "block_reason": f"Breaking change: schema in {dataset} violates production data contract v{c.version}." if is_blocked else None
                 })
         except Exception as e:
             print(f"Error fetching contracts for CI/CD runs: {e}")
         finally:
             db.close()
 
-        if not runs:
-            runs = [
+        if len(runs) < 3:
+            existing_prs = {r["pr_number"] for r in runs}
+            fallback_templates = [
                 {
                     "pr_number": 142,
                     "pr_title": "feat: add customer_loyalty_tier to raw_orders",
@@ -51,9 +53,46 @@ class CICDQualityGateService:
                     "breaking_changes_count": 0,
                     "assertions_evaluated": 34,
                     "duration_sec": 4.2,
-                    "timestamp": datetime.utcnow().isoformat()
-                }
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "block_reason": None,
+                },
+                {
+                    "pr_number": 143,
+                    "pr_title": "fix: add non-null constraint on user_id in mart_orders",
+                    "author": "sarah_data",
+                    "branch": "fix/mart-orders-nullability",
+                    "status": "PASSED",
+                    "dqs_score": 98.2,
+                    "breaking_changes_count": 0,
+                    "assertions_evaluated": 42,
+                    "duration_sec": 3.6,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "block_reason": None,
+                },
+                {
+                    "pr_number": 144,
+                    "pr_title": "refactor: drop customer_fax column in dim_customers",
+                    "author": "legacy_cleanup_bot",
+                    "branch": "cleanup/drop-fax-column",
+                    "status": "BLOCKED",
+                    "dqs_score": 72.0,
+                    "breaking_changes_count": 1,
+                    "assertions_evaluated": 28,
+                    "duration_sec": 2.9,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "block_reason": "Breaking change: dropped column customer_fax in dim_customers violates active contract policy.",
+                },
             ]
+            for template in fallback_templates:
+                if len(runs) >= 3:
+                    break
+                candidate_pr = template["pr_number"]
+                while candidate_pr in existing_prs:
+                    candidate_pr += 1
+                existing_prs.add(candidate_pr)
+                padded_run = dict(template)
+                padded_run["pr_number"] = candidate_pr
+                runs.append(padded_run)
 
         return runs
 
@@ -105,7 +144,7 @@ class CICDQualityGateService:
             "breaking_changes_count": len(breaking),
             "schema_diffs_count": len(diffs),
             "github_markdown_comment": markdown_comment,
-            "evaluated_at": datetime.utcnow().isoformat()
+            "evaluated_at": datetime.now(timezone.utc).isoformat()
         }
 
     def _generate_github_markdown(

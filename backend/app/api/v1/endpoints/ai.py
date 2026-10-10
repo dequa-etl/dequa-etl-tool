@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, Depends, WebSocket, WebSocketDisconnect
 import asyncio
+import json
 from pydantic import BaseModel
 from typing import List, Optional, Any
 import math
@@ -10,6 +11,14 @@ from app.schemas import core as schemas
 from app.api import deps
 from app.database.session import SessionLocal
 import logging
+from app.services.llm_client import (
+    resolve_tenant_llm_config,
+    call_llm,
+    test_provider_connection,
+    redact_sensitive_text,
+    DEFAULT_MODELS
+)
+from app.services.model_eval_service import validate_custom_url
 
 logger = logging.getLogger(__name__)
 
@@ -66,20 +75,36 @@ def _generate_script_with_fallback(tenant_id: int, source_context: dict, target_
         try:
             if log_lines is not None and idx > 0:
                 log_lines.append(f"🔁 Retrying with fallback provider '{key}' (already configured in Settings → AI Providers)...")
-            script = crew_engine.generate_test_script(
-                source_details=source_context,
-                target_details=target_context,
-                requirements=business_requirements,
-                provider=key,
-                api_key=api_key,
-                model_name=model_name,
-                custom_url=custom_url,
-            )
+            if crew_engine and HAS_CREWAI:
+                script = crew_engine.generate_test_script(
+                    source_details=source_context,
+                    target_details=target_context,
+                    requirements=business_requirements,
+                    provider=key,
+                    api_key=api_key,
+                    model_name=model_name,
+                    custom_url=custom_url,
+                )
+            else:
+                prompt = (
+                    f"Generate a robust PySpark ETL validation test script.\n"
+                    f"Source dataset: {json.dumps(source_context, default=str)}\n"
+                    f"Target dataset: {json.dumps(target_context, default=str)}\n"
+                    f"Business validation requirements: {business_requirements}\n"
+                    f"Return ONLY executable Python PySpark code with no markdown backticks."
+                )
+                script = call_llm(
+                    provider_key=key,
+                    prompt=prompt,
+                    api_key=api_key,
+                    model_name=model_name,
+                    custom_url=custom_url
+                )
             return script, key
         except Exception as e:
             last_err = e
             if log_lines is not None:
-                log_lines.append(f"⚠️ Provider '{key}' failed: {str(e)[:120]}")
+                log_lines.append(f"⚠️ Provider '{key}' failed: {redact_sensitive_text(str(e))[:120]}")
             continue
 
     raise last_err or RuntimeError("No LLM provider available")
@@ -174,13 +199,19 @@ def generate_pyspark_test(
     and enriches the context before calling the AI.
     """
     # 1. Fetch Source Connection details
-    source_conn = db.query(models.DataConnection).filter(models.DataConnection.id == req.source_connection_id).first()
+    source_conn = db.query(models.DataConnection).filter(
+        models.DataConnection.id == req.source_connection_id,
+        models.DataConnection.tenant_id == current_user.tenant_id
+    ).first()
     if not source_conn:
         raise HTTPException(status_code=404, detail="Source Connection not found")
     deps.require_resource_tenant(source_conn.tenant_id, current_user)
 
     # 2. Fetch Target Connection details
-    target_conn = db.query(models.DataConnection).filter(models.DataConnection.id == req.target_connection_id).first()
+    target_conn = db.query(models.DataConnection).filter(
+        models.DataConnection.id == req.target_connection_id,
+        models.DataConnection.tenant_id == current_user.tenant_id
+    ).first()
     if not target_conn:
         raise HTTPException(status_code=404, detail="Target Connection not found")
     deps.require_resource_tenant(target_conn.tenant_id, current_user)
@@ -217,7 +248,7 @@ def generate_pyspark_test(
             "token_usage": usage
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=redact_sensitive_text(str(e)))
 
 @router.websocket("/ws/generate-pyspark-test")
 async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = None):
@@ -271,8 +302,14 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
         target_conn = None
         
         try:
-            source_conn = db.query(models.DataConnection).filter(models.DataConnection.id == data.get("source_connection_id")).first()
-            target_conn = db.query(models.DataConnection).filter(models.DataConnection.id == data.get("target_connection_id")).first()
+            source_conn = db.query(models.DataConnection).filter(
+                models.DataConnection.id == data.get("source_connection_id"),
+                models.DataConnection.tenant_id == current_user.tenant_id
+            ).first()
+            target_conn = db.query(models.DataConnection).filter(
+                models.DataConnection.id == data.get("target_connection_id"),
+                models.DataConnection.tenant_id == current_user.tenant_id
+            ).first()
             if source_conn:
                 source_conn_name = source_conn.name
                 source_db_type = source_conn.db_type
@@ -353,8 +390,8 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
                 await websocket.send_text("✅ CrewAI script kickoff completed successfully!")
 
         except Exception as crew_err:
-            crew_failed_reason = str(crew_err)[:250]
-            await websocket.send_text(f"⚠️ No configured AI provider could complete the request (last error: {str(crew_err)[:70]}...).")
+            crew_failed_reason = redact_sensitive_text(str(crew_err))[:250]
+            await websocket.send_text(f"⚠️ No configured AI provider could complete the request (last error: {redact_sensitive_text(str(crew_err))[:70]}...).")
             await asyncio.sleep(0.05)
             await websocket.send_text("🔌 Shifting automatically to high-fidelity Local Code Synthesizer...")
             await asyncio.sleep(0.05)
@@ -551,7 +588,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
 
 class ChatRequest(BaseModel):
     query: str
-    provider: Optional[str] = "ollama"
+    provider: Optional[str] = None
     context: Optional[dict] = None
     custom_agent_id: Optional[int] = None
 
@@ -740,16 +777,11 @@ def chat_with_assistant(
             "token_usage": usage
         }
 
-    # Fetch provider configurations from database
-    api_key, model_name, custom_url = None, None, None
-    db_cfg = db.query(models.LLMProviderConfig).filter(
-        models.LLMProviderConfig.tenant_id == tenant_id,
-        models.LLMProviderConfig.provider_key == provider_key
-    ).first()
-    if db_cfg and db_cfg.enabled:
-        api_key = db_cfg.api_key
-        model_name = db_cfg.model
-        custom_url = db_cfg.custom_url
+    # Fetch provider configurations from database (resolves tenant default or requested provider)
+    if not req.provider or req.provider.lower() in ("default", ""):
+        provider_key, api_key, model_name, custom_url = resolve_tenant_llm_config(db, tenant_id, None)
+    else:
+        provider_key, api_key, model_name, custom_url = resolve_tenant_llm_config(db, tenant_id, req.provider)
 
     custom_agent = None
     if req.custom_agent_id is not None:
@@ -757,7 +789,7 @@ def chat_with_assistant(
             models.CustomAgent.id == req.custom_agent_id,
             models.CustomAgent.tenant_id == tenant_id
         ).first()
-        if custom_agent_db:
+        if custom_agent_db and build_custom_crewai_agent:
             custom_agent = build_custom_crewai_agent(custom_agent_db, provider_key, api_key=api_key, model_name=model_name, custom_url=custom_url)
 
     # Fail fast with a clear signal when the selected provider needs an API
@@ -778,15 +810,29 @@ def chat_with_assistant(
         }
 
     try:
-        response_text = crew_engine.answer_general_query(
-            query=req.query,
-            context_details=req.context or {},
-            provider=provider_key,
-            custom_agent=custom_agent,
-            api_key=api_key,
-            model_name=model_name,
-            custom_url=custom_url
-        )
+        if crew_engine and HAS_CREWAI:
+            response_text = crew_engine.answer_general_query(
+                query=req.query,
+                context_details=req.context or {},
+                provider=provider_key,
+                custom_agent=custom_agent,
+                api_key=api_key,
+                model_name=model_name,
+                custom_url=custom_url
+            )
+        else:
+            sys_prompt = "You are Dequa AI Assistant, an expert in ETL data quality, pipeline configurations, SQL, and data reconciliation."
+            if req.context:
+                sys_prompt += f"\nContext details:\n{json.dumps(req.context, default=str)}"
+            response_text = call_llm(
+                provider_key=provider_key,
+                prompt=req.query,
+                api_key=api_key,
+                model_name=model_name,
+                custom_url=custom_url,
+                system_prompt=sys_prompt
+            )
+
         prompt_full = f"{req.context}\n{req.query}"
         usage = calculate_token_usage(prompt_full, response_text, provider_key)
         _log_ai_usage(db, current_user.tenant_id, usage, "chat")
@@ -796,7 +842,7 @@ def chat_with_assistant(
             "token_usage": usage
         }
     except Exception as e:
-        print(f"General chat crew failed ({e}), falling back to local chat compiler...")
+        logger.warning(f"Live LLM call failed for provider '{provider_key}' ({redact_sensitive_text(str(e))}), falling back to local chat compiler...")
         response_text = get_fallback_chat_response(req.query, req.context)
         usage = {
             "prompt_tokens": 0,
@@ -814,7 +860,7 @@ def chat_with_assistant(
             # Tell the client the selected provider could NOT be used so the
             # user knows this answer came from the offline fallback assistant.
             "provider_fallback": True,
-            "provider_error": str(e)[:250],
+            "provider_error": redact_sensitive_text(str(e))[:250],
         }
 
 
@@ -983,7 +1029,7 @@ async def websocket_chat(websocket: WebSocket, token: Optional[str] = None):
         try:
             await websocket.send_json({
                 "type": "done", "text": text, "token_usage": usage,
-                "provider_fallback": True, "provider_error": str(e)[:250],
+                "provider_fallback": True, "provider_error": redact_sensitive_text(str(e))[:250],
             })
         except Exception as exc:
             logger.debug("AI fallback completion send failed: %s", exc)
@@ -1142,8 +1188,14 @@ def validate_data_samples_endpoint(
     Queries a sample of data from source and target tables, runs the AI Data Validation Agent
     to compare them semantically, and returns a detailed markdown comparison audit report.
     """
-    source_conn = db.query(models.DataConnection).filter(models.DataConnection.id == req.source_connection_id).first()
-    target_conn = db.query(models.DataConnection).filter(models.DataConnection.id == req.target_connection_id).first()
+    source_conn = db.query(models.DataConnection).filter(
+        models.DataConnection.id == req.source_connection_id,
+        models.DataConnection.tenant_id == current_user.tenant_id
+    ).first()
+    target_conn = db.query(models.DataConnection).filter(
+        models.DataConnection.id == req.target_connection_id,
+        models.DataConnection.tenant_id == current_user.tenant_id
+    ).first()
     if not source_conn or not target_conn:
         raise HTTPException(status_code=404, detail="Source or Target Connection not found")
 
@@ -1236,7 +1288,10 @@ def generate_auto_documentation(
     """
     E2: Generates AI-based Data Dictionary definitions for a given table and columns.
     """
-    connection = db.query(models.DataConnection).filter(models.DataConnection.id == req.connection_id).first()
+    connection = db.query(models.DataConnection).filter(
+        models.DataConnection.id == req.connection_id,
+        models.DataConnection.tenant_id == current_user.tenant_id
+    ).first()
     if not connection:
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(connection.tenant_id, current_user)
@@ -1442,7 +1497,10 @@ def run_live_check(
         raise HTTPException(status_code=400, detail=f"Unknown check '{req.check}'. Valid: {sorted(valid_checks)}")
 
     def _load_conn(conn_id: int):
-        conn = db.query(models.DataConnection).filter(models.DataConnection.id == conn_id).first()
+        conn = db.query(models.DataConnection).filter(
+            models.DataConnection.id == conn_id,
+            models.DataConnection.tenant_id == current_user.tenant_id
+        ).first()
         if not conn:
             raise HTTPException(status_code=404, detail=f"Connection {conn_id} not found")
         deps.require_resource_tenant(conn.tenant_id, current_user)
@@ -1465,12 +1523,12 @@ def run_live_check(
             try:
                 entry["row_count"] = _table_row_count(conn_model, table)
             except Exception as e:
-                entry["error"] = str(e)[:300]
+                entry["error"] = redact_sensitive_text(str(e))[:300]
             result[side] = entry
         try:
             result["comparison"] = {"key_columns": keys, **_missing_rows_stats(src_conn, req.source_table, tgt_conn, req.target_table, keys)}
         except Exception as e:
-            result["comparison"] = {"error": str(e)[:300]}
+            result["comparison"] = {"error": redact_sensitive_text(str(e))[:300]}
         return {"status": "success", "data": result}
 
     sides = [("source", src_conn, req.source_table)]
@@ -1497,7 +1555,7 @@ def run_live_check(
         except HTTPException:
             raise
         except Exception as e:
-            entry["error"] = str(e)[:300]
+            entry["error"] = redact_sensitive_text(str(e))[:300]
         result[side] = entry
 
     # Cross-side comparison
@@ -1559,7 +1617,7 @@ def trigger_ai_diagnosis(
             "token_usage": usage
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=redact_sensitive_text(str(e)))
 
 
 @router.get("/context")
@@ -1775,7 +1833,18 @@ def update_llm_provider(
 ):
     tenant_id = current_user.tenant_id
     provider_key = provider_key.lower().strip()
-    
+
+    # The custom provider and any custom_url override can target arbitrary
+    # hosts, so they are restricted to tenant admins (SSRF guard).
+    if provider_key == "custom" or payload.custom_url is not None:
+        deps.require_admin(current_user)
+
+    if payload.custom_url is not None:
+        try:
+            payload.custom_url = validate_custom_url(payload.custom_url)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     config = db.query(models.LLMProviderConfig).filter(
         models.LLMProviderConfig.tenant_id == tenant_id,
         models.LLMProviderConfig.provider_key == provider_key
@@ -1858,6 +1927,67 @@ def set_default_llm_provider(
     
     db.commit()
     return {"status": "success", "default_provider": provider_key}
+
+
+@router.post("/llm-providers/{provider_key}/test")
+def test_llm_provider(
+    provider_key: str,
+    payload: Optional[schemas.LLMProviderConfigUpdate] = None,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(deps.get_current_active_user)
+):
+    """
+    Validates credentials and live connectivity for the given AI LLM provider.
+    """
+    tenant_id = current_user.tenant_id
+    provider_key = provider_key.lower().strip()
+
+    # The custom provider and any custom_url override can target arbitrary
+    # hosts, so they are restricted to tenant admins (SSRF guard).
+    if provider_key == "custom" or (payload is not None and payload.custom_url):
+        deps.require_admin(current_user)
+
+    api_key, model, custom_url = None, None, None
+
+    config = db.query(models.LLMProviderConfig).filter(
+        models.LLMProviderConfig.tenant_id == tenant_id,
+        models.LLMProviderConfig.provider_key == provider_key
+    ).first()
+
+    if config:
+        api_key = config.api_key
+        model = config.model
+        custom_url = config.custom_url
+
+    if payload:
+        if payload.api_key and payload.api_key != "••••••••":
+            api_key = payload.api_key
+        if payload.model:
+            model = payload.model
+        if payload.custom_url:
+            custom_url = payload.custom_url
+
+    if custom_url:
+        try:
+            custom_url = validate_custom_url(custom_url)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    success, message = test_provider_connection(
+        provider_key=provider_key,
+        api_key=api_key,
+        model_name=model,
+        custom_url=custom_url
+    )
+
+    if not success:
+        raise HTTPException(status_code=400, detail=message)
+
+    return {
+        "status": "success",
+        "provider": provider_key,
+        "message": message
+    }
 
 
 class SuggestPipelineNameRequest(BaseModel):
@@ -2008,7 +2138,10 @@ def run_script_dry_run(
     
     # 3. Connection Introspection and Count Simulation
     def _get_table_stats(conn_id: int, table_name: str):
-        conn = db.query(models.DataConnection).filter(models.DataConnection.id == conn_id).first()
+        conn = db.query(models.DataConnection).filter(
+            models.DataConnection.id == conn_id,
+            models.DataConnection.tenant_id == current_user.tenant_id
+        ).first()
         if not conn:
             return None, 0, []
         deps.require_resource_tenant(conn.tenant_id, current_user)

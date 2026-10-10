@@ -45,6 +45,25 @@ interface Props {
   environment: string;
 }
 
+/* Static class maps — Tailwind cannot compile class names built from
+   template strings (bg-${color}-500 etc. are dead classes). See
+   DESIGN AUDIT REPORT 2026-09-21. */
+const STATUS_COLOR_CLASSES: Record<string, { bar: string; dot: string; label: string }> = {
+  emerald: { bar: 'bg-emerald-500', dot: 'bg-emerald-500', label: 'text-emerald-600 dark:text-emerald-400' },
+  blue:    { bar: 'bg-blue-500',    dot: 'bg-blue-500',    label: 'text-blue-600 dark:text-blue-400' },
+  orange:  { bar: 'bg-orange-500',  dot: 'bg-orange-500',  label: 'text-orange-600 dark:text-orange-400' },
+  amber:   { bar: 'bg-amber-500',   dot: 'bg-amber-500',   label: 'text-amber-600 dark:text-amber-400' },
+  red:     { bar: 'bg-red-500',     dot: 'bg-red-500',     label: 'text-red-600 dark:text-red-400' },
+};
+
+const VALIDATION_MODE_CHIP: Record<string, string> = {
+  slate:  'bg-slate-50 dark:bg-slate-950/30 border-slate-200 dark:border-slate-900/40 text-slate-700 dark:text-slate-400',
+  cyan:   'bg-cyan-50 dark:bg-cyan-950/30 border-cyan-200 dark:border-cyan-900/40 text-cyan-700 dark:text-cyan-400',
+  purple: 'bg-purple-50 dark:bg-purple-950/30 border-purple-200 dark:border-purple-900/40 text-purple-700 dark:text-purple-400',
+  indigo: 'bg-indigo-50 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-900/40 text-indigo-700 dark:text-indigo-400',
+  orange: 'bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-900/40 text-orange-700 dark:text-orange-400',
+};
+
 export const ValidationHistory: React.FC<Props> = ({ 
   currentUser,
   initialJobId,
@@ -121,38 +140,6 @@ export const ValidationHistory: React.FC<Props> = ({
       setError(e?.message || 'Failed to load validation history. Please check system gateways.');
     } finally {
       setLoading(false);
-    }
-  }, [tenantId, environment]);
-
-  // Silent background refresh — no loading spinner, fires toasts on state transitions
-  const silentRefresh = useCallback(async () => {
-    try {
-      const [pipesData, jobsData] = await Promise.all([
-        apiService.getPipelines(tenantId),
-        apiService.getJobs(undefined, tenantId)
-      ]);
-      setPipelines(pipesData);
-      setJobs(prev => {
-        jobsData.forEach((newJob: Job) => {
-          const prevJob = prev.find(j => j.id === newJob.id);
-          if (
-            prevJob &&
-            (prevJob.status === 'pending' || prevJob.status === 'running') &&
-            newJob.status !== 'pending' && newJob.status !== 'running'
-          ) {
-            const pipeName = pipesData.find((p: Pipeline) => p.id === newJob.pipeline_id)?.name
-              || `Pipeline #${newJob.pipeline_id}`;
-            if (newJob.status === 'passed') {
-              toast.success('Validation passed', pipeName);
-            } else {
-              toast.error('Validation failed', pipeName);
-            }
-          }
-        });
-        return jobsData;
-      });
-    } catch {
-      // silent — don't surface errors on background polls
     }
   }, [tenantId, environment]);
 
@@ -470,14 +457,14 @@ export const ValidationHistory: React.FC<Props> = ({
 
   const executeRerun = useCallback(async (job: Job) => {
     try {
-      await apiService.rerunJob(job.id, tenantId);
+      await apiService.rerunJob(job.id);
       toast.success('Re-run triggered', getPipelineName(job.pipeline_id));
       setSelectedJob(null);
       loadData();
     } catch (e: any) {
       toast.error('Re-run failed', e?.message || `Could not re-run job #${job.id}`);
     }
-  }, [tenantId, loadData]);
+  }, [loadData]);
 
   const handleRerun = useCallback((job: Job) => {
     setPendingRerunJob(job);
@@ -630,7 +617,6 @@ export const ValidationHistory: React.FC<Props> = ({
 
             const isPassed   = job.status === 'passed';
             const isRunning  = job.status === 'running' || job.status === 'pending';
-            const isFailed   = !isPassed && !isRunning;
             const anomalyCount = job.results?.filter(r => r.is_anomaly).length || 0;
 
             const startLabel = new Date(job.started_at).toLocaleString([], {
@@ -831,6 +817,7 @@ export const ValidationHistory: React.FC<Props> = ({
             {searchTerm && (
               <button
                 onClick={() => setSearchTerm('')}
+                aria-label="Clear search"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
               >
                 <X size={12} />
@@ -1122,7 +1109,8 @@ export const ValidationHistory: React.FC<Props> = ({
               const isRunning = job.status === 'running' || job.status === 'pending';
               const isInterrupted = job.status === 'failed' && !!job.ai_root_cause_analysis?.includes('interrupted');
               const hasAnomalies = job.status === 'mismatch' || (job.status === 'failed' && !isInterrupted && anomalyCount > 0);
-              const statusColor = isPassed ? 'emerald' : isRunning ? 'blue' : isInterrupted ? 'orange' : hasAnomalies ? 'amber' : 'red';
+              const statusKey = isPassed ? 'emerald' : isRunning ? 'blue' : isInterrupted ? 'orange' : hasAnomalies ? 'amber' : 'red';
+              const statusColor = STATUS_COLOR_CLASSES[statusKey];
               const statusLabel = isPassed ? 'Passed' : isRunning ? 'Running' : isInterrupted ? 'Interrupted' : hasAnomalies ? 'Mismatch' : 'Error';
               
               return (
@@ -1132,7 +1120,7 @@ export const ValidationHistory: React.FC<Props> = ({
                   className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md cursor-pointer transition-all duration-200 relative overflow-hidden group hover:border-blue-200 dark:hover:border-blue-800"
                 >
                   {/* Status accent bar */}
-                  <div className={`absolute top-0 bottom-0 left-0 w-1 bg-${statusColor}-500`} />
+                  <div className={`absolute top-0 bottom-0 left-0 w-1 ${statusColor.bar}`} />
 
                   <div className="p-5 pl-5 flex items-start gap-3">
                     {/* Checkbox for Admin */}
@@ -1150,7 +1138,7 @@ export const ValidationHistory: React.FC<Props> = ({
                     <div className="flex-1 flex items-start justify-between gap-4 min-w-0">
                       <div className="space-y-1.5 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className={`h-2 w-2 rounded-full shrink-0 bg-${statusColor}-500`} />
+                          <span className={`h-2 w-2 rounded-full shrink-0 ${statusColor.dot}`} />
                           <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[160px]" title={pipeName}>{pipeName}</h4>
                           {pipelineById.get(job.pipeline_id)?.is_private ? (
                             <span className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[8px] font-bold bg-amber-50 text-amber-600 border border-amber-200/50 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50 shrink-0 select-none">
@@ -1172,7 +1160,7 @@ export const ValidationHistory: React.FC<Props> = ({
                             else if (mode === 'schema_only') { color = 'orange'; label = 'Schema Only'; }
 
                             return (
-                              <span className={`inline-flex items-center px-1 py-0.5 rounded text-[8px] font-bold bg-${color}-50 dark:bg-${color}-950/30 border border-${color}-200 dark:border-${color}-900/40 text-${color}-700 dark:text-${color}-400 shrink-0 select-none`}>
+                              <span className={`inline-flex items-center px-1 py-0.5 rounded text-[8px] font-bold ${VALIDATION_MODE_CHIP[color]} shrink-0 select-none`}>
                                 {label}
                               </span>
                             );
@@ -1265,7 +1253,7 @@ export const ValidationHistory: React.FC<Props> = ({
                             <ShieldAlert size={11} className={creatingIncidentId === job.id ? 'animate-pulse' : ''} />
                           </button>
                         )}
-                        <span className={`text-[10px] font-bold uppercase tracking-wide text-${statusColor}-600`}>
+                        <span className={`text-[10px] font-bold uppercase tracking-wide ${statusColor.label}`}>
                           {statusLabel}
                         </span>
                         <ArrowUpRight
@@ -1538,7 +1526,7 @@ export const ValidationHistory: React.FC<Props> = ({
                           else if (mode === 'schema_only') { color = 'orange'; label = 'Schema Only'; }
 
                           return (
-                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-${color}-50 dark:bg-${color}-950/30 border border-${color}-200 dark:border-${color}-900/40 text-${color}-700 dark:text-${color}-400`}>
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${VALIDATION_MODE_CHIP[color]}`}>
                               {label}
                             </span>
                           );

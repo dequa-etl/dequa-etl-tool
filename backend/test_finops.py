@@ -34,8 +34,8 @@ def test_analyze_warehouse_spend():
     assert analysis["connection_name"] == "Snowflake_Prod"
     assert analysis["engine"] == "snowflake"
     assert analysis["total_queries_analyzed"] > 0
-    assert "estimated_cost_usd" in analysis
-    assert "projected_monthly_usd" in analysis
+    assert "total_cost_usd" in analysis
+    assert "projected_monthly_spend_usd" in analysis
     assert isinstance(analysis["recommendations"], list)
     assert len(analysis["recommendations"]) > 0
 
@@ -55,7 +55,7 @@ def test_budget_management():
         "alert_threshold_pct": 85.0,
         "auto_stop_on_breach": True
     })
-    assert res["status"] == "success"
+    assert res["status"] == "SUCCESS"
     assert res["budget"]["monthly_budget_usd"] == 750.0
 
     # Retrieve budgets

@@ -3,7 +3,7 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
 import { observabilityApi, apiService } from '../services/api';
 import { toast } from '../utils/toast';
-import { BarChart2, TrendingDown, TrendingUp, Clock, Activity, Plus, Trash2, Mail, Database, Search, Check, X, CalendarClock, Play, Pause, Zap, CheckSquare, Square, PlayCircle, ArrowUpRight, ArrowDownRight, Minus, AlertTriangle, RefreshCw, Home, ChevronLeft, ChevronRight, Sliders, Edit3 } from 'lucide-react';
+import { BarChart2, TrendingDown, Clock, Activity, Plus, Trash2, Mail, Database, Search, Check, X, CalendarClock, Play, Pause, Zap, CheckSquare, Square, PlayCircle, ArrowUpRight, ArrowDownRight, Minus, AlertTriangle, RefreshCw, Home, ChevronLeft, ChevronRight, Sliders, Edit3 } from 'lucide-react';
 import { List } from 'react-window';
 
 interface ObservabilityConfig {
@@ -266,18 +266,19 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
   const [schemaConfigs, setSchemaConfigs] = useState<any[]>([]);
   const [schemaAlerts, setSchemaAlerts] = useState<any[]>([]);
   const [schemaLoading, setSchemaLoading] = useState(false);
-  const [schemaSaving, setSchemaSaving] = useState(false);
   const [schemaRunning, setSchemaRunning] = useState(false);
 
   // Schema form state
-  const [schemaEnabled, setSchemaEnabled] = useState(false);
-  const [schemaScheduleEnabled, setSchemaScheduleEnabled] = useState(false);
-  const [schemaScheduleFreq, setSchemaScheduleFreq] = useState<'Hourly' | 'Daily' | 'Weekly' | 'Custom'>('Daily');
-  const [schemaScheduleHour, setSchemaScheduleHour] = useState('09');
-  const [schemaScheduleMinute, setSchemaScheduleMinute] = useState('00');
-  const [schemaScheduleDow, setSchemaScheduleDow] = useState('1');
-  const [schemaCustomCron, setSchemaCustomCron] = useState('');
-  const [schemaEmailRecipients, setSchemaEmailRecipients] = useState('');
+  const [, setSchemaEnabled] = useState(false);
+  const [, setSchemaScheduleEnabled] = useState(false);
+  const [, setSchemaScheduleFreq] = useState<'Hourly' | 'Daily' | 'Weekly' | 'Custom'>('Daily');
+  const [, setSchemaScheduleHour] = useState('09');
+  const [, setSchemaScheduleMinute] = useState('00');
+  const [, setSchemaScheduleDow] = useState('1');
+  const [, setSchemaCustomCron] = useState('');
+
+  // Schema email alerts
+  const [, setSchemaEmailRecipients] = useState('');
 
   const loadSchemaData = useCallback(async (connId: number) => {
     if (!connId) return;
@@ -334,44 +335,6 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
     }
   }, [connections, selectedConnectionId]);
 
-  const schemaDerivedCron = useMemo(() => {
-    if (!schemaScheduleEnabled) return null;
-    if (schemaScheduleFreq === 'Hourly') return '0 * * * *';
-    if (schemaScheduleFreq === 'Daily') return `${schemaScheduleMinute} ${schemaScheduleHour} * * *`;
-    if (schemaScheduleFreq === 'Weekly') return `${schemaScheduleMinute} ${schemaScheduleHour} * * ${schemaScheduleDow}`;
-    return schemaCustomCron.trim() || null;
-  }, [schemaScheduleEnabled, schemaScheduleFreq, schemaScheduleHour, schemaScheduleMinute, schemaScheduleDow, schemaCustomCron]);
-
-  const handleSaveSchemaConfig = async () => {
-    if (!schemaConfig) return;
-    setSchemaSaving(true);
-    try {
-      const emailRecipients = schemaEmailRecipients
-        ? schemaEmailRecipients.split(',').map((e: string) => e.trim()).filter(Boolean)
-        : null;
-
-      const updated = await observabilityApi.updateSchemaConfig(schemaConfig.id, {
-        enabled: schemaEnabled,
-        email_recipients: emailRecipients
-      });
-
-      const finalConfig = await observabilityApi.scheduleSchemaConfig(schemaConfig.id, {
-        schedule_cron: schemaDerivedCron || '',
-        schedule_enabled: schemaScheduleEnabled
-      });
-
-      setSchemaConfig(finalConfig);
-      toast.success('Schema observability configuration saved successfully.');
-      loadSchemaData(selectedConnectionId);
-      loadData();
-    } catch (e: any) {
-      console.error(e);
-      toast.error('Failed to save schema config', e?.message || 'Unknown error');
-    } finally {
-      setSchemaSaving(false);
-    }
-  };
-
   const handleRunSchemaNow = async () => {
     if (!schemaConfig) return;
     setSchemaRunning(true);
@@ -392,7 +355,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
   const toggleSchemaEnabled = async (conn: any) => {
     try {
       const cfg = await observabilityApi.getSchemaConfig(conn.id);
-      const updated = await observabilityApi.updateSchemaConfig(cfg.id, {
+      await observabilityApi.updateSchemaConfig(cfg.id, {
         enabled: !cfg.enabled,
         email_recipients: cfg.email_recipients || []
       });
@@ -955,9 +918,9 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
               )}
             </div>
             <div>
-              <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">
+              <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">
                 {activeTab === 'volume' ? 'Trend & Volume Validation' : 'Schema Drift Protection'}
-              </h1>
+              </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {activeTab === 'volume'
                   ? 'Monitor row counts and alert on unusual drops or spikes'
