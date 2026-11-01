@@ -5,7 +5,11 @@
       "args": ["-m", "app.mcp.cli", "--transport", "stdio"],
       "cwd": "${workspaceFolder}/backend",
       "env": {
-        "PYTHONPATH": "${workspaceFolder}/backend"
+        "PYTHONPATH": "${workspaceFolder}/backend",
+        "DATABASE_URL": "postgresql+psycopg2://postgres_user:postgres_pass@localhost:5433/etl_saas_db",
+        "SECRET_KEY": "dev-secret-key-change-in-prod-abc123xyz",
+        "MAPPING_AUTO_ACCEPT_THRESHOLD": "90.0",
+        "MAPPING_REVIEW_THRESHOLD": "75.0"
       }
     }
   }
