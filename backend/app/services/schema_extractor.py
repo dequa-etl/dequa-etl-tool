@@ -196,19 +196,23 @@ def get_sqlalchemy_url(db_type: str, details: dict, local_port: int = None) -> s
             details_copy['host'] = _resolve_host(details_copy.get('host', ''))
 
     db_type_lower = db_type.lower()
+    username = details_copy.get('username') or details_copy.get('user')
+    password = details_copy.get('password')
+    host = details_copy.get('host')
+    database = details_copy.get('database')
     
     if db_type_lower == "postgresql":
-        return f"postgresql://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}:{details_copy.get('port', 5432)}/{details_copy.get('database')}"
+        return f"postgresql+psycopg2://{username}:{password}@{host}:{details_copy.get('port', 5432)}/{database}"
     elif db_type_lower == "mysql":
-        return f"mysql+pymysql://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}:{details_copy.get('port', 3306)}/{details_copy.get('database')}"
+        return f"mysql+pymysql://{username}:{password}@{host}:{details_copy.get('port', 3306)}/{database}"
     elif db_type_lower == "mssql":
         driver = details_copy.get('driver', 'ODBC Driver 17 for SQL Server').replace(' ', '+')
-        return f"mssql+pyodbc://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}:{details_copy.get('port', 1433)}/{details_copy.get('database')}?driver={driver}"
+        return f"mssql+pyodbc://{username}:{password}@{host}:{details_copy.get('port', 1433)}/{database}?driver={driver}"
     elif db_type_lower == "azure_synapse":
         driver = details_copy.get('driver', 'ODBC Driver 17 for SQL Server').replace(' ', '+')
-        return f"mssql+pyodbc://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}:{details_copy.get('port', 1433)}/{details_copy.get('database')}?driver={driver}"
+        return f"mssql+pyodbc://{username}:{password}@{host}:{details_copy.get('port', 1433)}/{database}?driver={driver}"
     elif db_type_lower == "oracle":
-        return f"oracle+oracledb://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}:{details_copy.get('port', 1521)}/?service_name={details_copy.get('service_name')}"
+        return f"oracle+oracledb://{username}:{password}@{host}:{details_copy.get('port', 1521)}/?service_name={details_copy.get('service_name')}"
     elif db_type_lower == "snowflake":
         # Prefer explicit 'account' field; fall back to 'host'. Strip .snowflakecomputing.com if present.
         account = (details_copy.get('account') or details_copy.get('host') or '').strip()

@@ -17,10 +17,11 @@ logger = logging.getLogger(__name__)
 
 # Core semantic synonyms lists for common fields
 SYNONYMS = [
-    {"id", "uuid", "uid", "pk", "key", "code", "idx"},
-    {"amount", "total", "price", "sum", "cost", "value", "total_amount", "gross_amount", "net_amount", "qty", "quantity"},
-    {"date", "timestamp", "created_at", "created_date", "updated_at", "updated_date", "time", "dt", "datetime"},
-    {"user", "userid", "user_id", "customer", "customer_id", "cust_id", "client_id", "account_id", "member_id"},
+    {"id", "uuid", "uid", "pk", "key", "idx"},
+    {"sku", "product_sku", "sku_code", "item_code", "item_sku", "barcode", "code"},
+    {"amount", "amt", "total", "price", "sum", "cost", "value", "revenue", "gross_amt", "revenue_total", "total_amount", "gross_amount", "net_amount", "qty", "quantity"},
+    {"date", "timestamp", "created_at", "created_date", "updated_at", "updated_date", "time", "dt", "tx_dt", "transaction_date", "datetime"},
+    {"user", "userid", "user_id", "customer", "customer_id", "cust_id", "client_id", "account_id", "member_id", "identifier", "customer_identifier"},
     {"name", "title", "description", "label", "desc", "txt", "text"},
     {"status", "state", "stage", "code_status", "active", "is_active", "enabled"}
 ]
@@ -40,6 +41,7 @@ def jaccard_similarity(s1: str, s2: str) -> float:
 def find_rule_based_matches(src_cols: List[str], tgt_cols: List[str]) -> List[Dict[str, Any]]:
     """
     Executes Jaccard similarity and synonym/prefix checks to map source columns to target columns.
+    Returns confidence on 0-100 percentage scale and list of explanation reasons.
     """
     src_cols = [str(s).strip() for s in src_cols if s and str(s).strip()]
     tgt_cols = [str(t).strip() for t in tgt_cols if t and str(t).strip()]
@@ -47,32 +49,32 @@ def find_rule_based_matches(src_cols: List[str], tgt_cols: List[str]) -> List[Di
     mapped_targets = set()
 
     # Identify primary key candidate terms
-    key_terms = {"id", "pk", "key", "uuid", "uid", "code"}
+    key_terms = {"id", "pk", "key", "uuid", "uid"}
 
     for src in src_cols:
         src_clean = src.lower().replace("_", "").replace("-", "")
         best_tgt = None
         best_score = 0.0
-        best_reason = ""
+        best_reasons: List[str] = []
 
         # Quick check for exact case-insensitive match
         exact_match = next((t for t in tgt_cols if t.lower() == src.lower()), None)
         if exact_match:
             best_tgt = exact_match
-            best_score = 1.0
-            best_reason = "Exact case-insensitive match"
+            best_score = 100.0
+            best_reasons = ["exact_match"]
         else:
             for tgt in tgt_cols:
                 tgt_clean = tgt.lower().replace("_", "").replace("-", "")
                 
                 # Base similarity
-                score = jaccard_similarity(src_clean, tgt_clean)
-                reason = f"Fuzzy similarity ({int(score * 100)}%)"
+                jacc = jaccard_similarity(src_clean, tgt_clean)
+                score = round(jacc * 100, 1)
+                reasons = ["jaccard_similarity"]
 
                 # Synonym set boost
                 in_same_set = False
                 for s_set in SYNONYMS:
-                    # check if both columns contain any synonym from the set
                     has_src = any(s in src.lower() for s in s_set)
                     has_tgt = any(s in tgt.lower() for s in s_set)
                     if has_src and has_tgt:
@@ -80,33 +82,33 @@ def find_rule_based_matches(src_cols: List[str], tgt_cols: List[str]) -> List[Di
                         break
                 
                 if in_same_set:
-                    if score < 0.85:
-                        score = 0.85
-                        reason = "Semantic synonyms match"
+                    if score < 85.0:
+                        score = 85.0
+                    if "semantic_match" not in reasons:
+                        reasons.insert(0, "semantic_match")
 
                 # Common prefix/suffix matching (e.g. user_id vs user_uuid)
                 if (src_clean.startswith(tgt_clean) or tgt_clean.startswith(src_clean) or
                     src_clean.endswith(tgt_clean) or tgt_clean.endswith(src_clean)):
-                    if score < 0.80:
-                        score = 0.80
-                        reason = "Shared prefix/suffix structure"
+                    if score < 80.0:
+                        score = 80.0
+                    if "shared_affix" not in reasons:
+                        reasons.append("shared_affix")
 
                 if score > best_score:
                     best_score = score
                     best_tgt = tgt
-                    best_reason = reason
+                    best_reasons = reasons
 
-        # We keep mappings with confidence > 0.4
-        if best_tgt and best_score >= 0.4:
-            # Check if this column is likely a key
+        # We keep mappings with confidence >= 40.0
+        if best_tgt and best_score >= 40.0:
             is_key_candidate = any(k in src.lower() for k in key_terms) and any(k in best_tgt.lower() for k in key_terms)
-            
             suggestions.append({
                 "source": src,
                 "target": best_tgt,
-                "confidence": round(best_score, 2),
+                "confidence": round(best_score, 1),
                 "is_key": is_key_candidate,
-                "reason": best_reason
+                "reason": best_reasons
             })
             mapped_targets.add(best_tgt)
 

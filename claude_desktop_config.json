@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "dequa-reconciliation": {
+      "command": "python",
+      "args": ["-m", "app.mcp.cli", "--transport", "stdio"],
+      "cwd": "C:\\Users\\velmo\\Application\\Dequa-ETL-Tool\\backend",
+      "env": {
+        "PYTHONPATH": "C:\\Users\\velmo\\Application\\Dequa-ETL-Tool\\backend",
+        "DATABASE_URL": "sqlite:///etl_saas.db",
+        "MAPPING_AUTO_ACCEPT_THRESHOLD": "90.0",
+        "MAPPING_REVIEW_THRESHOLD": "75.0"
+      }
+    }
+  }
+}
+

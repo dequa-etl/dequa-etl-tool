@@ -1,0 +1,1295 @@
+{
+  "dead_services": [
+    "ai_quality_guard.py",
+    "dbt_sync_service.py",
+    "ml_anomaly_service.py",
+    "streaming_engine.py",
+    "vault_service.py"
+  ],
+  "sql_risks": [
+    {
+      "file": "app\\main.py",
+      "line": 149,
+      "code": "conn.execute(text(f\"ALTER TABLE {table} ADD COLUMN {col_name} {col_type}\"))"
+    },
+    {
+      "file": "app\\agents\\patch_generator.py",
+      "line": 29,
+      "code": "patch_queries.append(f\"UPDATE {table_name} SET {col} = 'UNKNOWN' WHERE {col} IS NULL;\")"
+    },
+    {
+      "file": "app\\agents\\patch_generator.py",
+      "line": 36,
+      "code": "patch_queries.append(f\"UPDATE {table_name} SET {col} = {min_val} WHERE {col} < {min_val};\")"
+    },
+    {
+      "file": "app\\agents\\patch_generator.py",
+      "line": 41,
+      "code": "patch_queries.append(f\"DELETE FROM {table_name} WHERE rowid NOT IN (SELECT MIN(rowid) FROM {table_name} GROUP BY {col});\")"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 485,
+      "code": "script_lines.append(f'        df_src = pd.read_sql(\"SELECT * FROM {source_table}\", src_engine)')"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 494,
+      "code": "script_lines.append(f'        df_tgt = pd.read_sql(\"SELECT * FROM {target_table}\", tgt_engine)')"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 1077,
+      "code": "sql = f\"SELECT {columns_str} FROM ({query}) AS subq LIMIT {limit}\""
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 1079,
+      "code": "sql = f'SELECT {columns_str} FROM \"{table_name}\" LIMIT {limit}'"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 1096,
+      "code": "sql = f\"SELECT {columns_str} FROM ({query}) AS subq LIMIT {limit}\""
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 1098,
+      "code": "sql = f\"SELECT {columns_str} FROM {qt(table_name)} LIMIT {limit}\""
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 1377,
+      "code": "rows = _exec_rows(conn_model, f\"SELECT COUNT(*) FROM {qt(table_name)}\")"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 1405,
+      "code": "rows = _exec_rows(conn_model, f\"SELECT {exprs} FROM {qt(table_name)}\")"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 1425,
+      "code": "f\"(SELECT COUNT(*) AS ct FROM {qt(table_name)} GROUP BY {group_cols} HAVING COUNT(*) > 1) d\")"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 1427,
+      "code": "f\"SELECT {group_cols}, COUNT(*) AS ct FROM {qt(table_name)} \""
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 1443,
+      "code": "base = f\"FROM {qt(src_table)} s LEFT JOIN {qt(tgt_table)} t ON {on} WHERE {where}\""
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 1444,
+      "code": "missing = int(_exec_rows(src_conn, f\"SELECT COUNT(*) {base}\")[0][0] or 0)"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 1446,
+      "code": "samples = _exec_rows(src_conn, f\"SELECT {sample_cols} {base} LIMIT 5\")"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 1462,
+      "code": "rows = _exec_rows(conn_model, f\"SELECT {cols} FROM {qt(table)} LIMIT {CAP}\")"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 2130,
+      "code": "logs.append(f\"\u274c Security violation: Banned import from '{node.module}' detected.\")"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 2131,
+      "code": "return {\"status\": \"failed\", \"logs\": logs, \"error\": f\"Banned import from '{node.module}'\"}"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\billing.py",
+      "line": 137,
+      "code": "\"message\": f\"Successfully updated subscription to {tier.capitalize()} ({payload.billing_cycle})\","
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\bi_validation.py",
+      "line": 258,
+      "code": "query_str = f\"SELECT * FROM {query_str} LIMIT 1000\""
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\bi_validation.py",
+      "line": 375,
+      "code": "auto_sql = f\"SELECT {', '.join(select_cols)} FROM {tbl}\""
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\bi_validation.py",
+      "line": 378,
+      "code": "auto_sql = f\"SELECT {dimension}, {', '.join(aggregations)}, COUNT(*) AS total_count FROM {tbl} GROUP BY 1 ORDER BY 1\""
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\bi_validation.py",
+      "line": 380,
+      "code": "auto_sql = f\"SELECT * FROM {tbl}\""
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\bi_validation.py",
+      "line": 387,
+      "code": "\"summary\": f\"Auto-detected {len(detected_fields)} fields from BI dashboard ({', '.join(detected_fields[:4])}). Generated optimized SQL baseline.\""
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\connections.py",
+      "line": 249,
+      "code": "detail=f\"Cannot delete connection: referenced by active pipeline '{referenced.name}'\","
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\connections.py",
+      "line": 374,
+      "code": "detail=f\"Cannot permanently delete connection: referenced by active pipeline '{referenced.name}'\","
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\connections.py",
+      "line": 1115,
+      "code": "top_sql = f'SELECT \"{column_name}\" AS value, COUNT(1) AS cnt FROM {quoted_table} GROUP BY \"{column_name}\" ORDER BY cnt DESC LIMIT 10'"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\connections.py",
+      "line": 1303,
+      "code": "return {\"status\": \"success\", \"message\": f\"Successfully deleted '{filename}'\"}"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\connections.py",
+      "line": 1305,
+      "code": "raise HTTPException(status_code=500, detail=f\"Failed to delete file: {str(e)}\")"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\environments.py",
+      "line": 126,
+      "code": "raise HTTPException(status_code=409, detail=f\"Cannot delete: environment still has {detail} assigned to it.\")"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 599,
+      "code": "return {\"detail\": f\"Successfully deleted {len(jobs)} validation runs.\"}"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 1296,
+      "code": "duck.execute(f\"CREATE OR REPLACE VIEW _prof AS SELECT * FROM read_csv_auto('{file_path}', header=true)\")"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 1298,
+      "code": "duck.execute(f\"CREATE OR REPLACE VIEW _prof AS SELECT * FROM read_parquet('{file_path}')\")"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 1300,
+      "code": "duck.execute(f\"CREATE OR REPLACE VIEW _prof AS SELECT * FROM read_json_auto('{file_path}')\")"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 1306,
+      "code": "duck.execute(f\"CREATE OR REPLACE VIEW _prof AS SELECT * FROM read_csv_auto('{file_path}', header=true)\")"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 1324,
+      "code": "f'COUNT(*) FILTER (WHERE \"{safe_col}\" IS NULL), '"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 1329,
+      "code": "combined_query = f\"SELECT {', '.join(select_parts)} FROM _prof\""
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 1359,
+      "code": "f'SELECT COUNT(DISTINCT \"{safe_col}\"), COUNT(*) FILTER (WHERE \"{safe_col}\" IS NULL) FROM _prof'"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 1364,
+      "code": "f'SELECT MIN(\"{safe_col}\"), MAX(\"{safe_col}\"), AVG(TRY_CAST(\"{safe_col}\" AS DOUBLE)) FROM _prof'"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 1411,
+      "code": "total = c.execute(sa_text(f\"SELECT COUNT(1) FROM {table_quoted}\")).scalar() or 0"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 1417,
+      "code": "f\"SELECT COUNT(DISTINCT {safe_col}), COUNT(CASE WHEN {safe_col} IS NULL THEN 1 END) FROM {table_quoted}\""
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 1423,
+      "code": "f\"SELECT MIN({safe_col}), MAX({safe_col}), AVG(CAST({safe_col} AS DECIMAL)) FROM {table_quoted}\""
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 1478,
+      "code": "return {\"detail\": f\"Imported {len(rules)} rules from '{suite_name}' into pipeline '{pipeline.name}'\", \"rules\": rules}"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 1480,
+      "code": "return {\"detail\": f\"Parsed {len(rules)} rules from '{suite_name}' (dry-run \u2014 no pipeline_id provided)\", \"rules\": rules}"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\system.py",
+      "line": 357,
+      "code": "count = db.execute(text(f'SELECT COUNT(1) FROM \"{tbl}\"')).scalar() or 0"
+    },
+    {
+      "file": "app\\mcp\\server.py",
+      "line": 206,
+      "code": "f\"Schema comparison complete. {len(added)} added, {len(dropped)} dropped, {len(altered)} altered.\""
+    },
+    {
+      "file": "app\\mcp\\strategy_executor.py",
+      "line": 260,
+      "code": "diff_conditions = \" OR \".join(f\"(s.{s} IS DISTINCT FROM t.{mapping[s]})\" for s in compare_cols)"
+    },
+    {
+      "file": "app\\services\\anomaly_detection.py",
+      "line": 94,
+      "code": "\"reason\": f\"Outlier detected: Value changed from absolute historical constant {mean} to {curr_float} (baseline: {baseline_kind}).\""
+    },
+    {
+      "file": "app\\services\\anomaly_detection.py",
+      "line": 107,
+      "code": "\"reason\": f\"Statistical anomaly: Value {curr_float} is {z_score:.1f} standard deviations away from the historical mean of {mean:.1f} (baseline: {baseline_kind}).\""
+    },
+    {
+      "file": "app\\services\\bi_validation_service.py",
+      "line": 228,
+      "code": "query_str = f\"SELECT * FROM {query_str} LIMIT 1000\""
+    },
+    {
+      "file": "app\\services\\cicd_gate_service.py",
+      "line": 27,
+      "code": "\"pr_title\": f\"feat: update schema for {dataset}\","
+    },
+    {
+      "file": "app\\services\\data_contract_service.py",
+      "line": 282,
+      "code": "\"message\": f\"Schema type changed from {existing_schema.get('type')} to {new_schema.get('type')}\","
+    },
+    {
+      "file": "app\\services\\data_contract_service.py",
+      "line": 449,
+      "code": "sql = f'SELECT COUNT(*) FROM \"{table_name}\" WHERE \"{column}\" IS NULL'"
+    },
+    {
+      "file": "app\\services\\data_contract_service.py",
+      "line": 462,
+      "code": "sql = f'SELECT COUNT(*) - COUNT(DISTINCT \"{column}\") FROM \"{table_name}\"'"
+    },
+    {
+      "file": "app\\services\\data_contract_service.py",
+      "line": 483,
+      "code": "sql = f'SELECT COUNT(*) FROM \"{table_name}\" WHERE {\" OR \".join(where_clauses)}'"
+    },
+    {
+      "file": "app\\services\\data_contract_service.py",
+      "line": 528,
+      "code": "sql = f'SELECT MAX(\"{ts_col}\") FROM \"{table_name}\"'"
+    },
+    {
+      "file": "app\\services\\data_diff_service.py",
+      "line": 179,
+      "code": "source = execute_raw_sql(f\"SELECT * FROM {source_table};\")"
+    },
+    {
+      "file": "app\\services\\data_diff_service.py",
+      "line": 180,
+      "code": "target = execute_raw_sql(f\"SELECT * FROM {target_table};\")"
+    },
+    {
+      "file": "app\\services\\data_profiler.py",
+      "line": 61,
+      "code": "return conn.execute(f'SELECT * FROM \"{table_name}\" LIMIT {int(limit)}').df()"
+    },
+    {
+      "file": "app\\services\\data_profiler.py",
+      "line": 66,
+      "code": "sql = f\"SELECT * FROM {_qt(table_name, db_type)}\""
+    },
+    {
+      "file": "app\\services\\data_profiler.py",
+      "line": 82,
+      "code": "return int(conn.execute(f'SELECT COUNT(1) FROM \"{table_name}\"').fetchone()[0])"
+    },
+    {
+      "file": "app\\services\\data_profiler.py",
+      "line": 89,
+      "code": "row = conn.execute(text(f\"SELECT COUNT(1) FROM {_qt(table_name, db_type)}\")).fetchone()"
+    },
+    {
+      "file": "app\\services\\git_service.py",
+      "line": 80,
+      "code": "f.write(f\"[{datetime.utcnow().isoformat()}] SIMULATED pull (git not installed) from remote: {remote}\\n\")"
+    },
+    {
+      "file": "app\\services\\git_service.py",
+      "line": 81,
+      "code": "return f\"NOT actually pulled from {remote} \u2014 git is not installed on this server (SIMULATED)\""
+    },
+    {
+      "file": "app\\services\\hash_recon.py",
+      "line": 209,
+      "code": "sql = f\"SELECT COALESCE(SUM({hash_expr}), 0) FROM {table}\""
+    },
+    {
+      "file": "app\\services\\hash_recon.py",
+      "line": 223,
+      "code": "sql = (f\"SELECT {partition_expr} AS pid, \""
+    },
+    {
+      "file": "app\\services\\hash_recon.py",
+      "line": 225,
+      "code": "f\"FROM {table} GROUP BY {partition_expr} ORDER BY pid\")"
+    },
+    {
+      "file": "app\\services\\hash_recon.py",
+      "line": 242,
+      "code": "sql = f\"SELECT {key_col}, {hash_expr} AS rhash FROM {table}\""
+    },
+    {
+      "file": "app\\services\\hash_recon.py",
+      "line": 245,
+      "code": "sql = (f\"SELECT {key_col}, {hash_expr} AS rhash \""
+    },
+    {
+      "file": "app\\services\\hash_recon.py",
+      "line": 246,
+      "code": "f\"FROM {table} \""
+    },
+    {
+      "file": "app\\services\\hash_recon.py",
+      "line": 247,
+      "code": "f\"WHERE {partition_expr} IN ({pid_list})\")"
+    },
+    {
+      "file": "app\\services\\hash_recon.py",
+      "line": 283,
+      "code": "sql = (f\"SELECT {col_select} FROM {table} \""
+    },
+    {
+      "file": "app\\services\\hash_recon.py",
+      "line": 284,
+      "code": "f\"WHERE {q(key_col)} IN ({key_literals}) LIMIT {limit}\")"
+    },
+    {
+      "file": "app\\services\\hash_recon.py",
+      "line": 365,
+      "code": "f\"SELECT COALESCE(SUM(hash({col_list})), 0) FROM sq.{table}\""
+    },
+    {
+      "file": "app\\services\\ml_anomaly_service.py",
+      "line": 53,
+      "code": "\"message\": f\"Metric '{metric_name}' value {current_value} deviates by {round(z_score, 1)}\u03c3 from rolling mean.\" if is_anomaly else f\"Metric '{metric_name}' is within expected bounds.\""
+    },
+    {
+      "file": "app\\services\\observability.py",
+      "line": 56,
+      "code": "result = conn.execute(text(f\"SELECT COUNT(1) FROM {table_ref}\")).scalar()"
+    },
+    {
+      "file": "app\\services\\observability.py",
+      "line": 375,
+      "code": "trigger_anomaly_incident(db, config, current_count, avg_count, f\"Row count dropped by {drop_percent:.1f}%, which exceeds max drop of {config.max_drop_percent}%\")"
+    },
+    {
+      "file": "app\\services\\pii_discovery_service.py",
+      "line": 57,
+      "code": "sample_rows = execute_raw_sql(f\"SELECT * FROM {table_name} LIMIT 10;\")"
+    },
+    {
+      "file": "app\\services\\pii_discovery_service.py",
+      "line": 98,
+      "code": "f\"ALTER TABLE {table_name} ALTER COLUMN {col['column_name']} SET MASKING POLICY mask_pii_{col['pii_category'].lower()};\""
+    },
+    {
+      "file": "app\\services\\query_federation_service.py",
+      "line": 177,
+      "code": "df = pd.read_sql(f\"SELECT * FROM {tbl}\", db.bind)"
+    },
+    {
+      "file": "app\\services\\reverse_etl_service.py",
+      "line": 689,
+      "code": "query += f' WHERE \"{sync.cursor_field}\" > \\'{cursor_value}\\''"
+    },
+    {
+      "file": "app\\services\\scheduler_service.py",
+      "line": 764,
+      "code": "query_str = f\"SELECT LAST_REFRESH_TIME FROM INFORMATION_SCHEMA.DYNAMIC_TABLES WHERE DYNAMIC_TABLE_NAME = '{tbl}'\""
+    },
+    {
+      "file": "app\\services\\schema_extractor.py",
+      "line": 752,
+      "code": "res = conn.execute(text(f\"SELECT * FROM {query_str} AS subq LIMIT 0\"))"
+    },
+    {
+      "file": "app\\services\\schema_extractor.py",
+      "line": 920,
+      "code": "res = conn.execute(text(f\"SELECT * FROM {query_str} AS subq LIMIT 0\"))"
+    },
+    {
+      "file": "app\\services\\schema_observability.py",
+      "line": 116,
+      "code": "lines.append(f\"  \u2022 Dropped Tables/Views: {', '.join(diffs['removed_tables'])}\")"
+    },
+    {
+      "file": "app\\services\\schema_registry_service.py",
+      "line": 526,
+      "code": "return {\"status\": \"success\", \"message\": f\"Deleted {len(entries)} schema version(s)\"}"
+    },
+    {
+      "file": "app\\services\\test_advisor.py",
+      "line": 156,
+      "code": "\"reason\": f'Compiled from: \"{text}\"'}"
+    },
+    {
+      "file": "app\\services\\test_advisor.py",
+      "line": 170,
+      "code": "\"sql\": f\"SELECT COUNT(1) FROM {{table}} WHERE {col} < {lo} OR {col} > {hi}\","
+    },
+    {
+      "file": "app\\services\\test_advisor.py",
+      "line": 196,
+      "code": "\"sql\": f\"SELECT COUNT(1) FROM {{table}} WHERE {col} > CURRENT_TIMESTAMP\","
+    },
+    {
+      "file": "app\\services\\test_advisor.py",
+      "line": 209,
+      "code": "\"sql\": f\"SELECT COUNT(1) FROM {table_name or '{table}'} WHERE /* condition that counts BAD rows for: {text} */ 1=0\","
+    },
+    {
+      "file": "app\\services\\test_advisor.py",
+      "line": 223,
+      "code": "parsed.setdefault(\"reason\", f'Compiled from: \"{text}\"')"
+    },
+    {
+      "file": "app\\services\\test_advisor.py",
+      "line": 245,
+      "code": "f'    description: \"Auto-generated by Dequa AI Data Testing from a profile of {profile.get(\"sampled_rows\", 0)} sampled rows.\"',"
+    },
+    {
+      "file": "app\\services\\test_advisor.py",
+      "line": 394,
+      "code": "inserts.append(f\"INSERT INTO {table} ({', '.join(col_names)}) VALUES ({vals});\")"
+    },
+    {
+      "file": "app\\services\\ticket_sync.py",
+      "line": 99,
+      "code": "f\"Auto-filed by Dequa ETL from incident INC-{incident.id}.\","
+    },
+    {
+      "file": "app\\services\\ticket_sync.py",
+      "line": 368,
+      "code": "text = f\"{body}\\n\\n_{COMMENT_MARKER_FMT.format(incident_id=incident.id)} from {author_email}_\""
+    },
+    {
+      "file": "app\\services\\ticket_sync.py",
+      "line": 643,
+      "code": "_log_activity(db, incident, \"commented\", f\"Comment mirrored from Jira ({author})\")"
+    },
+    {
+      "file": "app\\services\\ticket_sync.py",
+      "line": 655,
+      "code": "f\"Status {old} \u2192 {mapped} (synced from Jira '{remote_status}')\")"
+    },
+    {
+      "file": "app\\services\\ticket_sync.py",
+      "line": 693,
+      "code": "_log_activity(db, incident, \"commented\", f\"Comment mirrored from Azure DevOps ({author})\")"
+    },
+    {
+      "file": "app\\services\\ticket_sync.py",
+      "line": 705,
+      "code": "f\"Status {old} \u2192 {mapped} (synced from Azure DevOps '{state}')\")"
+    },
+    {
+      "file": "app\\services\\ticket_sync.py",
+      "line": 742,
+      "code": "_log_activity(db, incident, \"commented\", f\"Comment mirrored from ServiceNow ({author})\")"
+    },
+    {
+      "file": "app\\services\\ticket_sync.py",
+      "line": 752,
+      "code": "f\"Status {old} \u2192 {mapped} (synced from ServiceNow '{state}')\")"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 295,
+      "code": "f'SELECT {\", \".join(select_parts)} FROM \"{table_name}\"'"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 359,
+      "code": "return f\"{parts[0]} WHERE {cond} AND {parts[1]}\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 362,
+      "code": "return f\"{parts[0]} WHERE {cond} GROUP BY {parts[1]}\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 365,
+      "code": "return f\"{parts[0]} WHERE {cond} LIMIT {parts[1]}\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 367,
+      "code": "return f\"{sql} WHERE {cond}\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 513,
+      "code": "conn.execute(f\"CREATE OR REPLACE VIEW \\\"{fname}\\\" AS SELECT * FROM read_csv_auto('{fpath}', all_varchar=true)\")"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 515,
+      "code": "conn.execute(f\"CREATE OR REPLACE VIEW \\\"{fname}\\\" AS SELECT * FROM read_json_auto('{fpath}')\")"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 518,
+      "code": "conn.execute(f\"CREATE OR REPLACE VIEW \\\"{fname}\\\" AS SELECT * FROM read_excel('{fpath}')\")"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 601,
+      "code": "conn.execute(f'SELECT 1 FROM \"{fname}\" LIMIT 1')"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 605,
+      "code": "conn.execute(f'CREATE OR REPLACE VIEW \"{fname}\" AS SELECT * FROM \"{fname}\"')"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 692,
+      "code": "conn.execute(f'CREATE OR REPLACE VIEW \"{fname}\" AS SELECT * FROM \"{fname}\"')"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 770,
+      "code": "conn.execute(f'CREATE OR REPLACE VIEW \"{fname}\" AS SELECT * FROM \"{fname}\"')"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 915,
+      "code": "total_sql = f\"SELECT COUNT(1) FROM {_qt(sql_table, db_type)}\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 917,
+      "code": "total_sql = f\"SELECT COUNT(1) FROM {_qt(sql_table, db_type)} WHERE {_q(watermark_col, db_type)} > '{watermark_val}'\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 923,
+      "code": "chunk_sql = f\"SELECT {col_sql} FROM {_qt(sql_table, db_type)} LIMIT {chunk_size} OFFSET {offset}\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 925,
+      "code": "chunk_sql = f\"SELECT {col_sql} FROM {_qt(sql_table, db_type)} WHERE {_q(watermark_col, db_type)} > '{watermark_val}' LIMIT {chunk_size} OFFSET {offset}\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 937,
+      "code": "duck.execute(f\"INSERT INTO {duck_table} SELECT * FROM _tmp_chunk\")"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1086,
+      "code": "f'SELECT {\", \".join(src_selects)} FROM \"{src_view}\"'"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1103,
+      "code": "f'SELECT COUNT(1) FROM \"{src_view}\" s LEFT JOIN \"{tgt_view}\" t ON {join_cond} WHERE t.\"{pk}\" IS NULL'"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1107,
+      "code": "f'SELECT COUNT(1) FROM \"{tgt_view}\" t LEFT JOIN \"{src_view}\" s ON {join_cond} WHERE s.\"{pk}\" IS NULL'"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1116,
+      "code": "f'SELECT s.\"{pk}\" FROM \"{src_view}\" s LEFT JOIN \"{tgt_view}\" t ON {join_cond} '"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1117,
+      "code": "f'WHERE t.\"{pk}\" IS NULL LIMIT {_MAX_MISMATCH_SAMPLES}'"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1130,
+      "code": "f\"COPY (SELECT s.\\\"{pk}\\\", 'Row Ingestion' AS column, \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1132,
+      "code": "f\"FROM \\\"{src_view}\\\" s LEFT JOIN \\\"{tgt_view}\\\" t \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1133,
+      "code": "f\"ON {join_cond} WHERE t.\\\"{pk}\\\" IS NULL) \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1154,
+      "code": "f'SELECT t.\"{pk}\" FROM \"{tgt_view}\" t LEFT JOIN \"{src_view}\" s ON {join_cond} '"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1155,
+      "code": "f'WHERE s.\"{pk}\" IS NULL LIMIT {_MAX_MISMATCH_SAMPLES}'"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1168,
+      "code": "f\"COPY (SELECT t.\\\"{pk}\\\", 'Row Ingestion' AS column, \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1170,
+      "code": "f\"FROM \\\"{tgt_view}\\\" t LEFT JOIN \\\"{src_view}\\\" s \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1171,
+      "code": "f\"ON {join_cond} WHERE s.\\\"{pk}\\\" IS NULL) \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1199,
+      "code": "diff = f'(s.\"{sc}\" IS DISTINCT FROM t.\"{tc}\")'"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1208,
+      "code": "f'SELECT COUNT(1) FROM \"{src_view}\" s JOIN \"{tgt_view}\" t ON {join_cond} WHERE {where_parts}'"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1222,
+      "code": "f'SELECT s.\"{pk}\", {select_cols} FROM \"{src_view}\" s JOIN \"{tgt_view}\" t '"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1223,
+      "code": "f'ON {join_cond} WHERE {where_parts} LIMIT {_MAX_MISMATCH_SAMPLES}'"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1248,
+      "code": "f\"COPY (SELECT s.\\\"{pk}\\\", {_sel} \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1249,
+      "code": "f\"FROM \\\"{src_view}\\\" s JOIN \\\"{tgt_view}\\\" t ON {join_cond} \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1250,
+      "code": "f\"WHERE {where_parts}) \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1486,
+      "code": "res = conn.execute(text(f\"SELECT * FROM {query_str} AS subq LIMIT 0\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1531,
+      "code": "res = conn.execute(text(f\"SELECT * FROM {query_str} AS subq LIMIT 0\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1796,
+      "code": "row = conn.execute(text(f\"SELECT MAX({qt(watermark_col)}) FROM {qtt(tgt_table)}\")).fetchone()"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1932,
+      "code": "db_count_sql = f\"SELECT COUNT(1) FROM {_qt(d_table, d_type)}\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1967,
+      "code": "log(f\"Reading source schema from '{src_table}' ({src_type})...\")"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 1971,
+      "code": "log(f\"Reading target schema from '{tgt_table}' ({tgt_type})...\")"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2044,
+      "code": "f\"but are missing from target: {cols_only_in_source}. \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2089,
+      "code": "f\"but are missing from source: {cols_only_in_target}. \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2161,
+      "code": "src_count = _scalar(src_eng, run_db_query_src(f\"SELECT COUNT(1) FROM {qts(src_table)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2164,
+      "code": "tgt_count = _scalar(tgt_eng, run_db_query_tgt(f\"SELECT COUNT(1) FROM {qtt(tgt_table)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2204,
+      "code": "rows = _fetchmany(eng, run_fn(f\"SELECT {', '.join(parts)} FROM {qtfn(tbl)}\"), n=1)"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2230,
+      "code": "run_fn(f\"SELECT {qfn(col)}, COUNT(1) FROM {qtfn(tbl)} GROUP BY {qfn(col)} HAVING COUNT(1) > 1 LIMIT 5\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2296,
+      "code": "src_agg_row = _fetchmany(src_eng, run_db_query_src(f\"SELECT {', '.join(src_agg_parts)} FROM {qts(src_table)}\"), n=1)"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2297,
+      "code": "tgt_agg_row = _fetchmany(tgt_eng, run_db_query_tgt(f\"SELECT {', '.join(tgt_agg_parts)} FROM {qtt(tgt_table)}\"), n=1)"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2313,
+      "code": "run_db_query_src(f\"SELECT {', '.join(src_sum_cols)} FROM {qts(src_table)}\"), n=1)"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2315,
+      "code": "run_db_query_tgt(f\"SELECT {', '.join(tgt_sum_cols)} FROM {qtt(tgt_table)}\"), n=1)"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2417,
+      "code": "run_db_query_src(f\"SELECT SUM({src_expr}) FROM {qts(src_table)}\"),"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2425,
+      "code": "run_db_query_tgt(f\"SELECT SUM({tgt_col_expr}) FROM {qtt(tgt_table)}\"),"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2463,
+      "code": "run_db_query_src(f\"SELECT COUNT(1) FROM {qts(src_table)} s LEFT JOIN {qtt(tgt_table)} t ON {join_cond} WHERE t.{qt(tgt_pk)} IS NULL\", alias=\"s\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2465,
+      "code": "run_db_query_tgt(f\"SELECT COUNT(1) FROM {qtt(tgt_table)} t LEFT JOIN {qts(src_table)} s ON {join_cond} WHERE s.{qs(pk)} IS NULL\", alias=\"t\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2476,
+      "code": "run_db_query_src(f\"SELECT s.{qs(pk)} FROM {qts(src_table)} s LEFT JOIN {qtt(tgt_table)} t ON {join_cond} WHERE t.{qt(tgt_pk)} IS NULL LIMIT 25\", alias=\"s\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2492,
+      "code": "run_db_query_src(f\"SELECT s.{qs(pk)} FROM {qts(src_table)} s LEFT JOIN {qtt(tgt_table)} t ON {join_cond} WHERE t.{qt(tgt_pk)} IS NULL\", alias=\"s\"),"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2521,
+      "code": "run_db_query_tgt(f\"SELECT t.{qt(tgt_pk)} FROM {qtt(tgt_table)} t LEFT JOIN {qts(src_table)} s ON {join_cond} WHERE s.{qs(pk)} IS NULL LIMIT 25\", alias=\"t\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2537,
+      "code": "run_db_query_tgt(f\"SELECT t.{qt(tgt_pk)} FROM {qtt(tgt_table)} t LEFT JOIN {qts(src_table)} s ON {join_cond} WHERE s.{qs(pk)} IS NULL\", alias=\"t\"),"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2602,
+      "code": "run_db_query_src(f\"SELECT COUNT(1) FROM {qts(src_table)} s JOIN {qtt(tgt_table)} t ON {join_cond} WHERE {where_parts}\", alias=\"s\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2616,
+      "code": "run_db_query_src(f\"SELECT s.{qs(pk)}, {select_cols} FROM {qts(src_table)} s JOIN {qtt(tgt_table)} t ON {join_cond} WHERE {where_parts} LIMIT 25\", alias=\"s\"),"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2642,
+      "code": "run_db_query_src(f\"SELECT s.{qs(pk)}, {select_all} FROM {qts(src_table)} s JOIN {qtt(tgt_table)} t ON {join_cond} WHERE {where_parts}\", alias=\"s\"),"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2697,
+      "code": "src_filter = f\" WHERE \\\"{watermark_col}\\\" > '{watermark_val}'\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2699,
+      "code": "tgt_filter = f\" WHERE \\\"{watermark_col}\\\" > '{watermark_val}'\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2701,
+      "code": "shared.execute(f\"CREATE VIEW src_file AS SELECT * FROM {_reader(_fpath(source_conn, src_table), src_table)}{src_filter}\")"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2702,
+      "code": "shared.execute(f\"CREATE VIEW tgt_file AS SELECT * FROM {_reader(_fpath(target_conn, tgt_table), tgt_table)}{tgt_filter}\")"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2709,
+      "code": "f'SELECT COUNT(1) FROM src_file s LEFT JOIN tgt_file t ON {jcond} WHERE t.\"{tgt_pk}\" IS NULL'"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2712,
+      "code": "f'SELECT COUNT(1) FROM tgt_file t LEFT JOIN src_file s ON {jcond} WHERE s.\"{pk}\" IS NULL'"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2722,
+      "code": "f'SELECT s.\"{pk}\" FROM src_file s LEFT JOIN tgt_file t ON {jcond} WHERE t.\"{tgt_pk}\" IS NULL LIMIT 5'"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2735,
+      "code": "f\"COPY (SELECT s.\\\"{pk}\\\", 'Row Ingestion' AS column, \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2738,
+      "code": "f\"ON {jcond} WHERE t.\\\"{tgt_pk}\\\" IS NULL) \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2757,
+      "code": "f'SELECT t.\"{tgt_pk}\" FROM tgt_file t LEFT JOIN src_file s ON {jcond} WHERE s.\"{pk}\" IS NULL LIMIT 5'"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2770,
+      "code": "f\"COPY (SELECT t.\\\"{tgt_pk}\\\", 'Row Ingestion' AS column, \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2773,
+      "code": "f\"ON {jcond} WHERE s.\\\"{pk}\\\" IS NULL) \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2812,
+      "code": "cond_exprs.append(f'ROUND({s_expr}, 4) IS DISTINCT FROM ROUND({t_expr}, 4)')"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2824,
+      "code": "f'THEN ROUND(TRY_CAST(s.\"{sc}\" AS DOUBLE), 4) IS DISTINCT FROM ROUND(TRY_CAST(t.\"{tc}\" AS DOUBLE), 4) '"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2825,
+      "code": "f'ELSE s.\"{sc}\" IS DISTINCT FROM t.\"{tc}\" END'"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2834,
+      "code": "mismatch_query = f'SELECT {select_clause} FROM src_file s JOIN tgt_file t ON {jcond} WHERE {where_clause}'"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2988,
+      "code": "duck.execute(f\"CREATE VIEW src_ex AS SELECT {col_sel} FROM {_reader(_fp(source_conn, src_table), src_table)}\")"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2989,
+      "code": "duck.execute(f\"CREATE VIEW tgt_ex AS SELECT {col_sel} FROM {_reader(_fp(target_conn, tgt_table), tgt_table)}\")"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2994,
+      "code": "f\"SELECT COUNT(1) FROM ({run_db_query_src(f'SELECT {col_sel} FROM {qts(src_table)}')} \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2996,
+      "code": "f\"{run_db_query_tgt(f'SELECT {col_sel} FROM {qtt(tgt_table)}')})\")"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 2998,
+      "code": "f\"SELECT COUNT(1) FROM ({run_db_query_tgt(f'SELECT {col_sel} FROM {qtt(tgt_table)}')} \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3000,
+      "code": "f\"{run_db_query_src(f'SELECT {col_sel} FROM {qts(src_table)}')})\")"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3038,
+      "code": "f\"SELECT {col_list} FROM {qtfn(tbl)} LIMIT {_FULL_RECON_CHUNK} OFFSET {offset}\","
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3043,
+      "code": "f\"INSERT INTO {view_name} VALUES ({','.join(['?'] * len(common_cols))})\","
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3069,
+      "code": "f\"SELECT * FROM src_ex EXCEPT SELECT * FROM tgt_ex LIMIT {_MAX_MISMATCH_SAMPLES}\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3093,
+      "code": "f\"SELECT * FROM tgt_ex EXCEPT SELECT * FROM src_ex LIMIT {_MAX_MISMATCH_SAMPLES}\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3153,
+      "code": "fail_count = _scalar(eng, run_fn(f\"SELECT COUNT(1) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NULL\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3156,
+      "code": "fail_count = _scalar(eng, run_fn(f\"SELECT COUNT(1) - COUNT(DISTINCT {qfn(col)}) FROM {qtfn(tbl)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3179,
+      "code": "f\"SELECT COUNT(1) FROM {q_child_tbl} \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3180,
+      "code": "f\"WHERE {q_child_col} IS NOT NULL AND {q_child_col} NOT IN \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3181,
+      "code": "f\"(SELECT {q_parent_key} FROM {q_parent_tbl})\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3188,
+      "code": "f\"SELECT {q_child_col} FROM {q_child_tbl} \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3189,
+      "code": "f\"WHERE {q_child_col} IS NOT NULL AND {q_child_col} NOT IN \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3190,
+      "code": "f\"(SELECT {q_parent_key} FROM {q_parent_tbl}) LIMIT 5\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3204,
+      "code": "run_fn(f\"SELECT COUNT(1) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) < {float(constraint)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3208,
+      "code": "run_fn(f\"SELECT COUNT(1) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) > {float(constraint)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3211,
+      "code": "max_val_scalar = _scalar_raw(eng, run_fn(f\"SELECT MAX({qfn(col)}) FROM {qtfn(tbl)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3240,
+      "code": "fail_msg = f\"Last update was {diff_mins:.1f}m ago (expected <= {threshold_mins}m).\""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3255,
+      "code": "f\"SELECT {group_expr} AS pk, COUNT(1) AS cnt FROM {qtfn(tbl)} \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3256,
+      "code": "f\"WHERE {qfn(col)} IS NOT NULL GROUP BY {group_expr} \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3316,
+      "code": "avg = _scalar_raw(eng, run_fn(f\"SELECT AVG(CAST({qfn(col)} AS FLOAT)) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3317,
+      "code": "std = _scalar_raw(eng, run_fn(f\"SELECT AVG((CAST({qfn(col)} AS FLOAT) - ({float(avg or 0)})) * (CAST({qfn(col)} AS FLOAT) - ({float(avg or 0)}))) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3324,
+      "code": "f\"SELECT COUNT(1) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3335,
+      "code": "rows = _fetchmany(eng, run_fn(f\"SELECT CAST({qfn(col)} AS FLOAT) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL ORDER BY CAST({qfn(col)} AS FLOAT)\"), n=100000)"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3347,
+      "code": "f\"SELECT COUNT(1) FROM {qtfn(tbl)} WHERE {qfn(col)} IS NOT NULL \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3408,
+      "code": "s_min = _scalar_raw(src_eng, run_db_query_src(f\"SELECT MIN({qs(sc)}) FROM {qts(src_table)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3409,
+      "code": "s_max = _scalar_raw(src_eng, run_db_query_src(f\"SELECT MAX({qs(sc)}) FROM {qts(src_table)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3410,
+      "code": "s_dst = _scalar(src_eng, run_db_query_src(f\"SELECT COUNT(DISTINCT {qs(sc)}) FROM {qts(src_table)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3421,
+      "code": "s_sum = _scalar_raw(src_eng, run_db_query_src(f\"SELECT SUM({sum_expr}) FROM {qts(src_table)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3428,
+      "code": "s_avg_len = _scalar_raw(src_eng, run_db_query_src(f\"SELECT AVG(LENGTH(CAST({qs(sc)} AS VARCHAR))) FROM {qts(src_table)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3439,
+      "code": "t_min = _scalar_raw(tgt_eng, run_db_query_tgt(f\"SELECT MIN({qt(tc)}) FROM {qtt(tgt_table)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3440,
+      "code": "t_max = _scalar_raw(tgt_eng, run_db_query_tgt(f\"SELECT MAX({qt(tc)}) FROM {qtt(tgt_table)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3441,
+      "code": "t_dst = _scalar(tgt_eng, run_db_query_tgt(f\"SELECT COUNT(DISTINCT {qt(tc)}) FROM {qtt(tgt_table)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3453,
+      "code": "t_sum = _scalar_raw(tgt_eng, run_db_query_tgt(f\"SELECT SUM({sum_expr}) FROM {qtt(tgt_table)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 3460,
+      "code": "t_avg_len = _scalar_raw(tgt_eng, run_db_query_tgt(f\"SELECT AVG(LENGTH(CAST({qt(tc)} AS VARCHAR))) FROM {qtt(tgt_table)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 4120,
+      "code": "fail_count = _scalar(db_eng, run_db_query(f\"SELECT COUNT(1) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NULL\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 4122,
+      "code": "fail_count = _scalar(db_eng, run_db_query(f\"SELECT COUNT(1) - COUNT(DISTINCT {qfn(col)}) FROM {qtfn(db_table)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 4124,
+      "code": "fail_count = _scalar(db_eng, run_db_query(f\"SELECT COUNT(1) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) < {float(constraint)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 4126,
+      "code": "fail_count = _scalar(db_eng, run_db_query(f\"SELECT COUNT(1) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL AND CAST({qfn(col)} AS FLOAT) > {float(constraint)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 4133,
+      "code": "avg = _scalar_raw(db_eng, run_db_query(f\"SELECT AVG(CAST({qfn(col)} AS FLOAT)) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 4134,
+      "code": "std = _scalar_raw(db_eng, run_db_query(f\"SELECT AVG((CAST({qfn(col)} AS FLOAT) - ({float(avg or 0)})) * (CAST({qfn(col)} AS FLOAT) - ({float(avg or 0)}))) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 4141,
+      "code": "f\"SELECT COUNT(1) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 4150,
+      "code": "rows = _fetchmany(db_eng, run_db_query(f\"SELECT CAST({qfn(col)} AS FLOAT) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL ORDER BY CAST({qfn(col)} AS FLOAT)\"), n=100000)"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 4162,
+      "code": "f\"SELECT COUNT(1) FROM {qtfn(db_table)} WHERE {qfn(col)} IS NOT NULL \""
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 4273,
+      "code": "db_count   = _scalar(db_eng, run_db_query(f\"SELECT COUNT(1) FROM {qtfn(db_table)}\"))"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 4326,
+      "code": "rows = _fetchmany(db_eng, run_db_query(f\"SELECT {', '.join(parts)} FROM {qtfn(db_table)}\"), n=1)"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 4374,
+      "code": "db_agg_row = _fetchmany(db_eng, run_db_query(f\"SELECT {', '.join(db_agg_parts)} FROM {qtfn(db_table)}\"), n=1)"
+    },
+    {
+      "file": "app\\services\\validation_engine.py",
+      "line": 4385,
+      "code": "sum_row   = _fetchmany(db_eng, run_db_query(f\"SELECT {', '.join(sum_parts)} FROM {qtfn(db_table)}\"), n=1)"
+    },
+    {
+      "file": "app\\services\\visual_canvas_service.py",
+      "line": 101,
+      "code": "res = db.execute(text(f\"SELECT COUNT(*) FROM {table_name}\")).scalar()"
+    },
+    {
+      "file": "app\\services\\visual_canvas_service.py",
+      "line": 103,
+      "code": "log_msg = f\"Extracted {rows_processed} live records from PostgreSQL table [{table_name}].\""
+    },
+    {
+      "file": "app\\services\\visual_canvas_service.py",
+      "line": 127,
+      "code": "res = db.execute(text(f\"SELECT COUNT(*) FROM {table_name}\")).scalar()"
+    }
+  ],
+  "tenant_risks": [
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 41,
+      "code": "def _generate_script_with_fallback(tenant_id: int, source_context: dict, target_context: dict,"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\ai.py",
+      "line": 113,
+      "code": "def _log_ai_usage(db: Session, tenant_id: int, usage: dict, call_type: str, job_id: int = None) -> None:"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\feedback.py",
+      "line": 28,
+      "code": "def _seed_feedback_if_empty(db: Session, tenant_id: int):"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\notifications.py",
+      "line": 325,
+      "code": "tenant_id: int"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 1217,
+      "code": "tenant_id: int"
+    },
+    {
+      "file": "app\\api\\v1\\endpoints\\reports.py",
+      "line": 34,
+      "code": "tenant_id: int"
+    }
+  ],
+  "unbounded_queries": [
+    {
+      "file": "app\\api\\v1\\endpoints\\pipelines.py",
+      "line": 592,
+      "code": "jobs = db.query(models.ValidationJob).filter(models.ValidationJob.id.in_(payload.job_ids)).all()"
+    },
+    {
+      "file": "app\\services\\anomaly_rca_service.py",
+      "line": 23,
+      "code": "db_incidents = db.query(models.Incident).all()"
+    },
+    {
+      "file": "app\\services\\data_mesh_service.py",
+      "line": 64,
+      "code": "contracts = db.query(models.DataContract).all()"
+    },
+    {
+      "file": "app\\services\\query_federation_service.py",
+      "line": 72,
+      "code": "conns = db.query(models.DataConnection).filter(models.DataConnection.is_deleted == False).all()"
+    }
+  ],
+  "missing_indexes": [],
+  "fastapi_async_issues": [],
+  "duplicate_logic": [],
+  "test_coverage_gaps": [
+    "admin_ops.py",
+    "agent_ws.py",
+    "ai_testing.py",
+    "api_keys.py",
+    "bi_validation.py",
+    "catalog.py",
+    "cdc.py",
+    "chat_sessions.py",
+    "column_lineage.py",
+    "custom_agents.py",
+    "data_diff.py",
+    "environments.py",
+    "feedback.py",
+    "finops.py",
+    "format_profiles.py",
+    "gitops.py",
+    "integrations.py",
+    "lakehouse.py",
+    "marketplace.py",
+    "notifications.py",
+    "observability.py",
+    "observability_intelligence.py",
+    "orchestration.py",
+    "pii_governance.py",
+    "pipelines.py",
+    "reports.py",
+    "reverse_etl.py",
+    "scheduler.py",
+    "schema_registry.py",
+    "sessions.py",
+    "streaming.py",
+    "synthetic_data.py",
+    "system.py",
+    "tenants.py"
+  ],
+  "mcp_review": []
+}

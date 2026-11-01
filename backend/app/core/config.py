@@ -75,6 +75,10 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "NA")
     GEMINI_MODEL_NAME: str = os.getenv("GEMINI_MODEL_NAME", "gemini-2.5-flash")
 
+    # MCP v2 Mapping Confidence Thresholds
+    MAPPING_AUTO_ACCEPT_THRESHOLD: float = float(os.getenv("MAPPING_AUTO_ACCEPT_THRESHOLD", "90.0"))
+    MAPPING_REVIEW_THRESHOLD: float = float(os.getenv("MAPPING_REVIEW_THRESHOLD", "75.0"))
+
     # SMTP Email Settings
     SMTP_HOST: str = os.getenv("SMTP_HOST", "smtp.gmail.com")
     SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
@@ -118,7 +122,12 @@ class Settings(BaseSettings):
 
 settings = Settings()
 
-# ---------------------------------------------------------------------------
+# Automatically normalize postgresql:// to postgresql+psycopg2:// to prevent SQLAlchemy 2.0 driver mismatch
+if settings.DATABASE_URL.startswith("postgresql://"):
+    settings.DATABASE_URL = settings.DATABASE_URL.replace("postgresql://", "postgresql+psycopg2://", 1)
+elif settings.DATABASE_URL.startswith("postgres://"):
+    settings.DATABASE_URL = settings.DATABASE_URL.replace("postgres://", "postgresql+psycopg2://", 1)
+
 # Production safety: refuse to start with insecure default keys.
 # ---------------------------------------------------------------------------
 if settings.ENVIRONMENT in ("production", "staging"):

@@ -3,6 +3,7 @@ fastapi>=0.110.0,<1.0
 uvicorn[standard]>=0.29.0,<1.0
 sqlalchemy>=2.0.29,<3.0
 psycopg2-binary>=2.9.9,<3.0
+psycopg[binary]>=3.1.0,<4.0
 alembic>=1.13.0,<2.0
 pydantic-settings>=2.2.1,<3.0
 pydantic[email]>=2.0.0,<3.0
@@ -83,3 +84,8 @@ protobuf>=4.25.0,<5.0
 
 # HTTP Client for connectors
 requests>=2.31.0,<3.0
+
+# Model Context Protocol (MCP v2 Core Engine)
+mcp>=2.3.0
+sse-starlette>=3.0.0
+

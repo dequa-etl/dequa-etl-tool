@@ -311,6 +311,17 @@ async def license_guard(request, call_next):
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
 # ---------------------------------------------------------------------------
+# Model Context Protocol (MCP v2) Server Mount
+# ---------------------------------------------------------------------------
+try:
+    from app.mcp.server import mcp_server
+    app.mount("/mcp", mcp_server.sse_app())
+except Exception as _mcp_err:
+    import logging
+    logging.getLogger(__name__).warning("Failed to mount MCP v2 server: %s", _mcp_err)
+
+
+# ---------------------------------------------------------------------------
 # Prometheus Metrics Endpoint (I11 Application Monitoring)
 # ---------------------------------------------------------------------------
 import os
@@ -470,6 +481,17 @@ def health_check():
     return {"status": "ok", "message": "ETL AI Agent SaaS API is up and running!"}
 
 
+@app.get("/metrics", tags=["System"])
+def prometheus_metrics():
+    """Prometheus exposition format scrape endpoint for Prometheus & OpenTelemetry."""
+    from fastapi import Response
+    from app.mcp.telemetry import generate_prometheus_metrics
+    return Response(
+        content=generate_prometheus_metrics(),
+        media_type="text/plain; version=0.0.4; charset=utf-8"
+    )
+
+
 from app.api import deps as _deps
 
 
@@ -537,6 +559,8 @@ if os.path.exists(_DIST_DIR):
         api_prefix = settings.API_V1_STR.lstrip("/")
         if (path_name.startswith(api_prefix) or 
             path_name.startswith("health") or 
+            path_name.startswith("metrics") or 
+            path_name.startswith("mcp") or 
             path_name.startswith("openapi.json") or 
             path_name.startswith("debug-db") or 
             path_name.startswith("force-seed")):
