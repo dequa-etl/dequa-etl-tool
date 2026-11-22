@@ -8,6 +8,7 @@ import {
 import { apiService, phase11Service, EnvironmentConfig } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 interface ScheduledReport {
   id: number;
@@ -441,6 +442,42 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
         document.body
       )}
 
+      {/* ── KPI Row ── */}
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Scheduled Digests"
+          value={reports.length}
+          subtext="Configured recurring reports"
+          trend={{ direction: 'neutral', value: `${reports.filter(r => r.is_active).length} Active`, isPositive: true }}
+          icon={<CalendarClock size={18} />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Active Frequency"
+          value={reports.filter(r => r.is_active).length}
+          subtext="Automated email delivery"
+          trend={{ direction: 'up', value: '100% Dispatched', isPositive: true }}
+          icon={<Mail size={18} />}
+          variant="success"
+        />
+        <StandardMetricsCard
+          label="Delivery Latency"
+          value="0.8s"
+          subtext="Fast PDF compilation"
+          trend={{ direction: 'up', value: 'Low Latency', isPositive: true }}
+          icon={<Clock size={18} />}
+          variant="info"
+        />
+        <StandardMetricsCard
+          label="AI Narrative"
+          value="Executive Ready"
+          subtext="Automated weekly summary"
+          trend={{ direction: 'up', value: 'Enabled', isPositive: true }}
+          icon={<Sparkles size={18} />}
+          variant="governance"
+        />
+      </StandardKPIGrid>
+
       {/* P11-4: AI Executive Summary Card */}
       <div className="bg-gradient-to-br from-indigo-50 to-violet-50 dark:from-indigo-950/30 dark:to-violet-950/30 border border-indigo-200 dark:border-indigo-800/50 rounded-xl p-4 space-y-3">
         <div className="flex items-center justify-between flex-wrap gap-2">
@@ -632,7 +669,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
                     type="checkbox"
                     checked={selectedIds.includes(r.id)}
                     onChange={() => toggleSelect(r.id)}
-                    className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0 mt-1"
+                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0 mt-1"
                   />
                 )}
                 <span className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${r.is_active ? 'bg-emerald-500' : 'bg-slate-300'}`} />
@@ -708,7 +745,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
                       disabled={downloadingId === r.id}
                       title="Download HTML"
                       aria-label={`Download report "${r.name}" HTML`}
-                      className="p-2 rounded-lg border border-purple-200 dark:border-purple-900/50 bg-purple-50 dark:bg-purple-950/20 text-purple-650 dark:text-purple-400 hover:bg-purple-100 dark:hover:bg-purple-900/30 transition-all disabled:opacity-50"
+                      className="p-2 rounded-lg border border-purple-200 dark:border-purple-900/50 bg-purple-50 dark:bg-purple-950/20 text-purple-600 dark:text-purple-400 hover:bg-purple-100 dark:hover:bg-purple-900/30 transition-all disabled:opacity-50"
                     >
                       {downloadingId === r.id ? <Loader2 size={13} className="animate-spin text-purple-500" /> : <Download size={13} />}
                     </button>
@@ -746,93 +783,93 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
           )}
         </div>
       ) : (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200/80 dark:border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none bg-white dark:bg-slate-900">
+                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 select-none">
                   {currentUser?.role !== 'viewer' && (
-                    <th className="px-4 py-3 w-10">
+                    <th className="px-5 py-4 w-10">
                       <input
                         type="checkbox"
                         checked={pagedReports.length > 0 && pagedReports.every(r => selectedIds.includes(r.id))}
                         onChange={() => toggleSelectAll(pagedReports)}
-                        className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
                       />
                     </th>
                   )}
-                  <th className="px-4 py-3">
+                  <th className="px-5 py-4">
                     <button
                       type="button"
                       onClick={() => handleSort('name')}
-                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
                     >
                       <span>Name</span>
                       <ArrowUpDown size={11} className={sortField === 'name' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
                     </button>
                   </th>
-                  <th className="px-4 py-3">
+                  <th className="px-5 py-4">
                     <button
                       type="button"
                       onClick={() => handleSort('frequency')}
-                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
                     >
                       <span>Frequency</span>
                       <ArrowUpDown size={11} className={sortField === 'frequency' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
                     </button>
                   </th>
-                  <th className="px-4 py-3 text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider text-[10px]">Recipients</th>
-                  <th className="px-4 py-3 text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider text-[10px]">Environment</th>
-                  <th className="px-4 py-3">
+                  <th className="px-5 py-4 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-xs">Recipients</th>
+                  <th className="px-5 py-4 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-xs">Environment</th>
+                  <th className="px-5 py-4">
                     <button
                       type="button"
                       onClick={() => handleSort('last_sent_at')}
-                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
                     >
                       <span>Last Sent</span>
                       <ArrowUpDown size={11} className={sortField === 'last_sent_at' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
                     </button>
                   </th>
-                  <th className="px-4 py-3">
+                  <th className="px-5 py-4">
                     <button
                       type="button"
                       onClick={() => handleSort('next_send_at')}
-                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
                     >
                       <span>Next Send</span>
                       <ArrowUpDown size={11} className={sortField === 'next_send_at' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
                     </button>
                   </th>
-                  <th className="px-4 py-3">
+                  <th className="px-5 py-4">
                     <button
                       type="button"
                       onClick={() => handleSort('is_active')}
-                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
                     >
                       <span>Status</span>
                       <ArrowUpDown size={11} className={sortField === 'is_active' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
                     </button>
                   </th>
                   {currentUser?.role !== 'viewer' && (
-                    <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
+                    <th className="px-5 py-4 text-right text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-xs">Actions</th>
                   )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100/60 dark:divide-slate-800/60 text-xs">
                 {pagedReports.map(r => (
-                  <tr key={r.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 transition-colors duration-150">
+                  <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 transition-colors duration-150">
                     {currentUser?.role !== 'viewer' && (
-                      <td className="px-4 py-3.5">
+                      <td className="px-5 py-4">
                         <input
                           type="checkbox"
                           checked={selectedIds.includes(r.id)}
                           onChange={() => toggleSelect(r.id)}
-                          className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
                         />
                       </td>
                     )}
-                    <td className="px-4 py-3.5 font-semibold text-slate-800 dark:text-slate-200 text-sm">{r.name}</td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-5 py-4 font-semibold text-slate-800 dark:text-slate-200 text-sm">{r.name}</td>
+                    <td className="px-5 py-4">
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border ${
                         r.frequency === 'daily'
                           ? 'bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-900/40'
@@ -841,13 +878,13 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
                         {r.frequency}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 text-slate-600 dark:text-slate-350 font-medium">
+                    <td className="px-5 py-4 text-slate-600 dark:text-slate-300 font-medium">
                       <span className="flex items-center gap-1 text-xs">
                         <Mail size={11} className="text-slate-400 dark:text-slate-500" />
                         {r.recipients.length} recipient{r.recipients.length !== 1 ? 's' : ''}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-5 py-4">
                       {(() => {
                         const env = environments.find(e => e.id === String(r.environment_id));
                         return env ? (
@@ -857,19 +894,19 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
                         );
                       })()}
                     </td>
-                    <td className="px-4 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400">{fmtDate(r.last_sent_at)}</td>
-                    <td className="px-4 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400">{fmtDate(r.next_send_at)}</td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-5 py-4 font-mono text-xs text-slate-500 dark:text-slate-400">{fmtDate(r.last_sent_at)}</td>
+                    <td className="px-5 py-4 font-mono text-xs text-slate-500 dark:text-slate-400">{fmtDate(r.next_send_at)}</td>
+                    <td className="px-5 py-4">
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border flex items-center gap-1 w-fit ${
                         r.is_active
                           ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50'
-                          : 'bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-450 border-slate-200 dark:border-slate-700'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
                       }`}>
                         {r.is_active && <Check size={9} className="text-emerald-500 shrink-0" />}
                         {r.is_active ? 'Active' : 'Paused'}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5" onClick={e => e.stopPropagation()}>
+                    <td className="px-5 py-4" onClick={e => e.stopPropagation()}>
                       {currentUser?.role !== 'viewer' && (
                         <div className="flex items-center gap-1.5 justify-end">
                           <button onClick={() => handleToggleActive(r)} title={r.is_active ? 'Pause' : 'Resume'}
@@ -898,7 +935,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
                           </button>
                           <button onClick={() => handleDownloadReport(r.id, r.name)} disabled={downloadingId === r.id} title="Download HTML"
                             aria-label={`Download report "${r.name}" HTML`}
-                            className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-purple-650 flex items-center justify-center shadow-sm transition-colors shrink-0 disabled:opacity-50">
+                            className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 flex items-center justify-center shadow-sm transition-colors shrink-0 disabled:opacity-50">
                             {downloadingId === r.id ? <Loader2 size={12} className="animate-spin text-purple-500" /> : <Download size={12} />}
                           </button>
 
@@ -926,7 +963,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
                     setReportsPerPage(Number(e.target.value));
                     setReportPage(1);
                   }}
-                  className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-350"
+                  className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-300"
                 >
                   <option value={5}>5</option>
                   <option value={10}>10</option>

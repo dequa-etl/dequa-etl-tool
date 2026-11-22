@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { apiService } from '../services/api';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 import {
   Network, Layers, CheckCircle2, Users, Activity,
   Plus, Search, RefreshCw, Gauge, Clock, Database, CheckCircle} from 'lucide-react';
@@ -154,72 +155,40 @@ export const DataMeshStudio: React.FC = () => {
       </div>
 
       {/* ── 4 Flagship KPI Stat Cards ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="kpi-card kpi-card-teal hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Domains</p>
-              <p className="text-2xl font-black text-slate-900 dark:text-white mt-1 leading-none">{totalDomains}</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-500 dark:text-slate-400">
-                <span className="text-teal-600 font-bold">{domains.filter(d => d.status === 'HEALTHY').length} healthy</span>
-                <span>•</span>
-                <span>Autonomous ownership</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400 flex items-center justify-center icon-glow-teal">
-              <Network size={18} />
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card kpi-card-green hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Certified Products</p>
-              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 leading-none">{totalProducts}</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-emerald-600 font-semibold">
-                <CheckCircle2 size={12} />
-                <span>Active quality contracts</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center icon-glow-green">
-              <Layers size={18} />
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card kpi-card-blue hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Global Mesh SLO</p>
-              <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1 leading-none">{avgSloScore}%</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-blue-600 dark:text-blue-400 font-semibold">
-                <Activity size={12} />
-                <span>Freshness & reliability SLA</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center icon-glow-blue">
-              <Gauge size={18} />
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card kpi-card-purple hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Active Consumers</p>
-              <p className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 leading-none">{totalConsumers}</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-purple-600 dark:text-purple-400 font-semibold">
-                <Users size={12} />
-                <span>Cross-domain subscriptions</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center icon-glow-purple">
-              <Users size={18} />
-            </div>
-          </div>
-        </div>
-      </div>
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Total Domains"
+          value={totalDomains}
+          subtext="Autonomous domain ownership"
+          trend={{ value: `${domains.filter(d => d.status === 'HEALTHY').length} healthy`, direction: 'up', isPositive: true }}
+          icon={<Network className="w-5 h-5" />}
+          variant="info"
+        />
+        <StandardMetricsCard
+          label="Certified Products"
+          value={totalProducts}
+          subtext="Active quality contracts"
+          trend={{ value: '100% Verified', direction: 'up', isPositive: true }}
+          icon={<Layers className="w-5 h-5" />}
+          variant="success"
+        />
+        <StandardMetricsCard
+          label="Global Mesh SLO"
+          value={`${avgSloScore}%`}
+          subtext="Freshness & reliability SLA"
+          trend={{ value: 'SLA Compliant', direction: 'up', isPositive: true }}
+          icon={<Gauge className="w-5 h-5" />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Active Consumers"
+          value={totalConsumers}
+          subtext="Cross-domain subscriptions"
+          trend={{ value: '+4 Subscriptions', direction: 'up', isPositive: true }}
+          icon={<Users className="w-5 h-5" />}
+          variant="governance"
+        />
+      </StandardKPIGrid>
 
       {/* ── Domain Topologies Section ── */}
       <div className="space-y-3">

@@ -65,14 +65,18 @@ python -m dequa_sdk.verify_install
 import pandas as pd
 from dequa_sdk import validate
 
-source_df = pd.read_csv("bronze_orders.csv")
-target_df = pd.read_csv("gold_orders.csv")
+df = pd.read_csv("bronze_orders.csv")
 
+# Validate data quality assertions inline
 report = validate(
-    source=source_df,
-    target=target_df,
-    key_columns=["order_id"],
-    compare_columns=["amount", "status"]
+    df=df,
+    rules=[
+        "order_id is not null",
+        "amount > 0",
+        "status in ('completed', 'pending', 'processing')"
+    ],
+    dataset_name="bronze_orders",
+    on_failure="quarantine"  # or "warn", "block"
 )
 
 print(report.summary())
@@ -434,6 +438,80 @@ Unauthenticated `/status` route showing live system health for external monitori
 
 ---
 
+---
+
+## 🔌 Model Context Protocol (MCP v2) Enterprise Integration
+
+Dequa ETL includes a native **Model Context Protocol (MCP v2)** server that enables autonomous AI agents (in **Antigravity**, **Cursor**, **Claude Desktop**, **VS Code**, **LangGraph**, **CrewAI**, **AutoGen**, and **OpenAI Agents SDK**) to discover database connections, generate 3-tier confidence column mappings (supporting 250+ columns), compute deterministic SHA-256 schema hashes, run dry-run simulations, enforce human approval gates, and execute high-speed vectorized DuckDB reconciliations.
+
+### 🛠 Available Enterprise MCP Tools
+
+All tools are exposed via standard dot-notation (`dequa.*`):
+
+| Tool Name | Role Required | Purpose | Description |
+| :--- | :--- | :--- | :--- |
+| `dequa.list_connections` | Viewer+ | Discovery | Lists active database connections, warehouses, and file sources scoped strictly to tenant. |
+| `dequa.prepare_strategy` | Analyst+ | Strategy & Auto-Mapping | Introspects schemas (250+ cols), calculates SHA-256 schema hash, classifies 3-tier confidence, and persists strategy with status `PENDING_SIMULATION`. |
+| `dequa.simulate_strategy` | Analyst+ | Pre-flight Dry-Run | Runs simulation on sampled records, forecasting runtime, memory MB, mismatch rate, and join key health score (`100/100`). Updates status to `SIMULATED`. |
+| `dequa.approve_strategy` | Approver+ | Governance Gate | Formally records human sign-off or rejection. **Mandatory gate: Blocks approval if simulation was not run (`SIMULATION_REQUIRED`).** Updates status to `APPROVED` or `REJECTED`. |
+| `dequa.execute_strategy` | Admin+ | Vectorized Execution | **Mandatory gates**: Enforces Admin role, Human Approval status, and re-validates SHA-256 schema hash against live database (aborts with `SCHEMA_CHANGED_REAPPROVAL_REQUIRED` if schema drifted). Executes vectorized DuckDB diff. |
+| `dequa.get_strategy_history` | Viewer+ | Immutable Audit Trail | Retrieves full chronological lifecycle event timeline (`CREATED`, `SIMULATED`, `APPROVED`, `EXECUTED`, `ROLLED_BACK`) from PostgreSQL `strategy_events`. |
+| `dequa.detect_schema_drift` | Viewer+ | Observability | Compares live table DDL against registered baselines to detect added, dropped, or mutated columns. |
+| `dequa.incident_rca` | Viewer+ | AI Diagnostics | Analyzes failure symptoms, pipeline execution logs, and returns root-cause analysis and remediation SQL. |
+| `dequa.apply_healing_patch` | Admin+ | Self-Healing | Applies vetted idempotent remediation SQL patch with rollback backup. |
+| `dequa.get_telemetry` | Viewer+ | Metrics & SRE | Returns real-time execution counters, memory residency, and OpenTelemetry / Prometheus stats. |
+
+### 🔄 The 4-Stage Strategy & Approval Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING_SIMULATION : dequa.prepare_strategy()
+    PENDING_SIMULATION --> SIMULATED : dequa.simulate_strategy()
+    PENDING_SIMULATION --> [*] : (Approval Blocked: SIMULATION_REQUIRED)
+    SIMULATED --> APPROVED : dequa.approve_strategy(approved=True)
+    SIMULATED --> REJECTED : dequa.approve_strategy(approved=False)
+    APPROVED --> EXECUTED : dequa.execute_strategy()
+    APPROVED --> [*] : (Execution Blocked if Schema Drifted: SCHEMA_CHANGED_REAPPROVAL_REQUIRED)
+    EXECUTED --> [*]
+```
+
+### 🧪 How to Test MCP Manually
+
+1. **Interactive Console Runner (5 Seconds)**:
+   ```bash
+   python backend/scripts/manual_test_mcp.py
+   # In WSL: python.exe backend/scripts/manual_test_mcp.py
+   ```
+2. **Official Web Browser MCP Inspector UI**:
+   ```bash
+   cd backend
+   npx @modelcontextprotocol/inspector python -m app.mcp.cli
+   ```
+3. **Antigravity / Cursor IDE Integration**:
+   Configure `.cursor/mcp.json` or `~/.gemini/config/mcp_config.json`:
+   ```json
+   {
+     "mcpServers": {
+       "dequa-etl": {
+         "command": "python",
+         "args": ["-m", "app.mcp.cli"],
+         "cwd": "C:\\Users\\velmo\\Application\\Dequa-ETL-Tool\\backend",
+         "env": {
+           "DATABASE_URL": "postgresql+psycopg2://postgres_user:postgres_pass@localhost:5433/etl_saas_db"
+         }
+       }
+     }
+   }
+   ```
+
+4. **Python REPL (Step-by-Step Manual Calls)**:
+   ```python
+   from app.mcp.server import dequa_list_connections, dequa_prepare_strategy
+   print(dequa_list_connections(tenant_id=10))
+   ```
+
+---
+
 ## Architecture & Stack
 
 | Layer | Technology |
@@ -616,198 +694,6 @@ etl_agent_saas/
 │   │   ├── services/              # Business logic & AI services
 │   │   │   ├── scheduler_service.py       # APScheduler (pipelines + trend checks)
 │   │   │   ├── observability.py           # Row-count trend engine
-- **Batching & Rate Limiting**: Configurable batch sizes and requests-per-second limits
-- **Execution Logs**: Detailed per-run logging with error tracking
-
-### Workflow Orchestration — Declarative, Event-Driven Pipelines
-- **DAG-Based Execution**: YAML-defined workflows with dependency resolution and parallel execution
-- **Node Types**: Validation, CDC Sync, Reverse ETL, dbt Run, SQL Script, Python Script, HTTP Request, Condition, Wait
-- **Event Triggers**: CDC changes, webhook events, schedule-based triggers
-- **Retry & Timeout Policies**: Configurable exponential backoff, max retries, node-level timeouts
-- **Visual DAG**: Topological execution order with level-based parallelism
-- **Run History**: Full execution state tracking with DAG visualization
-
----
-
-## Architecture & Stack
-
-| Layer | Technology |
-|---|---|
-| **Frontend** | React 18, TypeScript, Tailwind CSS, Vite, Lucide Icons, `@hello-pangea/dnd`, `react-window` |
-| **Backend** | FastAPI (Python 3.11+), SQLAlchemy ORM, Alembic migrations |
-| **Database** | SQLite (local dev) · PostgreSQL (production) |
-| **Scheduling** | APScheduler with cron triggers (pipeline runs + observability checks) |
-| **AI / Agents** | CrewAI agentic workflows · Ollama (Mistral) · OpenAI (GPT-4o) · Google Gemini |
-| **Observability** | OpenTelemetry tracing · custom observability service |
-| **Security** | JWT auth · HashiCorp Vault integration (`vault_service.py`) · PII masking |
-| **Real-time** | WebSockets for log streaming and multiplayer presence |
-| **DAG Orchestration** | Apache Airflow (optional — for DAG-based scheduling) |
-| **Containerisation** | Docker, Docker Compose, Kubernetes + Helm charts |
-
----
-
-## Getting Started
-
-### 1. Environment Variables
-
-```bash
-cp .env.example .env
-```
-
-Edit `.env` for your environment. SQLite path for WSL:
-```env
-DATABASE_URL=sqlite:////home/user/dequa-etl/backend/etl_saas.db
-```
-
----
-
-### 2. Run the FastAPI Backend
-
-```bash
-cd backend
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-- Swagger UI: `http://localhost:8000/docs`
-- ReDoc: `http://localhost:8000/redoc`
-
-Run Alembic migrations before first launch:
-```bash
-alembic upgrade head
-```
-
----
-
-### 3. Run the React Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Open `http://localhost:5173`. Docker Compose serves the containerised frontend at `http://localhost:3000`.
-
----
-
-### 4. Configure the LLM Provider
-
-Open `.env` and choose one provider:
-
-**Option A — Local Ollama (default, private):**
-```env
-LLM_PROVIDER=ollama
-OLLAMA_MODEL_NAME=mistral
-OLLAMA_BASE_URL=http://localhost:11434
-```
-
-**Option B — OpenAI:**
-```env
-LLM_PROVIDER=openai
-OPENAI_API_KEY=sk-proj-...
-OPENAI_MODEL_NAME=gpt-4o
-```
-
-**Option C — Google Gemini (recommended):**
-```env
-LLM_PROVIDER=gemini
-GEMINI_API_KEY=AIzaSy...
-GEMINI_MODEL_NAME=gemini-1.5-flash
-```
-
-The active engine is displayed on the System Health page once detected.
-
----
-
-### 5. Optional: Apache Airflow (DAG scheduling)
-
-```bash
-docker compose up --build -d
-```
-
-Airflow UI: `http://localhost:8085` · username `admin` / password `admin`
-
----
-
-### 6. Seed Test Data
-
-```bash
-# Via script
-cd backend
-python test_phase4.py
-
-# Or via browser
-http://localhost:8000/force-seed
-```
-
----
-
-## Default Credentials
-
-| Role | Email | Password |
-|---|---|---|
-| Super Admin | `super@dequa.com` | `password` |
-| Tenant Admin | `admin@dequa.com` | `password` |
-| Data Engineer | `engineer@dequa.com` | `password` |
-| Viewer (read-only) | `viewer@dequa.com` | `password` |
-
----
-
-## Docker Cheat Sheet
-
-```bash
-# Rebuild a single service
-docker compose up -d --build && docker compose up -d
-docker compose up -d --build fastapi-backend
-docker compose up -d --build react-frontend
-
-# Restart Airflow DAG scanner
-docker compose restart airflow-scheduler airflow-webserver
-
-# Remove conflicting containers
-docker rm -f dequa-postgres dequa-ollama dequa-redis dequa-backend dequa-frontend
-
-# Full reset (drops all volumes / data)
-docker compose down -v && docker compose up -d
-
-# Follow logs
-docker compose logs -f fastapi-backend
-docker compose logs -f react-frontend
-docker compose logs -f          # all services
-
-# Shell access
-docker compose exec fastapi-backend sh
-docker compose exec postgres psql -U postgres_user -d etl_saas_db
-
-# Disk usage / prune builder cache
-docker system df
-docker builder prune -f
-```
-
----
-
-## Project Structure
-
-```
-etl_agent_saas/
-├── backend/
-│   ├── app/
-│   │   ├── api/v1/endpoints/      # REST + WebSocket route handlers
-│   │   │   ├── connections.py
-│   │   │   ├── pipelines.py
-│   │   │   ├── jobs.py
-│   │   │   ├── observability.py   # Trend & Volume Validation API
-│   │   │   ├── incidents.py
-│   │   │   ├── ai.py
-│   │   │   ├── cdc.py             # Change Data Capture endpoints
-│   │   │   ├── schema_registry.py # Schema Registry endpoints
-│   │   │   ├── data_contracts.py  # Data Contracts endpoints
-│   │   │   ├── reverse_etl.py     # Reverse ETL endpoints
-│   │   │   ├── orchestration.py   # Workflow Orchestration endpoints
-│   │   │   └── ...
 │   │   ├── services/              # Business logic & AI services
 │   │   │   ├── scheduler_service.py       # APScheduler (pipelines + trend checks)
 │   │   │   ├── observability.py           # Row-count trend engine

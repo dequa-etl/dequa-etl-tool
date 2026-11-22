@@ -44,7 +44,9 @@ from app.mcp.telemetry import generate_prometheus_metrics
 
 @pytest.fixture(scope="module")
 def audit_fixture():
-    models.Base.metadata.create_all(bind=engine)
+    import app.database.session as session_mod
+    active_engine = session_mod.engine
+    models.Base.metadata.create_all(bind=active_engine)
     db = SessionLocal()
 
     # Create Tenant 100 (Victim) and Tenant 200 (Attacker)
@@ -60,7 +62,7 @@ def audit_fixture():
 
     db.commit()
 
-    with engine.connect() as conn:
+    with active_engine.connect() as conn:
         conn.execute(text("DROP TABLE IF EXISTS audit_src_tbl;"))
         conn.execute(text("DROP TABLE IF EXISTS audit_tgt_tbl;"))
         conn.execute(text("""
@@ -81,13 +83,25 @@ def audit_fixture():
         conn.execute(text("INSERT INTO audit_tgt_tbl VALUES (1, 'ACC_1', 500.0);"))
         conn.commit()
 
-    db_path = engine.url.database or "etl_saas.db"
-    conn_details = {"database": db_path}
+    if active_engine.dialect.name == "postgresql":
+        mcp_db_type = "postgresql"
+        conn_details = {
+            "host": active_engine.url.host or "localhost",
+            "port": active_engine.url.port or 5433,
+            "database": active_engine.url.database or "etl_saas_db",
+            "user": active_engine.url.username or "postgres_user",
+            "username": active_engine.url.username or "postgres_user",
+            "password": active_engine.url.password or "postgres_pass",
+        }
+    else:
+        mcp_db_type = "sqlite"
+        db_path = active_engine.url.database or "etl_saas.db"
+        conn_details = {"database": db_path}
 
     c_victim = models.DataConnection(
         id=1001,
         name="Victim_Source",
-        db_type="sqlite",
+        db_type=mcp_db_type,
         connection_details=conn_details,
         tenant_id=100,
         is_deleted=False
@@ -95,7 +109,7 @@ def audit_fixture():
     c_attacker = models.DataConnection(
         id=2001,
         name="Attacker_Source",
-        db_type="sqlite",
+        db_type=mcp_db_type,
         connection_details=conn_details,
         tenant_id=200,
         is_deleted=False

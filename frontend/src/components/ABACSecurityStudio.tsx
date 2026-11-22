@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { Shield, Lock, Eye, Key, CheckCircle, Database } from 'lucide-react';
 import { apiService } from '../services/api';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
 
 interface ABACPolicy {
   id: string;
@@ -149,6 +151,42 @@ export const ABACSecurityStudio: React.FC = () => {
         </div>
       </div>
 
+      {/* ── KPI Row ── */}
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Active Policies"
+          value={policies.length}
+          subtext="Enforced ABAC governance rules"
+          trend={{ direction: 'neutral', value: `${policies.length} Live`, isPositive: true }}
+          icon={<Shield size={18} />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Protected Tables"
+          value={new Set(policies.map(p => p.target_table)).size || 1}
+          subtext="Row & column security"
+          trend={{ direction: 'up', value: 'Restricted', isPositive: true }}
+          icon={<Database size={18} />}
+          variant="governance"
+        />
+        <StandardMetricsCard
+          label="Enforced Roles"
+          value={new Set(policies.map(p => p.role)).size || 1}
+          subtext="Role-based masking mappings"
+          trend={{ direction: 'neutral', value: 'ABAC Matrix', isPositive: true }}
+          icon={<Lock size={18} />}
+          variant="info"
+        />
+        <StandardMetricsCard
+          label="Masking Engine"
+          value="SHA-256 + CLS"
+          subtext="Zero PII leakage guarantee"
+          trend={{ direction: 'up', value: '100% Secure', isPositive: true }}
+          icon={<CheckCircle size={18} />}
+          variant="success"
+        />
+      </StandardKPIGrid>
+
       {/* Tab 1: Policies Fleet */}
       {activeTab === 'policies' && (
         <div className="space-y-4">
@@ -277,34 +315,22 @@ export const ABACSecurityStudio: React.FC = () => {
                 </div>
 
                 {/* Side by side preview */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                   {/* Unmasked Data (Raw Table) */}
                   <div className="space-y-2">
                     <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Raw Unmasked Dataset (Admin View)</h3>
-                    <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
-                      <table className="w-full text-left text-[11px]">
-                        <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 font-semibold border-b border-slate-200 dark:border-slate-700">
-                          <tr>
-                            <th className="p-2">Name</th>
-                            <th className="p-2">Email</th>
-                            <th className="p-2">SSN</th>
-                            <th className="p-2">Credit Card</th>
-                            <th className="p-2">Country</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                          {simulation.unmasked_preview.map((row, i) => (
-                            <tr key={i}>
-                              <td className="p-2 font-medium text-slate-900 dark:text-slate-100">{cellText(row.full_name)}</td>
-                              <td className="p-2 text-slate-600 dark:text-slate-400">{cellText(row.email)}</td>
-                              <td className="p-2 font-mono">{cellText(row.ssn)}</td>
-                              <td className="p-2 font-mono">{cellText(row.credit_card)}</td>
-                              <td className="p-2 font-bold">{cellText(row.country)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    <StandardTable
+                      columns={[
+                        { key: 'full_name', header: 'Name', render: (row: any) => <span className="font-medium text-slate-900 dark:text-slate-100">{cellText(row.full_name)}</span> },
+                        { key: 'email', header: 'Email', render: (row: any) => <span className="text-slate-600 dark:text-slate-400">{cellText(row.email)}</span> },
+                        { key: 'ssn', header: 'SSN', render: (row: any) => <span className="font-mono">{cellText(row.ssn)}</span> },
+                        { key: 'credit_card', header: 'Credit Card', render: (row: any) => <span className="font-mono">{cellText(row.credit_card)}</span> },
+                        { key: 'country', header: 'Country', render: (row: any) => <span className="font-bold">{cellText(row.country)}</span> }
+                      ]}
+                      data={simulation.unmasked_preview}
+                      keyExtractor={(_, i) => i}
+                      dense
+                    />
                   </div>
 
                   {/* Masked Output */}
@@ -312,30 +338,18 @@ export const ABACSecurityStudio: React.FC = () => {
                     <h3 className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
                       Masked Output ({simulation.role} Persona)
                     </h3>
-                    <div className="border border-emerald-300 dark:border-emerald-800/60 rounded-xl overflow-x-auto bg-emerald-50/20 dark:bg-emerald-950/10">
-                      <table className="w-full text-left text-[11px]">
-                        <thead className="bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 font-semibold border-b border-emerald-200 dark:border-emerald-800">
-                          <tr>
-                            <th className="p-2">Name</th>
-                            <th className="p-2">Email</th>
-                            <th className="p-2">SSN</th>
-                            <th className="p-2">Credit Card</th>
-                            <th className="p-2">Country</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-emerald-100 dark:divide-emerald-950">
-                          {simulation.masked_preview.map((row, i) => (
-                            <tr key={i}>
-                              <td className="p-2 font-medium">{cellText(row.full_name)}</td>
-                              <td className="p-2 font-mono text-purple-600 dark:text-purple-400">{cellText(row.email)}</td>
-                              <td className="p-2 font-mono font-bold text-rose-600 dark:text-rose-400">{cellText(row.ssn)}</td>
-                              <td className="p-2 font-mono text-slate-600 dark:text-slate-400">{cellText(row.credit_card)}</td>
-                              <td className="p-2 font-bold">{cellText(row.country)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    <StandardTable
+                      columns={[
+                        { key: 'full_name', header: 'Name', render: (row: any) => <span className="font-medium text-slate-900 dark:text-slate-100">{cellText(row.full_name)}</span> },
+                        { key: 'email', header: 'Email', render: (row: any) => <span className="font-mono text-purple-600 dark:text-purple-400">{cellText(row.email)}</span> },
+                        { key: 'ssn', header: 'SSN', render: (row: any) => <span className="font-mono font-bold text-rose-600 dark:text-rose-400">{cellText(row.ssn)}</span> },
+                        { key: 'credit_card', header: 'Credit Card', render: (row: any) => <span className="font-mono text-slate-600 dark:text-slate-400">{cellText(row.credit_card)}</span> },
+                        { key: 'country', header: 'Country', render: (row: any) => <span className="font-bold">{cellText(row.country)}</span> }
+                      ]}
+                      data={simulation.masked_preview}
+                      keyExtractor={(_, i) => i}
+                      dense
+                    />
                   </div>
                 </div>
               </div>

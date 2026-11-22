@@ -7,6 +7,7 @@ import {
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
 import { ConfirmModal } from './ConfirmModal';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 interface CdcConnector {
   id: number;
@@ -210,72 +211,40 @@ export const CDCConnectorManager: React.FC = () => {
       </div>
 
       {/* ── 4 Flagship KPI Stat Cards ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="kpi-card kpi-card-teal hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Connectors</p>
-              <p className="text-2xl font-black text-slate-900 dark:text-white mt-1 leading-none">{connectors.length}</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-500 dark:text-slate-400">
-                <span className="text-emerald-600 font-bold">{runningCount} active</span>
-                <span>•</span>
-                <span>{connectors.length - runningCount} idle</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400 flex items-center justify-center icon-glow-teal">
-              <Database size={18} />
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card kpi-card-green hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Live Streaming</p>
-              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 leading-none">{runningCount}</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-emerald-600 font-semibold">
-                <CheckCircle size={12} />
-                <span>Zero lag drift · healthy</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center icon-glow-green">
-              <Play size={18} />
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card kpi-card-blue hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Captured Events</p>
-              <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1 leading-none">{totalEvents.toLocaleString()}</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-blue-600 dark:text-blue-400 font-semibold">
-                <Zap size={12} />
-                <span>Live WAL & binlog ingestion</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center icon-glow-blue">
-              <Zap size={18} />
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card kpi-card-purple hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Engine Protocol</p>
-              <p className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 leading-none">Debezium</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-500 dark:text-slate-400">
-                <Radio size={12} className="text-purple-500" />
-                <span>Kafka Connect distributed</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center icon-glow-purple">
-              <Radio size={18} />
-            </div>
-          </div>
-        </div>
-      </div>
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Total Connectors"
+          value={connectors.length}
+          subtext="Distributed CDC endpoints"
+          trend={{ value: `${runningCount} active`, direction: 'up', isPositive: true }}
+          icon={<Database className="w-5 h-5" />}
+          variant="info"
+        />
+        <StandardMetricsCard
+          label="Live Streaming"
+          value={runningCount}
+          subtext="Zero lag drift · healthy"
+          trend={{ value: 'Streaming Active', direction: 'up', isPositive: true }}
+          icon={<Play className="w-5 h-5" />}
+          variant="success"
+        />
+        <StandardMetricsCard
+          label="Captured Events"
+          value={totalEvents.toLocaleString()}
+          subtext="Live WAL & binlog ingestion"
+          trend={{ value: 'Real-Time Ingestion', direction: 'up', isPositive: true }}
+          icon={<Zap className="w-5 h-5" />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Engine Protocol"
+          value="Debezium"
+          subtext="Kafka Connect distributed"
+          trend={{ value: 'CDC Protocol', direction: 'neutral', isPositive: true }}
+          icon={<Radio className="w-5 h-5" />}
+          variant="governance"
+        />
+      </StandardKPIGrid>
 
       {/* ── Connector list ── */}
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-700/50 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">

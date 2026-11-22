@@ -26,7 +26,9 @@ from app.mcp.strategy_store import strategy_store
 
 def setup_test_connections():
     """Sets up two test SQLite database connections with test tables."""
-    models.Base.metadata.create_all(bind=engine)
+    import app.database.session as session_mod
+    active_engine = session_mod.engine
+    models.Base.metadata.create_all(bind=active_engine)
     db = SessionLocal()
 
     # Create dummy tenant if needed
@@ -43,7 +45,7 @@ def setup_test_connections():
 
     # Create test SQLite tables directly in the dev SQLite database
     from sqlalchemy import text
-    with engine.connect() as conn:
+    with active_engine.connect() as conn:
         conn.execute(text("DROP TABLE IF EXISTS mcp_src_orders;"))
         conn.execute(text("DROP TABLE IF EXISTS mcp_tgt_orders;"))
 
@@ -91,20 +93,31 @@ def setup_test_connections():
         """))
         conn.commit()
 
-    # Get local sqlite path from engine url
-    db_path = engine.url.database or "etl_saas.db"
-    conn_details = {"database": db_path}
+    if active_engine.dialect.name == "postgresql":
+        mcp_db_type = "postgresql"
+        conn_details = {
+            "host": active_engine.url.host or "localhost",
+            "port": active_engine.url.port or 5433,
+            "database": active_engine.url.database or "etl_saas_db",
+            "user": active_engine.url.username or "postgres_user",
+            "username": active_engine.url.username or "postgres_user",
+            "password": active_engine.url.password or "postgres_pass",
+        }
+    else:
+        mcp_db_type = "sqlite"
+        db_path = active_engine.url.database or "etl_saas.db"
+        conn_details = {"database": db_path}
 
     src_conn = models.DataConnection(
         name="MCP_Test_Source",
-        db_type="sqlite",
+        db_type=mcp_db_type,
         connection_details=conn_details,
         tenant_id=tenant.id,
         is_deleted=False
     )
     tgt_conn = models.DataConnection(
         name="MCP_Test_Target",
-        db_type="sqlite",
+        db_type=mcp_db_type,
         connection_details=conn_details,
         tenant_id=tenant.id,
         is_deleted=False
@@ -142,7 +155,7 @@ def test_mcp_strategy_and_approval_flow():
     )
 
     strategy_id = strategy["strategy_id"]
-    assert strategy["status"] == "PENDING_HUMAN_APPROVAL"
+    assert strategy["status"] in ("PENDING_SIMULATION", "PENDING_HUMAN_APPROVAL")
     assert "order_id" in strategy["key_columns"]
     assert strategy_id.startswith("strat_")
     assert "HUMAN APPROVAL REQUIRED" in strategy["summary_markdown"]

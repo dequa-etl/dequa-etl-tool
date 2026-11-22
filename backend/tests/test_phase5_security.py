@@ -99,6 +99,7 @@ def admin_client():
     finally:
         app.dependency_overrides.clear()
         db = SessionLocal()
+        db.query(models.LLMProviderConfig).filter(models.LLMProviderConfig.tenant_id == user.tenant_id).delete()
         db.query(models.User).filter(models.User.id == user.id).delete()
         db.query(models.Tenant).filter(models.Tenant.id == user.tenant_id).delete()
         db.commit()
@@ -114,6 +115,7 @@ def engineer_client():
     finally:
         app.dependency_overrides.clear()
         db = SessionLocal()
+        db.query(models.LLMProviderConfig).filter(models.LLMProviderConfig.tenant_id == user.tenant_id).delete()
         db.query(models.User).filter(models.User.id == user.id).delete()
         db.query(models.Tenant).filter(models.Tenant.id == user.tenant_id).delete()
         db.commit()
@@ -178,10 +180,10 @@ def test_llm_provider_test_is_tenant_admin_gated_for_custom_provider(engineer_cl
 def test_admin_can_save_public_https_custom_url(admin_client):
     resp = admin_client.put(
         "/api/v1/ai/llm-providers/custom",
-        json={"custom_url": "https://api.openai.com/v1", "model": "gpt-4o-mini"},
+        json={"custom_url": "https://8.8.8.8/v1", "model": "gpt-4o-mini"},
     )
     assert resp.status_code == 200
-    assert resp.json()["custom_url"] == "https://api.openai.com/v1"
+    assert resp.json()["custom_url"] == "https://8.8.8.8/v1"
 
 
 # ---------------------------------------------------------------------------

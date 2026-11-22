@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Activity, CheckCircle, AlertTriangle, XCircle, RefreshCw,
@@ -7,6 +7,7 @@ import {
   Download, Mail} from 'lucide-react';
 import { apiService, platformService } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
 
 // ─── Interfaces ─────────────────────────────────────────────────────────────
 
@@ -307,6 +308,67 @@ export const SystemHealth: React.FC = () => {
 
   // Unreachable core services push state
   const [unreachableServices, setUnreachableServices] = useState<Set<string>>(new Set());
+
+  const tableStatColumns: ColumnDef<TableStat>[] = useMemo(() => [
+    {
+      key: 'table',
+      header: 'Table',
+      sortable: true,
+      render: row => <span className="font-mono text-slate-800 dark:text-slate-200">{row.table}</span>
+    },
+    {
+      key: 'rows',
+      header: 'Rows',
+      align: 'right',
+      sortable: true,
+      sortFn: (a, b) => a.rows - b.rows,
+      render: row => <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">{row.rows.toLocaleString()}</span>
+    },
+    {
+      key: 'size_kb',
+      header: 'Size',
+      align: 'right',
+      sortable: true,
+      sortFn: (a, b) => a.size_kb - b.size_kb,
+      render: row => (
+        <span className="font-mono text-slate-500 dark:text-slate-400">
+          {row.size_kb >= 1024 ? `${(row.size_kb / 1024).toFixed(1)} MB` : `${row.size_kb} KB`}
+        </span>
+      )
+    }
+  ], []);
+
+  const auditLogColumns: ColumnDef<any>[] = useMemo(() => [
+    {
+      key: 'created_at',
+      header: 'Time',
+      sortable: true,
+      render: log => <span className="whitespace-nowrap">{new Date(log.created_at).toLocaleString()}</span>
+    },
+    {
+      key: 'actor_email',
+      header: 'Actor',
+      sortable: true,
+      render: log => <span>{log.actor_email || '—'}</span>
+    },
+    {
+      key: 'action',
+      header: 'Action',
+      sortable: true,
+      render: log => <span className="font-semibold text-slate-800 dark:text-slate-200">{log.action}</span>
+    },
+    {
+      key: 'entity',
+      header: 'Entity',
+      sortable: true,
+      render: log => <span>{log.entity_type}{log.entity_id != null ? ` #${log.entity_id}` : ''}</span>
+    },
+    {
+      key: 'details',
+      header: 'Details',
+      render: log => <span className="font-mono text-[9px] text-slate-400">{compactChanges(log.changes)}</span>
+    }
+  ], []);
   const unreachableServicesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -604,22 +666,36 @@ export const SystemHealth: React.FC = () => {
       </div>
 
       {/* ── KPI Row ──────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {kpis.map((kpi, i) => (
-          <div
-            key={i}
-            className={`bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 border-l-4 ${kpi.accent} flex items-center justify-between`}
-          >
-            <div className="space-y-0.5">
-              <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">{kpi.label}</p>
-              <p className={`text-lg font-bold ${kpi.valueColor}`}>{kpi.value}</p>
-            </div>
-            <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${kpi.iconBg}`}>
-              {React.cloneElement(kpi.icon, { size: 16 })}
-            </div>
-          </div>
-        ))}
-      </div>
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Overall Status"
+          value={overallHealthy ? 'All Systems Go' : 'Degraded'}
+          trend={{ direction: overallHealthy ? 'up' : 'down', value: overallHealthy ? 'Operational' : 'Elevated', isPositive: overallHealthy }}
+          icon={<Activity size={18} />}
+          variant={overallHealthy ? 'success' : 'failure'}
+        />
+        <StandardMetricsCard
+          label="Services Online"
+          value={`${healthyCount} / ${totalServices}`}
+          trend={{ direction: healthyCount === totalServices ? 'up' : 'neutral', value: `${((healthyCount / (totalServices || 1)) * 100).toFixed(0)}%`, label: 'available', isPositive: healthyCount === totalServices }}
+          icon={<Zap size={18} />}
+          variant={healthyCount === totalServices ? 'info' : 'warning'}
+        />
+        <StandardMetricsCard
+          label="Avg Response"
+          value={avgLatency > 0 ? `${Math.round(avgLatency)}ms` : '—'}
+          trend={{ direction: avgLatency < 100 ? 'up' : 'down', value: 'API Gateway', isPositive: avgLatency < 100 }}
+          icon={<Activity size={18} />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="CPU Usage"
+          value={metrics ? `${cpuPct}%` : '—'}
+          trend={{ direction: cpuPct < 80 ? 'up' : 'down', value: cpuPct < 80 ? 'Normal' : 'High Load', isPositive: cpuPct < 80 }}
+          icon={<Cpu size={18} />}
+          variant={cpuPct >= 80 ? 'failure' : cpuPct >= 60 ? 'warning' : 'governance'}
+        />
+      </StandardKPIGrid>
 
       {/* ── Main Body ────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
@@ -973,39 +1049,26 @@ export const SystemHealth: React.FC = () => {
 
             {/* DB Tables tab */}
             {rightPanelTab === 'tables' && (
-              <div className="border border-slate-100 dark:border-slate-800 rounded-xl max-h-[440px] overflow-hidden flex flex-col">
-                <div className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 px-4 py-2 flex items-center gap-2 shrink-0">
+              <div className="border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden flex flex-col bg-white dark:bg-slate-900 shadow-sm">
+                <div className="bg-slate-50/80 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center gap-2 shrink-0">
                   <Table2 size={13} className="text-blue-500" />
-                  <span className="text-xs font-semibold text-slate-700">Database Table Stats</span>
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Database Table Stats</span>
                 </div>
                 {tableStats.length === 0 ? (
-                  <div className="flex-1 flex items-center justify-center text-slate-400 text-xs italic">
+                  <div className="flex-1 flex items-center justify-center text-slate-400 text-xs italic py-12">
                     Loading table stats…
                   </div>
                 ) : (
-                  <div className="flex-1 overflow-y-auto">
-                    <table className="w-full text-left text-[11px]">
-                      <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 sticky top-0">
-                        <tr>
-                          <th className="px-3 py-2 text-slate-500 font-semibold uppercase tracking-wide">Table</th>
-                          <th className="px-3 py-2 text-right text-slate-500 font-semibold uppercase tracking-wide">Rows</th>
-                          <th className="px-3 py-2 text-right text-slate-500 font-semibold uppercase tracking-wide">Size</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {tableStats.map((row, i) => (
-                          <tr key={i} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                            <td className="px-3 py-2 font-mono text-slate-700">{row.table}</td>
-                            <td className="px-3 py-2 text-right font-mono font-semibold text-green-600">
-                              {row.rows.toLocaleString()}
-                            </td>
-                            <td className="px-3 py-2 text-right font-mono text-slate-500">
-                              {row.size_kb >= 1024 ? `${(row.size_kb / 1024).toFixed(1)} MB` : `${row.size_kb} KB`}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  <div className="p-2">
+                    <StandardTable
+                      columns={tableStatColumns}
+                      data={tableStats}
+                      keyExtractor={row => row.table}
+                      pagination={true}
+                      defaultPageSize={10}
+                      pageSizeOptions={[5, 10, 25, 50]}
+                      dense={true}
+                    />
                   </div>
                 )}
               </div>
@@ -1341,30 +1404,15 @@ export const SystemHealth: React.FC = () => {
                   {auditLogs.length === 0 ? (
                     <p className="text-[11px] text-slate-400 italic px-1">No audit entries yet.</p>
                   ) : (
-                    <div className="border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
-                      <table className="w-full text-[10px]">
-                        <thead>
-                          <tr className="bg-slate-50 dark:bg-slate-800 text-slate-400 uppercase tracking-wider">
-                            <th className="px-2 py-1.5 text-left font-bold">Time</th>
-                            <th className="px-2 py-1.5 text-left font-bold">Actor</th>
-                            <th className="px-2 py-1.5 text-left font-bold">Action</th>
-                            <th className="px-2 py-1.5 text-left font-bold">Entity</th>
-                            <th className="px-2 py-1.5 text-left font-bold">Details</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {auditLogs.map(log => (
-                            <tr key={log.id} className="border-t border-slate-100 dark:border-slate-800 text-slate-600 dark:text-slate-300">
-                              <td className="px-2 py-1.5 whitespace-nowrap">{new Date(log.created_at).toLocaleString()}</td>
-                              <td className="px-2 py-1.5">{log.actor_email || '—'}</td>
-                              <td className="px-2 py-1.5 font-semibold">{log.action}</td>
-                              <td className="px-2 py-1.5">{log.entity_type}{log.entity_id != null ? ` #${log.entity_id}` : ''}</td>
-                              <td className="px-2 py-1.5 font-mono text-[9px] text-slate-400">{compactChanges(log.changes)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    <StandardTable
+                      columns={auditLogColumns}
+                      data={auditLogs}
+                      keyExtractor={log => log.id}
+                      pagination={true}
+                      defaultPageSize={10}
+                      pageSizeOptions={[5, 10, 25, 50]}
+                      dense={true}
+                    />
                   )}
                 </div>
               </div>

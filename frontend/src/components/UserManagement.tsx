@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { ShieldCheck, UserPlus, Trash2, Loader2, Search, X, Check, Edit3, Mail, Copy, Globe, Monitor, Key, AlertTriangle, Calendar, Activity, LayoutGrid, List, Users, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, HelpCircle } from 'lucide-react';
 import { apiService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 
 
@@ -537,85 +538,60 @@ export const UserManagement: React.FC = () => {
 
 
       {/* KPI Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {[
-          {
-            label: 'Total Registry',
-            value: users.length,
-            sub: `${users.filter(u => u.status === 'active').length} active, ${users.filter(u => u.status === 'invited').length} invited`,
-            accent: 'border-l-blue-500',
-            icon: Users,
-            iconBg: 'bg-blue-50/50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800',
-            iconColor: 'text-blue-600',
-            glow: 'icon-glow-blue',
-            trend: { dir: 'up' as const, text: `${users.filter(u => u.is_active).length} enabled` },
-            filterKey: 'all' as string
-          },
-          {
-            label: 'Active Users',
-            value: users.filter(u => u.is_active && u.status !== 'invited').length,
-            sub: 'Authorized active workspace members',
-            accent: 'border-l-green-500',
-            icon: Check,
-            iconBg: 'bg-green-50/50 dark:bg-green-900/20 border border-green-150 dark:border-green-800',
-            iconColor: 'text-green-600',
-            glow: 'icon-glow-green',
-            trend: { dir: 'up' as const, text: 'Active now' },
-            filterKey: 'active' as string
-          },
-          {
-            label: 'Pending Approval',
-            value: users.filter(u => u.status === 'invited' || u.status === 'pending').length,
-            sub: 'Invites & access requests awaiting action',
-            accent: 'border-l-orange-500',
-            icon: Mail,
-            iconBg: 'bg-orange-50/50 dark:bg-orange-900/20 border border-orange-100 dark:border-orange-800',
-            iconColor: 'text-orange-500',
-            glow: 'icon-glow-amber',
-            trend: { dir: 'neutral' as const, text: `${users.filter(u => u.status === 'pending').length} access requests` },
-            filterKey: 'invited' as string
-          },
-          {
-            label: 'Administrators',
-            value: users.filter(u => u.role === 'superadmin' || u.role === 'tenant_admin').length,
-            sub: 'With tenant admin privileges',
-            accent: 'border-l-purple-500',
-            icon: ShieldCheck,
-            iconBg: 'bg-purple-50/50 dark:bg-purple-900/20 border border-purple-100 dark:border-purple-800',
-            iconColor: 'text-purple-600',
-            glow: 'icon-glow-purple',
-            trend: { dir: 'up' as const, text: 'Full access' },
-            filterKey: 'admin' as string
-          },
-        ].map(({ label, value, sub, accent, icon: Icon, iconBg, iconColor, glow, trend, filterKey }) => (
-          <div
-            key={label}
-            onClick={() => {
-              setStatusFilter(prev => prev === filterKey ? 'all' : filterKey);
-              setActiveTab('users');
-              setCurrentPage(1);
-            }}
-            className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-l-4 ${accent} rounded-2xl p-4 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-300`}
-          >
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{label}</p>
-                <p className="text-2xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight mt-1 leading-none">{loading ? '—' : value}</p>
-                <p className="text-[11px] text-slate-400 mt-1.5 leading-snug">{sub}</p>
-                {trend && (
-                  <div className={`flex items-center gap-1 mt-2 text-xs font-semibold ${(trend.dir as string) === 'up' ? 'text-green-600' : (trend.dir as string) === 'down' ? 'text-red-500' : 'text-slate-400'}`}>
-                    {(trend.dir as string) === 'up' ? <TrendingUp size={12} /> : (trend.dir as string) === 'down' ? <TrendingDown size={12} /> : null}
-                    <span>{trend.text}</span>
-                  </div>
-                )}
-              </div>
-              <div className={`h-10 w-10 rounded-xl ${iconBg} flex items-center justify-center shrink-0 shadow-md ${glow}`}>
-                <Icon size={18} className={iconColor} />
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Total Registry"
+          value={loading ? '—' : users.length}
+          subtext={`${users.filter(u => u.status === 'active').length} active · ${users.filter(u => u.status === 'invited').length} invited`}
+          trend={{ value: `${users.filter(u => u.is_active).length} enabled`, direction: 'up', isPositive: true }}
+          icon={<Users className="w-5 h-5" />}
+          variant="default"
+          onClick={() => {
+            setStatusFilter(prev => prev === 'all' ? 'all' : 'all');
+            setActiveTab('users');
+            setCurrentPage(1);
+          }}
+        />
+        <StandardMetricsCard
+          label="Active Users"
+          value={loading ? '—' : users.filter(u => u.is_active && u.status !== 'invited').length}
+          subtext="Authorized active workspace members"
+          trend={{ value: 'Active now', direction: 'up', isPositive: true }}
+          icon={<Check className="w-5 h-5" />}
+          variant="success"
+          onClick={() => {
+            setStatusFilter(prev => prev === 'active' ? 'all' : 'active');
+            setActiveTab('users');
+            setCurrentPage(1);
+          }}
+        />
+        <StandardMetricsCard
+          label="Pending Approval"
+          value={loading ? '—' : users.filter(u => u.status === 'invited' || u.status === 'pending').length}
+          subtext="Invites & access requests awaiting action"
+          trend={{ value: `${users.filter(u => u.status === 'pending').length} requests`, direction: 'neutral', isPositive: false }}
+          icon={<Mail className="w-5 h-5" />}
+          variant="warning"
+          onClick={() => {
+            setStatusFilter(prev => prev === 'invited' ? 'all' : 'invited');
+            setActiveTab('users');
+            setCurrentPage(1);
+          }}
+        />
+        <StandardMetricsCard
+          label="Administrators"
+          value={loading ? '—' : users.filter(u => u.role === 'superadmin' || u.role === 'tenant_admin').length}
+          subtext="With tenant admin privileges"
+          trend={{ value: 'Full access', direction: 'up', isPositive: true }}
+          icon={<ShieldCheck className="w-5 h-5" />}
+          variant="governance"
+          onClick={() => {
+            setStatusFilter(prev => prev === 'admin' ? 'all' : 'admin');
+            setActiveTab('users');
+            setCurrentPage(1);
+          }}
+        />
+      </StandardKPIGrid>
 
       {/* Premium Floating Bottom-Right Toast Card Stack */}
       {(error || success) && createPortal(
@@ -759,7 +735,7 @@ export const UserManagement: React.FC = () => {
           <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col lg:flex-row items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/50 flex items-center justify-center">
-                <ShieldCheck size={16} className="text-blue-600 dark:text-blue-450" />
+                <ShieldCheck size={16} className="text-blue-600 dark:text-blue-400" />
               </div>
               <div>
                 <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Tenant Users Registry</h2>
@@ -798,11 +774,11 @@ export const UserManagement: React.FC = () => {
               {/* View toggle */}
               <div className="flex items-center gap-0.5 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shrink-0 w-full sm:w-auto justify-center sm:justify-start">
                 <button type="button" onClick={() => setViewMode('card')} title="Card view"
-                  className={`p-1.5 rounded-md transition-all ${viewMode === 'card' ? 'bg-blue-600 text-white' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-350'}`}>
+                  className={`p-1.5 rounded-md transition-all ${viewMode === 'card' ? 'bg-blue-600 text-white' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-400'}`}>
                   <LayoutGrid size={13} />
                 </button>
                 <button type="button" onClick={() => setViewMode('table')} title="Table view"
-                  className={`p-1.5 rounded-md transition-all ${viewMode === 'table' ? 'bg-blue-600 text-white' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-350'}`}>
+                  className={`p-1.5 rounded-md transition-all ${viewMode === 'table' ? 'bg-blue-600 text-white' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-400'}`}>
                   <List size={13} />
                 </button>
               </div>
@@ -847,7 +823,7 @@ export const UserManagement: React.FC = () => {
               ) : paginatedUsers.map(user => {
                 const isAdminSelf = currentUser?.id === user.id;
                 return (
-                  <div key={user.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-3.5 flex flex-col gap-2.5 hover:border-slate-350 dark:hover:border-slate-700 hover:shadow-md transition-all">
+                  <div key={user.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-3.5 flex flex-col gap-2.5 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md transition-all">
                     <div className="flex items-center justify-between gap-2.5">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div className={`h-8 w-8 rounded-full flex items-center justify-center text-white text-xs font-bold uppercase shrink-0 ${getAvatarClass(user.role)}`}>
@@ -863,7 +839,7 @@ export const UserManagement: React.FC = () => {
                           type="checkbox"
                           checked={selectedIds.includes(user.id)}
                           onChange={() => toggleSelect(user.id)}
-                          className="h-3.5 w-3.5 rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0"
+                          className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0"
                         />
                       )}
                     </div>
@@ -925,16 +901,16 @@ export const UserManagement: React.FC = () => {
             </div>
           ) : (
             /* Table view */
-            <div className="overflow-x-auto border border-slate-150 dark:border-slate-800 rounded-xl">
-              <table className="w-full text-left border-collapse">
+            <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm bg-white dark:bg-slate-900">
+              <table className="w-full text-left text-xs sm:text-sm border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-xs font-bold uppercase tracking-wider select-none bg-slate-50/80 dark:bg-slate-950/80">
                     <th className="px-4 py-3 w-10">
                       <input
                         type="checkbox"
                         checked={paginatedUsers.length > 0 && paginatedUsers.filter(u => u.id !== currentUser?.id).every(u => selectedIds.includes(u.id))}
                         onChange={() => toggleSelectAll(paginatedUsers)}
-                        className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
                       />
                     </th>
                     <th className="px-4 py-3">
@@ -990,7 +966,7 @@ export const UserManagement: React.FC = () => {
                               type="checkbox"
                               checked={selectedIds.includes(user.id)}
                               onChange={() => toggleSelect(user.id)}
-                              className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
                             />
                           )}
                         </td>
@@ -1119,7 +1095,7 @@ export const UserManagement: React.FC = () => {
 
           {/* Pagination */}
           {true && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-250 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-b-2xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-b-2xl">
               <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
                 <span>Rows per page:</span>
                 <div className="relative">
@@ -1129,7 +1105,7 @@ export const UserManagement: React.FC = () => {
                       setItemsPerPage(Number(e.target.value));
                       setCurrentPage(1);
                     }}
-                    className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-350"
+                    className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-300"
                   >
                     <option value={5}>5</option>
                     <option value={10}>10</option>
@@ -1170,7 +1146,7 @@ export const UserManagement: React.FC = () => {
           <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/50 flex items-center justify-center">
-                <Monitor size={16} className="text-blue-600 dark:text-blue-450" />
+                <Monitor size={16} className="text-blue-600 dark:text-blue-400" />
               </div>
               <div>
                 <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Active Device Sessions</h2>
@@ -1196,15 +1172,15 @@ export const UserManagement: React.FC = () => {
           </div>
 
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm bg-white dark:bg-slate-900">
+            <table className="w-full text-left text-xs sm:text-sm border-collapse">
               <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
-                  <th className="px-4 py-3">Device &amp; Browser</th>
-                  <th className="px-4 py-3">User</th>
-                  <th className="px-4 py-3">IP Address</th>
-                  <th className="px-4 py-3">Location</th>
-                  <th className="px-4 py-3 text-right">Action</th>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-xs font-bold uppercase tracking-wider select-none bg-slate-50/80 dark:bg-slate-950/80">
+                  <th className="px-5 py-4">Device &amp; Browser</th>
+                  <th className="px-5 py-4">User</th>
+                  <th className="px-5 py-4">IP Address</th>
+                  <th className="px-5 py-4">Location</th>
+                  <th className="px-5 py-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -1293,7 +1269,7 @@ export const UserManagement: React.FC = () => {
             <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-3">
                 <div className="h-9 w-9 rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/50 flex items-center justify-center">
-                  <UserPlus size={16} className="text-blue-600 dark:text-blue-450" />
+                  <UserPlus size={16} className="text-blue-600 dark:text-blue-400" />
                 </div>
                 <div>
                   <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
@@ -1518,7 +1494,7 @@ export const UserManagement: React.FC = () => {
                     Environment Access Control
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Configure environment permissions for <span className="font-semibold text-slate-700 dark:text-slate-350">{selectedUserForPerms.email}</span>
+                    Configure environment permissions for <span className="font-semibold text-slate-700 dark:text-slate-300">{selectedUserForPerms.email}</span>
                   </p>
                 </div>
               </div>
@@ -1550,7 +1526,7 @@ export const UserManagement: React.FC = () => {
                         <select
                           value={ep.role}
                           onChange={(e) => handleEnvRoleChange(ep.environment_id, e.target.value)}
-                          className="text-xs font-medium bg-white dark:bg-slate-950 border border-slate-250 dark:border-slate-850 rounded px-2 py-1 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-550"
+                          className="text-xs font-medium bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded px-2 py-1 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-550"
                         >
                           <option value="none">No Access</option>
                           <option value="viewer">Viewer (Read-Only)</option>

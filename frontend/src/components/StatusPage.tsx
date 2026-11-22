@@ -122,7 +122,7 @@ export const StatusPage: React.FC = () => {
       case 'pending':
         return <span className="bg-slate-500/15 border border-slate-500/30 text-slate-400 px-2 py-0.5 rounded text-3xs font-bold uppercase tracking-wide">Pending</span>;
       default:
-        return <span className="bg-slate-500/10 border border-slate-550/20 text-slate-500 px-2 py-0.5 rounded text-3xs font-bold uppercase tracking-wide">No Runs</span>;
+        return <span className="bg-slate-500/10 border border-slate-500/20 text-slate-500 px-2 py-0.5 rounded text-3xs font-bold uppercase tracking-wide">No Runs</span>;
     }
   };
 
@@ -212,7 +212,7 @@ export const StatusPage: React.FC = () => {
                     )}
                   </div>
                   <div className="flex items-center gap-4 justify-between sm:justify-end">
-                    <span className="text-3xs font-semibold text-slate-500 capitalize px-2 py-0.5 bg-slate-950 rounded border border-slate-850">
+                    <span className="text-3xs font-semibold text-slate-500 capitalize px-2 py-0.5 bg-slate-950 rounded border border-slate-800">
                       ID: {pipe.id}
                     </span>
                     {getPipelineStatusBadge(pipe.last_run_status)}

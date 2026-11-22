@@ -4,6 +4,7 @@ import {
   Fingerprint, Database} from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
 
 interface FleetInventory {
   total_tables_scanned: number;
@@ -161,62 +162,40 @@ export const PIIGovernanceStudio: React.FC = () => {
       </div>
 
       {/* Compliance Grade Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Overall Privacy Score</span>
-            <Fingerprint size={18} className="text-teal-500" />
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {inventory?.overall_compliance_score ?? 96} <span className="text-sm font-semibold text-slate-400">/ 100</span>
-          </div>
-          <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 mt-3 overflow-hidden">
-            <div
-              className="bg-gradient-to-r from-teal-500 to-emerald-500 h-1.5 rounded-full"
-              style={{ width: `${inventory?.overall_compliance_score ?? 96}%` }}
-            />
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>GDPR Art. 30 Grade</span>
-            <Lock size={18} className="text-blue-500" />
-          </div>
-          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-            {inventory?.gdpr_grade ?? 'A+'}
-          </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-2">
-            All customer identifiers pseudonymized
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>HIPAA Safe Harbor</span>
-            <ShieldCheck size={18} className="text-teal-500" />
-          </div>
-          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-            {inventory?.hipaa_grade ?? 'A'}
-          </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-2">
-            18 HIPAA direct identifiers stripped
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Discovered PII Fields</span>
-            <EyeOff size={18} className="text-amber-500" />
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {inventory?.total_pii_fields_discovered ?? 13} <span className="text-xs font-semibold text-slate-400">fields</span>
-          </div>
-          <div className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold mt-2">
-            100% covered by masking policies
-          </div>
-        </div>
-      </div>
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Overall Privacy Score"
+          value={`${inventory?.overall_compliance_score ?? 96}/100`}
+          subtext="Continuous automated classification"
+          trend={{ value: 'Audit Ready', direction: 'up', isPositive: true }}
+          icon={<Fingerprint className="w-5 h-5" />}
+          variant="info"
+        />
+        <StandardMetricsCard
+          label="GDPR Art. 30 Grade"
+          value={inventory?.gdpr_grade ?? 'A+'}
+          subtext="All customer identifiers pseudonymized"
+          trend={{ value: 'Passing', direction: 'up', isPositive: true }}
+          icon={<Lock className="w-5 h-5" />}
+          variant="success"
+        />
+        <StandardMetricsCard
+          label="HIPAA Safe Harbor"
+          value={inventory?.hipaa_grade ?? 'A'}
+          subtext="18 HIPAA direct identifiers stripped"
+          trend={{ value: 'Compliant', direction: 'up', isPositive: true }}
+          icon={<ShieldCheck className="w-5 h-5" />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Discovered PII Fields"
+          value={inventory?.total_pii_fields_discovered ?? 13}
+          subtext="100% covered by masking policies"
+          trend={{ value: '100% Masked', direction: 'up', isPositive: true }}
+          icon={<EyeOff className="w-5 h-5" />}
+          variant="governance"
+        />
+      </StandardKPIGrid>
 
       {/* Fleet PII Inventory Table */}
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
@@ -243,51 +222,56 @@ export const PIIGovernanceStudio: React.FC = () => {
           </div>
         </div>
 
-        <div className="overflow-x-auto border border-slate-200/80 dark:border-slate-800 rounded-xl">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 font-semibold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px] tracking-wider">
-              <tr>
-                <th className="py-3 px-4">Warehouse Connection</th>
-                <th className="py-3 px-4">Table Name</th>
-                <th className="py-3 px-4">Discovered Sensitive Categories</th>
-                <th className="py-3 px-4">PII Count</th>
-                <th className="py-3 px-4 text-right">Protection Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-              {filteredInventory.map((item, idx) => (
-                <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition">
-                  <td className="py-3 px-4 font-medium text-slate-700 dark:text-slate-300">
-                    {item.connection}
-                  </td>
-                  <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white">
-                    {item.table}
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="flex flex-wrap gap-1.5">
-                      {item.categories.map(cat => (
-                        <span
-                          key={cat}
-                          className="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300 border border-teal-200 dark:border-teal-800"
-                        >
-                          {cat}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="py-3 px-4 font-semibold text-slate-700 dark:text-slate-300">
-                    {item.pii_count} columns
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                      <CheckCircle size={10} /> {item.status}
+        <StandardTable
+          columns={[
+            {
+              key: 'connection',
+              header: 'Warehouse Connection',
+              render: (item: any) => <span className="font-medium text-slate-700 dark:text-slate-300">{item.connection}</span>
+            },
+            {
+              key: 'table',
+              header: 'Table Name',
+              render: (item: any) => <span className="font-mono font-bold text-slate-900 dark:text-white">{item.table}</span>
+            },
+            {
+              key: 'categories',
+              header: 'Discovered Sensitive Categories',
+              sortable: false,
+              render: (item: any) => (
+                <div className="flex flex-wrap gap-1.5">
+                  {item.categories.map((cat: string) => (
+                    <span
+                      key={cat}
+                      className="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300 border border-teal-200 dark:border-teal-800"
+                    >
+                      {cat}
                     </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  ))}
+                </div>
+              )
+            },
+            {
+              key: 'pii_count',
+              header: 'PII Count',
+              render: (item: any) => <span className="font-semibold text-slate-700 dark:text-slate-300">{item.pii_count} columns</span>
+            },
+            {
+              key: 'status',
+              header: 'Protection Status',
+              align: 'right',
+              render: (item: any) => (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                  <CheckCircle size={10} /> {item.status}
+                </span>
+              )
+            }
+          ]}
+          data={filteredInventory}
+          keyExtractor={(item: any, idx) => `${item.connection}-${item.table}-${idx}`}
+          searchable
+          searchPlaceholder="Search warehouse connections or table names…"
+        />
       </div>
 
       {/* Interactive Masking Sandbox */}

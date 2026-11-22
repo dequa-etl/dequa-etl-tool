@@ -1,7 +1,7 @@
 import React from 'react';
 
 interface DequaLogoProps {
-  size?: number;
+  size?: number | 'sm' | 'md' | 'lg';
   className?: string;
   theme?: 'light' | 'dark' | string;
   showBackground?: boolean;
@@ -13,14 +13,21 @@ const DequaLogo: React.FC<DequaLogoProps> = ({
   theme,
   showBackground
 }) => {
+  const numericSize = typeof size === 'number'
+    ? size
+    : size === 'sm'
+    ? 24
+    : size === 'lg'
+    ? 48
+    : 36;
   const isDark = theme === 'dark';
   const mainBarFill = isDark ? '#818CF8' : '#23234A';
   const accentBarFill = '#7F77DD';
 
   return (
     <svg
-      width={size}
-      height={size}
+      width={numericSize}
+      height={numericSize}
       viewBox="32 32 76 76"
       xmlns="http://www.w3.org/2000/svg"
       className={className}

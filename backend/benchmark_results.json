@@ -1,0 +1,81 @@
+{
+  "timestamp": "2026-11-21T11:47:11Z",
+  "hardware": {
+    "logical_cpus": 16,
+    "physical_cpus": 10,
+    "total_system_memory_gb": 15.61
+  },
+  "row_benchmarks": {
+    "100,000_rows": {
+      "rows": 100000,
+      "total_matched": 100000,
+      "amount_mismatches": 10,
+      "status_mismatches": 0,
+      "gen_duration_sec": 0.05,
+      "validation_duration_sec": 0.011,
+      "total_duration_sec": 0.061,
+      "throughput_rows_per_sec": 9012643,
+      "memory_peak_mb": 133.16,
+      "memory_delta_mb": 25.27,
+      "cpu_percent": 0.0
+    },
+    "1,000,000_rows": {
+      "rows": 1000000,
+      "total_matched": 1000000,
+      "amount_mismatches": 100,
+      "status_mismatches": 0,
+      "gen_duration_sec": 0.309,
+      "validation_duration_sec": 0.038,
+      "total_duration_sec": 0.347,
+      "throughput_rows_per_sec": 26210304,
+      "memory_peak_mb": 273.64,
+      "memory_delta_mb": 152.38,
+      "cpu_percent": 15.6
+    },
+    "5,000,000_rows": {
+      "rows": 5000000,
+      "total_matched": 5000000,
+      "amount_mismatches": 500,
+      "status_mismatches": 0,
+      "gen_duration_sec": 1.549,
+      "validation_duration_sec": 0.189,
+      "total_duration_sec": 1.737,
+      "throughput_rows_per_sec": 26496119,
+      "memory_peak_mb": 861.39,
+      "memory_delta_mb": 704.41,
+      "cpu_percent": 15.6
+    },
+    "10,000,000_rows": {
+      "rows": 10000000,
+      "total_matched": 10000000,
+      "amount_mismatches": 1000,
+      "status_mismatches": 0,
+      "gen_duration_sec": 4.787,
+      "validation_duration_sec": 0.363,
+      "total_duration_sec": 5.151,
+      "throughput_rows_per_sec": 27513086,
+      "memory_peak_mb": 1634.2,
+      "memory_delta_mb": 1358.48,
+      "cpu_percent": 0.0
+    }
+  },
+  "wide_schema_benchmark": {
+    "columns": 1000,
+    "rows": 10000,
+    "total_cells": 10000000,
+    "validation_duration_sec": 0.026,
+    "total_duration_sec": 0.651,
+    "memory_peak_mb": 604.98,
+    "cpu_percent": 0.0
+  },
+  "concurrency_benchmark": {
+    "concurrent_jobs": 100,
+    "rows_per_job": 10000,
+    "total_rows_validated": 1000000,
+    "successful_jobs": 100,
+    "total_duration_sec": 0.57,
+    "jobs_per_second": 175.36,
+    "memory_peak_mb": 246.36,
+    "cpu_percent": 0.0
+  }
+}

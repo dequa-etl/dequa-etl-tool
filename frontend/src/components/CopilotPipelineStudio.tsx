@@ -432,7 +432,7 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
   // --- Natural Language Copilot State ---
   const [promptInput, setPromptInput] = useState('');
   const [isSynthesizing, setIsSynthesizing] = useState(false);
-  const WELCOME_MSG = { role: 'assistant' as const, text: 'Welcome to Copilot Studio. I am connected to your live database instances. Type @ to mention a database or table, or # to reference a column attribute.', time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
+  const WELCOME_MSG = { role: 'assistant' as const, text: 'Welcome to Pipeline Copilot. I am connected to your live database instances. Type @ to mention a database or table, or # to reference a column attribute.', time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
   const [synthesisThread, setSynthesisThread] = usePersistedState<Array<{ role: 'user' | 'assistant'; text: string; time: string }>>('copilot_chat_thread', [WELCOME_MSG]);
   const [chatExpanded, setChatExpanded] = usePersistedState<boolean>('copilot_chat_expanded', false);
 
@@ -2364,7 +2364,7 @@ export const CopilotPipelineStudio: React.FC<CopilotPipelineStudioProps> = ({
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
           <span>
-            Connected to <strong className="text-slate-900 dark:text-white font-semibold">{connections.length} live database connections</strong> in <span className="capitalize font-medium text-emerald-600 dark:text-emerald-400">{environment}</span>.
+            Connected to <strong className="text-slate-900 dark:text-white font-semibold">{connections.length} live database connections</strong> in <span className="capitalize font-medium text-emerald-600 dark:text-emerald-400">{localStorage.getItem('dequa_environment_label') || (environment === '1' ? 'Production' : environment) || 'Production'}</span>.
           </span>
         </div>
         <div className="flex items-center gap-4 font-mono text-[11px]">

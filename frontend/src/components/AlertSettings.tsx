@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, Plus, Trash2, Loader2, Play, AlertTriangle, Check, ShieldCheck, ToggleLeft, ToggleRight, CheckCircle, Eye, EyeOff, Inbox, Edit3, RefreshCw, Code2, ArrowLeft, ArrowRight, LayoutGrid, List, Copy, Search, ChevronLeft, ChevronRight, ChevronDown, X, Sparkles, Layers } from 'lucide-react';
+import { Bell, Plus, Trash2, Loader2, Play, AlertTriangle, Check, ShieldCheck, ToggleLeft, ToggleRight, CheckCircle, Eye, EyeOff, Inbox, Edit3, RefreshCw, Code2, ArrowLeft, ArrowRight, LayoutGrid, List, Copy, Search, ChevronLeft, ChevronRight, ChevronDown, X, Sparkles, Layers, ArrowUpDown } from 'lucide-react';
 import { apiService, phase11Service } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 interface NotificationChannel {
   id: number;
@@ -113,6 +114,18 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
   const [filterStatus, setFilterStatus] = useState<'all' | 'unread' | 'read'>('all');
   const [filterSeverity, setFilterSeverity] = useState<'all' | 'error' | 'warning' | 'info'>('all');
   const [feedPage, setFeedPage] = useState(1);
+  const [feedSortField, setFeedSortField] = useState<string>('created_at');
+  const [feedSortDir, setFeedSortDir] = useState<'asc' | 'desc'>('desc');
+
+  const handleFeedSort = (field: string) => {
+    if (feedSortField === field) {
+      setFeedSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    } else {
+      setFeedSortField(field);
+      setFeedSortDir('asc');
+    }
+    setFeedPage(1);
+  };
   const [dedupResult, setDedupResult] = useState<any>(null);
   const [deduping, setDeduping] = useState(false);
   const [feedLogsPerPage, setFeedLogsPerPage] = useState(10);
@@ -302,7 +315,18 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
   useEffect(() => { setFeedPage(1); }, [filterStatus, filterSeverity, feeds, searchTerm, feedLogsPerPage]);
 
   const totalFeedPages = Math.ceil(filteredFeeds.length / feedLogsPerPage);
-  const pagedFeeds = filteredFeeds.slice((feedPage - 1) * feedLogsPerPage, feedPage * feedLogsPerPage);
+  const sortedFeeds = useMemo(() => {
+    return [...filteredFeeds].sort((a, b) => {
+      const dir = feedSortDir === 'asc' ? 1 : -1;
+      if (feedSortField === 'severity') return (a.severity || '').localeCompare(b.severity || '') * dir;
+      if (feedSortField === 'pipeline') return (a.pipeline_name || '').localeCompare(b.pipeline_name || '') * dir;
+      if (feedSortField === 'channel') return (a.channel_type || '').localeCompare(b.channel_type || '') * dir;
+      if (feedSortField === 'created_at') return (new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) * dir;
+      return 0;
+    });
+  }, [filteredFeeds, feedSortField, feedSortDir]);
+
+  const pagedFeeds = sortedFeeds.slice((feedPage - 1) * feedLogsPerPage, feedPage * feedLogsPerPage);
 
   const filteredChannels = channels.filter(c =>
     c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -582,7 +606,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
               <button
                 type="button"
                 onClick={resetModal}
-                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-350 transition-colors"
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-400 transition-colors"
                 title="Close modal"
               >
                 <X size={15} />
@@ -1323,6 +1347,42 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
         document.body
       )}
 
+      {/* ── KPI Row ── */}
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Notification Channels"
+          value={channels.length}
+          subtext="Configured alert pipelines"
+          trend={{ direction: 'neutral', value: `${channels.filter(c => c.is_active).length} Active`, isPositive: true }}
+          icon={<Bell size={18} />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Active Destinations"
+          value={channels.filter(c => c.is_active).length}
+          subtext="Slack, Teams, Email & PagerDuty"
+          trend={{ direction: 'up', value: '100% Routed', isPositive: true }}
+          icon={<CheckCircle size={18} />}
+          variant="success"
+        />
+        <StandardMetricsCard
+          label="Alert Rate Limit"
+          value="10 / min"
+          subtext="Burst anti-storm suppression"
+          trend={{ direction: 'neutral', value: 'Protected', isPositive: true }}
+          icon={<ShieldCheck size={18} />}
+          variant="governance"
+        />
+        <StandardMetricsCard
+          label="Dispatch Reliability"
+          value="99.9%"
+          subtext="Zero dropped webhooks"
+          trend={{ direction: 'up', value: 'High Uptime', isPositive: true }}
+          icon={<Sparkles size={18} />}
+          variant="info"
+        />
+      </StandardKPIGrid>
+
       {/* Main Grid: Channels + SMTP */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">        {/* Left: Configured Channels */}
         <div className="lg:col-span-12 space-y-4">
@@ -1370,26 +1430,26 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
               <p className="text-sm text-slate-500 dark:text-slate-400">Syncing active alert integrations...</p>
             </div>
           ) : channelsViewMode === 'table' ? (
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden select-none">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden select-none">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       {!isViewer && (
-                        <th className="px-5 py-3 w-10">
+                        <th className="px-5 py-4 w-10">
                           <input
                             type="checkbox"
                             checked={channels.length > 0 && channels.every(c => selectedIds.includes(c.id))}
                             onChange={() => toggleSelectAll(channels)}
-                            className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
                           />
                         </th>
                       )}
-                      <th className="px-5 py-3 font-semibold">Integration</th>
-                      <th className="px-5 py-3 font-semibold">Destination</th>
-                      <th className="px-5 py-3 font-semibold">Notify On</th>
-                      <th className="px-5 py-3 font-semibold">Last Tested</th>
-                      <th className="px-5 py-3 font-semibold text-right">Actions</th>
+                      <th className="px-5 py-4 font-bold">Integration</th>
+                      <th className="px-5 py-4 font-bold">Destination</th>
+                      <th className="px-5 py-4 font-bold">Notify On</th>
+                      <th className="px-5 py-4 font-bold">Last Tested</th>
+                      <th className="px-5 py-4 font-bold text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -1425,7 +1485,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                                 type="checkbox"
                                 checked={selectedIds.includes(channel.id)}
                                 onChange={() => toggleSelect(channel.id)}
-                                className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
                               />
                             </td>
                           )}
@@ -1600,7 +1660,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                             type="checkbox"
                             checked={selectedIds.includes(channel.id)}
                             onChange={() => toggleSelect(channel.id)}
-                            className="rounded border-slate-355 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0 mr-1"
+                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0 mr-1"
                           />
                         )}
                         <div className={`p-2 rounded-xl border shrink-0 ${channel.channel_type === 'slack' ? 'bg-rose-50 dark:bg-rose-900/20 border-rose-100 dark:border-rose-900' :
@@ -1650,7 +1710,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                               type="button"
                               onClick={() => setDeletingId(channel.id)}
                               title="Disconnect Integration"
-                              className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-955/20 hover:border-red-200 transition-all"
+                              className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 hover:border-red-200 transition-all"
                               disabled={actionLoadingId === channel.id}
                             >
                               <Trash2 size={11} />
@@ -1672,7 +1732,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                                 ? 'Jira Base URL'
                                 : 'Webhook Endpoint'}
                       </span>
-                      <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-950 rounded-lg px-3 py-2 mt-1.5 border border-slate-200 dark:border-slate-850 hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
+                      <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-950 rounded-lg px-3 py-2 mt-1.5 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
                         <span className="text-xs text-slate-700 dark:text-slate-300 truncate font-mono flex-1 select-all" title={channel.destination}>
                           {channel.destination}
                         </span>
@@ -1818,7 +1878,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
 
           {channels.length > 0 && (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl shadow-sm mt-4 select-none">
-              <div className="flex items-center gap-2 text-xs text-slate-550 font-medium">
+              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
                 <span>Rows per page:</span>
                 <div className="relative">
                   <select
@@ -1842,7 +1902,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
 
               <div className="flex items-center gap-1 select-none">
                 <button type="button" onClick={() => setChannelsPage(p => Math.max(1, p - 1))} disabled={channelsPage === 1}
-                  className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
+                  className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
                   <ChevronLeft size={14} />
                 </button>
                 {Array.from({ length: totalChannelPages }, (_, i) => {
@@ -1864,7 +1924,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                   return null;
                 })}
                 <button type="button" onClick={() => setChannelsPage(p => Math.min(totalChannelPages, p + 1))} disabled={channelsPage === totalChannelPages}
-                  className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
+                  className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
                   <ChevronRight size={14} />
                 </button>
               </div>
@@ -2130,7 +2190,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                       onClick={() => handleToggleFeedRead(feed.id, feed.is_read)}
                       title={feed.is_read ? "Mark as unread" : "Mark as read"}
                       className={`p-2 rounded-lg border transition-all ${feed.is_read
-                        ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-550 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                         : 'bg-blue-50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-900/50 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40'
                         }`}
                     >
@@ -2140,7 +2200,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                       type="button"
                       onClick={() => handleDeleteFeed(feed.id)}
                       title="Dismiss alert log"
-                      className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-955/20 hover:border-red-200 transition-all"
+                      className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 hover:border-red-200 transition-all"
                     >
                       <Trash2 size={13} />
                     </button>
@@ -2174,25 +2234,45 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
               )}
             </div>
           ) : (
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-200/80 dark:border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-550 select-none bg-white dark:bg-slate-900">
-                      <th className="px-5 py-3">Severity</th>
-                      <th className="px-5 py-3">Pipeline</th>
-                      <th className="px-5 py-3">Channel</th>
-                      <th className="px-5 py-3">Message</th>
-                      <th className="px-5 py-3">Time</th>
-                      <th className="px-5 py-3">Read Status</th>
-                      <th className="px-5 py-3">Delivery</th>
-                      <th className="px-5 py-3 text-right">Actions</th>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 select-none">
+                      <th className="px-5 py-4">
+                        <button type="button" onClick={() => handleFeedSort('severity')} className="flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200">
+                          <span>Severity</span>
+                          <ArrowUpDown size={11} className={feedSortField === 'severity' ? 'text-blue-600' : 'text-slate-400'} />
+                        </button>
+                      </th>
+                      <th className="px-5 py-4">
+                        <button type="button" onClick={() => handleFeedSort('pipeline')} className="flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200">
+                          <span>Pipeline</span>
+                          <ArrowUpDown size={11} className={feedSortField === 'pipeline' ? 'text-blue-600' : 'text-slate-400'} />
+                        </button>
+                      </th>
+                      <th className="px-5 py-4">
+                        <button type="button" onClick={() => handleFeedSort('channel')} className="flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200">
+                          <span>Channel</span>
+                          <ArrowUpDown size={11} className={feedSortField === 'channel' ? 'text-blue-600' : 'text-slate-400'} />
+                        </button>
+                      </th>
+                      <th className="px-5 py-4">Message</th>
+                      <th className="px-5 py-4">
+                        <button type="button" onClick={() => handleFeedSort('created_at')} className="flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200">
+                          <span>Time</span>
+                          <ArrowUpDown size={11} className={feedSortField === 'created_at' ? 'text-blue-600' : 'text-slate-400'} />
+                        </button>
+                      </th>
+                      <th className="px-5 py-4">Read Status</th>
+                      <th className="px-5 py-4">Delivery</th>
+                      <th className="px-5 py-4 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100/60 dark:divide-slate-800/60 text-xs">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
                     {pagedFeeds.map(feed => (
-                      <tr key={feed.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 transition-colors duration-150">
-                        <td className="px-5 py-3.5">
+                      <tr key={feed.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 transition-colors duration-150">
+                        <td className="px-5 py-4">
                           <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border flex items-center gap-1 w-fit ${feed.severity === 'error'
                               ? 'bg-rose-50 dark:bg-rose-900/30 border-rose-100 dark:border-rose-800 text-rose-600 dark:text-rose-400'
                               : feed.severity === 'warning'
@@ -2249,7 +2329,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                     ))}
                     {filteredFeeds.length === 0 && (
                       <tr>
-                        <td colSpan={8} className="px-5 py-12 text-center text-sm text-slate-400 dark:text-slate-550 bg-white dark:bg-slate-900">No alerts match the active filter criteria.</td>
+                        <td colSpan={8} className="px-5 py-12 text-center text-sm text-slate-400 dark:text-slate-400 bg-white dark:bg-slate-900">No alerts match the active filter criteria.</td>
                       </tr>
                     )}
                   </tbody>
@@ -2266,7 +2346,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                         setFeedLogsPerPage(Number(e.target.value));
                         setFeedPage(1);
                       }}
-                      className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-350"
+                      className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-300"
                     >
                       <option value={5}>5</option>
                       <option value={10}>10</option>

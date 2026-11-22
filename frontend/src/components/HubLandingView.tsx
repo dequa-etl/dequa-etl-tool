@@ -18,6 +18,175 @@ interface HubInfo {
 }
 
 const HUB_DEFINITIONS: Record<string, HubInfo> = {
+  home: {
+    key: 'home',
+    title: 'Executive Trust & Overview Hub',
+    description: 'Enterprise data quality scores, SLA compliance, recent execution history, and audit reports.',
+    icon: '🏛️',
+    cards: [
+      {
+        tab: 'dashboard',
+        title: 'Executive Overview',
+        description: 'Real-time DQS scores, 24-hour run pass/fail KPIs, and infrastructure health.',
+        icon: '📊',
+        accent: 'from-blue-500/10 to-indigo-500/10 border-blue-200 dark:border-blue-800'
+      },
+      {
+        tab: 'reports',
+        title: 'Scheduled Executive Reports',
+        description: 'Automate recurring PDF and HTML quality summary report deliveries to leadership.',
+        icon: '📜',
+        accent: 'from-emerald-500/10 to-teal-500/10 border-emerald-200 dark:border-emerald-800'
+      }
+    ]
+  },
+  quality: {
+    key: 'quality',
+    title: 'Quality Studio',
+    description: 'Design visual DAG pipelines, synthesize self-healing SQL patches, and run cell-level diff reconciliation.',
+    icon: '⚡',
+    cards: [
+      {
+        tab: 'copilot-studio',
+        title: 'Copilot Pipeline Studio',
+        description: 'AI-assisted continuous reconciliation, smart column mapping, and live DAG simulation.',
+        icon: '✨',
+        badge: 'AI',
+        accent: 'from-violet-500/10 to-purple-500/10 border-violet-200 dark:border-violet-800'
+      },
+      {
+        tab: 'pipelines',
+        title: 'Validation Pipelines',
+        description: 'Schedule automated rule validation suites across production and staging data tables.',
+        icon: '⚙️',
+        accent: 'from-purple-500/10 to-indigo-500/10 border-purple-200 dark:border-purple-800'
+      },
+      {
+        tab: 'visual-canvas',
+        title: 'Interactive Visual DAG Canvas',
+        description: 'Drag-and-drop pipeline DAG connecting sources, quality gates, and target warehouses.',
+        icon: '🎨',
+        badge: 'NEW',
+        accent: 'from-indigo-500/10 to-blue-500/10 border-indigo-200 dark:border-indigo-800'
+      },
+      {
+        tab: 'data-diff',
+        title: 'Tabular Data Diff Explorer',
+        description: 'Visual cell-by-cell comparison between source and target tables with mutation tracking.',
+        icon: '🔀',
+        accent: 'from-blue-500/10 to-indigo-500/10 border-blue-200 dark:border-blue-800'
+      },
+      {
+        tab: 'history',
+        title: 'Validation Run Logs',
+        description: 'Detailed execution logs, assertion metrics, and historical audit passes.',
+        icon: '📜',
+        accent: 'from-slate-500/10 to-slate-500/10 border-slate-200 dark:border-slate-800'
+      },
+      {
+        tab: 'cicd-gate',
+        title: 'CI/CD Quality Gate & Bot',
+        description: 'Automate pre-merge data quality verification and detect contract violations in dbt PRs.',
+        icon: '🤖',
+        accent: 'from-emerald-500/10 to-teal-500/10 border-emerald-200 dark:border-emerald-800'
+      }
+    ]
+  },
+  observability: {
+    key: 'observability',
+    title: 'Observability & SLA Center',
+    description: 'Monitor data downtime, isolate dimensional root causes, track warehouse spend and reconcile BI dashboards.',
+    icon: '📊',
+    cards: [
+      {
+        tab: 'incidents',
+        title: 'Incident Command Center',
+        description: 'Kanban incident triage workflow with ticket assignments and SLA breach tracking.',
+        icon: '🚨',
+        accent: 'from-red-500/10 to-rose-500/10 border-red-200 dark:border-red-800'
+      },
+      {
+        tab: 'anomaly-rca',
+        title: 'Multi-Dimensional Anomaly RCA',
+        description: 'Isolate contributing dimension combinations (App version, OS, Region) and event correlations.',
+        icon: '🔍',
+        badge: 'AI',
+        accent: 'from-rose-500/10 to-red-500/10 border-rose-200 dark:border-rose-800'
+      },
+      {
+        tab: 'metrics',
+        title: 'Observability Intelligence',
+        description: 'Global Data Quality Score, SRE reliability metrics, and predictive anomaly forecasts.',
+        icon: '📈',
+        accent: 'from-blue-500/10 to-indigo-500/10 border-blue-200 dark:border-blue-800'
+      },
+      {
+        tab: 'bi-validation',
+        title: 'BI & Dashboard Reconciliation',
+        description: 'Reconcile Tableau, PowerBI, and Looker series diffs against ground-truth warehouse tables.',
+        icon: '📊',
+        accent: 'from-amber-500/10 to-orange-500/10 border-amber-200 dark:border-amber-800'
+      },
+      {
+        tab: 'finops',
+        title: 'FinOps Cost Optimizer',
+        description: 'Compute credits, TB scanned, query cost anomalies, and AI cost reduction insights.',
+        icon: '💰',
+        accent: 'from-emerald-500/10 to-green-500/10 border-emerald-200 dark:border-emerald-800'
+      },
+      {
+        tab: 'health',
+        title: 'System Health & Probes',
+        description: 'Container CPU, memory, database connection pool, and daemon status.',
+        icon: '🩺',
+        accent: 'from-teal-500/10 to-cyan-500/10 border-teal-200 dark:border-teal-800'
+      }
+    ]
+  },
+  intelligence: {
+    key: 'intelligence',
+    title: 'Data Intelligence Hub',
+    description: 'Enterprise data catalog, Data Mesh domains, column lineage, and versioned data contracts.',
+    icon: '🧭',
+    cards: [
+      {
+        tab: 'catalog',
+        title: 'Global Data Catalog',
+        description: 'Search corporate glossary, mapped table schemas, and quality grades.',
+        icon: '📚',
+        accent: 'from-amber-500/10 to-yellow-500/10 border-amber-200 dark:border-amber-800'
+      },
+      {
+        tab: 'lineage',
+        title: 'Table Provenance Lineage',
+        description: 'Interactive visual graph tracing end-to-end table dependency graphs.',
+        icon: '🌳',
+        accent: 'from-emerald-500/10 to-teal-500/10 border-emerald-200 dark:border-emerald-800'
+      },
+      {
+        tab: 'column-lineage',
+        title: 'Column Lineage & Blast Radius',
+        description: 'Trace column-to-column provenance and calculate downstream blast radius.',
+        icon: '🧬',
+        badge: 'IMPACT',
+        accent: 'from-cyan-500/10 to-blue-500/10 border-cyan-200 dark:border-cyan-800'
+      },
+      {
+        tab: 'data-contracts',
+        title: 'Data Contracts Engine',
+        description: 'Versioned schema agreements with SLA enforcement and breaking change gates.',
+        icon: '📜',
+        accent: 'from-indigo-500/10 to-blue-500/10 border-indigo-200 dark:border-indigo-800'
+      },
+      {
+        tab: 'schema-registry',
+        title: 'Schema Registry',
+        description: 'Register and enforce Avro, JSON Schema, and Protobuf schema compatibility.',
+        icon: '📑',
+        accent: 'from-purple-500/10 to-violet-500/10 border-purple-200 dark:border-purple-800'
+      }
+    ]
+  },
   connections: {
     key: 'connections',
     title: 'Connections & Virtual Warehouse Hub',
@@ -269,16 +438,24 @@ const HUB_DEFINITIONS: Record<string, HubInfo> = {
   },
   ai: {
     key: 'ai',
-    title: 'AI Intelligence & Agent Studio',
-    description: 'LLM chat assistant, Vector & RAG auditing, synthetic chaos testing, and custom agent personas.',
-    icon: '🤖',
+    title: 'AI Engineering & Platform Studio',
+    description: 'Build, benchmark, and govern custom AI models, agent personas, RAG pipelines, and synthetic data.',
+    icon: '🧠',
     cards: [
       {
-        tab: 'playground',
-        title: 'AI Studio & SQL Assistant',
-        description: 'Natural language chat with schema context to generate tests and diagnose pipelines.',
-        icon: '💬',
-        accent: 'from-indigo-500/10 to-purple-500/10 border-indigo-200 dark:border-indigo-800'
+        tab: 'agents',
+        title: 'Custom AI Agent Builder',
+        description: 'Define specialized AI persona agents with custom system prompts, LLM backends, and toolchains.',
+        icon: '🧠',
+        accent: 'from-emerald-500/10 to-teal-500/10 border-emerald-200 dark:border-emerald-800'
+      },
+      {
+        tab: 'model-eval',
+        title: 'AI Model Validation & Benchmarks',
+        description: 'Benchmark and compare LLM accuracy, latency, and token cost against golden validation cases.',
+        icon: '⚗️',
+        badge: 'NEW',
+        accent: 'from-fuchsia-500/10 to-indigo-500/10 border-fuchsia-200 dark:border-fuchsia-800'
       },
       {
         tab: 'vector-rag',
@@ -291,24 +468,23 @@ const HUB_DEFINITIONS: Record<string, HubInfo> = {
       {
         tab: 'synthetic-data',
         title: 'AI Synthetic Data & Chaos Studio',
-        description: 'Generate referentially integral mock datasets and inject controlled anomalies.',
+        description: 'Generate referentially integral mock datasets and inject controlled anomalies to stress-test pipelines.',
         icon: '🧪',
         accent: 'from-rose-500/10 to-pink-500/10 border-rose-200 dark:border-rose-800'
       },
       {
         tab: 'testing',
-        title: 'AI Data Testing',
-        description: 'Profile tables, auto-generate assertion rules, and triage mismatches with AI.',
+        title: 'AI Data Testing & Profiler',
+        description: 'Profile tables, auto-generate assertion rules, detect schema drift, and triage mismatches with AI.',
         icon: '🎯',
         accent: 'from-blue-500/10 to-cyan-500/10 border-blue-200 dark:border-blue-800'
       },
       {
-        tab: 'model-eval',
-        title: 'AI Model Validation',
-        description: 'Benchmark and compare LLM accuracy, latency and cost against built-in golden test cases.',
-        icon: '⚗️',
-        badge: 'NEW',
-        accent: 'from-fuchsia-500/10 to-indigo-500/10 border-fuchsia-200 dark:border-fuchsia-800'
+        tab: 'playground',
+        title: 'AI Prompt Lab & Testbed',
+        description: 'Author, test, and debug prompt templates with database context to generate validation scripts.',
+        icon: '⚡',
+        accent: 'from-indigo-500/10 to-purple-500/10 border-indigo-200 dark:border-indigo-800'
       },
       {
         tab: 'marketplace',
@@ -316,13 +492,6 @@ const HUB_DEFINITIONS: Record<string, HubInfo> = {
         description: 'Apply industry-curated rule packs (Fintech, Healthcare, E-Commerce) in 1 click.',
         icon: '🏪',
         accent: 'from-amber-500/10 to-orange-500/10 border-amber-200 dark:border-amber-800'
-      },
-      {
-        tab: 'agents',
-        title: 'Custom AI Agent Builder',
-        description: 'Define specialized AI persona agents with custom system prompts and tools.',
-        icon: '🧠',
-        accent: 'from-emerald-500/10 to-teal-500/10 border-emerald-200 dark:border-emerald-800'
       }
     ]
   },
@@ -456,25 +625,25 @@ export const HubLandingView: React.FC<HubLandingViewProps> = ({
           Available Capabilities ({hub.cards.length})
         </h3>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 lg:gap-6">
           {hub.cards.map(card => (
             <div
               key={card.tab}
               onClick={() => onNavigateTab(card.tab)}
-              className={`p-5 rounded-2xl border bg-gradient-to-br transition-all duration-200 cursor-pointer group hover:shadow-lg hover:-translate-y-0.5 bg-white dark:bg-slate-900 ${card.accent}`}
+              className={`p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-gradient-to-br transition-all duration-200 cursor-pointer group hover:shadow-md hover:-translate-y-0.5 bg-white dark:bg-slate-900 ${card.accent}`}
             >
               <div className="flex items-start justify-between">
-                <span className="text-2xl p-2 rounded-xl bg-white dark:bg-slate-800 shadow-sm border border-slate-100 dark:border-slate-700 group-hover:scale-110 transition-transform">
+                <span className="text-2xl p-2.5 rounded-xl bg-white dark:bg-slate-800 shadow-sm border border-slate-200/80 dark:border-slate-700 group-hover:scale-105 transition-transform">
                   {card.icon}
                 </span>
                 {card.badge && (
-                  <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-blue-600 text-white shadow-sm">
+                  <span className="px-2.5 py-0.5 text-[10px] font-black rounded-full bg-blue-600 text-white shadow-sm uppercase tracking-wider">
                     {card.badge}
                   </span>
                 )}
               </div>
 
-              <div className="mt-4 space-y-1">
+              <div className="mt-4 space-y-1.5">
                 <h4 className="font-bold text-slate-900 dark:text-white text-sm group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors flex items-center gap-1.5">
                   <span>{card.title}</span>
                   <span className="text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity">&rarr;</span>
@@ -484,9 +653,9 @@ export const HubLandingView: React.FC<HubLandingViewProps> = ({
                 </p>
               </div>
 
-              <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
-                <span className="font-mono">#tab={card.tab}</span>
-                <span className="font-semibold text-blue-600 dark:text-blue-400 group-hover:underline">Launch tool &rarr;</span>
+              <div className="mt-5 pt-3.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
+                <span className="font-mono text-xs">#tab={card.tab}</span>
+                <span className="font-bold text-blue-600 dark:text-blue-400 group-hover:underline">Launch tool &rarr;</span>
               </div>
             </div>
           ))}

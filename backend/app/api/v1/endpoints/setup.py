@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
+from typing import Optional
 from datetime import datetime, timezone, timedelta
 from app.api import deps
 from app.database import models
@@ -64,3 +65,25 @@ def initialize_setup(body: SetupInitRequest, db: Session = Depends(deps.get_db))
     db.refresh(user)
 
     return {"message": "Setup complete. You can now log in.", "admin_email": user.email}
+
+
+class SeedDemoRequest(BaseModel):
+    tenant_id: Optional[int] = 1
+    reset_existing: bool = False
+
+
+@router.post("/seed-demo")
+def seed_demo_endpoint(body: Optional[SeedDemoRequest] = None, db: Session = Depends(deps.get_db)):
+    """One-click enterprise demo environment seeder.
+    Populates 3 connections, 5 pipelines, 15 validation runs, 2 incidents, 2 contracts,
+    50 catalog tables, 300 columns, 10 PII columns, 1 CDC connector, and sample audit logs.
+    """
+    from scripts.seed_demo_environment import seed_demo_environment
+    t_id = body.tenant_id if body and body.tenant_id else 1
+    reset_existing = body.reset_existing if body else False
+    try:
+        res = seed_demo_environment(tenant_id=t_id, reset_existing=reset_existing)
+        return res
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to seed demo environment: {exc}")
+

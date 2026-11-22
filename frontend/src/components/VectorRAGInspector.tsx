@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Database,
   Sparkles,
@@ -13,6 +13,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { apiService } from '../services/api';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 interface VectorCollection {
   id: string;
@@ -210,72 +211,40 @@ export const VectorRAGInspector: React.FC = () => {
       </div>
 
       {/* 4 Flagship KPI Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="kpi-card kpi-card-teal hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Active Collections</p>
-              <p className="text-2xl font-black text-slate-900 dark:text-white mt-1 leading-none">{collections.length} Indexes</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-500 dark:text-slate-400">
-                <span className="text-teal-600 font-bold">4 providers</span>
-                <span>•</span>
-                <span>Pinecone, Qdrant, pgvector</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400 flex items-center justify-center icon-glow-teal">
-              <Database size={18} />
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card kpi-card-purple hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Vectors Monitored</p>
-              <p className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 leading-none">{totalVectors.toLocaleString()}</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-purple-600 dark:text-purple-400 font-semibold">
-                <Cpu size={12} />
-                <span>High-dimensional embeddings</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center icon-glow-purple">
-              <Sparkles size={18} />
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card kpi-card-blue hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Mean Drift Score</p>
-              <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1 leading-none">0.082</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-blue-600 dark:text-blue-400 font-semibold">
-                <Activity size={12} />
-                <span>Within 0.15 drift tolerance</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center icon-glow-blue">
-              <Activity size={18} />
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card kpi-card-green hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Mean Retrieval NDCG</p>
-              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 leading-none">0.965</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-emerald-600 font-semibold">
-                <CheckCircle2 size={12} />
-                <span>High semantic alignment</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center icon-glow-green">
-              <Gauge size={18} />
-            </div>
-          </div>
-        </div>
-      </div>
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Active Collections"
+          value={`${collections.length} Indexes`}
+          subtext="Pinecone, Qdrant, pgvector"
+          trend={{ value: '4 Providers', direction: 'up', isPositive: true }}
+          icon={<Database className="w-5 h-5" />}
+          variant="info"
+        />
+        <StandardMetricsCard
+          label="Vectors Monitored"
+          value={totalVectors.toLocaleString()}
+          subtext="High-dimensional embeddings"
+          trend={{ value: 'Embeddings Active', direction: 'up', isPositive: true }}
+          icon={<Cpu className="w-5 h-5" />}
+          variant="governance"
+        />
+        <StandardMetricsCard
+          label="Mean Drift Score"
+          value="0.082"
+          subtext="Within 0.15 drift tolerance"
+          trend={{ value: 'Within Tolerance', direction: 'neutral', isPositive: true }}
+          icon={<Activity className="w-5 h-5" />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Mean Retrieval NDCG"
+          value="0.965"
+          subtext="High semantic alignment"
+          trend={{ value: 'Passing', direction: 'up', isPositive: true }}
+          icon={<Gauge className="w-5 h-5" />}
+          variant="success"
+        />
+      </StandardKPIGrid>
 
       {/* Subtab 1: Collections Fleet */}
       {activeSubTab === 'collections' && (

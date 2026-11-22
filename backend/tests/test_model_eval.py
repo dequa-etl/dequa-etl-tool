@@ -483,7 +483,7 @@ def test_service_resolves_tenant_provider_config():
     provider defaults (has_api_key always False).
     """
     db = SessionLocal()
-    tenant_id = 9_000_000_003
+    tenant_id = 98_000_003
     tenant = models.Tenant(id=tenant_id, name=f"ModelEval Cfg {uuid.uuid4().hex[:6]}", subscription_tier="enterprise")
     db.add(tenant)
     db.commit()
@@ -520,8 +520,8 @@ def test_cross_tenant_summary_isolation():
     # Explicit, unique tenant ids: the TestClient fixtures reclaim small
     # auto-increment ids after deleting their rows, so a plain autoincrement id
     # could collide with stale in-memory history left by earlier fixture tests.
-    tenant_id_a = 9_000_000_001
-    tenant_id_b = 9_000_000_002
+    tenant_id_a = 98_000_001
+    tenant_id_b = 98_000_002
 
     def make_tenant(tenant_id, name):
         tenant = models.Tenant(id=tenant_id, name=name, subscription_tier="enterprise")
@@ -571,6 +571,7 @@ def test_cross_tenant_summary_isolation():
         assert len(data_a["evaluation_history"]) == 1
     finally:
         app.dependency_overrides.clear()
+        db.query(models.LLMProviderConfig).filter(models.LLMProviderConfig.tenant_id.in_([tenant_a.id, tenant_b.id])).delete()
         db.query(models.User).filter(models.User.id.in_([user_a.id, user_b.id])).delete()
         db.query(models.Tenant).filter(models.Tenant.id.in_([tenant_a.id, tenant_b.id])).delete()
         db.commit()

@@ -20,10 +20,14 @@ def list_incidents(
     environment_id: int = Depends(deps.get_current_environment_id),
 ):
     """List all incidents for the active tenant, scoped to the selected environment."""
+    from sqlalchemy import or_
     return db.query(models.Incident).filter(
         models.Incident.tenant_id == current_user.tenant_id,
         models.Incident.is_archived == archived,
-        models.Incident.environment_id == environment_id,
+        or_(
+            models.Incident.environment_id == environment_id,
+            models.Incident.environment_id.is_(None),
+        ),
     ).order_by(models.Incident.created_at.desc()).all()
 
 
@@ -85,6 +89,7 @@ def create_incident(
 
 
 @router.put("/{incident_id}", response_model=schemas.IncidentResponse)
+@router.patch("/{incident_id}", response_model=schemas.IncidentResponse)
 def update_incident(
     incident_id: int,
     incident_in: schemas.IncidentUpdate,

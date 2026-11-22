@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Brain, Target, CheckCircle2, XCircle, Loader2, Trophy, Gauge,
   DollarSign, Play, AlertTriangle, RefreshCw, ShieldCheck, FlaskConical, GitCompare, Cpu,
@@ -15,6 +15,7 @@ import {
   ModelCompareRankingEntry,
 } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
 
 const FALLBACK_MODELS: Record<string, string> = {
   ollama: 'mistral',
@@ -766,39 +767,89 @@ export const ModelEvaluation: React.FC = () => {
 const EvalResults: React.FC<{ result: ModelEvaluateResponse }> = ({ result }) => {
   const { summary } = result;
   const [trayOpen, setTrayOpen] = useState(true);
+
+  const perCaseColumns: ColumnDef<any>[] = useMemo(() => [
+    {
+      key: 'id',
+      header: 'Case',
+      sortable: true,
+      render: pc => <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">{pc.id}</span>
+    },
+    {
+      key: 'prompt',
+      header: 'Prompt',
+      sortable: true,
+      render: pc => <div className="text-slate-700 dark:text-slate-300 max-w-[220px]"><CellText text={pc.prompt} /></div>
+    },
+    {
+      key: 'expected',
+      header: 'Expected',
+      sortable: true,
+      render: pc => <div className="text-slate-700 dark:text-slate-300 max-w-[200px]"><CellText text={pc.expected} /></div>
+    },
+    {
+      key: 'answer',
+      header: 'Model answer',
+      sortable: true,
+      render: pc => (
+        <div className="max-w-[200px]">
+          <div className={pc.correct ? 'text-slate-700 dark:text-slate-300' : 'text-rose-700 dark:text-rose-300'}>
+            <CellText text={pc.answer} />
+          </div>
+          {pc.reason && <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">{pc.reason}</p>}
+        </div>
+      )
+    },
+    {
+      key: 'correct',
+      header: 'Verdict',
+      sortable: true,
+      render: pc => <VerdictBadge correct={pc.correct} />
+    },
+    {
+      key: 'latency_ms',
+      header: 'Latency',
+      sortable: true,
+      render: pc => <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap">{pc.latency_ms.toFixed(0)} ms</span>
+    }
+  ], []);
   return (
     <div className="space-y-4">
       {/* Metric cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <MetricCard
-          icon={<Target size={18} />}
-          tint="bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400"
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
           label="Accuracy"
           value={`${summary.accuracy_percent}%`}
-          sub={`${summary.correct}/${summary.total_cases} cases`}
+          subtext={`${summary.correct}/${summary.total_cases} cases passed`}
+          trend={{ direction: summary.accuracy_percent >= 80 ? 'up' : 'down', value: `${summary.accuracy_percent.toFixed(1)}%`, isPositive: summary.accuracy_percent >= 80 }}
+          icon={<Target size={18} />}
+          variant={summary.accuracy_percent >= 80 ? 'success' : 'failure'}
         />
-        <MetricCard
-          icon={<Gauge size={18} />}
-          tint="bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
+        <StandardMetricsCard
           label="Avg Latency"
           value={`${summary.avg_latency_ms} ms`}
-          sub="per case"
+          subtext="per evaluation case"
+          trend={{ direction: summary.avg_latency_ms < 1000 ? 'up' : 'down', value: 'Inference', isPositive: summary.avg_latency_ms < 1000 }}
+          icon={<Gauge size={18} />}
+          variant="info"
         />
-        <MetricCard
-          icon={<DollarSign size={18} />}
-          tint="bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400"
+        <StandardMetricsCard
           label="Est. Cost"
           value={`$${summary.cost_usd.toFixed(5)}`}
-          sub="total run"
+          subtext="total run cost"
+          trend={{ direction: 'neutral', value: 'Optimized', isPositive: true }}
+          icon={<DollarSign size={18} />}
+          variant="warning"
         />
-        <MetricCard
+        <StandardMetricsCard
+          label="Execution Source"
+          value={result.source === 'live' ? 'Live Calls' : result.source === 'mixed' ? 'Mixed' : 'Mock'}
+          subtext={result.source === 'live' ? 'real model calls' : 'offline simulation'}
+          trend={{ direction: result.source === 'live' ? 'up' : 'neutral', value: result.source.toUpperCase(), isPositive: result.source === 'live' }}
           icon={<FlaskConical size={18} />}
-          tint="bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400"
-          label="Source"
-          value={result.source === 'live' ? 'Live' : result.source === 'mixed' ? 'Mixed' : 'Mock'}
-          sub={result.source === 'live' ? 'real model calls' : 'offline simulation'}
+          variant="governance"
         />
-      </div>
+      </StandardKPIGrid>
 
       <div className="bg-white dark:bg-slate-900 rounded-xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
         <div className="flex items-center justify-between text-xs">
@@ -825,36 +876,16 @@ const EvalResults: React.FC<{ result: ModelEvaluateResponse }> = ({ result }) =>
             <span>{summary.total_cases} cases</span>
           </button>
         </div>
-        <div id="per-case-tray" className={trayOpen ? 'overflow-x-auto' : 'hidden'}>
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400">
-              <tr>
-                <th scope="col" className="px-4 py-2.5 font-semibold">Case</th>
-                <th scope="col" className="px-4 py-2.5 font-semibold">Prompt</th>
-                <th scope="col" className="px-4 py-2.5 font-semibold">Expected</th>
-                <th scope="col" className="px-4 py-2.5 font-semibold">Model answer</th>
-                <th scope="col" className="px-4 py-2.5 font-semibold">Verdict</th>
-                <th scope="col" className="px-4 py-2.5 font-semibold">Latency</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {result.per_case.map(pc => (
-                <tr key={pc.id} className="align-top hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                  <td className="px-4 py-3 font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">{pc.id}</td>
-                  <td className="px-4 py-3 text-slate-700 dark:text-slate-300 max-w-[220px]"><CellText text={pc.prompt} /></td>
-                  <td className="px-4 py-3 text-slate-700 dark:text-slate-300 max-w-[200px]"><CellText text={pc.expected} /></td>
-                  <td className="px-4 py-3 max-w-[200px]">
-                    <div className={pc.correct ? 'text-slate-700 dark:text-slate-300' : 'text-rose-700 dark:text-rose-300'}>
-                      <CellText text={pc.answer} />
-                    </div>
-                    {pc.reason && <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">{pc.reason}</p>}
-                  </td>
-                  <td className="px-4 py-3"><VerdictBadge correct={pc.correct} /></td>
-                  <td className="px-4 py-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">{pc.latency_ms.toFixed(0)} ms</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div id="per-case-tray" className={trayOpen ? 'p-2' : 'hidden'}>
+          <StandardTable
+            columns={perCaseColumns}
+            data={result.per_case}
+            keyExtractor={pc => pc.id}
+            pagination={true}
+            defaultPageSize={10}
+            pageSizeOptions={[5, 10, 25, 50]}
+            dense={true}
+          />
         </div>
       </div>
     </div>
@@ -867,6 +898,53 @@ const CompareResults: React.FC<{
   leader?: ModelCompareRankingEntry;
 }> = ({ result, leader }) => {
   const leaderKey = leader ? `${leader.provider_key}|${leader.model}` : '';
+
+  const compareColumns: ColumnDef<any>[] = useMemo(() => {
+    const base: ColumnDef<any>[] = [
+      {
+        key: 'id',
+        header: 'Case',
+        sortable: true,
+        render: pc => <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">{pc.id}</span>
+      },
+      {
+        key: 'prompt',
+        header: 'Prompt',
+        sortable: true,
+        render: pc => <div className="text-slate-700 dark:text-slate-300 max-w-[200px]"><CellText text={pc.prompt} /></div>
+      },
+      {
+        key: 'expected',
+        header: 'Expected',
+        sortable: true,
+        render: pc => <div className="text-slate-700 dark:text-slate-300 max-w-[180px]"><CellText text={pc.expected} /></div>
+      }
+    ];
+
+    result.models.forEach((m, mIdx) => {
+      base.push({
+        key: `${m.provider_key}|${m.model}`,
+        header: `${m.provider_key}/${m.model}`,
+        render: pc => {
+          const r = pc.results?.[mIdx];
+          if (!r) return null;
+          return (
+            <div className="flex items-start gap-2 max-w-[200px]">
+              <VerdictBadge correct={r.correct} />
+              <div className="min-w-0">
+                <div className={r.correct ? 'text-slate-700 dark:text-slate-300' : 'text-rose-700 dark:text-rose-300'}>
+                  <CellText text={r.answer} />
+                </div>
+                <span className="text-[10px] text-slate-400 dark:text-slate-500 block">{r.latency_ms?.toFixed?.(0) ?? 0} ms</span>
+              </div>
+            </div>
+          );
+        }
+      });
+    });
+
+    return base;
+  }, [result.models]);
   return (
     <div className="space-y-4">
       {/* Ranking */}
@@ -953,40 +1031,16 @@ const CompareResults: React.FC<{
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">Side-by-side per-case results</h3>
           <span className="text-xs text-slate-500 dark:text-slate-400">{result.per_case.length} cases</span>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400">
-              <tr>
-                <th scope="col" className="px-4 py-2.5 font-semibold">Case</th>
-                <th scope="col" className="px-4 py-2.5 font-semibold">Prompt</th>
-                <th scope="col" className="px-4 py-2.5 font-semibold">Expected</th>
-                {result.models.map(m => (
-                  <th key={`${m.provider_key}|${m.model}`} scope="col" className="px-4 py-2.5 font-semibold min-w-[160px]">
-                    {m.provider_key}/{m.model}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {result.per_case.map(pc => (
-                <tr key={pc.id} className="align-top hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                  <td className="px-4 py-3 font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">{pc.id}</td>
-                  <td className="px-4 py-3 text-slate-700 dark:text-slate-300 max-w-[200px]"><CellText text={pc.prompt} /></td>
-                  <td className="px-4 py-3 text-slate-700 dark:text-slate-300 max-w-[180px]"><CellText text={pc.expected} /></td>
-                  {pc.results.map((r, i) => (
-                    <td key={`${r.provider_key}|${r.model}|${i}`} className="px-4 py-3 max-w-[200px]">
-                      <div className="flex items-start gap-2">
-                        <VerdictBadge correct={r.correct} />
-                      </div>
-                      <div className={r.correct ? 'text-slate-700 dark:text-slate-300 mt-1' : 'text-rose-700 dark:text-rose-300 mt-1'}>
-                        <CellText text={r.answer} />
-                      </div>
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="p-2">
+          <StandardTable
+            columns={compareColumns}
+            data={result.per_case}
+            keyExtractor={pc => pc.id}
+            pagination={true}
+            defaultPageSize={10}
+            pageSizeOptions={[5, 10, 25, 50]}
+            dense={true}
+          />
         </div>
       </div>
     </div>

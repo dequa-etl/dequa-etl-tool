@@ -15,57 +15,11 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
-# ---------------------------------------------------------------------------
-# JWT auth
-# ---------------------------------------------------------------------------
-
-def get_current_user(
-    db: Session = Depends(get_db),
-    token: str = Depends(oauth2_scheme),
-) -> models.User:
-    if not token:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Could not validate credentials")
-    try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
-        if payload.get("type") != "access":
-            raise JWTError("wrong token type")
-        token_data = payload.get("sub")
-    except (JWTError, ValidationError):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Could not validate credentials")
-
-    user = db.query(models.User).filter(models.User.id == token_data).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    return user
-
-
-def get_current_active_user(current_user: models.User = Depends(get_current_user)) -> models.User:
-    if not current_user.is_active:
-        raise HTTPException(status_code=400, detail="Inactive user")
-    return current_user
-
-
-def require_admin(current_user: models.User = Depends(get_current_active_user)) -> models.User:
-    if current_user.role not in (models.RoleEnum.SUPERADMIN, models.RoleEnum.TENANT_ADMIN):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Operation not permitted. Administrative privileges required."
-        )
-    return current_user
-
-
-def require_data_engineer(current_user: models.User = Depends(get_current_active_user)) -> models.User:
-    if current_user.role == models.RoleEnum.VIEWER:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Operation not permitted. Viewers cannot perform write or execution tasks."
-        )
-    return current_user
 
 
 
 # ---------------------------------------------------------------------------
-# API-key auth
+# API-key auth & Flexible Resolution
 # ---------------------------------------------------------------------------
 
 def _resolve_api_key(raw_key: str, db: Session) -> models.User:
@@ -109,6 +63,46 @@ def get_current_user_flexible(
         except (JWTError, ValidationError):
             pass
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+
+# ---------------------------------------------------------------------------
+# Unified User Auth
+# ---------------------------------------------------------------------------
+
+def get_current_user(
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+    raw_api_key: str = Security(api_key_header),
+) -> models.User:
+    return get_current_user_flexible(db=db, jwt_token=token, raw_api_key=raw_api_key)
+
+
+def get_current_active_user(current_user: models.User = Depends(get_current_user_flexible)) -> models.User:
+    if not current_user.is_active:
+        raise HTTPException(status_code=400, detail="Inactive user")
+    return current_user
+
+
+def require_admin(current_user: models.User = Depends(get_current_active_user)) -> models.User:
+    if current_user.role not in (models.RoleEnum.SUPERADMIN, models.RoleEnum.TENANT_ADMIN):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Operation not permitted. Administrative privileges required."
+        )
+    return current_user
+
+
+def require_data_engineer(current_user: models.User = Depends(get_current_active_user)) -> models.User:
+    if current_user.role == models.RoleEnum.VIEWER:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Operation not permitted. Viewers cannot perform write or execution tasks."
+        )
+    return current_user
+
+
+
+
 
 
 # ---------------------------------------------------------------------------

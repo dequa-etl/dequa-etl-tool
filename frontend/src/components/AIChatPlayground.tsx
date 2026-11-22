@@ -39,7 +39,7 @@ const PROVIDER_COST_RATES: Record<string, { input: number; output: number }> = {
 
 const DEFAULT_GREETING_MESSAGE = {
   sender: 'agent' as const,
-  text: "Hello! I am your AI ETL Testing Specialist. Type @ to select your source and target connections, choose tables, and ask me to generate a custom validation script or ask specific reconciliation questions.",
+  text: "Hello! I am your AI Prompt Lab & Script Testbed. Type @ to mention connected databases and tables, test custom system prompts, and generate deployable validation test scripts.",
 };
 
 // When the backend reports it could not use the selected provider and served
@@ -4176,8 +4176,8 @@ Here is a list of all available commands you can run inside this chat window:
             <Bot size={13} className="text-blue-600" />
           </div>
           <div className="min-w-0 hidden xl:block">
-            <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100 leading-tight whitespace-nowrap truncate">AI Studio</h2>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400 whitespace-nowrap truncate">Generate & deploy validation scripts</p>
+            <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100 leading-tight whitespace-nowrap truncate">AI Prompt Lab & Testbed</h2>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 whitespace-nowrap truncate">Author & test prompt templates with live schema context</p>
           </div>
           {sessionTotalCost > 0 && (
             <span className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-500 dark:text-slate-400 shrink-0" title="Estimated cost for this session">

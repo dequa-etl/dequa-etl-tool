@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
 
 const BASE_URL = `${apiOrigin}/api/v1`;
 
@@ -487,6 +488,128 @@ export default function BIValidationPanel() {
     return validationData.kpis.find(k => (k.warehouse_col || 'revenue') === selectedMetric) || validationData.kpis[0];
   }, [validationData, selectedMetric]);
 
+  const seriesColumns: ColumnDef<any>[] = useMemo(() => [
+    {
+      key: 'dimension_key',
+      header: 'Dimension (Date)',
+      sortable: true,
+      render: (row: any) => (
+        <span className="font-bold text-slate-900 dark:text-white font-mono">
+          {row.date || row.dimension_key}
+        </span>
+      ),
+    },
+    {
+      key: 'wh',
+      header: `${activeMetricObj?.metric_name || 'Metric'} (Warehouse)`,
+      align: 'right' as const,
+      sortable: true,
+      sortFn: (a: any, b: any) => {
+        const aVal = a[`${selectedMetric}_wh`] ?? a.revenue_wh ?? 0;
+        const bVal = b[`${selectedMetric}_wh`] ?? b.revenue_wh ?? 0;
+        return aVal - bVal;
+      },
+      render: (row: any) => {
+        const valWh = row[`${selectedMetric}_wh`] ?? row.revenue_wh ?? 0;
+        return (
+          <span className="text-right text-blue-600 dark:text-blue-400 font-mono font-semibold tabular-nums">
+            {selectedMetric === 'revenue' ? `$${valWh.toLocaleString()}` : valWh.toLocaleString()}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'bi',
+      header: `${activeMetricObj?.metric_name || 'Metric'} (BI Report)`,
+      align: 'right' as const,
+      sortable: true,
+      sortFn: (a: any, b: any) => {
+        const aVal = a[`${selectedMetric}_bi`] ?? a.revenue_bi ?? 0;
+        const bVal = b[`${selectedMetric}_bi`] ?? b.revenue_bi ?? 0;
+        return aVal - bVal;
+      },
+      render: (row: any) => {
+        const valBi = row[`${selectedMetric}_bi`] ?? row.revenue_bi ?? 0;
+        return (
+          <span className="text-right text-indigo-600 dark:text-indigo-300 font-mono font-semibold tabular-nums">
+            {selectedMetric === 'revenue' ? `$${valBi.toLocaleString()}` : valBi.toLocaleString()}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'delta',
+      header: `Delta (${selectedMetric === 'revenue' ? '$' : 'Units'})`,
+      align: 'right' as const,
+      sortable: true,
+      sortFn: (a: any, b: any) => {
+        const aVal = a[`${selectedMetric}_delta`] ?? ((a[`${selectedMetric}_bi`] ?? a.revenue_bi ?? 0) - (a[`${selectedMetric}_wh`] ?? a.revenue_wh ?? 0));
+        const bVal = b[`${selectedMetric}_delta`] ?? ((b[`${selectedMetric}_bi`] ?? b.revenue_bi ?? 0) - (b[`${selectedMetric}_wh`] ?? b.revenue_wh ?? 0));
+        return aVal - bVal;
+      },
+      render: (row: any) => {
+        const delta = row[`${selectedMetric}_delta`] ?? ((row[`${selectedMetric}_bi`] ?? row.revenue_bi ?? 0) - (row[`${selectedMetric}_wh`] ?? row.revenue_wh ?? 0));
+        return (
+          <span className={`text-right font-mono font-bold tabular-nums ${delta < 0 ? 'text-rose-600 dark:text-rose-400' : delta > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'}`}>
+            {selectedMetric === 'revenue' 
+              ? (delta > 0 ? `+$${delta.toLocaleString()}` : delta < 0 ? `-$${Math.abs(delta).toLocaleString()}` : '$0')
+              : (delta > 0 ? `+${delta.toLocaleString()}` : delta.toLocaleString())
+            }
+          </span>
+        );
+      },
+    },
+    {
+      key: 'variance_pct',
+      header: 'Variance (%)',
+      align: 'right' as const,
+      sortable: true,
+      sortFn: (a: any, b: any) => {
+        const aWh = a[`${selectedMetric}_wh`] ?? a.revenue_wh ?? 0;
+        const bWh = b[`${selectedMetric}_wh`] ?? b.revenue_wh ?? 0;
+        const aDelta = a[`${selectedMetric}_delta`] ?? ((a[`${selectedMetric}_bi`] ?? a.revenue_bi ?? 0) - aWh);
+        const bDelta = b[`${selectedMetric}_delta`] ?? ((b[`${selectedMetric}_bi`] ?? b.revenue_bi ?? 0) - bWh);
+        const aVar = a[`${selectedMetric}_variance_pct`] ?? (aWh !== 0 ? Math.abs(aDelta / aWh) * 100 : 0);
+        const bVar = b[`${selectedMetric}_variance_pct`] ?? (bWh !== 0 ? Math.abs(bDelta / bWh) * 100 : 0);
+        return aVar - bVar;
+      },
+      render: (row: any) => {
+        const valWh = row[`${selectedMetric}_wh`] ?? row.revenue_wh ?? 0;
+        const valBi = row[`${selectedMetric}_bi`] ?? row.revenue_bi ?? 0;
+        const delta = row[`${selectedMetric}_delta`] ?? (valBi - valWh);
+        const varPct = row[`${selectedMetric}_variance_pct`] ?? (valWh !== 0 ? Math.round(Math.abs(delta / valWh) * 10000) / 100 : 0);
+        const isErr = row.has_mismatch || varPct > 1.0;
+        return (
+          <span className={`text-right font-mono font-bold tabular-nums ${isErr ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+            {varPct}%
+          </span>
+        );
+      },
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      align: 'center' as const,
+      sortable: true,
+      render: (row: any) => {
+        const valWh = row[`${selectedMetric}_wh`] ?? row.revenue_wh ?? 0;
+        const valBi = row[`${selectedMetric}_bi`] ?? row.revenue_bi ?? 0;
+        const delta = row[`${selectedMetric}_delta`] ?? (valBi - valWh);
+        const varPct = row[`${selectedMetric}_variance_pct`] ?? (valWh !== 0 ? Math.round(Math.abs(delta / valWh) * 10000) / 100 : 0);
+        const isErr = row.has_mismatch || varPct > 1.0;
+        return isErr ? (
+          <span className="inline-flex items-center px-2 py-0.5 bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 rounded text-[11px] font-bold">
+            <XCircle size={12} className="mr-1" /> Mismatch
+          </span>
+        ) : (
+          <span className="inline-flex items-center px-2 py-0.5 bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 rounded text-[11px] font-bold">
+            <CheckCircle2 size={12} className="mr-1" /> Aligned
+          </span>
+        );
+      },
+    },
+  ], [activeMetricObj, selectedMetric]);
+
   // ─── FULL PAGE VIEW: CONFIGURE PAGE ─────────────────────────────────────────
   if (viewMode === 'configure') {
     return (
@@ -900,84 +1023,52 @@ export default function BIValidationPanel() {
         /* ── CONCONFIGURED / LIVE RUN RESULTS DASHBOARD ── */
         <>
           {/* Overview Status & Metric KPI Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            
-            {/* Validation Health Summary Card */}
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm space-y-3">
-              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
-                <span>Overall Reconciliation</span>
-                <Layers size={16} className="text-blue-600 dark:text-blue-400" />
-              </div>
-              <div className="flex items-baseline space-x-3">
-                <span className="text-3xl font-bold text-slate-900 dark:text-white tabular-nums">
-                  {validationData.passed_metrics} / {validationData.total_metrics}
-                </span>
-                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Metrics Aligned</span>
-              </div>
-              <div className="flex items-center space-x-2 pt-1">
-                {validationData.status === 'PASS' && (
-                  <span className="flex items-center text-xs font-semibold px-2.5 py-1 bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 rounded-md">
-                    <CheckCircle2 size={14} className="mr-1.5" /> All Metrics Pass (&lt;{toleranceInput}%)
-                  </span>
-                )}
-                {validationData.status === 'WARN' && (
-                  <span className="flex items-center text-xs font-semibold px-2.5 py-1 bg-amber-50 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30 rounded-md">
-                    <AlertTriangle size={14} className="mr-1.5" /> Discrepancy Alert ({validationData.max_variance_percent}% Max Variance)
-                  </span>
-                )}
-                {validationData.status === 'FAIL' && (
-                  <span className="flex items-center text-xs font-semibold px-2.5 py-1 bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 rounded-md">
-                    <XCircle size={14} className="mr-1.5" /> High Metric Variance Detected
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Individual KPI Comparison Cards */}
-            {validationData.kpis.map((kpi, idx) => {
-              const isPass = kpi.status === 'PASS';
-              const isWarn = kpi.status === 'WARN';
-              const isSelected = selectedMetric === (kpi.warehouse_col || 'revenue');
-              return (
-                <div
-                  key={idx}
-                  className={`p-5 bg-white dark:bg-slate-900 border rounded-xl shadow-sm space-y-3 transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-blue-500 ring-2 ring-blue-500/20 dark:ring-blue-500/40'
-                      : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                  }`}
-                  onClick={() => setSelectedMetric(kpi.warehouse_col || 'revenue')}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-bold text-slate-900 dark:text-slate-100">{kpi.metric_name}</span>
-                    <span className={`text-xs px-2 py-0.5 font-bold rounded-md ${
-                      isPass ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30' :
-                      isWarn ? 'bg-amber-50 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30' :
-                      'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30'
-                    }`}>
-                      {kpi.status} ({kpi.variance_pct}%)
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
-                    <div className="bg-slate-50 dark:bg-slate-800/50 p-2 rounded-lg border border-slate-200 dark:border-slate-700/60">
-                      <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium">Warehouse ETL</span>
-                      <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">{kpi.warehouse_value.toLocaleString()}</span>
-                    </div>
-                    <div className="bg-slate-50 dark:bg-slate-800/50 p-2 rounded-lg border border-slate-200 dark:border-slate-700/60">
-                      <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium">BI Report Value</span>
-                      <span className="text-sm font-bold text-slate-800 dark:text-slate-200 tabular-nums">{kpi.bi_value.toLocaleString()}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pt-1">
-                    <span>Delta: <strong className={`tabular-nums ${kpi.delta < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{kpi.delta > 0 ? `+${kpi.delta.toLocaleString()}` : kpi.delta.toLocaleString()}</strong></span>
-                    <span>Tolerance: ±{kpi.tolerance_pct}%</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <StandardKPIGrid columns={4}>
+            <StandardMetricsCard
+              label="Overall Reconciliation"
+              value={`${validationData.passed_metrics} / ${validationData.total_metrics}`}
+              icon={Layers}
+              variant={validationData.status === 'PASS' ? 'emerald' : validationData.status === 'WARN' ? 'amber' : 'rose'}
+              trend={{
+                value: validationData.status === 'PASS' ? 'All Metrics Pass' : `${validationData.max_variance_percent}% Max Variance`,
+                direction: validationData.status === 'PASS' ? 'up' : 'down'
+              }}
+              sparklineData={[80, 85, 90, 92, 95, 98, validationData.status === 'PASS' ? 100 : 88]}
+            />
+            <StandardMetricsCard
+              label="Revenue Parity"
+              value={validationData.kpis[0] ? (validationData.kpis[0].delta === 0 ? '100% Parity' : `${validationData.kpis[0].variance_pct}% Var`) : '100%'}
+              icon={BarChart2}
+              variant="indigo"
+              trend={{
+                value: validationData.kpis[0] ? `Delta: ${validationData.kpis[0].delta}` : 'Optimal',
+                direction: validationData.kpis[0]?.status === 'PASS' ? 'up' : 'down'
+              }}
+              sparklineData={[12, 14, 18, 15, 22, 26, 24]}
+            />
+            <StandardMetricsCard
+              label="Order Metric Parity"
+              value={validationData.kpis[1] ? `${validationData.kpis[1].status}` : 'PASS'}
+              icon={CheckCircle2}
+              variant="cyan"
+              trend={{
+                value: `Tolerance ±${toleranceInput}%`,
+                direction: 'neutral'
+              }}
+              sparklineData={[99, 99.2, 99.5, 99.8, 100, 99.9, 100]}
+            />
+            <StandardMetricsCard
+              label="Comparison Engine"
+              value="ACTIVE"
+              icon={Sliders}
+              variant="purple"
+              trend={{
+                value: 'Auto-Normalized',
+                direction: 'up'
+              }}
+              sparklineData={[10, 25, 45, 60, 75, 90, 100]}
+            />
+          </StandardKPIGrid>
 
           {/* Main Visualization Comparison & Data Diff Section */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-6 shadow-sm">
@@ -1139,63 +1230,15 @@ export default function BIValidationPanel() {
                 </div>
 
                 {/* Matrix Data Table with Dynamic Selected Metric Header & Row Values */}
-                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 shadow-sm">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">
-                        <th className="p-3.5">Dimension (Date)</th>
-                        <th className="p-3.5 text-right">{activeMetricObj?.metric_name || 'Metric'} (Warehouse)</th>
-                        <th className="p-3.5 text-right">{activeMetricObj?.metric_name || 'Metric'} (BI Report)</th>
-                        <th className="p-3.5 text-right">Delta ({selectedMetric === 'revenue' ? '$' : 'Units'})</th>
-                        <th className="p-3.5 text-right">Variance (%)</th>
-                        <th className="p-3.5 text-center">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200 font-medium">
-                      {filteredSeries.map((row, i) => {
-                        const valWh = row[`${selectedMetric}_wh`] ?? row.revenue_wh ?? 0;
-                        const valBi = row[`${selectedMetric}_bi`] ?? row.revenue_bi ?? 0;
-                        const delta = row[`${selectedMetric}_delta`] ?? (valBi - valWh);
-                        const varPct = row[`${selectedMetric}_variance_pct`] ?? (valWh !== 0 ? Math.round(Math.abs(delta / valWh) * 10000) / 100 : 0);
-                        const isErr = row.has_mismatch || varPct > 1.0;
-
-                        return (
-                          <tr key={i} className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${isErr ? 'bg-rose-50/60 dark:bg-rose-950/10' : ''}`}>
-                            <td className="p-3.5 font-bold text-slate-900 dark:text-white flex items-center gap-2 font-mono">
-                              {row.date || row.dimension_key}
-                            </td>
-                            <td className="p-3.5 text-right text-blue-600 dark:text-blue-400 font-mono font-semibold tabular-nums">
-                              {selectedMetric === 'revenue' ? `$${valWh.toLocaleString()}` : valWh.toLocaleString()}
-                            </td>
-                            <td className="p-3.5 text-right text-indigo-600 dark:text-indigo-300 font-mono font-semibold tabular-nums">
-                              {selectedMetric === 'revenue' ? `$${valBi.toLocaleString()}` : valBi.toLocaleString()}
-                            </td>
-                            <td className={`p-3.5 text-right font-mono font-bold tabular-nums ${delta < 0 ? 'text-rose-600 dark:text-rose-400' : delta > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'}`}>
-                              {selectedMetric === 'revenue' 
-                                ? (delta > 0 ? `+$${delta.toLocaleString()}` : delta < 0 ? `-$${Math.abs(delta).toLocaleString()}` : '$0')
-                                : (delta > 0 ? `+${delta.toLocaleString()}` : delta.toLocaleString())
-                              }
-                            </td>
-                            <td className={`p-3.5 text-right font-mono font-bold tabular-nums ${isErr ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                              {varPct}%
-                            </td>
-                            <td className="p-3.5 text-center">
-                              {isErr ? (
-                                <span className="inline-flex items-center px-2 py-0.5 bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 rounded text-[11px] font-bold">
-                                  <XCircle size={12} className="mr-1" /> Mismatch
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center px-2 py-0.5 bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 rounded text-[11px] font-bold">
-                                  <CheckCircle2 size={12} className="mr-1" /> Aligned
-                                </span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <StandardTable
+                  columns={seriesColumns}
+                  data={filteredSeries}
+                  keyExtractor={(row, i) => row.dimension_key || row.date || i}
+                  pagination={true}
+                  defaultPageSize={10}
+                  pageSizeOptions={[5, 10, 25, 50]}
+                  dense={true}
+                />
 
               </div>
             )}

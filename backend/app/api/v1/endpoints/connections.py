@@ -1216,12 +1216,17 @@ def upload_file_to_connection(
     raw_folder = conn.connection_details.get("folder_path") or conn.connection_details.get("database") or "test_files"
     folder_path = resolve_file_connection_path(raw_folder)
     try:
+        from app.core.security_guard import validate_safe_filename
+        filename = validate_safe_filename(file.filename or "")
+    except (ValueError, PermissionError) as val_err:
+        raise HTTPException(status_code=400, detail=str(val_err))
+
+    try:
         os.makedirs(folder_path, mode=0o777, exist_ok=True)
         try:
             os.chmod(folder_path, 0o777)
         except Exception as exc:
             logger.warning("Connection operation skipped: %s", exc)
-        filename = os.path.basename(file.filename)
         dest = os.path.join(folder_path, filename)
         
         # Avoid redundant downloads/writes by checking if file already exists

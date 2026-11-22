@@ -7,7 +7,8 @@ from app.api.v1.endpoints import (
     agent_ws, self_healing, bi_validation, integrations, cdc, schema_registry, data_contracts,
     reverse_etl, orchestration, sessions, finops, data_diff, synthetic_data, pii_governance, lakehouse,
     cicd_gate, column_lineage, streaming, vector_rag, visual_canvas, data_sla,
-    abac_security, data_mesh, query_federation, anomaly_rca, model_eval
+    abac_security, data_mesh, query_federation, anomaly_rca, model_eval, query, analytics,
+    pilots, customer_success
 )
 from app.api.v1.graphql_router import graphql_app
 
@@ -71,6 +72,10 @@ api_router.include_router(data_mesh.router, prefix="/data-mesh", tags=["Data Mes
 api_router.include_router(query_federation.router, prefix="/query-federation", tags=["Multi-Engine Query Federation"])
 api_router.include_router(anomaly_rca.router, prefix="/anomaly-rca", tags=["Multi-Dimensional Anomaly RCA"])
 api_router.include_router(model_eval.router, prefix="/model-eval", tags=["Model Validation"])
+api_router.include_router(query.router, prefix="/query", tags=["Unified Query Engine"])
+api_router.include_router(analytics.router, prefix="/analytics", tags=["Product Adoption Analytics"])
+api_router.include_router(pilots.router, prefix="/pilots", tags=["First Customer Program & Pilots"])
+api_router.include_router(customer_success.router, prefix="/customer-success", tags=["Customer Success & Health Telemetry"])
 
 
 

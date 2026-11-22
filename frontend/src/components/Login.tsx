@@ -299,8 +299,8 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
       <div className="absolute inset-0 bg-gradient-to-br from-[#05070a] via-[#0b101a] to-[#05070a] pointer-events-none z-0" />
       
       {/* Ambient color highlights */}
-      <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] rounded-full pointer-events-none bg-[radial-gradient(circle,rgba(99,102,241,0.08)_0%,transparent_70%)] blur-[100px] z-0 animate-pulse duration-[10000ms]" />
-      <div className="absolute bottom-[-20%] right-[-10%] w-[55%] h-[55%] rounded-full pointer-events-none bg-[radial-gradient(circle,rgba(168,85,247,0.06)_0%,transparent_70%)] blur-[120px] z-0 animate-pulse duration-[12000ms]" />
+      <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] rounded-full pointer-events-none bg-[radial-gradient(circle,rgba(99,102,241,0.08)_0%,transparent_70%)] blur-[100px] z-0 animate-pulse [animation-duration:10000ms]" />
+      <div className="absolute bottom-[-20%] right-[-10%] w-[55%] h-[55%] rounded-full pointer-events-none bg-[radial-gradient(circle,rgba(168,85,247,0.06)_0%,transparent_70%)] blur-[120px] z-0 animate-pulse [animation-duration:12000ms]" />
       <div className="absolute top-[20%] right-[10%] w-[45%] h-[45%] rounded-full pointer-events-none bg-[radial-gradient(circle,rgba(59,130,246,0.05)_0%,transparent_70%)] blur-[110px] z-0" />
 
       {/* Grid overlay */}
@@ -500,7 +500,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@company.com"
                   required
-                  className="w-full bg-white/5 border border-white/10 rounded-xl pl-11 pr-4 py-3 text-sm text-slate-200 placeholder-slate-550 outline-none transition-all duration-200 focus:border-indigo-500/50 focus:bg-indigo-500/5 focus:ring-4 focus:ring-indigo-500/10"
+                  className="w-full bg-white/5 border border-white/10 rounded-xl pl-11 pr-4 py-3 text-sm text-slate-200 placeholder-slate-500 outline-none transition-all duration-200 focus:border-indigo-500/50 focus:bg-indigo-500/5 focus:ring-4 focus:ring-indigo-500/10"
                 />
               </div>
             </div>
@@ -517,7 +517,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, verificationMessag
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   required
-                  className="w-full bg-white/5 border border-white/10 rounded-xl pl-11 pr-12 py-3 text-sm text-slate-200 placeholder-slate-550 outline-none transition-all duration-200 focus:border-indigo-500/50 focus:bg-indigo-500/5 focus:ring-4 focus:ring-indigo-500/10"
+                  className="w-full bg-white/5 border border-white/10 rounded-xl pl-11 pr-12 py-3 text-sm text-slate-200 placeholder-slate-500 outline-none transition-all duration-200 focus:border-indigo-500/50 focus:bg-indigo-500/5 focus:ring-4 focus:ring-indigo-500/10"
                 />
                 <button
                   type="button"

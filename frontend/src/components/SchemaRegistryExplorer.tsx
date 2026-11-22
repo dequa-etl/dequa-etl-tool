@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 interface SchemaEntry {
   id: number;
@@ -205,71 +206,40 @@ export const SchemaRegistryExplorer: React.FC = () => {
       </div>
 
       {/* ── 4 Flagship KPI Stat Cards ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="kpi-card kpi-card-teal hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Registered Subjects</p>
-              <p className="text-2xl font-black text-slate-900 dark:text-white mt-1 leading-none">{subjects.length}</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-teal-600 dark:text-teal-400 font-semibold">
-                <Layers size={12} />
-                <span>Across Avro, JSON, Protobuf</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400 flex items-center justify-center icon-glow-teal">
-              <FileJson size={18} />
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card kpi-card-blue hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Default Compatibility</p>
-              <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1 leading-none">BACKWARD</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-500 dark:text-slate-400">
-                <CheckCircle size={12} className="text-emerald-500" />
-                <span>Prevents consumer breaking changes</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center icon-glow-blue">
-              <GitCompareArrows size={18} />
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card kpi-card-green hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Enforcement Status</p>
-              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 leading-none">100%</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-emerald-600 font-semibold">
-                <CheckCircle size={12} />
-                <span>Zero breaking drifts recorded</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center icon-glow-green">
-              <CheckCircle size={18} />
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card kpi-card-purple hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Inference Engine</p>
-              <p className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 leading-none">AI Ready</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-purple-600 dark:text-purple-400 font-semibold">
-                <Wand2 size={12} />
-                <span>Zero-touch schema inference</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center icon-glow-purple">
-              <Wand2 size={18} />
-            </div>
-          </div>
-        </div>
-      </div>
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Registered Subjects"
+          value={subjects.length}
+          subtext="Avro, JSON Schema, Protobuf"
+          trend={{ value: `${subjects.length} Active`, direction: 'up', isPositive: true }}
+          icon={<FileJson className="w-5 h-5" />}
+          variant="info"
+        />
+        <StandardMetricsCard
+          label="Default Compatibility"
+          value="BACKWARD"
+          subtext="Prevents consumer breaking changes"
+          trend={{ value: 'Policy Enforced', direction: 'neutral', isPositive: true }}
+          icon={<GitCompareArrows className="w-5 h-5" />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Enforcement Status"
+          value="100%"
+          subtext="Zero breaking drifts recorded"
+          trend={{ value: 'Passing', direction: 'up', isPositive: true }}
+          icon={<CheckCircle className="w-5 h-5" />}
+          variant="success"
+        />
+        <StandardMetricsCard
+          label="Inference Engine"
+          value="AI Ready"
+          subtext="Zero-touch schema inference"
+          trend={{ value: 'Inference Active', direction: 'up', isPositive: true }}
+          icon={<Wand2 className="w-5 h-5" />}
+          variant="governance"
+        />
+      </StandardKPIGrid>
 
       {/* ── Two-pane explorer ── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5" style={{ minHeight: 'calc(100vh - 380px)' }}>

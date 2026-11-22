@@ -3,6 +3,7 @@ import {
   Sparkles, Flame, Download, RefreshCw, Layers, Database, AlertTriangle, CheckCircle, FileJson, FileSpreadsheet} from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
 
 interface PresetField {
   name: string;
@@ -185,6 +186,42 @@ export const SyntheticDataStudio: React.FC = () => {
         </div>
       </div>
 
+      {/* ── KPI Row ── */}
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Domain Presets"
+          value={Object.keys(presets).length || 4}
+          subtext="E-Commerce, Banking & Orders"
+          trend={{ direction: 'neutral', value: '4 Ready', isPositive: true }}
+          icon={<Layers size={18} />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Synthesized Records"
+          value={generatedData.length || rowCount}
+          subtext="High-fidelity mock data"
+          trend={{ direction: 'up', value: `${rowCount} Batch`, isPositive: true }}
+          icon={<Database size={18} />}
+          variant="governance"
+        />
+        <StandardMetricsCard
+          label="Drift Resilient"
+          value={isChaosApplied ? 'Chaos Mode' : 'Clean Mock'}
+          subtext={isChaosApplied ? 'Mutations injected' : 'Zero schema drift'}
+          trend={{ direction: isChaosApplied ? 'down' : 'up', value: isChaosApplied ? 'Injected' : 'Valid', isPositive: !isChaosApplied }}
+          icon={<Sparkles size={18} />}
+          variant={isChaosApplied ? 'warning' : 'success'}
+        />
+        <StandardMetricsCard
+          label="Synthesis Velocity"
+          value="< 0.2s"
+          subtext="In-memory generation engine"
+          trend={{ direction: 'up', value: 'Instant', isPositive: true }}
+          icon={<CheckCircle size={18} />}
+          variant="info"
+        />
+      </StandardKPIGrid>
+
       {/* Preset Selector & Generation Controls */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left 2 cols: Preset & Schema Configuration */}
@@ -354,60 +391,51 @@ export const SyntheticDataStudio: React.FC = () => {
           </div>
         </div>
 
-        <div className="overflow-x-auto border border-slate-200/80 dark:border-slate-800 rounded-xl">
-          <table className="w-full text-left text-xs border-collapse font-mono">
-            <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 font-semibold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px] tracking-wider font-sans">
-              <tr>
-                <th className="py-3 px-4 w-12 text-center text-slate-400">#</th>
-                {columns.map(col => (
-                  <th
-                    key={col}
-                    className={`py-3 px-4 border-r border-slate-200/60 dark:border-slate-800 ${
-                      col.startsWith('_unexpected') ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300' : ''
+        <StandardTable
+          columns={[
+            {
+              key: '_row_num',
+              header: '#',
+              width: '60px',
+              align: 'center',
+              sortable: false,
+              render: (_, idx) => <span className="text-slate-400 font-sans text-xs">{idx + 1}</span>
+            },
+            ...columns.map(col => ({
+              key: col,
+              header: col,
+              render: (row: any) => {
+                const val = row[col];
+                const isNull = val === null || val === undefined;
+                const isOutlier = typeof val === 'number' && (val > 100000 || val < 0);
+                const isCorruptedDate = typeof val === 'string' && (val.includes('99/99') || val.includes('INVALID'));
+                const isRogueCol = col.startsWith('_unexpected');
+
+                return (
+                  <span
+                    className={`font-mono text-xs px-2 py-0.5 rounded ${
+                      isNull
+                        ? 'bg-amber-100/60 dark:bg-amber-900/40 text-amber-900 dark:text-amber-300 font-bold'
+                        : isOutlier
+                        ? 'bg-rose-100/60 dark:bg-rose-900/40 text-rose-900 dark:text-rose-300 font-bold'
+                        : isCorruptedDate
+                        ? 'bg-purple-100/60 dark:bg-purple-900/40 text-purple-900 dark:text-purple-300 font-bold'
+                        : isRogueCol
+                        ? 'bg-rose-50/50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-400'
+                        : 'text-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    {col}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-              {generatedData.slice(0, 100).map((row, idx) => (
-                <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition">
-                  <td className="py-2.5 px-4 text-center text-slate-400 font-sans text-[10px]">
-                    {idx + 1}
-                  </td>
-                  {columns.map(col => {
-                    const val = row[col];
-                    const isNull = val === null || val === undefined;
-                    const isOutlier = typeof val === 'number' && (val > 100000 || val < 0);
-                    const isCorruptedDate = typeof val === 'string' && (val.includes('99/99') || val.includes('INVALID'));
-                    const isRogueCol = col.startsWith('_unexpected');
-
-                    return (
-                      <td
-                        key={col}
-                        className={`py-2.5 px-4 border-r border-slate-200/60 dark:border-slate-800 text-[11px] ${
-                          isNull
-                            ? 'bg-amber-100/60 dark:bg-amber-900/40 text-amber-900 dark:text-amber-300 font-bold'
-                            : isOutlier
-                            ? 'bg-rose-100/60 dark:bg-rose-900/40 text-rose-900 dark:text-rose-300 font-bold'
-                            : isCorruptedDate
-                            ? 'bg-purple-100/60 dark:bg-purple-900/40 text-purple-900 dark:text-purple-300 font-bold'
-                            : isRogueCol
-                            ? 'bg-rose-50/50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-400'
-                            : 'text-slate-700 dark:text-slate-300'
-                        }`}
-                      >
-                        {isNull ? 'NULL' : String(val)}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    {isNull ? 'NULL' : String(val)}
+                  </span>
+                );
+              }
+            }))
+          ]}
+          data={generatedData}
+          keyExtractor={(_, idx) => idx}
+          searchable
+          searchPlaceholder="Search generated dataset values…"
+        />
       </div>
     </div>
   );

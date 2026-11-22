@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
 
 interface StreamingTopic {
   topic: string;
@@ -144,108 +145,115 @@ export const StreamingDLQManager: React.FC = () => {
       </div>
 
       {/* Stream Health Pulse Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Fleet Ingestion Rate</span>
-            <Zap size={18} className="text-amber-500" />
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {totalThroughput.toLocaleString()} <span className="text-xs font-semibold text-slate-400">msg / sec</span>
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Max Consumer Lag Latency</span>
-            <Activity size={18} className="text-blue-500" />
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {maxLagMs} <span className="text-xs font-semibold text-slate-400">ms</span>
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Active Stream Topics</span>
-            <Server size={18} className="text-emerald-500" />
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {topics.length} <span className="text-xs font-semibold text-slate-400">topics</span>
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>DLQ Poison Pills</span>
-            <AlertTriangle size={18} className={dlqMessages.length > 0 ? 'text-rose-500' : 'text-slate-400'} />
-          </div>
-          <div className="text-2xl font-black text-rose-600 dark:text-rose-400">
-            {dlqMessages.length} <span className="text-xs font-semibold text-slate-400">quarantined</span>
-          </div>
-          <div className="text-xs text-slate-500 mt-1">
-            {dlqMessages.length > 0 ? 'Requires operator review' : 'All streams operational'}
-          </div>
-        </div>
-      </div>
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Fleet Ingestion Rate"
+          value={`${totalThroughput.toLocaleString()} msg/s`}
+          subtext="Active streaming topics"
+          trend={{ value: 'Real-Time Ingestion', direction: 'up', isPositive: true }}
+          icon={<Zap className="w-5 h-5" />}
+          variant="warning"
+        />
+        <StandardMetricsCard
+          label="Max Consumer Lag Latency"
+          value={`${maxLagMs} ms`}
+          subtext="Consumer offset latency"
+          trend={{ value: `${maxLagMs}ms Lag`, direction: 'neutral', isPositive: maxLagMs < 200 }}
+          icon={<Activity className="w-5 h-5" />}
+          variant="info"
+        />
+        <StandardMetricsCard
+          label="Active Stream Topics"
+          value={topics.length}
+          subtext="Kafka, Kinesis, PubSub"
+          trend={{ value: `${topics.length} Streams`, direction: 'up', isPositive: true }}
+          icon={<Server className="w-5 h-5" />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="DLQ Poison Pills"
+          value={dlqMessages.length}
+          subtext={dlqMessages.length > 0 ? 'Requires operator review' : 'All streams operational'}
+          trend={{ value: dlqMessages.length === 0 ? 'Zero DLQ' : `${dlqMessages.length} quarantined`, direction: dlqMessages.length === 0 ? 'up' : 'down', isPositive: dlqMessages.length === 0 }}
+          icon={<AlertTriangle className="w-5 h-5" />}
+          variant={dlqMessages.length > 0 ? 'failure' : 'success'}
+        />
+      </StandardKPIGrid>
 
       {/* Monitored Real-Time Topics Table */}
-      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
         <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
           <Radio size={18} className="text-violet-500" />
           Monitored Real-Time Topics & Lag Offsets
         </h3>
 
-        <div className="overflow-x-auto border border-slate-200/80 dark:border-slate-800 rounded-xl">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 font-semibold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px] tracking-wider">
-              <tr>
-                <th className="py-3 px-4">Topic / Cluster</th>
-                <th className="py-3 px-4">Consumer Group</th>
-                <th className="py-3 px-4">Throughput</th>
-                <th className="py-3 px-4">Consumer Lag</th>
-                <th className="py-3 px-4">Error Rate</th>
-                <th className="py-3 px-4 text-right">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-              {topics.map((t) => (
-                <tr key={t.topic} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition">
-                  <td className="py-3 px-4">
-                    <div className="font-mono font-bold text-slate-900 dark:text-white">{t.topic}</div>
-                    <div className="text-[11px] text-slate-500">{t.cluster}</div>
-                  </td>
-                  <td className="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">
-                    {t.consumer_group}
-                  </td>
-                  <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
-                    {t.throughput_msg_sec.toLocaleString()} msg/s
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="font-semibold text-slate-800 dark:text-slate-200">{t.consumer_lag_records.toLocaleString()} records</div>
-                    <div className="text-[10px] text-slate-500">{t.lag_latency_ms} ms delay</div>
-                  </td>
-                  <td className="py-3 px-4">
-                    <span className={`font-bold ${t.error_rate_pct > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                      {t.error_rate_pct}%
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    {t.status === 'HEALTHY' ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                        <CheckCircle size={10} /> HEALTHY
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                        <AlertTriangle size={10} /> DEGRADED
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <StandardTable
+          columns={[
+            {
+              key: 'topic',
+              header: 'Topic / Cluster',
+              render: (t: StreamingTopic) => (
+                <div>
+                  <div className="font-mono font-bold text-slate-900 dark:text-white">{t.topic}</div>
+                  <div className="text-[11px] text-slate-500">{t.cluster}</div>
+                </div>
+              )
+            },
+            {
+              key: 'consumer_group',
+              header: 'Consumer Group',
+              render: (t: StreamingTopic) => (
+                <span className="font-mono text-slate-700 dark:text-slate-300">{t.consumer_group}</span>
+              )
+            },
+            {
+              key: 'throughput_msg_sec',
+              header: 'Throughput',
+              render: (t: StreamingTopic) => (
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {t.throughput_msg_sec.toLocaleString()} msg/s
+                </span>
+              )
+            },
+            {
+              key: 'consumer_lag_records',
+              header: 'Consumer Lag',
+              render: (t: StreamingTopic) => (
+                <div>
+                  <div className="font-semibold text-slate-800 dark:text-slate-200">{t.consumer_lag_records.toLocaleString()} records</div>
+                  <div className="text-[10px] text-slate-500">{t.lag_latency_ms} ms delay</div>
+                </div>
+              )
+            },
+            {
+              key: 'error_rate_pct',
+              header: 'Error Rate',
+              render: (t: StreamingTopic) => (
+                <span className={`font-bold ${t.error_rate_pct > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                  {t.error_rate_pct}%
+                </span>
+              )
+            },
+            {
+              key: 'status',
+              header: 'Status',
+              align: 'right',
+              render: (t: StreamingTopic) => t.status === 'HEALTHY' ? (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                  <CheckCircle size={10} /> HEALTHY
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                  <AlertTriangle size={10} /> DEGRADED
+                </span>
+              )
+            }
+          ]}
+          data={topics}
+          keyExtractor={(t: StreamingTopic) => t.topic}
+          searchable
+          searchPlaceholder="Search streaming topics…"
+        />
       </div>
 
       {/* Dead-Letter Queue (DLQ) Quarantine Inspector */}

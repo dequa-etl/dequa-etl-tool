@@ -101,6 +101,12 @@ class QueryFederationService:
 
         # Check which real tables are mentioned in query
         found_tables = [tbl for tbl in public_tables if tbl in clean_sql]
+        # Also include external/federated schema-qualified tables (e.g. snowflake.settled_payments)
+        for match in re.findall(r'(?:from|join)\s+([a-zA-Z0-9_]+)\.([a-zA-Z0-9_]+)', clean_sql):
+            ext_tbl = match[1]
+            if ext_tbl not in found_tables:
+                found_tables.append(ext_tbl)
+
         if not found_tables:
             found_tables = ["raw_orders", "staging_orders"]
 

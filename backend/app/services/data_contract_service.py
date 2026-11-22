@@ -109,7 +109,7 @@ class DataContractService:
         schema_registry_entry_id = None
         if "schema" in contract_definition:
             schema_data = contract_definition["schema"]
-            if isinstance(schema_data, dict):
+            if isinstance(schema_data, dict) and "type" in schema_data:
                 schema_type = SchemaType(schema_data.get("type", "avro"))
                 schema_definition = json.dumps(schema_data.get("definition", {}))
                 
@@ -170,12 +170,18 @@ class DataContractService:
         
         if "schema" in contract_definition:
             schema = contract_definition["schema"]
-            if not isinstance(schema, dict):
-                errors.append("Schema must be an object")
-            elif "type" not in schema:
-                errors.append("Schema must have a 'type' field (avro, json_schema, protobuf)")
-            elif schema["type"] not in ["avro", "json_schema", "protobuf"]:
-                errors.append("Schema type must be one of: avro, json_schema, protobuf")
+            if isinstance(schema, list):
+                if not schema:
+                    errors.append("Schema column list cannot be empty")
+                else:
+                    for idx, col in enumerate(schema):
+                        if not isinstance(col, dict) or not ("column" in col or "name" in col):
+                            errors.append(f"Column definition at index {idx} must specify 'column' or 'name'")
+            elif isinstance(schema, dict):
+                if "type" in schema and schema["type"] not in ["avro", "json_schema", "protobuf"]:
+                    errors.append("Schema type must be one of: avro, json_schema, protobuf")
+            else:
+                errors.append("Schema must be an object or a list of column definitions")
         
         return {"is_valid": len(errors) == 0, "errors": errors}
     

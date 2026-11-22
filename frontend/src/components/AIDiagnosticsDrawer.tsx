@@ -51,7 +51,7 @@ const CopyableCodeBlock: React.FC<{ code: string; language: string }> = ({ code,
   };
   return (
     <div className="relative my-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 text-slate-100 text-xs overflow-hidden shadow-sm">
-      <div className="flex items-center justify-between px-4 py-2 bg-slate-900 border-b border-slate-850 text-[10px] uppercase font-bold tracking-wider text-slate-500 font-sans">
+      <div className="flex items-center justify-between px-4 py-2 bg-slate-900 border-b border-slate-800 text-[10px] uppercase font-bold tracking-wider text-slate-500 font-sans">
         <span>{language || 'code'}</span>
         <button
           onClick={handleCopy}
@@ -217,7 +217,7 @@ const renderMarkdown = (text: string): React.ReactNode[] => {
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-205 font-semibold">
                 {headers.map((cell, idx) => (
-                  <th key={idx} className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400 whitespace-nowrap">
+                  <th key={idx} className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
                     {parseInlineMarkdown(cell)}
                   </th>
                 ))}
@@ -738,7 +738,13 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
       />
 
       {/* Slide-out Panel */}
-      <div className={`relative w-full ${isExpanded ? 'max-w-5xl' : 'max-w-2xl'} bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 panel-elevated flex flex-col h-full max-h-screen overflow-hidden z-10 transition-all duration-300`}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="AI Diagnostics & Root Cause Analysis Drawer"
+        data-testid="ai-diagnostics-drawer"
+        className={`relative w-full ${isExpanded ? 'max-w-5xl' : 'max-w-2xl'} bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 panel-elevated flex flex-col h-full max-h-screen overflow-hidden z-10 transition-all duration-300`}
+      >
 
         {/* Drawer Header */}
         <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/50" style={{ boxShadow: '0 2px 8px rgba(15,23,42,0.05)' }}>
@@ -810,7 +816,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                 setIsExpanded(false);
                 onClose();
               }}
-              className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-550 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
+              className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
               aria-label="Close diagnostics drawer"
             >
               <X size={18} />
@@ -1821,7 +1827,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                     🛡️ Acknowledged Ignore Library
                     {acknowledgedAnomalies.length > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-650 dark:text-slate-350 border border-slate-200 dark:border-slate-700">
+                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-650 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                         {acknowledgedAnomalies.length}
                       </span>
                     )}
@@ -1850,7 +1856,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-sans">
                         {acknowledgedAnomalies.map((ack) => (
                           <tr key={ack.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                            <td className="p-2.5 font-mono font-semibold text-slate-700 dark:text-slate-350">{ack.key_value}</td>
+                            <td className="p-2.5 font-mono font-semibold text-slate-700 dark:text-slate-300">{ack.key_value}</td>
                             <td className="p-2.5 font-sans">
                               {ack.column_name ? (
                                 <code className="px-1 py-0.5 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900 rounded font-mono text-[10px]">
@@ -1890,7 +1896,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
             <div className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 space-y-4 font-sans">
               <div className="flex items-center justify-between">
                 <div>
-                  <h4 className="text-xs font-bold text-slate-850 dark:text-slate-200 uppercase tracking-wide">Automated Root Cause Diagnostics</h4>
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-slate-200 uppercase tracking-wide">Automated Root Cause Diagnostics</h4>
                   <p className="text-2xs text-slate-500 mt-1">Run an AI analysis tracing anomalies, lineage context, and configuration changes.</p>
                 </div>
                 <button
@@ -1922,7 +1928,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
           {aiRca && parsedRcaSections && (
             <div className="space-y-4 font-sans">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-450">AI Remediation Diagnosis</h3>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-450">AI Remediation Diagnosis</h3>
                 <button
                   onClick={handleCopy}
                   className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-all font-medium border border-slate-200 dark:border-slate-700 cursor-pointer"
@@ -1963,7 +1969,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                       <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-450 dark:text-slate-500">Technical Root Cause Details</h4>
                       <div className="bg-slate-50 dark:bg-slate-800/20 p-6 rounded-2xl border border-slate-200 dark:border-slate-800/60 shadow-inner space-y-3">
                         {parsedRcaSections.renderedGeneralDiagnosis && (
-                          <div className="text-xs text-slate-650 dark:text-slate-350 space-y-1.5">
+                          <div className="text-xs text-slate-650 dark:text-slate-300 space-y-1.5">
                             {parsedRcaSections.renderedGeneralDiagnosis}
                           </div>
                         )}
@@ -2027,7 +2033,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-650 dark:text-slate-350 mb-1.5 uppercase tracking-wider">
+                    <label className="block text-xs font-bold text-slate-650 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
                       Acknowledge Reason (Optional)
                     </label>
                     <textarea

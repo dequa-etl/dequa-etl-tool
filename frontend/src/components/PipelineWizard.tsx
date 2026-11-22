@@ -275,7 +275,7 @@ const PremiumCanvasNode: React.FC<{
         ? 'border-blue-500 ring-4 ring-blue-500/10'
         : state === 'failed'
           ? 'border-red-500 dark:border-red-850'
-          : 'border-slate-200 dark:border-slate-850';
+          : 'border-slate-200 dark:border-slate-800';
 
   const badgeClass = state === 'done'
     ? 'bg-emerald-600 text-white'
@@ -300,12 +300,12 @@ const PremiumCanvasNode: React.FC<{
     >
       {/* Ports on borders */}
       {hasInput && (
-        <div className="absolute top-1/2 -translate-y-1/2 -left-[6px] w-2.5 h-2.5 rounded-full border border-slate-350 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center z-10">
+        <div className="absolute top-1/2 -translate-y-1/2 -left-[6px] w-2.5 h-2.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center z-10">
           <div className="w-1 h-1 rounded-full bg-slate-400" />
         </div>
       )}
       {hasOutput && (
-        <div className="absolute top-1/2 -translate-y-1/2 -right-[6px] w-2.5 h-2.5 rounded-full border border-slate-350 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center z-10">
+        <div className="absolute top-1/2 -translate-y-1/2 -right-[6px] w-2.5 h-2.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center z-10">
           <div className="w-1 h-1 rounded-full bg-slate-400" />
         </div>
       )}
@@ -3805,7 +3805,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                               type="checkbox"
                               checked={selectedIds.includes(pipe.id)}
                               onChange={() => toggleSelect(pipe.id)}
-                              className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0"
+                              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0"
                             />
                           </div>
                         )}
@@ -3877,8 +3877,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       </div>
                     )}
                     {isPipeRunning && lastJob && (
-                      <div className="mb-3 mt-2 bg-slate-50 dark:bg-slate-900/40 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-850 font-sans">
-                        <div className="flex items-center justify-between text-[10px] font-bold mb-1 text-slate-550 dark:text-slate-450">
+                      <div className="mb-3 mt-2 bg-slate-50 dark:bg-slate-900/40 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-800 font-sans">
+                        <div className="flex items-center justify-between text-[10px] font-bold mb-1 text-slate-500 dark:text-slate-450">
                           <span className="truncate max-w-[150px]">{lastJob.current_step || 'Initializing...'}</span>
                           <span>{lastJob.progress_percent ?? 0}%</span>
                         </div>
@@ -4071,7 +4071,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             type="checkbox"
                             checked={pipesList.length > 0 && pipesList.every(p => selectedIds.includes(p.id))}
                             onChange={() => toggleSelectAll(pipesList)}
-                            className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
                           />
                         </div>
                       </th>
@@ -4188,7 +4188,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           type="checkbox"
                           checked={selectedIds.includes(pipe.id)}
                           onChange={() => toggleSelect(pipe.id)}
-                          className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
                         />
                       </div>
                     </td>
@@ -4715,7 +4715,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                 {/* HIDE Pagination when grouped by folder */}
                 {!groupByFolder && (
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-b-2xl">
-                    <div className="flex items-center gap-2 text-xs text-slate-550 font-medium">
+                    <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
                       <span>Rows per page:</span>
                       <div className="relative">
                         <select
@@ -4739,7 +4739,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
                     <div className="flex items-center gap-1 select-none">
                       <button type="button" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}
-                        className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 hover:text-slate-700 transition-colors flex items-center justify-center h-8 w-8">
+                        className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 hover:text-slate-700 transition-colors flex items-center justify-center h-8 w-8">
                         <ChevronLeft size={14} />
                       </button>
                       {Array.from({ length: totalPages }, (_, i) => (
@@ -4752,7 +4752,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         </button>
                       ))}
                       <button type="button" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}
-                        className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 hover:text-slate-700 transition-colors flex items-center justify-center h-8 w-8">
+                        className="p-1.5 rounded-full border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 hover:text-slate-700 transition-colors flex items-center justify-center h-8 w-8">
                         <ChevronRight size={14} />
                       </button>
                     </div>
@@ -4768,8 +4768,8 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
       {error && mode !== 'list' && createPortal(
         <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
-          <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-100 dark:border-red-955/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
-            <div className="h-8 w-8 rounded-xl bg-red-50 dark:bg-red-955/40 border border-red-100 dark:border-red-900/40 flex items-center justify-center shrink-0">
+          <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-100 dark:border-red-950/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 slide-in-from-right-5 fade-in duration-300">
+            <div className="h-8 w-8 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/40 flex items-center justify-center shrink-0">
               <AlertTriangle size={16} className="text-red-600 dark:text-red-400" />
             </div>
             <div className="flex-1 min-w-0 pt-0.5">
@@ -5804,7 +5804,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           const srcConn = connections.find(c => c.id === parseInt(formData.source_conn_id));
                           const tgtConn = connections.find(c => c.id === parseInt(formData.target_conn_id));
                           return (
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-slate-600 dark:text-slate-350">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-slate-600 dark:text-slate-300">
                               {/* Source Config */}
                               <div className="bg-slate-50 dark:bg-slate-950/20 border border-slate-100 dark:border-slate-800/80 rounded-xl p-4 space-y-3">
                                 <div className="flex items-center gap-2 pb-2 border-b border-slate-200/55 dark:border-slate-800/50">
@@ -5813,15 +5813,15 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                 </div>
                                 <div className="grid grid-cols-2 gap-2">
                                   <span className="text-slate-400">Connection:</span>
-                                  <span className="font-semibold text-slate-700 dark:text-slate-350">{srcConn ? srcConn.name : formData.source_conn_id === 'direct_upload' ? 'Direct File Upload' : 'None'}</span>
+                                  <span className="font-semibold text-slate-700 dark:text-slate-300">{srcConn ? srcConn.name : formData.source_conn_id === 'direct_upload' ? 'Direct File Upload' : 'None'}</span>
                                   <span className="text-slate-400">Type:</span>
-                                  <span className="font-mono text-slate-700 dark:text-slate-350">{srcConn?.db_type?.toUpperCase() || '-'}</span>
+                                  <span className="font-mono text-slate-700 dark:text-slate-300">{srcConn?.db_type?.toUpperCase() || '-'}</span>
                                   <span className="text-slate-400">Table / Path:</span>
-                                  <span className="font-mono text-slate-700 dark:text-slate-350 truncate" title={formData.source_table}>{formData.source_table || '-'}</span>
+                                  <span className="font-mono text-slate-700 dark:text-slate-300 truncate" title={formData.source_table}>{formData.source_table || '-'}</span>
                                   <span className="text-slate-400">Keys:</span>
-                                  <span className="font-mono text-slate-700 dark:text-slate-350">{formData.source_keys || '-'}</span>
+                                  <span className="font-mono text-slate-700 dark:text-slate-300">{formData.source_keys || '-'}</span>
                                   <span className="text-slate-400">Watermark:</span>
-                                  <span className="font-mono text-slate-700 dark:text-slate-350">{formData.source_watermark || '-'}</span>
+                                  <span className="font-mono text-slate-700 dark:text-slate-300">{formData.source_watermark || '-'}</span>
                                 </div>
                               </div>
 
@@ -5833,15 +5833,15 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                 </div>
                                 <div className="grid grid-cols-2 gap-2">
                                   <span className="text-slate-400">Connection:</span>
-                                  <span className="font-semibold text-slate-700 dark:text-slate-350">{tgtConn ? tgtConn.name : formData.target_conn_id === 'direct_upload' ? 'Direct File Upload' : 'None'}</span>
+                                  <span className="font-semibold text-slate-700 dark:text-slate-300">{tgtConn ? tgtConn.name : formData.target_conn_id === 'direct_upload' ? 'Direct File Upload' : 'None'}</span>
                                   <span className="text-slate-400">Type:</span>
-                                  <span className="font-mono text-slate-700 dark:text-slate-350">{tgtConn?.db_type?.toUpperCase() || '-'}</span>
+                                  <span className="font-mono text-slate-700 dark:text-slate-300">{tgtConn?.db_type?.toUpperCase() || '-'}</span>
                                   <span className="text-slate-400">Table / Path:</span>
-                                  <span className="font-mono text-slate-700 dark:text-slate-350 truncate" title={formData.target_table}>{formData.target_table || '-'}</span>
+                                  <span className="font-mono text-slate-700 dark:text-slate-300 truncate" title={formData.target_table}>{formData.target_table || '-'}</span>
                                   <span className="text-slate-400">Keys:</span>
-                                  <span className="font-mono text-slate-700 dark:text-slate-350">{formData.target_keys || '-'}</span>
+                                  <span className="font-mono text-slate-700 dark:text-slate-300">{formData.target_keys || '-'}</span>
                                   <span className="text-slate-400">Watermark:</span>
-                                  <span className="font-mono text-slate-700 dark:text-slate-350">{formData.target_watermark || '-'}</span>
+                                  <span className="font-mono text-slate-700 dark:text-slate-300">{formData.target_watermark || '-'}</span>
                                 </div>
                               </div>
                             </div>
@@ -6106,7 +6106,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                   <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">Upload New Dataset</span>
                                   <span className="text-[10px] text-slate-400 block mt-0.5">Upload a CSV, JSON, or Excel file directly to this storage connection</span>
                                 </div>
-                                <label className="shrink-0 bg-white dark:bg-slate-800 hover:bg-slate-50 border border-slate-200 text-slate-700 dark:text-slate-350 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer shadow-sm flex items-center gap-1.5 transition-all">
+                                <label className="shrink-0 bg-white dark:bg-slate-800 hover:bg-slate-50 border border-slate-200 text-slate-700 dark:text-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer shadow-sm flex items-center gap-1.5 transition-all">
                                   <Plus size={12} /> Upload File
                                   <input
                                     type="file"
@@ -6222,7 +6222,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                   <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">Upload New Dataset</span>
                                   <span className="text-[10px] text-slate-400 block mt-0.5">Upload a CSV, JSON, or Excel file directly to this storage connection</span>
                                 </div>
-                                <label className="shrink-0 bg-white dark:bg-slate-800 hover:bg-slate-50 border border-slate-200 text-slate-700 dark:text-slate-350 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer shadow-sm flex items-center gap-1.5 transition-all">
+                                <label className="shrink-0 bg-white dark:bg-slate-800 hover:bg-slate-50 border border-slate-200 text-slate-700 dark:text-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer shadow-sm flex items-center gap-1.5 transition-all">
                                   <Plus size={12} /> Upload File
                                   <input
                                     type="file"
@@ -7609,7 +7609,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                                   ? 'ring-2 ring-blue-500 bg-blue-50/30 border-blue-400 dark:bg-blue-900/20'
                                                   : isHovered
                                                     ? 'bg-blue-50/50 dark:bg-blue-900/10 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/10 scale-[1.01] shadow-sm'
-                                                    : 'border-slate-100 dark:border-slate-800 hover:border-slate-355 dark:hover:border-slate-700 hover:bg-slate-50/50'
+                                                    : 'border-slate-100 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50/50'
                                               }`}
                                           >
                                             <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -7709,7 +7709,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                                   ? 'ring-2 ring-blue-500 bg-blue-50/30 border-blue-400 dark:bg-blue-900/20'
                                                   : isHovered
                                                     ? 'bg-blue-50/50 dark:bg-blue-900/10 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/10 scale-[1.01] shadow-sm'
-                                                    : 'border-slate-100 dark:border-slate-800 hover:border-slate-355 dark:hover:border-slate-700 hover:bg-slate-50/50'
+                                                    : 'border-slate-100 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50/50'
                                               }`}
                                           >
                                             <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -9596,7 +9596,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                       type="button"
                       onClick={() => handleCanvasSave('draft')}
                       disabled={loading || loadingColumns || !stepReady}
-                      className="flex items-center gap-1.5 px-4 py-2 border border-slate-200 dark:border-slate-700 hover:border-slate-300 bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-850 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-semibold transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto justify-center"
+                      className="flex items-center gap-1.5 px-4 py-2 border border-slate-200 dark:border-slate-700 hover:border-slate-300 bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-900 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-semibold transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto justify-center"
                     >
                       {loading ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                       <span>Save Draft</span>
@@ -10006,7 +10006,7 @@ done`;
           <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[80] flex items-center justify-center p-4">
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
               {/* Header */}
-              <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-850 shrink-0">
+              <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-800 shrink-0">
                 <div className="flex items-center gap-2.5">
                   <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900/40 font-bold">
                     <GitBranch size={16} />
@@ -10017,7 +10017,7 @@ done`;
                   </div>
                 </div>
                 <button type="button" onClick={() => setShowCicdModal(false)}
-                  className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-355 transition-colors">
+                  className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-400 transition-colors">
                   <X size={16} />
                 </button>
               </div>
@@ -10026,7 +10026,7 @@ done`;
               <div className="flex-1 overflow-y-auto p-5 space-y-4 font-sans text-left">
                 {/* Steps */}
                 <div className="bg-slate-50 dark:bg-slate-900/40 border border-slate-200/60 dark:border-slate-800 rounded-xl p-4 space-y-3">
-                  <h4 className="text-xs font-bold text-slate-750 dark:text-slate-350 uppercase tracking-wider">Quick Setup Guide</h4>
+                  <h4 className="text-xs font-bold text-slate-750 dark:text-slate-300 uppercase tracking-wider">Quick Setup Guide</h4>
                   <ol className="list-decimal list-inside text-xs text-slate-600 dark:text-slate-400 space-y-1.5 leading-relaxed">
                     <li>Generate an API Key under <span className="font-semibold text-blue-600 dark:text-blue-400">Settings &gt; API Keys</span>.</li>
                     <li>Add the API Key to your GitHub repository secrets as <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded font-mono">DEQUA_API_KEY</code>.</li>
@@ -10050,7 +10050,7 @@ done`;
                       <select
                         value={selectedApiKey}
                         onChange={(e) => setSelectedApiKey(e.target.value)}
-                        className="w-full pl-3 pr-8 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-750 rounded-lg text-xs font-semibold text-slate-850 dark:text-slate-200 focus:outline-none appearance-none cursor-pointer"
+                        className="w-full pl-3 pr-8 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-750 rounded-lg text-xs font-semibold text-slate-900 dark:text-slate-200 focus:outline-none appearance-none cursor-pointer"
                       >
                         {apiKeyList.map((key) => (
                           <option key={key.id} value={key.key}>{key.name}</option>
@@ -10082,13 +10082,13 @@ done`;
                   </div>
 
                   <div className="relative group">
-                    <pre className="p-4 rounded-xl bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto max-h-[300px] border border-slate-850 leading-normal scrollbar-thin">
+                    <pre className="p-4 rounded-xl bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto max-h-[300px] border border-slate-800 leading-normal scrollbar-thin">
                       {cicdTab === 'yaml' ? ghaYaml : shellScript}
                     </pre>
                     <button
                       type="button"
                       onClick={() => handleCopy(cicdTab === 'yaml' ? ghaYaml : shellScript)}
-                      className="absolute top-3 right-3 bg-slate-850 hover:bg-slate-750 text-slate-300 hover:text-white rounded-lg px-3 py-1.5 text-[10px] font-bold uppercase transition-colors border border-slate-700"
+                      className="absolute top-3 right-3 bg-slate-900 hover:bg-slate-750 text-slate-300 hover:text-white rounded-lg px-3 py-1.5 text-[10px] font-bold uppercase transition-colors border border-slate-700"
                     >
                       {copiedText ? 'Copied!' : 'Copy Code'}
                     </button>
@@ -10097,7 +10097,7 @@ done`;
               </div>
 
               {/* Footer */}
-              <div className="flex items-center justify-end gap-2.5 p-5 border-t border-slate-100 dark:border-slate-850 shrink-0 bg-slate-50 dark:bg-slate-900/60 rounded-b-2xl">
+              <div className="flex items-center justify-end gap-2.5 p-5 border-t border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50 dark:bg-slate-900/60 rounded-b-2xl">
                 <button type="button" onClick={() => setShowCicdModal(false)}
                   className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 px-4 py-2 rounded-xl text-xs font-semibold transition-colors">
                   Close
@@ -10114,7 +10114,7 @@ done`;
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[200] flex justify-center items-center p-4 sm:p-6 animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl flex flex-col border border-slate-200 dark:border-slate-800 animate-in zoom-in-95 duration-200">
             {/* Header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-850 shrink-0">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
               <div className="flex items-center gap-3">
                 <div className="h-8 w-8 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
                   <Folder size={16} className="text-blue-600 dark:text-blue-400" />
@@ -10162,7 +10162,7 @@ done`;
               </div>
 
               {/* Footer */}
-              <div className="flex items-center justify-end gap-2.5 p-5 border-t border-slate-100 dark:border-slate-850 shrink-0 bg-slate-50 dark:bg-slate-900/60 rounded-b-2xl">
+              <div className="flex items-center justify-end gap-2.5 p-5 border-t border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50 dark:bg-slate-900/60 rounded-b-2xl">
                 <button type="button" onClick={handleMoveToFolderClose} disabled={isMovingFolder}
                   className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 px-4 py-2 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50">
                   Cancel
@@ -10184,7 +10184,7 @@ done`;
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[200] flex justify-center items-center p-4 sm:p-6 animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl flex flex-col border border-slate-200 dark:border-slate-800 animate-in zoom-in-95 duration-200">
             {/* Header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-850 shrink-0">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
               <div className="flex items-center gap-3">
                 <div className="h-8 w-8 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
                   <Save size={16} className="text-blue-600 dark:text-blue-400" />
@@ -10205,7 +10205,7 @@ done`;
               <div className="p-5 flex-1 overflow-y-auto">
                 <div className="space-y-4">
                   {/* Current Active Filters Summary */}
-                  <div className="bg-slate-50 dark:bg-slate-850/50 border border-slate-150 dark:border-slate-800 rounded-xl p-3 space-y-2">
+                  <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-150 dark:border-slate-800 rounded-xl p-3 space-y-2">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Active Filters Summary</p>
                     <div className="flex flex-wrap gap-1.5">
                       {filterStatus !== 'all' && (
@@ -10261,7 +10261,7 @@ done`;
               </div>
 
               {/* Footer */}
-              <div className="flex items-center justify-end gap-2.5 p-5 border-t border-slate-100 dark:border-slate-850 shrink-0 bg-slate-50 dark:bg-slate-900/60 rounded-b-2xl">
+              <div className="flex items-center justify-end gap-2.5 p-5 border-t border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50 dark:bg-slate-900/60 rounded-b-2xl">
                 <button type="button" onClick={() => setIsSavePresetModalOpen(false)}
                   className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 px-4 py-2 rounded-xl text-xs font-semibold transition-colors">
                   Cancel

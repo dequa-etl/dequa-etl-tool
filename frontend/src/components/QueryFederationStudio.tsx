@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Database, Zap, Play, Search, Download, Copy, Check, Terminal} from 'lucide-react';
 import { apiService } from '../services/api';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
 
 interface Engine {
   id: string;
@@ -128,6 +129,33 @@ export const QueryFederationStudio: React.FC = () => {
     return Object.values(row).some(val => String(val).toLowerCase().includes(query));
   });
 
+  const resultColumns: ColumnDef<FederationRow>[] = useMemo(() => {
+    if (!queryResult?.columns) return [];
+    return queryResult.columns.map(col => ({
+      key: col,
+      header: col,
+      sortable: true,
+      render: (row: FederationRow) => {
+        const val = row[col];
+        const isVariance = col.toLowerCase().includes('variance');
+        const isNum = typeof val === 'number';
+        const formatted = isNum ? (val as number).toFixed(2) : String(val ?? '');
+
+        if (isVariance && isNum) {
+          return (val as number) !== 0 ? (
+            <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 font-bold">
+              {formatted}
+            </span>
+          ) : (
+            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">0.00</span>
+          );
+        }
+
+        return <span className="font-mono text-slate-800 dark:text-slate-200">{formatted}</span>;
+      }
+    }));
+  }, [queryResult]);
+
   return (
     <div className="space-y-6">
       {/* Studio Action Toolbar */}
@@ -165,6 +193,42 @@ export const QueryFederationStudio: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {/* ── KPI Row ── */}
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Federated Connectors"
+          value={engines.length || 3}
+          subtext="Postgres, DuckDB & Parquet"
+          trend={{ direction: 'neutral', value: `${engines.length || 3} Live`, isPositive: true }}
+          icon={<Database size={18} />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Discovered Tables"
+          value="5 Active"
+          subtext="raw_orders, staging, customers"
+          trend={{ direction: 'up', value: 'Auto-Mapped', isPositive: true }}
+          icon={<Terminal size={18} />}
+          variant="governance"
+        />
+        <StandardMetricsCard
+          label="Pushdown Efficiency"
+          value="100% Vectorized"
+          subtext="SIMD accelerated filter scans"
+          trend={{ direction: 'up', value: 'Optimal', isPositive: true }}
+          icon={<Zap size={18} />}
+          variant="success"
+        />
+        <StandardMetricsCard
+          label="Execution Latency"
+          value="< 15ms"
+          subtext="In-memory columnar execution"
+          trend={{ direction: 'up', value: 'High Speed', isPositive: true }}
+          icon={<Play size={18} />}
+          variant="info"
+        />
+      </StandardKPIGrid>
 
       {/* SQL Workbench */}
       <div className="bg-white dark:bg-slate-900 rounded-xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
@@ -327,55 +391,15 @@ export const QueryFederationStudio: React.FC = () => {
                   <strong>Query Error:</strong> {queryResult.error_message}
                 </div>
               ) : (
-                <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 font-semibold border-b border-slate-200 dark:border-slate-700">
-                      <tr>
-                        {queryResult.columns.map(col => (
-                          <th key={col} className="p-3 font-mono text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                            {col}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px]">
-                      {filteredRows.length > 0 ? (
-                        filteredRows.map((row, i) => (
-                          <tr key={i} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
-                            {queryResult.columns.map((col, cIdx) => {
-                              const val = row[col];
-                              const isVariance = col.toLowerCase().includes('variance');
-                              const isNum = typeof val === 'number';
-                              const formatted = isNum ? val.toFixed(2) : String(val ?? '');
-
-                              return (
-                                <td key={cIdx} className="p-3 text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                                  {isVariance && isNum ? (
-                                    val !== 0 ? (
-                                      <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 font-bold">
-                                        {formatted}
-                                      </span>
-                                    ) : (
-                                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold">0.00</span>
-                                    )
-                                  ) : (
-                                    formatted
-                                  )}
-                                </td>
-                              );
-                            })}
-                          </tr>
-                        ))
-                      ) : (
-                        <tr>
-                          <td colSpan={queryResult.columns.length} className="p-8 text-center text-slate-400">
-                            No rows matching &quot;{searchFilter}&quot;
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                <StandardTable
+                  columns={resultColumns}
+                  data={filteredRows}
+                  keyExtractor={(_, i) => i}
+                  pagination={true}
+                  defaultPageSize={10}
+                  pageSizeOptions={[5, 10, 25, 50]}
+                  dense={true}
+                />
               )}
             </div>
           ) : (

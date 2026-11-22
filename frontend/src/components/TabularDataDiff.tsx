@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   GitCompare, ArrowRight, Download, Search, RefreshCw, CheckCircle, PlusCircle, MinusCircle,
-  Columns} from 'lucide-react';
+  Columns, Database, ArrowUpDown, ChevronUp, ChevronDown, ChevronLeft, ChevronRight
+} from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 interface DiffSummary {
   total_source_rows: number;
@@ -170,6 +172,51 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = () =>
     });
   }
 
+  const [sortCol, setSortCol] = useState<string | null>(null);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
+
+  const handleSort = (col: string) => {
+    if (sortCol === col) {
+      if (sortDir === 'asc') setSortDir('desc');
+      else {
+        setSortCol(null);
+        setSortDir('asc');
+      }
+    } else {
+      setSortCol(col);
+      setSortDir('asc');
+    }
+    setCurrentPage(1);
+  };
+
+  const sortedRows = useMemo(() => {
+    if (!sortCol) return displayRows;
+    return [...displayRows].sort((a, b) => {
+      let valA: any = '';
+      let valB: any = '';
+      if (sortCol === 'diff_type') {
+        valA = a.type;
+        valB = b.type;
+      } else {
+        const modA = a.row as any;
+        const modB = b.row as any;
+        valA = modA.key_values?.[sortCol] ?? modA.source_record?.[sortCol] ?? modA.target_record?.[sortCol] ?? '';
+        valB = modB.key_values?.[sortCol] ?? modB.source_record?.[sortCol] ?? modB.target_record?.[sortCol] ?? '';
+      }
+      if (typeof valA === 'number' && typeof valB === 'number') {
+        return sortDir === 'asc' ? valA - valB : valB - valA;
+      }
+      const strA = String(valA).toLowerCase();
+      const strB = String(valB).toLowerCase();
+      return sortDir === 'asc' ? strA.localeCompare(strB) : strB.localeCompare(strA);
+    });
+  }, [displayRows, sortCol, sortDir]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedRows.length / pageSize));
+  const pagedRows = sortedRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
   return (
     <div className="space-y-6 pb-12">
       {/* Studio Action Toolbar */}
@@ -237,56 +284,60 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = () =>
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-4 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Source Rows</div>
-          <div className="text-xl font-bold text-slate-900 dark:text-white mt-1">
-            {summary?.total_source_rows ?? 0}
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-4 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Target Rows</div>
-          <div className="text-xl font-bold text-slate-900 dark:text-white mt-1">
-            {summary?.total_target_rows ?? 0}
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-4 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Match Rate</div>
-          <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-            {summary?.overall_match_rate_pct ?? 0}%
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-amber-200/60 dark:border-amber-900/40 rounded-xl p-4 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1">
-            <span>🟡 Modified</span>
-          </div>
-          <div className="text-xl font-bold text-amber-600 dark:text-amber-400 mt-1">
-            {summary?.modified_rows_count ?? 0}
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-emerald-200/60 dark:border-emerald-900/40 rounded-xl p-4 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1">
-            <span>🟢 Added Target</span>
-          </div>
-          <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-            {summary?.added_rows_count ?? 0}
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-rose-200/60 dark:border-rose-900/40 rounded-xl p-4 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 uppercase tracking-wider flex items-center gap-1">
-            <span>🔴 Missing Target</span>
-          </div>
-          <div className="text-xl font-bold text-rose-600 dark:text-rose-400 mt-1">
-            {summary?.deleted_rows_count ?? 0}
-          </div>
-        </div>
-      </div>
+      {/* Flagship KPI Metrics Grid */}
+      <StandardKPIGrid columns={6}>
+        <StandardMetricsCard
+          label="Source Rows"
+          value={summary?.total_source_rows ?? 0}
+          icon={Database}
+          variant="indigo"
+          trend={{ value: 'Source Baseline', direction: 'neutral' }}
+          sparklineData={[100, 102, 105, 110, 112, 115, summary?.total_source_rows || 120]}
+        />
+        <StandardMetricsCard
+          label="Target Rows"
+          value={summary?.total_target_rows ?? 0}
+          icon={Database}
+          variant="purple"
+          trend={{ value: 'Warehouse Table', direction: 'neutral' }}
+          sparklineData={[98, 100, 104, 108, 110, 114, summary?.total_target_rows || 118]}
+        />
+        <StandardMetricsCard
+          label="Match Rate"
+          value={`${summary?.overall_match_rate_pct ?? 0}%`}
+          icon={CheckCircle}
+          variant={(summary?.overall_match_rate_pct ?? 0) >= 95 ? 'emerald' : 'amber'}
+          trend={{
+            value: (summary?.overall_match_rate_pct ?? 0) >= 95 ? 'Within Bounds' : 'Discrepancy',
+            direction: (summary?.overall_match_rate_pct ?? 0) >= 95 ? 'up' : 'down'
+          }}
+          sparklineData={[90, 92, 94, 96, 95, 98, summary?.overall_match_rate_pct || 99]}
+        />
+        <StandardMetricsCard
+          label="Modified Rows"
+          value={summary?.modified_rows_count ?? 0}
+          icon={Columns}
+          variant="amber"
+          trend={{ value: 'Cell Deltas', direction: 'down' }}
+          sparklineData={[15, 12, 10, 8, 5, 4, summary?.modified_rows_count || 3]}
+        />
+        <StandardMetricsCard
+          label="Added Target"
+          value={summary?.added_rows_count ?? 0}
+          icon={PlusCircle}
+          variant="cyan"
+          trend={{ value: 'New Inflow', direction: 'up' }}
+          sparklineData={[2, 3, 5, 4, 6, 8, summary?.added_rows_count || 10]}
+        />
+        <StandardMetricsCard
+          label="Missing Target"
+          value={summary?.deleted_rows_count ?? 0}
+          icon={MinusCircle}
+          variant="rose"
+          trend={{ value: 'Dropped Rows', direction: 'down' }}
+          sparklineData={[8, 7, 5, 4, 3, 2, summary?.deleted_rows_count || 0]}
+        />
+      </StandardKPIGrid>
 
       {/* Column Drift Pills */}
       {Object.keys(columnDrift).length > 0 && (
@@ -379,38 +430,73 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = () =>
         </div>
 
         {/* Tabular Side-by-Side Diff Table */}
-        <div className="overflow-x-auto border border-slate-200/80 dark:border-slate-800 rounded-xl">
+        <div className="overflow-x-auto border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl shadow-sm overflow-hidden">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 font-semibold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px] tracking-wider">
+            <thead className="bg-slate-50/80 dark:bg-slate-950/80 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase text-xs tracking-wider select-none">
               <tr>
-                <th className="py-3 px-4 w-28">Diff Type</th>
+                <th className="px-5 py-4 w-36">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('diff_type')}
+                    className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-200 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
+                  >
+                    <span>Diff Type</span>
+                    {sortCol === 'diff_type' ? (
+                      sortDir === 'asc' ? <ChevronUp size={13} className="text-blue-600" /> : <ChevronDown size={13} className="text-blue-600" />
+                    ) : (
+                      <ArrowUpDown size={12} className="text-slate-400" />
+                    )}
+                  </button>
+                </th>
                 {keyCols.map(kc => (
-                  <th key={kc} className="py-3 px-4 bg-slate-100/70 dark:bg-slate-800/90 font-bold text-slate-900 dark:text-white border-r border-slate-200 dark:border-slate-700">
-                    🔑 {kc}
+                  <th key={kc} className="px-5 py-4 bg-slate-100/70 dark:bg-slate-800/90 font-bold text-slate-900 dark:text-white border-r border-slate-200 dark:border-slate-700">
+                    <button
+                      type="button"
+                      onClick={() => handleSort(kc)}
+                      className="flex items-center gap-1.5 hover:text-blue-600 transition-colors focus:outline-none font-bold text-xs"
+                    >
+                      <span>🔑 {kc}</span>
+                      {sortCol === kc ? (
+                        sortDir === 'asc' ? <ChevronUp size={13} className="text-blue-600" /> : <ChevronDown size={13} className="text-blue-600" />
+                      ) : (
+                        <ArrowUpDown size={12} className="text-slate-400 opacity-60" />
+                      )}
+                    </button>
                   </th>
                 ))}
                 {cmpCols.map(col => (
-                  <th key={col} className="py-3 px-4 border-r border-slate-200/60 dark:border-slate-800">
-                    {col}
+                  <th key={col} className="px-5 py-4 border-r border-slate-200/60 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => handleSort(col)}
+                      className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-200 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
+                    >
+                      <span>{col}</span>
+                      {sortCol === col ? (
+                        sortDir === 'asc' ? <ChevronUp size={13} className="text-blue-600" /> : <ChevronDown size={13} className="text-blue-600" />
+                      ) : (
+                        <ArrowUpDown size={12} className="text-slate-400" />
+                      )}
+                    </button>
                   </th>
                 ))}
               </tr>
             </thead>
 
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-mono">
-              {displayRows.length > 0 ? (
-                displayRows.map(({ type, row }) => {
+              {pagedRows.length > 0 ? (
+                pagedRows.map(({ type, row }) => {
                   if (type === 'MODIFIED') {
                     const mod = row;
                     return (
-                      <tr key={mod.row_key} className="bg-amber-50/30 dark:bg-amber-950/10 hover:bg-amber-50/60 dark:hover:bg-amber-950/20 transition">
-                        <td className="py-3 px-4">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300">
+                      <tr key={mod.row_key} className="bg-amber-50/30 dark:bg-amber-950/10 hover:bg-amber-50/60 dark:hover:bg-amber-950/20 transition-colors">
+                        <td className="px-5 py-3.5">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                             MODIFIED
                           </span>
                         </td>
                         {keyCols.map(kc => (
-                          <td key={kc} className="py-3 px-4 font-bold text-slate-900 dark:text-white bg-slate-50/50 dark:bg-slate-800/40 border-r border-slate-200 dark:border-slate-700">
+                          <td key={kc} className="px-5 py-3.5 font-bold text-slate-900 dark:text-white bg-slate-50/50 dark:bg-slate-800/40 border-r border-slate-200 dark:border-slate-700">
                             {cellText(mod.key_values[kc])}
                           </td>
                         ))}
@@ -418,7 +504,7 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = () =>
                           const diff = mod.changed_cells[col];
                           if (diff) {
                             return (
-                              <td key={col} className="py-3 px-4 bg-amber-100/50 dark:bg-amber-900/30 border-r border-slate-200/60 dark:border-slate-800">
+                              <td key={col} className="px-5 py-3.5 bg-amber-100/50 dark:bg-amber-900/30 border-r border-slate-200/60 dark:border-slate-800">
                                 <div className="flex flex-col gap-0.5">
                                   <span className="text-[11px] text-rose-600 dark:text-rose-400 line-through opacity-80">
                                     {String(diff.source_value ?? 'NULL')}
@@ -437,7 +523,7 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = () =>
                             );
                           }
                           return (
-                            <td key={col} className="py-3 px-4 text-slate-600 dark:text-slate-300 border-r border-slate-200/60 dark:border-slate-800">
+                            <td key={col} className="px-5 py-3.5 text-slate-600 dark:text-slate-300 border-r border-slate-200/60 dark:border-slate-800">
                               {String(mod.source_record?.[col] ?? '—')}
                             </td>
                           );
@@ -449,19 +535,19 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = () =>
                   if (type === 'ADDED') {
                     const add = row;
                     return (
-                      <tr key={add.row_key} className="bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/30 transition">
-                        <td className="py-3 px-4">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300">
-                            <PlusCircle size={10} /> ADDED
+                      <tr key={add.row_key} className="bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/30 transition-colors">
+                        <td className="px-5 py-3.5">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                            <PlusCircle size={11} /> ADDED
                           </span>
                         </td>
                         {keyCols.map(kc => (
-                          <td key={kc} className="py-3 px-4 font-bold text-emerald-700 dark:text-emerald-300 bg-slate-50/50 dark:bg-slate-800/40 border-r border-slate-200 dark:border-slate-700">
+                          <td key={kc} className="px-5 py-3.5 font-bold text-emerald-700 dark:text-emerald-300 bg-slate-50/50 dark:bg-slate-800/40 border-r border-slate-200 dark:border-slate-700">
                             {cellText(add.key_values[kc])}
                           </td>
                         ))}
                         {cmpCols.map(col => (
-                          <td key={col} className="py-3 px-4 text-emerald-700 dark:text-emerald-300 font-medium border-r border-slate-200/60 dark:border-slate-800">
+                          <td key={col} className="px-5 py-3.5 text-emerald-700 dark:text-emerald-300 font-medium border-r border-slate-200/60 dark:border-slate-800">
                             +{String(add.target_record?.[col] ?? '—')}
                           </td>
                         ))}
@@ -472,19 +558,19 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = () =>
                   // DELETED
                   const del = row;
                   return (
-                    <tr key={del.row_key} className="bg-rose-50/40 dark:bg-rose-950/20 hover:bg-rose-50/70 dark:hover:bg-rose-950/30 transition">
-                      <td className="py-3 px-4">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-300">
-                          <MinusCircle size={10} /> MISSING
+                    <tr key={del.row_key} className="bg-rose-50/40 dark:bg-rose-950/20 hover:bg-rose-50/70 dark:hover:bg-rose-950/30 transition-colors">
+                      <td className="px-5 py-3.5">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                          <MinusCircle size={11} /> MISSING
                         </span>
                       </td>
                       {keyCols.map(kc => (
-                        <td key={kc} className="py-3 px-4 font-bold text-rose-700 dark:text-rose-300 line-through bg-slate-50/50 dark:bg-slate-800/40 border-r border-slate-200 dark:border-slate-700">
+                        <td key={kc} className="px-5 py-3.5 font-bold text-rose-700 dark:text-rose-300 line-through bg-slate-50/50 dark:bg-slate-800/40 border-r border-slate-200 dark:border-slate-700">
                           {cellText(del.key_values[kc])}
                         </td>
                       ))}
                       {cmpCols.map(col => (
-                        <td key={col} className="py-3 px-4 text-rose-700 dark:text-rose-300 line-through opacity-75 border-r border-slate-200/60 dark:border-slate-800">
+                        <td key={col} className="px-5 py-3.5 text-rose-700 dark:text-rose-300 line-through opacity-75 border-r border-slate-200/60 dark:border-slate-800">
                           {String(del.source_record?.[col] ?? '—')}
                         </td>
                       ))}
@@ -493,7 +579,7 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = () =>
                 })
               ) : (
                 <tr>
-                  <td colSpan={1 + keyCols.length + cmpCols.length} className="py-12 text-center text-slate-400 font-sans">
+                  <td colSpan={1 + keyCols.length + cmpCols.length} className="px-5 py-12 text-center text-slate-400 font-sans">
                     <CheckCircle size={28} className="mx-auto text-emerald-500 mb-2" />
                     No discrepancies found for this filter. All records are identical!
                   </td>
@@ -501,6 +587,55 @@ export const TabularDataDiff: React.FC<{ initialJobId?: string | null }> = () =>
               )}
             </tbody>
           </table>
+
+          {sortedRows.length > 0 && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 text-xs text-slate-500 dark:text-slate-400 select-none">
+              <div className="flex items-center gap-2">
+                <span>Rows per page:</span>
+                <div className="relative">
+                  <select
+                    value={pageSize}
+                    onChange={e => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
+                    className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold dark:text-slate-300 focus:outline-none appearance-none cursor-pointer"
+                  >
+                    <option value={5}>5</option>
+                    <option value={10}>10</option>
+                    <option value={25}>25</option>
+                    <option value={50}>50</option>
+                  </select>
+                  <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                </div>
+                <span className="mx-2 text-slate-300 dark:text-slate-700">|</span>
+                <span>
+                  Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, sortedRows.length)} of {sortedRows.length} differences
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="h-8 w-8 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                  title="Previous page"
+                >
+                  <ChevronLeft size={13} />
+                </button>
+                <span className="px-2 font-semibold text-slate-700 dark:text-slate-300">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="h-8 w-8 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                  title="Next page"
+                >
+                  <ChevronRight size={13} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

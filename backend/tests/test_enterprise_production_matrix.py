@@ -64,7 +64,7 @@ pg_engine = create_engine(
     pool_pre_ping=True
 )
 app.database.session.engine = pg_engine
-app.database.session.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=pg_engine)
+app.database.session.SessionLocal.configure(bind=pg_engine)
 
 from app.database import models
 # Guarantee all tables (including reconciliation_strategies, strategy_events) exist on PostgreSQL

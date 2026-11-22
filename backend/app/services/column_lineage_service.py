@@ -22,7 +22,8 @@ class ColumnLineageService:
             "raw_orders": "RAW",
             "staging_orders": "STAGING",
             "bronze_sales": "RAW",
-            "gold_sales_agg": "MARTS"
+            "gold_sales_agg": "MARTS",
+            "users": "RAW"
         }
 
         for tbl, tier in tier_mapping.items():
@@ -43,6 +44,7 @@ class ColumnLineageService:
 
         # Connect inter-table column edges based on pipeline flows
         edges.extend([
+            {"from": "users.email", "to": "dim_customers.email"},
             {"from": "dim_customers.customer_id", "to": "raw_orders.customer_id"},
             {"from": "raw_orders.order_id", "to": "staging_orders.order_id"},
             {"from": "raw_orders.customer_id", "to": "staging_orders.customer_id"},

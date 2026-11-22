@@ -4,7 +4,7 @@ import {
   Plus, Check, CheckCircle, AlertTriangle, Layers, Activity, FileCheck,
   RefreshCw, Play, Download, TrendingUp, TrendingDown,
   BarChart3, Database, ChevronLeft, ChevronRight,
-  Eye, Zap, Search, SlidersHorizontal, ArrowUpDown, ChevronDown,
+  Eye, Zap, Search, SlidersHorizontal, ArrowUpDown, ChevronDown, ChevronUp,
   Bell, Clock, Droplets, ShieldAlert, Loader2, LayoutGrid,
   Target, DollarSign, Shield, Info,
   Copy, Upload, Square, CheckSquare, GitCompare, X,
@@ -14,6 +14,7 @@ import { deepLink } from '../utils/deepLink';
 import { toast } from '../utils/toast';
 import { ConfirmModal } from './ConfirmModal';
 import { AIDiagnosticsDrawer } from './AIDiagnosticsDrawer';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 import { Responsive, WidthProvider } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
@@ -90,87 +91,6 @@ const getRelativeTime = (dateStr: string) => {
   }
 };
 
-/* ── KPI Card ────────────────────────────────────────────────────────────── */
-const KpiCard: React.FC<{
-  label: string; value: string; sub?: string; accent: string;
-  icon: React.ElementType; iconBg: string; iconColor: string;
-  trend?: { dir: 'up' | 'down' | 'neutral'; text: string };
-  sparkData?: number[];
-  sparkColor?: string;
-}> = ({ label, value, sub, accent, icon: Icon, iconBg, iconColor, trend, sparkData, sparkColor = '#22c55e' }) => {
-  const glowMap: Record<string, string> = {
-    'text-blue-600': 'icon-glow-blue',
-    'text-green-600': 'icon-glow-green',
-    'text-purple-600': 'icon-glow-purple',
-    'text-orange-500': 'icon-glow-amber',
-    'text-red-500': 'icon-glow-red',
-    'text-teal-600': 'icon-glow-teal',
-  };
-  const glow = glowMap[iconColor] ?? '';
-
-  const sparkPath = React.useMemo(() => {
-    if (!sparkData || sparkData.length < 2) return null;
-    const W = 200; const H = 40;
-    const min = Math.min(...sparkData); const max = Math.max(...sparkData);
-    const range = max - min || 1;
-    const pts = sparkData.map((v, i) => ({
-      x: (i / (sparkData.length - 1)) * W,
-      y: H - ((v - min) / range) * (H - 6) - 3,
-    }));
-    // Catmull-Rom → cubic bezier for a smooth flowing curve
-    let line = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[Math.max(i - 1, 0)];
-      const p1 = pts[i];
-      const p2 = pts[i + 1];
-      const p3 = pts[Math.min(i + 2, pts.length - 1)];
-      const cp1x = p1.x + (p2.x - p0.x) / 6;
-      const cp1y = p1.y + (p2.y - p0.y) / 6;
-      const cp2x = p2.x - (p3.x - p1.x) / 6;
-      const cp2y = p2.y - (p3.y - p1.y) / 6;
-      line += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)} ${cp2x.toFixed(1)} ${cp2y.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
-    }
-    const area = `${line} L ${W} ${H} L 0 ${H} Z`;
-    return { line, area, W, H };
-  }, [sparkData]);
-
-  return (
-    <div className={`kpi-card border-l-4 ${accent} pt-4 px-4 pb-0 transition-all duration-200 group hover:shadow-md dark:bg-slate-800 flex flex-col`}>
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">{label}</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1 leading-none dark:text-slate-100">{value}</p>
-          {sub && !trend && <p className="text-xs text-slate-400 mt-1 dark:text-slate-500">{sub}</p>}
-          {trend && (
-            <div className={`flex items-center gap-1 mt-1.5 text-xs font-semibold ${trend.dir === 'up' ? 'text-green-600 dark:text-green-400' : trend.dir === 'down' ? 'text-red-500 dark:text-red-400' : 'text-slate-400 dark:text-slate-500'}`}>
-              {trend.dir === 'up' ? <TrendingUp size={11} /> : trend.dir === 'down' ? <TrendingDown size={11} /> : null}
-              <span>{trend.text}</span>
-              <span className="text-slate-400 dark:text-slate-500 font-normal">vs yesterday</span>
-            </div>
-          )}
-        </div>
-        <div className={`h-10 w-10 rounded-xl ${iconBg} flex items-center justify-center shrink-0 ${glow} dark:bg-slate-900/50`}>
-          <Icon size={18} className={iconColor} />
-        </div>
-      </div>
-      {sparkPath ? (
-        <div className="mt-3 -mx-0 overflow-hidden" style={{ height: 44 }}>
-          <svg viewBox={`0 0 ${sparkPath.W} ${sparkPath.H}`} preserveAspectRatio="none" style={{ width: '100%', height: '100%', display: 'block' }}>
-            <defs>
-              <linearGradient id={`sg-${label.replace(/\s/g, '')}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={sparkColor} stopOpacity="0.25" />
-                <stop offset="100%" stopColor={sparkColor} stopOpacity="0.02" />
-              </linearGradient>
-            </defs>
-            <path d={sparkPath.area} fill={`url(#sg-${label.replace(/\s/g, '')})`} />
-            <path d={sparkPath.line} fill="none" stroke={sparkColor} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </div>
-      ) : <div className="h-4" />}
-    </div>
-  );
-};
-
 /* ── Status Badge ────────────────────────────────────────────────────────── */
 const StatusBadge: React.FC<{ job: Job }> = ({ job }) => {
   const { status, results, progress_percent, current_step, estimated_duration_seconds, started_at, step_log } = job;
@@ -228,7 +148,7 @@ const StatusBadge: React.FC<{ job: Job }> = ({ job }) => {
     }
     return (
       <div className="flex flex-col gap-1 min-w-[130px] max-w-[220px]">
-        <span className="bg-blue-50 text-blue-700 border border-blue-100 dark:bg-blue-950/20 dark:text-blue-450 dark:border-blue-900/50 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit animate-pulse">
+        <span className="bg-blue-50 text-blue-700 border border-blue-100 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 w-fit animate-pulse">
           <RefreshCw size={10} className="text-blue-500 dark:text-blue-400 shrink-0 animate-spin" /> Running
         </span>
         <div className="space-y-0.5">
@@ -574,7 +494,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
-  const jobsPerPage = 5;
+  const [jobsPerPage, setJobsPerPage] = useState<number>(10);
+  const [sortField, setSortField] = useState<string>('started_at');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDir('asc');
+    }
+    setJobPage(1);
+  };
   const [incidents, setIncidents] = useState<any[]>([]);
   const [obsMetrics, setObsMetrics] = useState<any>(null);
   const [obsLoading, setObsLoading] = useState<boolean>(true);
@@ -977,7 +909,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   );
   const filteredJobs = useMemo(() => {
     const term = searchTerm.toLowerCase();
-    return sortedJobs.filter(job => {
+    const filtered = sortedJobs.filter(job => {
       const pipeName = (pipelineNameById.get(job.pipeline_id) || 'Unknown Pipeline').toLowerCase();
       const matchesSearch = pipeName.includes(term) || `job #${job.id}`.includes(term);
 
@@ -988,7 +920,40 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
       return matchesSearch && matchesStatus && matchesPriority;
     });
-  }, [sortedJobs, pipelineNameById, searchTerm, statusFilter, priorityFilter]);
+
+    return filtered.sort((a, b) => {
+      let valA: any = '';
+      let valB: any = '';
+
+      if (sortField === 'name') {
+        valA = pipelineNameById.get(a.pipeline_id) || '';
+        valB = pipelineNameById.get(b.pipeline_id) || '';
+      } else if (sortField === 'schedule') {
+        const pipeA = pipelines.find(p => p.id === a.pipeline_id);
+        const pipeB = pipelines.find(p => p.id === b.pipeline_id);
+        valA = pipeA?.schedule_interval || '';
+        valB = pipeB?.schedule_interval || '';
+      } else if (sortField === 'match_rate') {
+        valA = parseFloat(getJobMetrics(a).matchPct) || 0;
+        valB = parseFloat(getJobMetrics(b).matchPct) || 0;
+      } else if (sortField === 'priority') {
+        const pMap: Record<string, number> = { high: 3, medium: 2, low: 1 };
+        valA = pMap[getJobPriority(a)] || 0;
+        valB = pMap[getJobPriority(b)] || 0;
+      } else if (sortField === 'status') {
+        valA = a.status || '';
+        valB = b.status || '';
+      } else {
+        valA = new Date(a.started_at).getTime();
+        valB = new Date(b.started_at).getTime();
+      }
+
+      if (typeof valA === 'number' && typeof valB === 'number') {
+        return sortDir === 'asc' ? valA - valB : valB - valA;
+      }
+      return sortDir === 'asc' ? String(valA).localeCompare(String(valB)) : String(valB).localeCompare(String(valA));
+    });
+  }, [sortedJobs, pipelineNameById, searchTerm, statusFilter, priorityFilter, sortField, sortDir, pipelines]);
   const totalPages = Math.max(1, Math.ceil(filteredJobs.length / jobsPerPage));
   const pagedJobs = filteredJobs.slice((jobPage - 1) * jobsPerPage, jobPage * jobsPerPage);
 
@@ -1669,7 +1634,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         <div className="flex items-center justify-between px-4 pt-4 pb-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="h-8 w-8 rounded-lg bg-red-50 dark:bg-red-950/20 flex items-center justify-center shrink-0">
-              <Bell size={15} className="text-red-500 dark:text-red-450" />
+              <Bell size={15} className="text-red-500 dark:text-red-400" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Active Alerts &amp; Failures</h3>
@@ -1900,7 +1865,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                     <span className={`h-2.5 w-2.5 rounded-[3px] ${color} shrink-0 transition-transform ${hoveredFreshnessSegment === key ? 'scale-125' : ''}`} />
                     <span className={`text-xs font-semibold ${hoveredFreshnessSegment === key ? 'text-slate-900 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400'}`}>{label}</span>
                   </div>
-                  <span className={`text-xs font-black ${hoveredFreshnessSegment === key ? 'text-slate-900 dark:text-slate-100' : 'text-slate-850 dark:text-slate-200'}`}>
+                  <span className={`text-xs font-black ${hoveredFreshnessSegment === key ? 'text-slate-900 dark:text-slate-100' : 'text-slate-900 dark:text-slate-200'}`}>
                     {count} <span className="text-slate-400 font-normal">({total > 0 ? Math.round((count / total) * 100) : 0}%)</span>
                   </span>
                 </div>
@@ -1943,51 +1908,45 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
     return (
       <div className={`w-full h-full flex flex-col ${isGridMode ? 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden' : ''}`} style={fadeIn(80)}>
         <DragHandle title="KPI Metrics" />
-        <div className={`flex-1 grid grid-cols-2 lg:grid-cols-4 gap-4 ${isGridMode ? 'p-4' : ''}`}>
-          <KpiCard
-            label="Total Executions"
-            value={String(totalRuns)}
-            accent="border-l-blue-500"
-            icon={Activity}
-            iconBg="bg-blue-50"
-            iconColor="text-blue-600"
-            trend={rdiff !== null ? { dir: rdiff >= 0 ? 'up' : 'down', text: `${rdiff >= 0 ? '+' : ''}${rdiff}%` } : { dir: 'neutral', text: `${passedRuns} passed` }}
-            sparkData={sparklines.runs}
-            sparkColor="#3b82f6"
-          />
-          <KpiCard
-            label="Success Rate"
-            value={`${successRate}%`}
-            accent={parseFloat(successRate) >= 80 ? 'border-l-green-500' : 'border-l-red-500'}
-            icon={CheckCircle}
-            iconBg={parseFloat(successRate) >= 80 ? 'bg-green-50' : 'bg-red-50'}
-            iconColor={parseFloat(successRate) >= 80 ? 'text-green-600' : 'text-red-500'}
-            trend={sdiff !== null ? { dir: sdiff >= 0 ? 'up' : 'down', text: `${sdiff >= 0 ? '+' : ''}${sdiff}%` } : { dir: parseFloat(successRate) >= 90 ? 'up' : 'down', text: `${failedRuns} failed` }}
-            sparkData={sparklines.sr}
-            sparkColor={parseFloat(successRate) >= 80 ? '#22c55e' : '#ef4444'}
-          />
-          <KpiCard
-            label="Avg Match Rate"
-            value={`${avgMatchRate}%`}
-            accent="border-l-purple-500"
-            icon={TrendingUp}
-            iconBg="bg-purple-50"
-            iconColor="text-purple-600"
-            trend={{ dir: parseFloat(avgMatchRate) >= 90 ? 'up' : 'down', text: `${parseFloat(avgMatchRate) >= 90 ? '+' : ''}${(parseFloat(avgMatchRate) - 90).toFixed(1)}%` }}
-            sparkData={sparklines.sr}
-            sparkColor="#a855f7"
-          />
-          <KpiCard
-            label="Total Rows Processed"
-            value={fmt(totalRows)}
-            accent="border-l-orange-500"
-            icon={Database}
-            iconBg="bg-orange-50"
-            iconColor="text-orange-500"
-            trend={fdiff !== null ? { dir: fdiff <= 0 ? 'up' : 'down', text: `${fdiff > 0 ? '+' : ''}${fdiff}% failures` } : { dir: 'neutral', text: 'Across all runs' }}
-            sparkData={sparklines.rows}
-            sparkColor="#f59e0b"
-          />
+        <div className={isGridMode ? 'p-4 flex-1' : ''}>
+          <StandardKPIGrid columns={4}>
+            <StandardMetricsCard
+              label="Total Executions"
+              value={String(totalRuns)}
+              icon={Activity}
+              variant="default"
+              trend={rdiff !== null ? { direction: rdiff >= 0 ? 'up' : 'down', value: `${rdiff >= 0 ? '+' : ''}${rdiff}%`, isPositive: rdiff >= 0 } : { direction: 'neutral', value: `${passedRuns} passed`, isPositive: true }}
+              sparklineData={sparklines.runs}
+              sparkColor="#3b82f6"
+            />
+            <StandardMetricsCard
+              label="Success Rate"
+              value={`${successRate}%`}
+              icon={CheckCircle}
+              variant={parseFloat(successRate) >= 80 ? 'success' : 'failure'}
+              trend={sdiff !== null ? { direction: sdiff >= 0 ? 'up' : 'down', value: `${sdiff >= 0 ? '+' : ''}${sdiff}%`, isPositive: sdiff >= 0 } : { direction: parseFloat(successRate) >= 90 ? 'up' : 'down', value: `${failedRuns} failed`, isPositive: parseFloat(successRate) >= 90 }}
+              sparklineData={sparklines.sr}
+              sparkColor={parseFloat(successRate) >= 80 ? '#22c55e' : '#ef4444'}
+            />
+            <StandardMetricsCard
+              label="Avg Match Rate"
+              value={`${avgMatchRate}%`}
+              icon={TrendingUp}
+              variant="governance"
+              trend={{ direction: parseFloat(avgMatchRate) >= 90 ? 'up' : 'down', value: `${parseFloat(avgMatchRate) >= 90 ? '+' : ''}${(parseFloat(avgMatchRate) - 90).toFixed(1)}%`, isPositive: parseFloat(avgMatchRate) >= 90 }}
+              sparklineData={sparklines.sr}
+              sparkColor="#a855f7"
+            />
+            <StandardMetricsCard
+              label="Total Rows Processed"
+              value={fmt(totalRows)}
+              icon={Database}
+              variant="warning"
+              trend={fdiff !== null ? { direction: fdiff <= 0 ? 'up' : 'down', value: `${fdiff > 0 ? '+' : ''}${fdiff}% failures`, isPositive: fdiff <= 0 } : { direction: 'neutral', value: 'Across all runs', isPositive: true }}
+              sparklineData={sparklines.rows}
+              sparkColor="#f59e0b"
+            />
+          </StandardKPIGrid>
         </div>
       </div>
     );
@@ -2001,7 +1960,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
             <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
-              <FileCheck size={16} className="text-blue-600 dark:text-blue-450" />
+              <FileCheck size={16} className="text-blue-600 dark:text-blue-400" />
             </div>
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Recent Executions</h2>
@@ -2126,43 +2085,83 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 </div>
               </div>
             )}
-            <div className="overflow-x-auto border border-slate-100 dark:border-slate-800 rounded-xl">
+            <div className="overflow-x-auto border border-slate-200/90 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
               <table className="w-full text-left border-collapse min-w-[850px]">
                 <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none">
-                    <th className="px-4 py-3 w-8" />
-                    <th className="px-4 py-3">
-                      <div className="flex items-center gap-1.5 cursor-pointer">
+                  <tr className="bg-slate-50/80 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-xs font-bold uppercase tracking-wider select-none">
+                    <th className="px-5 py-4 w-8" />
+                    <th className="px-5 py-4">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('name')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-200 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
+                      >
                         <span>Workflow / Project</span>
-                        <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
-                      </div>
+                        {sortField === 'name' ? (
+                          sortDir === 'asc' ? <ChevronUp size={12} className="text-blue-600 font-bold shrink-0" /> : <ChevronDown size={12} className="text-blue-600 font-bold shrink-0" />
+                        ) : (
+                          <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
+                        )}
+                      </button>
                     </th>
-                    <th className="px-4 py-3">Column Mappings</th>
-                    <th className="px-4 py-3">
-                      <div className="flex items-center gap-1.5 cursor-pointer">
+                    <th className="px-5 py-4">Column Mappings</th>
+                    <th className="px-5 py-4">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('schedule')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-200 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
+                      >
                         <span>Schedule Type</span>
-                        <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
-                      </div>
+                        {sortField === 'schedule' ? (
+                          sortDir === 'asc' ? <ChevronUp size={12} className="text-blue-600 font-bold shrink-0" /> : <ChevronDown size={12} className="text-blue-600 font-bold shrink-0" />
+                        ) : (
+                          <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
+                        )}
+                      </button>
                     </th>
-                    <th className="px-4 py-3">
-                      <div className="flex items-center gap-1.5 cursor-pointer">
+                    <th className="px-5 py-4">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('match_rate')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-200 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
+                      >
                         <span>Pipeline Pass Rate</span>
-                        <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
-                      </div>
+                        {sortField === 'match_rate' ? (
+                          sortDir === 'asc' ? <ChevronUp size={12} className="text-blue-600 font-bold shrink-0" /> : <ChevronDown size={12} className="text-blue-600 font-bold shrink-0" />
+                        ) : (
+                          <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
+                        )}
+                      </button>
                     </th>
-                    <th className="px-4 py-3">
-                      <div className="flex items-center gap-1.5 cursor-pointer">
+                    <th className="px-5 py-4">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('priority')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-200 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
+                      >
                         <span>Priority</span>
-                        <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
-                      </div>
+                        {sortField === 'priority' ? (
+                          sortDir === 'asc' ? <ChevronUp size={12} className="text-blue-600 font-bold shrink-0" /> : <ChevronDown size={12} className="text-blue-600 font-bold shrink-0" />
+                        ) : (
+                          <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
+                        )}
+                      </button>
                     </th>
-                    <th className="px-4 py-3">
-                      <div className="flex items-center gap-1.5 cursor-pointer">
+                    <th className="px-5 py-4">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('status')}
+                        className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-200 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
+                      >
                         <span>Status</span>
-                        <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
-                      </div>
+                        {sortField === 'status' ? (
+                          sortDir === 'asc' ? <ChevronUp size={12} className="text-blue-600 font-bold shrink-0" /> : <ChevronDown size={12} className="text-blue-600 font-bold shrink-0" />
+                        ) : (
+                          <ArrowUpDown size={11} className="text-slate-400 shrink-0" />
+                        )}
+                      </button>
                     </th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    <th className="px-5 py-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2303,16 +2302,22 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             </div>
 
             {/* Pagination */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-100">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-200/90 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 select-none">
               <div className="flex items-center gap-2 text-xs text-slate-500">
                 <span>Rows per page:</span>
                 <div className="relative">
                   <select
                     value={jobsPerPage}
-                    disabled
-                    className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold dark:text-slate-300 focus:outline-none appearance-none"
+                    onChange={e => {
+                      setJobsPerPage(Number(e.target.value));
+                      setJobPage(1);
+                    }}
+                    className="pl-2.5 pr-7 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none appearance-none cursor-pointer hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
                   >
-                    <option value={jobsPerPage}>{jobsPerPage}</option>
+                    <option value={5}>5</option>
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
                   </select>
                   <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 </div>
@@ -2423,7 +2428,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
           {obsLoading ? (
             <div className="flex-1 flex items-center justify-center">
-              <Loader2 className="animate-spin text-slate-355 dark:text-slate-655" size={24} />
+              <Loader2 className="animate-spin text-slate-400 dark:text-slate-655" size={24} />
             </div>
           ) : (
             <div className="flex items-center gap-6 flex-1 min-h-0">
@@ -2488,7 +2493,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                         <span className={`h-1.5 w-1.5 rounded-full ${d.dot} opacity-80 group-hover:scale-125 transition-transform duration-200`} />
                         {d.label}
                       </span>
-                      <span className="font-mono text-slate-700 dark:text-slate-350">{d.val.toFixed(1)}%</span>
+                      <span className="font-mono text-slate-700 dark:text-slate-300">{d.val.toFixed(1)}%</span>
                     </div>
                     <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800/80 rounded-full mt-1.5 overflow-hidden shadow-inner border border-slate-200/10">
                       <div className={`h-full ${d.color} rounded-full transition-all duration-800`} style={{ width: `${d.val}%` }} />
@@ -2519,7 +2524,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         <div className="flex-1 flex flex-col min-h-0 p-5">
           <div className="flex items-center gap-2 mb-4">
             <div className="h-8 w-8 rounded-lg bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center">
-              <Activity size={16} className="text-blue-600 dark:text-blue-450" />
+              <Activity size={16} className="text-blue-600 dark:text-blue-400" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">SRE Operations &amp; SLA Compliance</h3>
@@ -2529,7 +2534,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
           {obsLoading ? (
             <div className="flex-1 flex items-center justify-center">
-              <Loader2 className="animate-spin text-slate-350 dark:text-slate-650" size={24} />
+              <Loader2 className="animate-spin text-slate-400 dark:text-slate-500" size={24} />
             </div>
           ) : (
             <div className="flex flex-col flex-1 min-h-0 justify-between gap-4">
@@ -2656,7 +2661,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
           {obsLoading ? (
             <div className="flex-1 flex items-center justify-center">
-              <Loader2 className="animate-spin text-slate-350 dark:text-slate-650" size={24} />
+              <Loader2 className="animate-spin text-slate-400 dark:text-slate-500" size={24} />
             </div>
           ) : (
             <div className="flex flex-col flex-1 min-h-0 justify-between gap-4">
@@ -2688,7 +2693,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                     <span className="h-1.5 w-1.5 rounded-full bg-teal-500" />
                     PII / GDPR Compliance Rule Coverage
                   </span>
-                  <span className="font-mono text-slate-700 dark:text-slate-355">{(business.compliance_coverage_percent ?? 0).toFixed(0)}%</span>
+                  <span className="font-mono text-slate-700 dark:text-slate-300">{(business.compliance_coverage_percent ?? 0).toFixed(0)}%</span>
                 </div>
                 <div className="h-2 w-full bg-slate-100 dark:bg-slate-800/80 rounded-full mt-2 overflow-hidden shadow-inner border border-slate-200/10">
                   <div className="h-full bg-gradient-to-r from-teal-500 to-emerald-500 rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.15)]" style={{ width: `${business.compliance_coverage_percent}%`, transition: 'width 0.8s ease' }} />
@@ -2701,7 +2706,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 </span>
                 <div className="flex flex-wrap gap-1.5 max-h-[50px] overflow-y-auto pr-1">
                   {(business.protected_systems || []).map((sys: string, idx: number) => (
-                    <span key={idx} className="px-2 py-1 rounded-lg bg-slate-50/60 dark:bg-slate-800/50 text-slate-700 dark:text-slate-350 border border-slate-150 dark:border-slate-800/80 hover:border-teal-350 dark:hover:border-teal-700/60 transition-all select-none text-[9px] font-semibold flex items-center gap-1.5">
+                    <span key={idx} className="px-2 py-1 rounded-lg bg-slate-50/60 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 border border-slate-150 dark:border-slate-800/80 hover:border-teal-350 dark:hover:border-teal-700/60 transition-all select-none text-[9px] font-semibold flex items-center gap-1.5">
                       <span className="h-1 w-1 rounded-full bg-teal-500 shadow-sm" />
                       {sys}
                     </span>
@@ -2906,7 +2911,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           <div className="flex items-center justify-between gap-2.5 mb-4">
             <div className="flex items-center gap-2.5">
               <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
-                <BarChart3 size={16} className="text-blue-600 dark:text-blue-450" />
+                <BarChart3 size={16} className="text-blue-600 dark:text-blue-400" />
               </div>
               <div>
                 <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Execution Heatmap</h3>
@@ -2968,30 +2973,29 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         </div>
       )}
 
-      {/* ── Page header ── */}
-      <div className="relative z-50 flex flex-col sm:flex-row sm:items-center justify-between gap-4" style={fadeIn(0)}>
-        {/* Left: Icon + title + live status summary */}
-        <div className="flex items-start gap-3.5">
-          <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center shadow-md shadow-blue-500/20 shrink-0">
-            <BarChart3 size={20} className="text-white" />
+      {/* ── Operational Status & Action Bar ── */}
+      <div className="relative z-50 flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm" style={fadeIn(0)}>
+        {/* Left: Live status summary */}
+        <div className="flex items-center gap-3">
+          <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+            <BarChart3 size={18} />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-lg font-black text-slate-900 dark:text-slate-100 leading-tight">Data Quality Dashboard</h1>
-            </div>
-            <div className="flex items-center gap-2.5 mt-0.5 text-xs flex-wrap">
-              <span className="font-semibold text-slate-600 dark:text-slate-400">{pipelines.length} pipeline{pipelines.length !== 1 ? 's' : ''}</span>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span className={`font-semibold ${parseFloat(successRate) >= 90 ? 'text-emerald-600 dark:text-emerald-400' : parseFloat(successRate) >= 70 ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400'}`}>
-                {successRate}% success rate
+              <span className="text-sm font-bold text-slate-900 dark:text-slate-100">Live Quality Telemetry</span>
+              <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${parseFloat(successRate) >= 90 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200 dark:border-amber-800'}`}>
+                {successRate}% Success Rate
               </span>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
+            </div>
+            <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
+              <span>{pipelines.length} pipeline{pipelines.length !== 1 ? 's' : ''} monitored</span>
+              <span>·</span>
               {incidents.filter((i: any) => i.status === 'open').length === 0 ? (
                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
                   <CheckCircle size={11} /> All clear
                 </span>
               ) : (
-                <span className="text-red-600 dark:text-red-400 font-semibold">
+                <span className="text-rose-600 dark:text-rose-400 font-semibold">
                   {incidents.filter((i: any) => i.status === 'open').length} open alert{incidents.filter((i: any) => i.status === 'open').length !== 1 ? 's' : ''}
                 </span>
               )}
@@ -3105,9 +3109,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         const hasUsedAI = localStorage.getItem('dequa_ai_studio_used') === 'true';
         const steps = [
           { label: 'Add a data connection', done: hasConnection, hint: 'Go to Connections tab', onClick: () => deepLink('tab=connections') },
-          { label: 'Create a validation pipeline', done: hasPipeline, hint: 'Use New Pipeline or AI Studio', onClick: onCreatePipelineClick },
+          { label: 'Create a validation pipeline', done: hasPipeline, hint: 'Use New Pipeline or Pipeline Copilot', onClick: onCreatePipelineClick },
           { label: 'Run your first validation', done: hasRun, hint: 'Hit Run on any pipeline', onClick: undefined },
-          { label: 'Try AI Studio', done: hasUsedAI, hint: 'Open the AI Studio tab', onClick: () => deepLink('tab=playground') },
+          { label: 'Try AI Prompt Lab', done: hasUsedAI, hint: 'Open the Prompt Lab tab', onClick: () => deepLink('tab=playground') },
         ];
         const doneCount = steps.filter(s => s.done).length;
         if (doneCount === steps.length) return null;
@@ -3163,7 +3167,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           >
             ×
           </button>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
             {[
               {
                 icon: Layers,
@@ -3233,7 +3237,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
               <button
                 key={card.title}
                 onClick={card.onClick}
-                className={`group relative overflow-hidden text-left rounded-2xl border ${card.border} ${card.hoverBorder} bg-white dark:bg-slate-900 p-4 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 w-full`}
+                className={`group relative overflow-hidden text-left rounded-2xl border ${card.border} ${card.hoverBorder} bg-white dark:bg-slate-900 p-5 sm:p-6 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 w-full`}
               >
                 {/* Gradient overlay */}
                 <div className={`absolute inset-0 bg-gradient-to-br ${card.gradientFrom} to-transparent opacity-60 group-hover:opacity-100 transition-opacity duration-200`} />
@@ -3354,14 +3358,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             </div>
             <div className="p-5 space-y-4">
               <p className="text-xs text-slate-505 dark:text-slate-450 leading-relaxed font-medium">
-                Duplicate pipeline <span className="font-semibold text-slate-700 dark:text-slate-350">"{pipelineNameToClone}"</span> to another environment. If target connections with the same name do not exist, they will be cloned automatically.
+                Duplicate pipeline <span className="font-semibold text-slate-700 dark:text-slate-300">"{pipelineNameToClone}"</span> to another environment. If target connections with the same name do not exist, they will be cloned automatically.
               </p>
               <div>
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 font-sans">Target Environment</label>
                 <select
                   value={selectedTargetEnvId || ''}
                   onChange={(e) => setSelectedTargetEnvId(Number(e.target.value))}
-                  className="w-full text-xs bg-white dark:bg-slate-950 border border-slate-250 dark:border-slate-850 rounded px-2.5 py-2 text-slate-750 focus:outline-none"
+                  className="w-full text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded px-2.5 py-2 text-slate-750 focus:outline-none"
                 >
                   <option value="" disabled>-- Select Environment --</option>
                   {environments
@@ -3377,7 +3381,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
               <button
                 type="button"
                 onClick={() => setShowClonePipelineModal(false)}
-                className="px-3 py-1.5 border border-slate-250 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="px-3 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 Cancel
               </button>

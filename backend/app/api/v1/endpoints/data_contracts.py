@@ -81,6 +81,7 @@ class NewVersionRequest(BaseModel):
     changelog: str
 
 
+@router.post("", response_model=DataContractResponse, status_code=status.HTTP_201_CREATED, include_in_schema=False)
 @router.post("/", response_model=DataContractResponse, status_code=status.HTTP_201_CREATED)
 def create_data_contract(
     contract_data: DataContractCreate,
@@ -91,8 +92,9 @@ def create_data_contract(
     service = get_data_contract_service()
     
     try:
-        breaking_change_policy = BreakingChangePolicy(contract_data.breaking_change_policy)
-    except ValueError:
+        policy_str = (contract_data.breaking_change_policy or "BLOCK").strip().upper()
+        breaking_change_policy = BreakingChangePolicy(policy_str)
+    except (ValueError, AttributeError):
         raise HTTPException(status_code=400, detail="Invalid breaking_change_policy")
     
     contract, result = service.create_contract(
@@ -212,8 +214,8 @@ def update_data_contract(
     for key, value in update_data.items():
         if key == "breaking_change_policy" and value:
             try:
-                BreakingChangePolicy(value)
-            except ValueError:
+                value = BreakingChangePolicy(str(value).strip().upper()).value
+            except (ValueError, AttributeError):
                 raise HTTPException(status_code=400, detail="Invalid breaking_change_policy")
         setattr(contract, key, value)
     

@@ -147,11 +147,11 @@
 
   /* Cards */
   .card {
-    @apply bg-white border border-slate-200 rounded-xl shadow-card dark:bg-slate-900 dark:border-slate-800;
+    @apply bg-white border border-slate-200/90 rounded-2xl shadow-sm dark:bg-slate-900 dark:border-slate-800;
   }
 
   .card-hover {
-    @apply hover:shadow-card-hover hover:border-slate-300 transition-all duration-200 dark:hover:border-slate-700;
+    @apply hover:shadow-md hover:border-slate-300 transition-all duration-200 dark:hover:border-slate-700;
   }
 
   /* Buttons */
@@ -269,27 +269,27 @@
 
   /* Table */
   .table-wrapper {
-    @apply w-full overflow-x-auto;
+    @apply w-full overflow-x-auto rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm;
   }
 
   .data-table {
-    @apply w-full text-sm text-left border-collapse;
+    @apply w-full text-xs sm:text-sm text-left border-collapse;
   }
 
   .data-table thead tr {
-    @apply border-b border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60;
+    @apply border-b border-slate-200/90 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-950/80;
   }
 
   .data-table thead th {
-    @apply px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap dark:text-slate-400;
+    @apply px-5 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap dark:text-slate-400;
   }
 
   .data-table tbody tr {
-    @apply border-b border-slate-100 hover:bg-slate-50 transition-colors duration-100 dark:border-slate-800 dark:hover:bg-slate-800/40;
+    @apply border-b border-slate-100/90 hover:bg-slate-50/70 transition-colors duration-150 dark:border-slate-800/80 dark:hover:bg-slate-800/40;
   }
 
   .data-table tbody td {
-    @apply px-4 py-2.5 text-slate-700 dark:text-slate-300;
+    @apply px-5 py-4 text-slate-700 dark:text-slate-300 font-medium;
   }
 
   /* Status badges */
@@ -328,7 +328,7 @@
 
   /* KPI Card accents */
   .kpi-card {
-    @apply bg-white border border-slate-200 rounded-xl p-4 shadow-card dark:bg-slate-900 dark:border-slate-800;
+    @apply bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-sm hover:shadow-md transition-all duration-200 dark:bg-slate-900 dark:border-slate-800;
   }
 
   .kpi-card-blue {

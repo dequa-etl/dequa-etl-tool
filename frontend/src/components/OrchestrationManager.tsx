@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 interface Workflow {
   id: number;
@@ -345,76 +346,40 @@ export const OrchestrationManager: React.FC = () => {
       </div>
 
       {/* ── 4 Flagship KPI Stat Cards ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* KPI 1 */}
-        <div className="kpi-card kpi-card-teal hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Workflows</p>
-              <p className="text-2xl font-black text-slate-900 dark:text-white mt-1 leading-none">{workflows.length}</p>
-              <div className="flex items-center gap-2 mt-2 text-xs text-slate-500 dark:text-slate-400">
-                <span className="text-emerald-600 font-bold">{activeCount} active</span>
-                <span>•</span>
-                <span>{draftCount} drafts</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400 flex items-center justify-center icon-glow-teal">
-              <Layers size={18} />
-            </div>
-          </div>
-        </div>
-
-        {/* KPI 2 */}
-        <div className="kpi-card kpi-card-green hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Active Schedulers</p>
-              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 leading-none">{activeCount}</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-emerald-600 font-semibold">
-                <Clock size={12} />
-                <span>Zero cron drift · cron daemon healthy</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center icon-glow-green">
-              <Clock size={18} />
-            </div>
-          </div>
-        </div>
-
-        {/* KPI 3 */}
-        <div className="kpi-card kpi-card-blue hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">DAG Run Success Rate</p>
-              <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1 leading-none">97.8%</p>
-              <div className="flex items-center gap-1 mt-2 text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
-                <TrendingUp size={12} />
-                <span>+2.4% vs last week</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center icon-glow-blue">
-              <Activity size={18} />
-            </div>
-          </div>
-        </div>
-
-        {/* KPI 4 */}
-        <div className="kpi-card kpi-card-purple hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Avg Execution SLA</p>
-              <p className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 leading-none">1.4m</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-500 dark:text-slate-400">
-                <Check size={12} className="text-purple-500" />
-                <span>Under 5m SLA threshold</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center icon-glow-purple">
-              <Sparkles size={18} />
-            </div>
-          </div>
-        </div>
-      </div>
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Total Workflows"
+          value={workflows.length}
+          subtext={`${activeCount} active · ${draftCount} drafts`}
+          trend={{ value: `${activeCount} Active`, direction: 'up', isPositive: true }}
+          icon={<Layers className="w-5 h-5" />}
+          variant="info"
+        />
+        <StandardMetricsCard
+          label="Active Schedulers"
+          value={activeCount}
+          subtext="Zero cron drift · daemon healthy"
+          trend={{ value: '100% Scheduled', direction: 'up', isPositive: true }}
+          icon={<Clock className="w-5 h-5" />}
+          variant="success"
+        />
+        <StandardMetricsCard
+          label="DAG Run Success Rate"
+          value="97.8%"
+          subtext="+2.4% vs last week"
+          trend={{ value: '+2.4%', direction: 'up', isPositive: true }}
+          icon={<Activity className="w-5 h-5" />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Avg Execution SLA"
+          value="1.4m"
+          subtext="Under 5m SLA threshold"
+          trend={{ value: 'Under SLA', direction: 'up', isPositive: true }}
+          icon={<Sparkles className="w-5 h-5" />}
+          variant="governance"
+        />
+      </StandardKPIGrid>
 
       {/* ── Quick Action Presets ── */}
       <div className="space-y-3">

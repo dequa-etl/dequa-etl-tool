@@ -98,7 +98,7 @@ const SupportSection: React.FC = () => {
       <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex items-start gap-3">
         <Shield className="text-blue-500 mt-0.5 shrink-0" size={16} />
         <div>
-          <p className="text-xs font-bold text-slate-700 dark:text-slate-350">
+          <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
             Active Entitlement Tier: <span className="uppercase text-blue-600 dark:text-blue-400">{tier}</span>
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-normal">
@@ -352,7 +352,7 @@ const RagCopilot: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 type DocSection =
   | 'overview' | 'quickstart' | 'dashboard' | 'connections' | 'pipelines'
   | 'playground' | 'alerts' | 'reports' | 'health' | 'lineage' | 'history'
-  | 'management' | 'auth' | 'api' | 'shortcuts' | 'faq' | 'troubleshooting' | 'agents'
+  | 'management' | 'auth' | 'api' | 'mcp' | 'shortcuts' | 'faq' | 'troubleshooting' | 'agents'
   | 'catalog' | 'support' | 'legal' | 'gitops' | 'scratchpad' | 'metrics'
   | 'orchestration' | 'cdc' | 'schema-registry' | 'data-contracts' | 'reverse-etl';
 
@@ -495,6 +495,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'history',        label: 'Validation History',      icon: FileCheck,        group: 'Features' },
   { id: 'management',     label: 'User Management',         icon: Users,            group: 'Features' },
   { id: 'api',            label: 'API Reference',           icon: Code2,            group: 'Developer' },
+  { id: 'mcp',            label: 'MCP v2 & External Agents', icon: Cpu,             group: 'Developer', badge: 'v2' },
   { id: 'shortcuts',      label: 'Keyboard Shortcuts',      icon: Keyboard,         group: 'Developer' },
   { id: 'faq',            label: 'FAQ',                     icon: HelpCircle,       group: 'Help Center' },
   { id: 'troubleshooting',label: 'Troubleshooting',         icon: Settings,         group: 'Help Center' },
@@ -752,7 +753,7 @@ X-API-Key: <your-api-key>`} />
         </div>
       </div>
 
-      <p className="text-sm text-slate-600 dark:text-slate-350 leading-relaxed mb-6">
+      <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-6">
         The Metrics &amp; Observability hub provides key analytics on the health and performance of your data pipelines. 
         It integrates advanced Data Quality Scoring (DQS), SRE performance metrics, rule effectiveness scores, and trend predictions.
       </p>
@@ -859,7 +860,7 @@ X-API-Key: <your-api-key>`} />
         </div>
       </div>
 
-      <p className="text-sm text-slate-600 dark:text-slate-350 leading-relaxed mb-6">
+      <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-6">
         The SQL Scratchpad is a secure, interactive playground where you can query any of your connected databases, 
         inspect schemas in detail, and store reusable queries in your local library.
       </p>
@@ -949,7 +950,7 @@ X-API-Key: <your-api-key>`} />
         </div>
       </div>
 
-      <p className="text-sm text-slate-600 dark:text-slate-350 leading-relaxed mb-6">
+      <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-6">
         Dequa's GitOps Console enables you to treat your validation pipeline configurations as code. 
         It hooks into local and remote git repositories, allowing teams to commit, push, and pull pipeline JSON descriptors.
       </p>
@@ -1379,6 +1380,88 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
     </div>
   ),
 
+  /* ── Model Context Protocol (MCP v2) ─────────────────────────────────── */
+  mcp: (
+    <div>
+      <div className="flex items-center gap-3 mb-4">
+        <div className="h-10 w-10 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 flex items-center justify-center border border-purple-200 dark:border-purple-800">
+          <Cpu size={20} />
+        </div>
+        <div>
+          <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100">Model Context Protocol (MCP v2)</h2>
+          <p className="text-xs text-purple-600 dark:text-purple-400 font-semibold uppercase tracking-wider">Enterprise Agent Integration & Manual Testing</p>
+        </div>
+      </div>
+      <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">
+        Dequa ETL includes a native <strong>MCP v2</strong> server that connects Cursor, Claude Desktop, VS Code, and autonomous AI agents directly to your data reconciliation engine with strict 5-tier RBAC, deterministic SHA-256 schema hash locks, and dry-run simulation gates.
+      </p>
+
+      <Section title="How to Test Manually (4 Options)">
+        <div className="space-y-4">
+          <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+            <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-2">
+              <span className="h-5 w-5 rounded-full bg-emerald-100 text-emerald-700 text-xs flex items-center justify-center font-bold">1</span>
+              One-Command Interactive Test (Fastest — 5 Seconds)
+            </h4>
+            <p className="text-xs text-slate-500 mb-2">Executes all 9 reconciliation lifecycle steps sequentially against your live PostgreSQL instance with automated security gate verification.</p>
+            <CodeBlock language="powershell" code={`python backend/scripts/manual_test_mcp.py`} />
+          </div>
+
+          <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+            <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-2">
+              <span className="h-5 w-5 rounded-full bg-blue-100 text-blue-700 text-xs flex items-center justify-center font-bold">2</span>
+              Web Browser GUI via Official MCP Inspector
+            </h4>
+            <p className="text-xs text-slate-500 mb-2">Opens Anthropic's graphical MCP inspector in your web browser where you can inspect all 10 tools, fill out inputs, and test responses point-and-click.</p>
+            <CodeBlock language="powershell" code={`cd backend\nnpx @modelcontextprotocol/inspector python -m app.mcp.cli`} />
+          </div>
+
+          <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+            <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-2">
+              <span className="h-5 w-5 rounded-full bg-purple-100 text-purple-700 text-xs flex items-center justify-center font-bold">3</span>
+              Cursor IDE Native Tool Calling
+            </h4>
+            <p className="text-xs text-slate-500 mb-2">Open Cursor Settings (Ctrl + ,) ➔ Features ➔ MCP. Verify dequa-etl is active, then prompt in Cursor Chat (Ctrl + L):</p>
+            <CodeBlock language="markdown" code={`@dequa-etl list connections for tenant 10\n@dequa-etl prepare a reconciliation strategy for orders_source and orders_target on connection 501 and 502\n@dequa-etl simulate and approve the strategy, then execute`} />
+          </div>
+
+          <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+            <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-2">
+              <span className="h-5 w-5 rounded-full bg-amber-100 text-amber-700 text-xs flex items-center justify-center font-bold">4</span>
+              Python REPL Manual Execution
+            </h4>
+            <p className="text-xs text-slate-500 mb-2">Step through tool calls line-by-line directly in a Python terminal.</p>
+            <CodeBlock language="python" code={`from app.mcp.server import dequa_list_connections, dequa_prepare_strategy, dequa_simulate_strategy, dequa_approve_strategy, dequa_execute_strategy\n\n# 1. Discover data connections\nprint(dequa_list_connections(tenant_id=10))\n\n# 2. Prepare strategy with SHA-256 schema hash\nstrat = dequa_prepare_strategy(source_connection_id=501, target_connection_id=502, source_table="products_source", target_table="products_target", tenant_id=10)\ns_id = strat["data"]["strategy_id"]\n\n# 3. Simulate (Dry-run forecast)\nprint(dequa_simulate_strategy(strategy_id=s_id, tenant_id=10))\n\n# 4. Formally Approve (Approver role)\nprint(dequa_approve_strategy(strategy_id=s_id, approved=True, tenant_id=10, role="approver"))\n\n# 5. Execute vectorized reconciliation\nprint(dequa_execute_strategy(strategy_id=s_id, approved=True, tenant_id=10, role="admin"))`} />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Registered Enterprise MCP Tools">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden text-xs">
+          <table className="w-full text-left">
+            <thead className="bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800">
+              <tr>
+                <th className="p-2.5">Tool Name</th>
+                <th className="p-2.5">Min Role</th>
+                <th className="p-2.5">Description</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tr><td className="p-2.5 font-mono text-blue-600 dark:text-blue-400">dequa.list_connections</td><td className="p-2.5">Viewer</td><td className="p-2.5">Lists tenant data connections</td></tr>
+              <tr><td className="p-2.5 font-mono text-blue-600 dark:text-blue-400">dequa.prepare_strategy</td><td className="p-2.5">Analyst</td><td className="p-2.5">Auto-maps 250+ columns & creates PENDING_SIMULATION strategy</td></tr>
+              <tr><td className="p-2.5 font-mono text-blue-600 dark:text-blue-400">dequa.simulate_strategy</td><td className="p-2.5">Analyst</td><td className="p-2.5">Pre-flight dry run forecasting memory, runtime, & key health</td></tr>
+              <tr><td className="p-2.5 font-mono text-blue-600 dark:text-blue-400">dequa.approve_strategy</td><td className="p-2.5">Approver</td><td className="p-2.5">Governance gate (blocks unsimulated strategies)</td></tr>
+              <tr><td className="p-2.5 font-mono text-blue-600 dark:text-blue-400">dequa.execute_strategy</td><td className="p-2.5">Admin</td><td className="p-2.5">Enforces hash lock & runs DuckDB in-memory reconciliation</td></tr>
+              <tr><td className="p-2.5 font-mono text-blue-600 dark:text-blue-400">dequa.get_strategy_history</td><td className="p-2.5">Viewer</td><td className="p-2.5">Retrieves immutable chronological audit trail</td></tr>
+              <tr><td className="p-2.5 font-mono text-blue-600 dark:text-blue-400">dequa.detect_schema_drift</td><td className="p-2.5">Viewer</td><td className="p-2.5">Detects live column additions, removals, or type changes</td></tr>
+              <tr><td className="p-2.5 font-mono text-blue-600 dark:text-blue-400">dequa.get_telemetry</td><td className="p-2.5">Viewer</td><td className="p-2.5">Prometheus metrics (/metrics) & resident memory stats</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </Section>
+    </div>
+  ),
+
   /* ── Keyboard Shortcuts ───────────────────────────────────────────────── */
   shortcuts: (
     <div>
@@ -1787,7 +1870,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
         </div>
       </div>
 
-      <p className="text-sm text-slate-600 dark:text-slate-350 leading-relaxed mb-6">
+      <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-6">
         Please review our standard legal documents, including our Terms of Service, Privacy Policy,
         Service Level Agreement (SLA), and Data Processing Agreement (DPA). These documents define
         our compliance with GDPR, CCPA, and the India DPDP Act.
@@ -1797,7 +1880,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
         <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
           <div className="flex items-center gap-2">
             <span className="text-base">📜</span>
-            <h3 className="text-sm font-bold text-slate-850 dark:text-slate-200">Terms of Service (ToS)</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-200">Terms of Service (ToS)</h3>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             Covers usage terms, subscription billing, licensing grants for SaaS and local on-premise keys, and limitations of liability.
@@ -1815,7 +1898,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
         <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
           <div className="flex items-center gap-2">
             <span className="text-base">📋</span>
-            <h3 className="text-sm font-bold text-slate-850 dark:text-slate-200">Terms of Service (ToS)</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-200">Terms of Service (ToS)</h3>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             Covers usage terms, subscription billing, licensing grants for SaaS and local on-premise keys, and limitations of liability.
@@ -1828,7 +1911,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
         <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
           <div className="flex items-center gap-2">
             <span className="text-base">🔒</span>
-            <h3 className="text-sm font-bold text-slate-850 dark:text-slate-200">Privacy Policy</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-200">Privacy Policy</h3>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             Details cookie consent practices, AES-256 database credential encryption, and compliance with GDPR, CCPA, and the India DPDP Act.
@@ -1841,7 +1924,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
         <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
           <div className="flex items-center gap-2">
             <span className="text-base">📈</span>
-            <h3 className="text-sm font-bold text-slate-850 dark:text-slate-200">Service Level Agreement (SLA)</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-200">Service Level Agreement (SLA)</h3>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             Guarantees 99.9% monthly uptime availability, outlines billing credits, and defines support response times (e.g. 1-hour critical response).
@@ -1854,7 +1937,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
         <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
           <div className="flex items-center gap-2">
             <span className="text-base">💼</span>
-            <h3 className="text-sm font-bold text-slate-850 dark:text-slate-200">Data Processing Agreement (DPA)</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-200">Data Processing Agreement (DPA)</h3>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             Defines the processor/controller obligations for handling personal records, subprocessor registry, and technical security controls.

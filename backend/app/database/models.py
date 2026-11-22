@@ -1187,4 +1187,120 @@ class StrategyEvent(TenantAwareBase):
     strategy = relationship("ReconciliationStrategy", backref="events")
 
 
+class PilotFeedback(TenantAwareBase):
+    """
+    DEQ-502: Captures real-time in-app friction, feature requests, bug reports, and NPS ratings.
+    """
+    __tablename__ = "pilot_feedbacks"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, nullable=True)
+    user_role = Column(String(64), nullable=True)  # data_engineer, qa_tester, sre, analyst, executive
+    hub = Column(String(64), nullable=False, index=True)
+    page = Column(String(64), nullable=False, index=True)
+    rating = Column(Integer, nullable=False)  # 1 to 5
+    nps_score = Column(Integer, nullable=True)  # 0 to 10
+    feedback_type = Column(String(64), nullable=False, index=True)  # confusing_ui, slow_workflow, missing_feature, bug, ai_quality, performance, suggestion
+    comment = Column(Text, nullable=False)
+    environment = Column(String(32), default="production", nullable=False)
+    browser_info = Column(JSON, nullable=True)
+    status = Column(String(32), default="new", nullable=False, index=True)  # new, reviewed, actioned, archived
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    tenant = relationship("Tenant")
+
+
+class PilotCustomer(TenantAwareBase):
+    """
+    DEQ-505: Tracks design partners and pilot customers in the First Customer Program.
+    Monitors 5 core activation milestones, NPS, risk levels, and onboarding timelines.
+    """
+    __tablename__ = "pilot_customers"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(128), nullable=False)
+    industry = Column(String(64), nullable=False)  # FinTech, Healthcare Analytics, E-commerce, Mid-size SaaS, Data Consulting
+    cloud_platform = Column(String(64), nullable=False)  # Snowflake, Databricks, BigQuery, PostgreSQL
+    team_size = Column(Integer, default=10, nullable=False)
+    primary_contact_email = Column(String(128), nullable=False)
+    status = Column(String(32), default="ONBOARDING", nullable=False, index=True)  # INVITED, ONBOARDING, ACTIVE, AT_RISK, CONVERTED
+    activation_pct = Column(Integer, default=20, nullable=False)
+    milestone_connection = Column(Boolean, default=False, nullable=False)
+    milestone_pipeline = Column(Boolean, default=False, nullable=False)
+    milestone_contract = Column(Boolean, default=False, nullable=False)
+    milestone_incident = Column(Boolean, default=False, nullable=False)
+    milestone_trust_report = Column(Boolean, default=False, nullable=False)
+    nps_score = Column(Integer, nullable=True)  # 0 to 10
+    risk_level = Column(String(16), default="LOW", nullable=False)  # LOW, MEDIUM, HIGH
+    pilot_start_date = Column(DateTime, default=datetime.utcnow, nullable=False)
+    pilot_end_date = Column(DateTime, nullable=True)
+    last_active_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    tenant = relationship("Tenant")
+
+
+class CustomerHealthTelemetry(TenantAwareBase):
+    """
+    DEQ-506: Real-time Customer Health Score & Account Telemetry for Design Partners.
+    Implements 7-factor health score (0-100), churn risk detection, and expansion potential.
+    """
+    __tablename__ = "customer_health_telemetry"
+    id = Column(Integer, primary_key=True, index=True)
+    pilot_customer_id = Column(Integer, ForeignKey("pilot_customers.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    health_score = Column(Float, default=100.0, nullable=False)
+    health_status = Column(String(16), default="HEALTHY", nullable=False)  # HEALTHY, ATTENTION, AT_RISK
+
+    # 7-factor component scores
+    login_score = Column(Float, default=20.0, nullable=False)          # max 20 (20%)
+    pipeline_score = Column(Float, default=20.0, nullable=False)       # max 20 (20%)
+    validation_score = Column(Float, default=20.0, nullable=False)     # max 20 (20%)
+    ai_score = Column(Float, default=10.0, nullable=False)             # max 10 (10%)
+    incident_score = Column(Float, default=10.0, nullable=False)       # max 10 (10%)
+    contract_score = Column(Float, default=10.0, nullable=False)       # max 10 (10%)
+    engagement_score = Column(Float, default=10.0, nullable=False)     # max 10 (10%)
+
+    # Risk & Expansion
+    churn_risk_level = Column(String(16), default="LOW", nullable=False)  # LOW, MEDIUM, HIGH
+    churn_risk_factors = Column(JSON, default=list, nullable=False)       # List of detected risk flags
+    conversion_probability_pct = Column(Integer, default=85, nullable=False)
+    expansion_potential = Column(String(16), default="HIGH", nullable=False)  # LOW, MEDIUM, HIGH, VERY_HIGH
+    estimated_expansion_arr = Column(Integer, default=36000, nullable=False)
+    recommended_intervention = Column(Text, nullable=False)
+
+    # Telemetry metrics (7d & 30d counters)
+    active_users_7d = Column(Integer, default=5, nullable=False)
+    pipelines_active = Column(Integer, default=8, nullable=False)
+    validations_7d = Column(Integer, default=45, nullable=False)
+    ai_interactions_7d = Column(Integer, default=18, nullable=False)
+    incidents_resolved_7d = Column(Integer, default=2, nullable=False)
+    contracts_active = Column(Integer, default=2, nullable=False)
+    days_since_last_login = Column(Integer, default=0, nullable=False)
+    usage_trend_pct = Column(Float, default=12.5, nullable=False)  # week-over-week %
+
+    last_calculated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    pilot_customer = relationship("PilotCustomer", backref="health_telemetry")
+
+
+class CustomerInterventionLog(TenantAwareBase):
+    """
+    DEQ-506: Audit log for proactive Customer Success interventions and outreaches.
+    """
+    __tablename__ = "customer_intervention_logs"
+    id = Column(Integer, primary_key=True, index=True)
+    pilot_customer_id = Column(Integer, ForeignKey("pilot_customers.id", ondelete="CASCADE"), nullable=False, index=True)
+    intervention_type = Column(String(64), nullable=False)  # CTO_OUTREACH, ARCHITECTURE_PAIRING, CONTRACT_WORKSHOP, TRUST_REVIEW
+    severity = Column(String(16), default="P2", nullable=False)  # P1, P2, P3
+    status = Column(String(32), default="DISPATCHED", nullable=False)  # DISPATCHED, SCHEDULED, COMPLETED, CANCELLED
+    notes = Column(Text, nullable=True)
+    assigned_owner = Column(String(128), default="CTO Office", nullable=False)
+    logged_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    pilot_customer = relationship("PilotCustomer", backref="interventions")
+
+
 

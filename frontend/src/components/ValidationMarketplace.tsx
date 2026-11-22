@@ -466,7 +466,7 @@ const ValidationMarketplace: React.FC<{ pipelineId?: number }> = ({ pipelineId }
             )}
           </div>
         ) : (
-          <div className={`grid gap-4 ${selected ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}`}>
+          <div className={`grid gap-5 sm:gap-6 lg:gap-6 ${selected ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}`}>
             {filteredPacks.map(pack => {
               const key = industryKey(pack.industry);
               const meta = INDUSTRY_META[key] || INDUSTRY_META.saas;
@@ -475,10 +475,10 @@ const ValidationMarketplace: React.FC<{ pipelineId?: number }> = ({ pipelineId }
                 <div
                   key={pack.id}
                   onClick={() => openPack(pack.id)}
-                  className={`relative bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] transition-all duration-200 group cursor-pointer overflow-hidden hover:-translate-y-0.5 hover:shadow-md ${
+                  className={`relative bg-white dark:bg-slate-900 border rounded-2xl p-5 sm:p-6 shadow-sm transition-all duration-200 group cursor-pointer overflow-hidden hover:-translate-y-0.5 hover:shadow-md ${
                     isActive
-                      ? 'border-blue-400 dark:border-blue-600 ring-2 ring-blue-200 dark:ring-blue-800'
-                      : 'border-slate-200/60 dark:border-slate-700/50 hover:border-slate-300 dark:hover:border-slate-600'
+                      ? 'border-blue-500 ring-2 ring-blue-500/20 dark:ring-blue-500/40'
+                      : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                   }`}
                 >
                   {/* Top accent bar */}

@@ -71,6 +71,9 @@ RUN pip install --upgrade pip && \
 # Copy backend application source code
 COPY ./backend/app /app/app
 
+# Copy backend scripts (for demo seeder and maintenance)
+COPY ./backend/scripts /app/scripts
+
 # Copy Alembic migrations and config
 COPY ./backend/alembic /app/alembic
 COPY ./backend/alembic.ini /app/alembic.ini

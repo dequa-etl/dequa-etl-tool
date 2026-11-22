@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 interface LakehouseTable {
   name: string;
@@ -173,53 +174,40 @@ export const LakehouseInspector: React.FC = () => {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Managed Lakehouse Tables</span>
-            <Layers size={18} className="text-cyan-500" />
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {tables.length} <span className="text-xs font-semibold text-slate-400">tables (Iceberg/Delta)</span>
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Total Lakehouse Footprint</span>
-            <HardDrive size={18} className="text-blue-500" />
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {totalStorageGb.toFixed(1)} <span className="text-sm font-semibold text-slate-400">GB</span>
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Reclaimable (VACUUM)</span>
-            <Sparkles size={18} className="text-amber-500" />
-          </div>
-          <div className="text-2xl font-black text-amber-600 dark:text-amber-400">
-            {totalReclaimable.toFixed(1)} <span className="text-sm font-semibold text-slate-400">GB</span>
-          </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Across {totalOrphaned} orphaned data files
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Compaction Health</span>
-            <CheckCircle size={18} className="text-emerald-500" />
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            78% <span className="text-xs font-semibold text-slate-400">well-compacted</span>
-          </div>
-          <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 mt-3 overflow-hidden">
-            <div className="bg-gradient-to-r from-amber-500 to-emerald-500 h-1.5 rounded-full" style={{ width: '78%' }} />
-          </div>
-        </div>
-      </div>
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Managed Lakehouse Tables"
+          value={tables.length}
+          subtext="Iceberg & Delta Lake"
+          trend={{ value: `${tables.length} Tables`, direction: 'up', isPositive: true }}
+          icon={<Layers className="w-5 h-5" />}
+          variant="info"
+        />
+        <StandardMetricsCard
+          label="Total Lakehouse Footprint"
+          value={`${totalStorageGb.toFixed(1)} GB`}
+          subtext="Parquet data storage footprint"
+          trend={{ value: 'Storage Active', direction: 'neutral', isPositive: true }}
+          icon={<HardDrive className="w-5 h-5" />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Reclaimable (VACUUM)"
+          value={`${totalReclaimable.toFixed(1)} GB`}
+          subtext={`Across ${totalOrphaned} orphaned files`}
+          trend={{ value: 'VACUUM Ready', direction: 'neutral', isPositive: false }}
+          icon={<Sparkles className="w-5 h-5" />}
+          variant="warning"
+        />
+        <StandardMetricsCard
+          label="Compaction Health"
+          value="78%"
+          subtext="Well-compacted file partition layouts"
+          trend={{ value: 'Optimal Layout', direction: 'up', isPositive: true }}
+          icon={<CheckCircle className="w-5 h-5" />}
+          variant="success"
+        />
+      </StandardKPIGrid>
 
       {/* Lakehouse Table Selector Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

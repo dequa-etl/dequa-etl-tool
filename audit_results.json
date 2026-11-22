@@ -1,0 +1,2264 @@
+{
+  "summary": {
+    "totalTabsAudited": 52,
+    "totalMatrixChecks": 208,
+    "passedMatrixChecks": 208,
+    "matrixPassRate": "100.0%",
+    "consoleErrorsCount": 0,
+    "pageErrorsCount": 0
+  },
+  "pageMatrixResults": {
+    "dashboard": {
+      "label": "Overview Dashboard",
+      "hub": "home",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "adoption-analytics": {
+      "label": "Product Adoption",
+      "hub": "home",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "reports": {
+      "label": "Scheduled Reports",
+      "hub": "home",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "copilot-studio": {
+      "label": "Pipeline Copilot",
+      "hub": "quality",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "pipelines": {
+      "label": "Validation Pipelines",
+      "hub": "quality",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "self-healing": {
+      "label": "Autonomous Self-Healing",
+      "hub": "quality",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "visual-canvas": {
+      "label": "Interactive DAG Canvas",
+      "hub": "quality",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "data-diff": {
+      "label": "Tabular Data Diff",
+      "hub": "quality",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "cicd-gate": {
+      "label": "CI/CD Quality Gate",
+      "hub": "quality",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "history": {
+      "label": "Validation Runs",
+      "hub": "quality",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "gitops": {
+      "label": "GitOps Pipeline Versioning",
+      "hub": "quality",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "incidents": {
+      "label": "Incident Triage Board",
+      "hub": "observability",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "metrics": {
+      "label": "Observability Intelligence",
+      "hub": "observability",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "tenant-health": {
+      "label": "Tenant Health",
+      "hub": "observability",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "anomaly-rca": {
+      "label": "Multi-Dim Anomaly RCA",
+      "hub": "observability",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "data-sla": {
+      "label": "Data SLA Scorecard",
+      "hub": "observability",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "finops": {
+      "label": "FinOps Cost Manager",
+      "hub": "observability",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "trends": {
+      "label": "Trend Validation",
+      "hub": "observability",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "health": {
+      "label": "System Health",
+      "hub": "observability",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "bi-validation": {
+      "label": "BI & Viz Validation",
+      "hub": "observability",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "catalog": {
+      "label": "Global Data Catalog",
+      "hub": "intelligence",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "data-mesh": {
+      "label": "Data Mesh Governance",
+      "hub": "intelligence",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "pii-governance": {
+      "label": "PII Governance Studio",
+      "hub": "intelligence",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "lineage": {
+      "label": "Table Lineage",
+      "hub": "intelligence",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "column-lineage": {
+      "label": "Column Lineage & Blast Radius",
+      "hub": "intelligence",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "schema-registry": {
+      "label": "Schema Registry",
+      "hub": "intelligence",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "data-contracts": {
+      "label": "Data Contracts",
+      "hub": "intelligence",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "connections": {
+      "label": "Data Connections",
+      "hub": "platform",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "query-federation": {
+      "label": "Virtual Warehouse",
+      "hub": "platform",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "scratchpad": {
+      "label": "SQL Studio Pushdown",
+      "hub": "platform",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "cdc": {
+      "label": "Change Data Capture",
+      "hub": "platform",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "streaming": {
+      "label": "Streaming & DLQ Manager",
+      "hub": "platform",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "orchestration": {
+      "label": "Workflow Orchestration",
+      "hub": "platform",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "lakehouse": {
+      "label": "Lakehouse Tables",
+      "hub": "platform",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "reverse-etl": {
+      "label": "Reverse ETL",
+      "hub": "platform",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "agents": {
+      "label": "Custom AI Agents",
+      "hub": "ai",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "model-eval": {
+      "label": "LLM Benchmark & Model Eval",
+      "hub": "ai",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "vector-rag": {
+      "label": "Vector DB & RAG Inspector",
+      "hub": "ai",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "synthetic-data": {
+      "label": "Synthetic Data & Chaos",
+      "hub": "ai",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "testing": {
+      "label": "AI Data Testing & Profiler",
+      "hub": "ai",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "playground": {
+      "label": "Prompt Lab & Testbed",
+      "hub": "ai",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "marketplace": {
+      "label": "Validation Marketplace",
+      "hub": "ai",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "docs": {
+      "label": "Documentation",
+      "hub": "settings",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "audit-logs": {
+      "label": "Enterprise Audit Logs",
+      "hub": "settings",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "access-control": {
+      "label": "Enterprise ABAC",
+      "hub": "settings",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "management": {
+      "label": "User Management",
+      "hub": "settings",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "alerts": {
+      "label": "Alerts & Webhooks",
+      "hub": "settings",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "llm-config": {
+      "label": "AI Provider Settings",
+      "hub": "settings",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "ticket-integrations": {
+      "label": "Ticketing Integrations",
+      "hub": "settings",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "developer": {
+      "label": "Developer Portal",
+      "hub": "settings",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "license": {
+      "label": "License Settings",
+      "hub": "settings",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    },
+    "billing": {
+      "label": "Billing Settings",
+      "hub": "settings",
+      "matrix": {
+        "Light_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Light_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Expanded": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        },
+        "Dark_Collapsed": {
+          "pass": true,
+          "hasCrash": false,
+          "hasHorizontalOverflow": false,
+          "docWidth": 1440,
+          "winWidth": 1440
+        }
+      }
+    }
+  },
+  "matrixFailures": [],
+  "responsiveResults": [
+    {
+      "breakpoint": "Mobile_390x844",
+      "tab": "dashboard",
+      "width": 390,
+      "height": 844,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 390,
+      "winWidth": 390
+    },
+    {
+      "breakpoint": "Mobile_390x844",
+      "tab": "copilot-studio",
+      "width": 390,
+      "height": 844,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 390,
+      "winWidth": 390
+    },
+    {
+      "breakpoint": "Mobile_390x844",
+      "tab": "incidents",
+      "width": 390,
+      "height": 844,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 390,
+      "winWidth": 390
+    },
+    {
+      "breakpoint": "Mobile_390x844",
+      "tab": "metrics",
+      "width": 390,
+      "height": 844,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 390,
+      "winWidth": 390
+    },
+    {
+      "breakpoint": "Mobile_390x844",
+      "tab": "catalog",
+      "width": 390,
+      "height": 844,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 390,
+      "winWidth": 390
+    },
+    {
+      "breakpoint": "Mobile_390x844",
+      "tab": "connections",
+      "width": 390,
+      "height": 844,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 390,
+      "winWidth": 390
+    },
+    {
+      "breakpoint": "Mobile_390x844",
+      "tab": "pipelines",
+      "width": 390,
+      "height": 844,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 390,
+      "winWidth": 390
+    },
+    {
+      "breakpoint": "Mobile_390x844",
+      "tab": "data-diff",
+      "width": 390,
+      "height": 844,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 390,
+      "winWidth": 390
+    },
+    {
+      "breakpoint": "SmallLaptop_1366x768",
+      "tab": "dashboard",
+      "width": 1366,
+      "height": 768,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1366,
+      "winWidth": 1366
+    },
+    {
+      "breakpoint": "SmallLaptop_1366x768",
+      "tab": "copilot-studio",
+      "width": 1366,
+      "height": 768,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1366,
+      "winWidth": 1366
+    },
+    {
+      "breakpoint": "SmallLaptop_1366x768",
+      "tab": "incidents",
+      "width": 1366,
+      "height": 768,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1366,
+      "winWidth": 1366
+    },
+    {
+      "breakpoint": "SmallLaptop_1366x768",
+      "tab": "metrics",
+      "width": 1366,
+      "height": 768,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1366,
+      "winWidth": 1366
+    },
+    {
+      "breakpoint": "SmallLaptop_1366x768",
+      "tab": "catalog",
+      "width": 1366,
+      "height": 768,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1366,
+      "winWidth": 1366
+    },
+    {
+      "breakpoint": "SmallLaptop_1366x768",
+      "tab": "connections",
+      "width": 1366,
+      "height": 768,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1366,
+      "winWidth": 1366
+    },
+    {
+      "breakpoint": "SmallLaptop_1366x768",
+      "tab": "pipelines",
+      "width": 1366,
+      "height": 768,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1366,
+      "winWidth": 1366
+    },
+    {
+      "breakpoint": "SmallLaptop_1366x768",
+      "tab": "data-diff",
+      "width": 1366,
+      "height": 768,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1366,
+      "winWidth": 1366
+    },
+    {
+      "breakpoint": "StandardLaptop_1440x900",
+      "tab": "dashboard",
+      "width": 1440,
+      "height": 900,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1440,
+      "winWidth": 1440
+    },
+    {
+      "breakpoint": "StandardLaptop_1440x900",
+      "tab": "copilot-studio",
+      "width": 1440,
+      "height": 900,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1440,
+      "winWidth": 1440
+    },
+    {
+      "breakpoint": "StandardLaptop_1440x900",
+      "tab": "incidents",
+      "width": 1440,
+      "height": 900,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1440,
+      "winWidth": 1440
+    },
+    {
+      "breakpoint": "StandardLaptop_1440x900",
+      "tab": "metrics",
+      "width": 1440,
+      "height": 900,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1440,
+      "winWidth": 1440
+    },
+    {
+      "breakpoint": "StandardLaptop_1440x900",
+      "tab": "catalog",
+      "width": 1440,
+      "height": 900,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1440,
+      "winWidth": 1440
+    },
+    {
+      "breakpoint": "StandardLaptop_1440x900",
+      "tab": "connections",
+      "width": 1440,
+      "height": 900,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1440,
+      "winWidth": 1440
+    },
+    {
+      "breakpoint": "StandardLaptop_1440x900",
+      "tab": "pipelines",
+      "width": 1440,
+      "height": 900,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1440,
+      "winWidth": 1440
+    },
+    {
+      "breakpoint": "StandardLaptop_1440x900",
+      "tab": "data-diff",
+      "width": 1440,
+      "height": 900,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1440,
+      "winWidth": 1440
+    },
+    {
+      "breakpoint": "Desktop_1920x1080",
+      "tab": "dashboard",
+      "width": 1920,
+      "height": 1080,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1920,
+      "winWidth": 1920
+    },
+    {
+      "breakpoint": "Desktop_1920x1080",
+      "tab": "copilot-studio",
+      "width": 1920,
+      "height": 1080,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1920,
+      "winWidth": 1920
+    },
+    {
+      "breakpoint": "Desktop_1920x1080",
+      "tab": "incidents",
+      "width": 1920,
+      "height": 1080,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1920,
+      "winWidth": 1920
+    },
+    {
+      "breakpoint": "Desktop_1920x1080",
+      "tab": "metrics",
+      "width": 1920,
+      "height": 1080,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1920,
+      "winWidth": 1920
+    },
+    {
+      "breakpoint": "Desktop_1920x1080",
+      "tab": "catalog",
+      "width": 1920,
+      "height": 1080,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1920,
+      "winWidth": 1920
+    },
+    {
+      "breakpoint": "Desktop_1920x1080",
+      "tab": "connections",
+      "width": 1920,
+      "height": 1080,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1920,
+      "winWidth": 1920
+    },
+    {
+      "breakpoint": "Desktop_1920x1080",
+      "tab": "pipelines",
+      "width": 1920,
+      "height": 1080,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1920,
+      "winWidth": 1920
+    },
+    {
+      "breakpoint": "Desktop_1920x1080",
+      "tab": "data-diff",
+      "width": 1920,
+      "height": 1080,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 1920,
+      "winWidth": 1920
+    },
+    {
+      "breakpoint": "Ultrawide_3440x1440",
+      "tab": "dashboard",
+      "width": 3440,
+      "height": 1440,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3440,
+      "winWidth": 3440
+    },
+    {
+      "breakpoint": "Ultrawide_3440x1440",
+      "tab": "copilot-studio",
+      "width": 3440,
+      "height": 1440,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3440,
+      "winWidth": 3440
+    },
+    {
+      "breakpoint": "Ultrawide_3440x1440",
+      "tab": "incidents",
+      "width": 3440,
+      "height": 1440,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3440,
+      "winWidth": 3440
+    },
+    {
+      "breakpoint": "Ultrawide_3440x1440",
+      "tab": "metrics",
+      "width": 3440,
+      "height": 1440,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3440,
+      "winWidth": 3440
+    },
+    {
+      "breakpoint": "Ultrawide_3440x1440",
+      "tab": "catalog",
+      "width": 3440,
+      "height": 1440,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3440,
+      "winWidth": 3440
+    },
+    {
+      "breakpoint": "Ultrawide_3440x1440",
+      "tab": "connections",
+      "width": 3440,
+      "height": 1440,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3440,
+      "winWidth": 3440
+    },
+    {
+      "breakpoint": "Ultrawide_3440x1440",
+      "tab": "pipelines",
+      "width": 3440,
+      "height": 1440,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3440,
+      "winWidth": 3440
+    },
+    {
+      "breakpoint": "Ultrawide_3440x1440",
+      "tab": "data-diff",
+      "width": 3440,
+      "height": 1440,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3440,
+      "winWidth": 3440
+    },
+    {
+      "breakpoint": "4K_3840x2160",
+      "tab": "dashboard",
+      "width": 3840,
+      "height": 2160,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3840,
+      "winWidth": 3840
+    },
+    {
+      "breakpoint": "4K_3840x2160",
+      "tab": "copilot-studio",
+      "width": 3840,
+      "height": 2160,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3840,
+      "winWidth": 3840
+    },
+    {
+      "breakpoint": "4K_3840x2160",
+      "tab": "incidents",
+      "width": 3840,
+      "height": 2160,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3840,
+      "winWidth": 3840
+    },
+    {
+      "breakpoint": "4K_3840x2160",
+      "tab": "metrics",
+      "width": 3840,
+      "height": 2160,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3840,
+      "winWidth": 3840
+    },
+    {
+      "breakpoint": "4K_3840x2160",
+      "tab": "catalog",
+      "width": 3840,
+      "height": 2160,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3840,
+      "winWidth": 3840
+    },
+    {
+      "breakpoint": "4K_3840x2160",
+      "tab": "connections",
+      "width": 3840,
+      "height": 2160,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3840,
+      "winWidth": 3840
+    },
+    {
+      "breakpoint": "4K_3840x2160",
+      "tab": "pipelines",
+      "width": 3840,
+      "height": 2160,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3840,
+      "winWidth": 3840
+    },
+    {
+      "breakpoint": "4K_3840x2160",
+      "tab": "data-diff",
+      "width": 3840,
+      "height": 2160,
+      "hasCrash": false,
+      "hasHorizontalOverflow": false,
+      "docWidth": 3840,
+      "winWidth": 3840
+    }
+  ],
+  "consoleErrors": []
+}

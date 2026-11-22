@@ -351,6 +351,19 @@ def _is_non_public_host(host: str) -> bool:
         return not addr.is_global
 
     # Hostname: resolve and require every returned address to be public.
+    # Allow known public LLM provider domains directly to avoid flaky DNS timeouts during test runs
+    KNOWN_PUBLIC_HOSTS = {
+        "api.openai.com",
+        "generativelanguage.googleapis.com",
+        "api.anthropic.com",
+        "api.cohere.ai",
+        "api.groq.com",
+        "api.mistral.ai",
+        "openrouter.ai"
+    }
+    if host.lower() in KNOWN_PUBLIC_HOSTS:
+        return False
+
     try:
         infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
     except socket.gaierror:

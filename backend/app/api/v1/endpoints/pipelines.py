@@ -303,10 +303,12 @@ def _assert_no_active_job(db, pipeline_id: int) -> None:
 @router.post("/{pipeline_id}/run", response_model=schemas.ValidationJobResponse)
 def run_validation_job(
     pipeline_id: int,
-    tenant_id: int,
+    tenant_id: int = None,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(deps.get_current_active_user),
 ):
+    if tenant_id is None:
+        tenant_id = current_user.tenant_id
     deps.require_tenant_access(tenant_id, current_user)
     deps.enforce_daily_job_quota(db, tenant_id)
 

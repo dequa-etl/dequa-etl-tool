@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, ShieldAlert, Box, MoreVertical } from 'lucide-react';
 import { EnvironmentConfig, DEFAULT_ENVIRONMENTS, ENVIRONMENT_COLORS, EnvironmentColor, environmentColorClasses } from '../services/api';
 
@@ -26,6 +26,16 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
   // Drag-and-drop state
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isOpen) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -137,7 +147,12 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] md:max-h-[640px] border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Environment Management Dialog"
+        className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] md:max-h-[640px] border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200"
+      >
         
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-900/55 shrink-0">
@@ -147,10 +162,15 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
             </div>
             <div>
               <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 leading-none">Environment Management</h2>
-              <p className="text-[11px] text-slate-550 dark:text-slate-400 mt-1">Manage your environments and configurations</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Manage your environments and configurations</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-650 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
+          <button
+            onClick={onClose}
+            aria-label="Close environment management dialog"
+            title="Close environment management dialog"
+            className="p-2 text-slate-400 hover:text-slate-650 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
+          >
             <X size={15} />
           </button>
         </div>
@@ -186,7 +206,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
                         ? 'opacity-40 border-dashed border-blue-400 bg-blue-50/5 dark:bg-blue-950/5' 
                         : env.id === activeEnvironmentId 
                         ? 'border-blue-200 dark:border-blue-900/50 bg-blue-50/15 dark:bg-blue-950/10 shadow-sm' 
-                        : 'border-slate-200 dark:border-slate-850 bg-white dark:bg-slate-900/20 hover:border-slate-300 dark:hover:border-slate-800'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/20 hover:border-slate-300 dark:hover:border-slate-800'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
@@ -238,7 +258,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
                                 type="button"
                                 disabled={index === 0}
                                 onClick={() => { moveEnvironment(index, 'up'); setOpenMenuId(null); }}
-                                className="w-full text-left px-3 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-350 disabled:opacity-40 disabled:hover:bg-transparent"
+                                className="w-full text-left px-3 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:hover:bg-transparent"
                               >
                                 Move Up
                               </button>
@@ -246,7 +266,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
                                 type="button"
                                 disabled={index === localEnvs.length - 1}
                                 onClick={() => { moveEnvironment(index, 'down'); setOpenMenuId(null); }}
-                                className="w-full text-left px-3 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-350 disabled:opacity-40 disabled:hover:bg-transparent"
+                                className="w-full text-left px-3 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:hover:bg-transparent"
                               >
                                 Move Down
                               </button>
@@ -282,7 +302,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
           {/* Right Column: Creation & Modification Form */}
           <div className="md:col-span-2 space-y-4">
             <div>
-              <h3 className="text-xs font-extrabold text-slate-850 dark:text-slate-150">
+              <h3 className="text-xs font-extrabold text-slate-900 dark:text-slate-150">
                 {editModeId ? 'Edit Environment' : 'Create New Environment'}
               </h3>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -303,7 +323,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
                       setNewEnvId(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'));
                     }
                   }}
-                  className="w-full text-xs p-2.5 rounded-lg border border-slate-200 dark:border-slate-850 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500 transition-colors shadow-sm"
+                  className="w-full text-xs p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500 transition-colors shadow-sm"
                   placeholder="e.g. QA Testing"
                 />
               </div>
@@ -316,7 +336,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
                   value={newEnvId}
                   onChange={(e) => setNewEnvId(e.target.value)}
                   disabled={!!editModeId}
-                  className={`w-full text-xs p-2.5 rounded-lg border border-slate-200 dark:border-slate-850 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:border-blue-500 transition-colors shadow-sm ${editModeId ? 'opacity-50 cursor-not-allowed bg-slate-50 dark:bg-slate-900' : ''}`}
+                  className={`w-full text-xs p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:border-blue-500 transition-colors shadow-sm ${editModeId ? 'opacity-50 cursor-not-allowed bg-slate-50 dark:bg-slate-900' : ''}`}
                   placeholder="e.g. qa-test"
                 />
               </div>
@@ -328,7 +348,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
                   type="text"
                   value={newEnvDesc}
                   onChange={(e) => setNewEnvDesc(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-lg border border-slate-200 dark:border-slate-850 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500 transition-colors shadow-sm"
+                  className="w-full text-xs p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500 transition-colors shadow-sm"
                   placeholder="e.g. QA validation testing layer"
                 />
               </div>
@@ -354,11 +374,11 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
               </div>
 
               {/* Warning/Mark Production Card */}
-              <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-150 dark:border-slate-850 bg-slate-50/20 dark:bg-slate-900/10 shrink-0">
+              <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-150 dark:border-slate-800 bg-slate-50/20 dark:bg-slate-900/10 shrink-0">
                 <div className="flex gap-2.5 items-start min-w-0">
                   <ShieldAlert size={16} className="text-red-500 shrink-0 mt-0.5 animate-pulse" />
                   <div className="min-w-0">
-                    <span className="block text-xs font-bold text-slate-850 dark:text-slate-100 leading-none">Mark as Production</span>
+                    <span className="block text-xs font-bold text-slate-900 dark:text-slate-100 leading-none">Mark as Production</span>
                     <p className="text-[9px] text-slate-500 dark:text-slate-400 mt-1 leading-normal">This is the live environment.</p>
                   </div>
                 </div>
@@ -393,7 +413,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
               {editModeId && (
                 <button
                   onClick={resetForm}
-                  className="px-3 py-2 text-xs font-semibold border border-slate-200 dark:border-slate-850 text-slate-500 dark:text-slate-400 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-850 transition-colors"
+                  className="px-3 py-2 text-xs font-semibold border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors"
                 >
                   Cancel
                 </button>
@@ -413,7 +433,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
           <div className="flex gap-2.5">
             <button
               onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-650 dark:text-slate-400 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-all shadow-sm"
+              className="px-4 py-2 text-xs font-semibold text-slate-650 dark:text-slate-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-all shadow-sm"
             >
               Cancel
             </button>

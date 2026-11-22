@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
 
 interface FleetSpendSummary {
   total_monthly_spend_usd: number;
@@ -212,63 +213,40 @@ export const FinOpsCostManager: React.FC = () => {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Fleet Monthly Spend</span>
-            <DollarSign size={18} className="text-amber-500" />
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            ${summary ? summary.total_monthly_spend_usd.toLocaleString() : '939.20'}
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-2">
-            <TrendingUp size={13} />
-            <span>-8.4% vs last month</span>
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Data Scanned</span>
-            <HardDrive size={18} className="text-blue-500" />
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {summary ? summary.total_data_scanned_tb : '77.3'} <span className="text-sm font-semibold text-slate-500">TB</span>
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium mt-2">
-            <span>Across {summary?.active_warehouses_count || 4} data warehouses</span>
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Potential Monthly Savings</span>
-            <Sparkles size={18} className="text-violet-500" />
-          </div>
-          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-            ${summary ? summary.potential_monthly_savings_usd.toLocaleString() : '300.54'}
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium mt-2">
-            <span>via 3 AI optimization recommendations</span>
-          </div>
-        </div>
-
-        <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Cost Efficiency Score</span>
-            <Zap size={18} className="text-emerald-500" />
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {summary ? summary.cost_efficiency_score : 84} <span className="text-sm font-semibold text-slate-400">/ 100</span>
-          </div>
-          <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 mt-3 overflow-hidden">
-            <div
-              className="bg-gradient-to-r from-blue-500 to-emerald-500 h-1.5 rounded-full"
-              style={{ width: `${summary?.cost_efficiency_score || 84}%` }}
-            />
-          </div>
-        </div>
-      </div>
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Fleet Monthly Spend"
+          value={`$${summary ? summary.total_monthly_spend_usd.toLocaleString() : '939.20'}`}
+          subtext="Cloud DW compute credits"
+          trend={{ value: '-8.4%', direction: 'down', isPositive: true, label: 'vs last month' }}
+          icon={<DollarSign className="w-5 h-5" />}
+          variant="warning"
+        />
+        <StandardMetricsCard
+          label="Data Scanned"
+          value={`${summary ? summary.total_data_scanned_tb : '77.3'} TB`}
+          subtext={`Across ${summary?.active_warehouses_count || 4} data warehouses`}
+          trend={{ value: 'Active', direction: 'neutral', isPositive: true }}
+          icon={<HardDrive className="w-5 h-5" />}
+          variant="info"
+        />
+        <StandardMetricsCard
+          label="Potential Monthly Savings"
+          value={`$${summary ? summary.potential_monthly_savings_usd.toLocaleString() : '300.54'}`}
+          subtext="3 AI query optimizations"
+          trend={{ value: '3 AI recommendations', direction: 'up', isPositive: true }}
+          icon={<Sparkles className="w-5 h-5" />}
+          variant="governance"
+        />
+        <StandardMetricsCard
+          label="Cost Efficiency Score"
+          value={`${summary ? summary.cost_efficiency_score : 84} / 100`}
+          subtext="Optimized warehouse utilization"
+          trend={{ value: 'Optimal', direction: 'up', isPositive: true }}
+          icon={<Zap className="w-5 h-5" />}
+          variant="success"
+        />
+      </StandardKPIGrid>
 
       {/* Warehouse Budget Tracker Card */}
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 rounded-xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
@@ -460,71 +438,70 @@ export const FinOpsCostManager: React.FC = () => {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50/80 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-700/80 uppercase text-[10px] tracking-wider">
-              <tr>
-                <th className="py-3 px-4">Query ID</th>
-                <th className="py-3 px-4">Target Table</th>
-                <th className="py-3 px-4">SQL Preview</th>
-                <th className="py-3 px-4">Duration</th>
-                <th className="py-3 px-4">Data Scanned</th>
-                <th className="py-3 px-4">Cost (USD)</th>
-                <th className="py-3 px-4 text-right">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filteredQueries.length > 0 ? (
-                filteredQueries.map((q) => {
-                  const mbScanned = (q.bytes_scanned / (1024 * 1024)).toFixed(1);
-                  const isHighCost = q.cost_usd > 0.50 || q.is_unpartitioned_scan;
-
-                  return (
-                    <tr key={q.query_id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition">
-                      <td className="py-3 px-4 font-mono font-medium text-slate-900 dark:text-white">
-                        {q.query_id}
-                      </td>
-                      <td className="py-3 px-4 font-semibold text-slate-700 dark:text-slate-300">
-                        {q.table_name}
-                      </td>
-                      <td className="py-3 px-4 max-w-xs truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                        {q.query_text}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
-                        {q.duration_sec}s
-                      </td>
-                      <td className="py-3 px-4 font-medium text-slate-700 dark:text-slate-300">
-                        {Number(mbScanned) > 1024 ? `${(Number(mbScanned) / 1024).toFixed(2)} GB` : `${mbScanned} MB`}
-                      </td>
-                      <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">
-                        ${q.cost_usd.toFixed(3)}
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        {isHighCost ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                            <AlertTriangle size={10} />
-                            Unpartitioned
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                            <CheckCircle size={10} />
-                            Efficient
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              ) : (
-                <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-400">
-                    No query executions match your search filter.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <StandardTable
+          columns={[
+            {
+              key: 'query_id',
+              header: 'Query ID',
+              render: (q: any) => <span className="font-mono font-medium text-slate-900 dark:text-white">{q.query_id}</span>
+            },
+            {
+              key: 'table_name',
+              header: 'Target Table',
+              render: (q: any) => <span className="font-semibold text-slate-700 dark:text-slate-300">{q.table_name}</span>
+            },
+            {
+              key: 'query_text',
+              header: 'SQL Preview',
+              render: (q: any) => <span className="max-w-xs truncate font-mono text-[11px] text-slate-500 dark:text-slate-400 block">{q.query_text}</span>
+            },
+            {
+              key: 'duration_sec',
+              header: 'Duration',
+              render: (q: any) => <span className="text-slate-600 dark:text-slate-300">{q.duration_sec}s</span>
+            },
+            {
+              key: 'bytes_scanned',
+              header: 'Data Scanned',
+              render: (q: any) => {
+                const mbScanned = (q.bytes_scanned / (1024 * 1024)).toFixed(1);
+                return (
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    {Number(mbScanned) > 1024 ? `${(Number(mbScanned) / 1024).toFixed(2)} GB` : `${mbScanned} MB`}
+                  </span>
+                );
+              }
+            },
+            {
+              key: 'cost_usd',
+              header: 'Cost (USD)',
+              render: (q: any) => <span className="font-bold text-slate-900 dark:text-white">${q.cost_usd.toFixed(3)}</span>
+            },
+            {
+              key: 'status',
+              header: 'Status',
+              align: 'right',
+              render: (q: any) => {
+                const isHighCost = q.cost_usd > 0.50 || q.is_unpartitioned_scan;
+                return isHighCost ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                    <AlertTriangle size={10} />
+                    Unpartitioned
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                    <CheckCircle size={10} />
+                    Efficient
+                  </span>
+                );
+              }
+            }
+          ]}
+          data={filteredQueries}
+          keyExtractor={(q: any) => q.query_id}
+          searchable
+          searchPlaceholder="Search warehouse queries…"
+        />
       </div>
 
       {/* Budget Modal */}

@@ -4,10 +4,11 @@ import {
   ShieldCheck, Clock3, Loader2, Play, Check, Copy, Download, Sparkles,
   AlertTriangle, Database, Table2, RefreshCw, FileWarning, BarChart3, Code2,
   CheckCircle2, XCircle, Gauge, Zap, Trash2, ArrowUpDown, Search, ShieldAlert,
-  ChevronDown, X
+  ChevronDown, ChevronLeft, ChevronRight, X
 } from 'lucide-react';
 import { apiService, phase11Service, observabilityIntelligenceService } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 /* ═══ Phase 10 + 11 — AI-Powered Data Testing ════════════════════════════════
    Phase 10 tools: Profiler & Rules · NL Rule Builder · Drift Check ·
@@ -210,72 +211,40 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
       </div>
 
       {/* ── 4 Flagship KPI Stat Cards ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="kpi-card kpi-card-teal hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Rules Synthesized</p>
-              <p className="text-2xl font-black text-slate-900 dark:text-white mt-1 leading-none">{totalSynthesized.toLocaleString()}</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-500 dark:text-slate-400">
-                <span className="text-teal-600 font-bold">Auto-generated</span>
-                <span>•</span>
-                <span>Deterministic + LLM</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400 flex items-center justify-center icon-glow-teal">
-              <Wand2 size={18} />
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card kpi-card-green hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">AI Acceptance Rate</p>
-              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 leading-none">{acceptanceRate}</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-emerald-600 font-semibold">
-                <CheckCircle2 size={12} />
-                <span>High confidence benchmark</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center icon-glow-green">
-              <Sparkles size={18} />
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card kpi-card-blue hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Tables Profiled</p>
-              <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1 leading-none">{tablesProfiled}</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-blue-600 dark:text-blue-400 font-semibold">
-                <Table2 size={12} />
-                <span>Across {connections.length || 3} source connections</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center icon-glow-blue">
-              <Database size={18} />
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card kpi-card-purple hover:shadow-md transition-all">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Validation Coverage</p>
-              <p className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 leading-none">91.4%</p>
-              <div className="flex items-center gap-1.5 mt-2 text-xs text-purple-600 dark:text-purple-400 font-semibold">
-                <Gauge size={12} />
-                <span>6 check categories evaluated</span>
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center icon-glow-purple">
-              <Gauge size={18} />
-            </div>
-          </div>
-        </div>
-      </div>
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Rules Synthesized"
+          value={totalSynthesized.toLocaleString()}
+          subtext="Deterministic + LLM generated"
+          trend={{ value: 'Auto-generated', direction: 'up', isPositive: true }}
+          icon={<Wand2 className="w-5 h-5" />}
+          variant="info"
+        />
+        <StandardMetricsCard
+          label="AI Acceptance Rate"
+          value={acceptanceRate}
+          subtext="High confidence benchmark"
+          trend={{ value: 'High Confidence', direction: 'up', isPositive: true }}
+          icon={<Sparkles className="w-5 h-5" />}
+          variant="success"
+        />
+        <StandardMetricsCard
+          label="Tables Profiled"
+          value={tablesProfiled}
+          subtext={`Across ${connections.length || 3} source connections`}
+          trend={{ value: `${tablesProfiled} Tables`, direction: 'up', isPositive: true }}
+          icon={<Database className="w-5 h-5" />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Validation Coverage"
+          value="91.4%"
+          subtext="6 check categories evaluated"
+          trend={{ value: '+4.2% MoM', direction: 'up', isPositive: true }}
+          icon={<Gauge className="w-5 h-5" />}
+          variant="governance"
+        />
+      </StandardKPIGrid>
 
       {/* ── Toolbar with tool selector ── */}
       <div className="space-y-4">
@@ -1283,6 +1252,8 @@ const RuleEffectivenessTool: React.FC<{
   const [search, setSearch] = useState<string>('');
   const [sortBy, setSortBy] = useState<'runs' | 'failures' | 'rate'>('runs');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [rulePage, setRulePage] = useState<number>(1);
+  const [rulePageSize, setRulePageSize] = useState<number>(10);
 
   const rulesList = ruleEffData?.rules || [];
   const flakyList = ruleEffData?.flaky_pipelines || [];
@@ -1386,10 +1357,10 @@ const RuleEffectivenessTool: React.FC<{
           <div className="bg-gradient-to-r from-red-50 to-rose-50 dark:from-red-950/10 dark:to-rose-950/5 border border-red-200/60 dark:border-red-900/40 p-4 rounded-xl flex items-start justify-between gap-4">
             <div className="flex gap-3">
               <div className="h-9 w-9 rounded-lg bg-red-100 dark:bg-red-900/35 flex items-center justify-center shrink-0">
-                <ShieldAlert className="text-red-655 dark:text-red-400" size={18} />
+                <ShieldAlert className="text-red-600 dark:text-red-400" size={18} />
               </div>
               <div>
-                <h4 className="text-xs font-black text-slate-850 dark:text-slate-100 uppercase tracking-wider">Dead Rule Cleanup Advisor</h4>
+                <h4 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider">Dead Rule Cleanup Advisor</h4>
                 <p className="text-xs text-slate-500 mt-1">We identified <span className="font-extrabold text-red-650">{deadRules.length} dead rules</span> that have not fired a single failure in their last 30+ runs. Archiving them will streamline pipeline validation and improve execution times.</p>
               </div>
             </div>
@@ -1410,11 +1381,11 @@ const RuleEffectivenessTool: React.FC<{
               <AlertTriangle className="text-amber-600 dark:text-amber-400" size={18} />
             </div>
             <div>
-              <h4 className="text-xs font-black text-slate-850 dark:text-slate-100 uppercase tracking-wider">Flaky Pipelines Alert</h4>
+              <h4 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider">Flaky Pipelines Alert</h4>
               <div className="flex flex-col gap-2 mt-1">
                 {flakyList.map((f: any, idx: number) => (
                   <div key={idx} className="text-xs text-slate-500">
-                    Pipeline <span className="font-bold text-slate-700 dark:text-slate-350">{f.pipeline_name}</span> has oscillated <span className="font-black text-amber-650">{f.transitions} times</span> in the last 10 runs. Status history: 
+                    Pipeline <span className="font-bold text-slate-700 dark:text-slate-300">{f.pipeline_name}</span> has oscillated <span className="font-black text-amber-600 dark:text-amber-400">{f.transitions} times</span> in the last 10 runs. Status history: 
                     <span className="inline-flex gap-1 ml-1.5">
                       {f.status_history.map((s: string, sidx: number) => (
                         <span key={sidx} className={`px-1 rounded text-[8px] font-extrabold uppercase ${s === 'passed' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20' : 'bg-red-50 text-red-700 dark:bg-red-950/20'}`}>{s}</span>
@@ -1444,7 +1415,7 @@ const RuleEffectivenessTool: React.FC<{
         <div className="border border-slate-200/60 dark:border-slate-800/80 rounded-xl overflow-hidden bg-white/50 dark:bg-slate-900/50">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-50 dark:bg-slate-800/40 text-slate-400 dark:text-slate-550 font-bold uppercase tracking-wider text-[9px] border-b border-slate-200/60 dark:border-slate-800/80 select-none">
+              <tr className="bg-slate-50 dark:bg-slate-800/40 text-slate-400 dark:text-slate-400 font-bold uppercase tracking-wider text-[9px] border-b border-slate-200/60 dark:border-slate-800/80 select-none">
                 <th className="p-3">Pipeline</th>
                 <th className="p-3">Column</th>
                 <th className="p-3">Rule Type</th>
@@ -1476,9 +1447,9 @@ const RuleEffectivenessTool: React.FC<{
                   </td>
                 </tr>
               ) : (
-                processedRules.map((rule: any, idx: number) => (
+                processedRules.slice((rulePage - 1) * rulePageSize, rulePage * rulePageSize).map((rule: any, idx: number) => (
                   <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors font-medium">
-                    <td className="p-3 font-semibold text-slate-700 dark:text-slate-350">{rule.pipeline_name}</td>
+                    <td className="p-3 font-semibold text-slate-700 dark:text-slate-300">{rule.pipeline_name}</td>
                     <td className="p-3 font-mono text-[11px] text-blue-600 dark:text-blue-400">{rule.column}</td>
                     <td className="p-3 font-mono text-[11px] text-slate-500">{rule.rule_type}</td>
                     <td className="p-3">{rule.total_runs}</td>
@@ -1494,7 +1465,7 @@ const RuleEffectivenessTool: React.FC<{
                         <button
                           disabled={archiving}
                           onClick={() => handleArchiveSingle(rule)}
-                          className="text-[10px] font-bold text-red-655 hover:underline disabled:opacity-40"
+                          className="text-[10px] font-bold text-red-600 dark:text-red-400 hover:underline disabled:opacity-40"
                         >
                           Archive
                         </button>
@@ -1507,6 +1478,55 @@ const RuleEffectivenessTool: React.FC<{
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Rule Effectiveness Pagination Toolbar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border border-slate-200/90 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/40 select-none mt-2">
+          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
+            <span>Rows per page:</span>
+            <div className="relative">
+              <select
+                value={rulePageSize}
+                onChange={e => {
+                  setRulePageSize(Number(e.target.value));
+                  setRulePage(1);
+                }}
+                className="pl-2.5 pr-7 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none appearance-none cursor-pointer hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+              >
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+              </select>
+              <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            </div>
+            <span className="mx-2 text-slate-300 dark:text-slate-700">|</span>
+            <span>
+              {processedRules.length === 0 ? '0' : `${(rulePage - 1) * rulePageSize + 1}–${Math.min(rulePage * rulePageSize, processedRules.length)}`} of {processedRules.length} rules
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1 select-none">
+            <button
+              type="button"
+              onClick={() => setRulePage(p => Math.max(1, p - 1))}
+              disabled={rulePage === 1}
+              className="h-8 w-8 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-xs"
+            >
+              <ChevronLeft size={14} />
+            </button>
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-300 px-2">
+              Page {rulePage} of {Math.max(1, Math.ceil(processedRules.length / rulePageSize))}
+            </span>
+            <button
+              type="button"
+              onClick={() => setRulePage(p => Math.min(Math.ceil(processedRules.length / rulePageSize), p + 1))}
+              disabled={rulePage >= Math.ceil(processedRules.length / rulePageSize)}
+              className="h-8 w-8 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-xs"
+            >
+              <ChevronRight size={14} />
+            </button>
+          </div>
         </div>
       </div>
     </Card>
